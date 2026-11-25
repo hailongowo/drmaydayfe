@@ -1,0 +1,8 @@
+Tiêu chí chung để chấm các BTL
+1. Phải hoạt động được trên dòng iPhone thiết bị thật
+2. Phải hoạt động trên Android thiết bị thật
+3. Phải cho phép chức năng đăng nhập
+4. Phải xử lý được với dữ liệu bị sai khi đăng nhập
+5. Phải cho phép logout khi không có mạng
+6. Phải cho phép cache dữ liệu để hiển thị khi không có mạng
+7. Phải hỗ trợ push notification

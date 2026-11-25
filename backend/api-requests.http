@@ -1,0 +1,365 @@
+### =====================================================================
+### DRMAYDAY BACKEND - HTTP REQUEST TEST SUITE (profile and admin user endpoints)
+### Use with IntelliJ IDEA or VS Code (REST Client extension)
+### =====================================================================
+
+@baseUrl = http://localhost:8080
+
+### ---------------------------------------------------------------------
+### AUTH_LOGIN: Log in with a phone number and password
+### The sample admin account is created by DatabaseSeeder
+### ---------------------------------------------------------------------
+
+### Successful login (200 OK)
+# @name login
+POST {{baseUrl}}/api/v1/auth/login
+Content-Type: application/json
+
+{
+  "phone": "0900000001",
+  "password": "Admin@123"
+}
+
+### Successful logout (200 OK; the token is revoked)
+POST {{baseUrl}}/api/v1/auth/logout
+Authorization: Bearer {{login.response.body.data.token}}
+
+### Request a password reset code (SMS)
+POST {{baseUrl}}/api/v1/auth/forgot-password
+Content-Type: application/json
+
+{
+  "phone": "0912345678"
+}
+
+### Change password (the current token will be revoked)
+PUT {{baseUrl}}/api/v1/auth/change-password
+Authorization: Bearer {{login.response.body.data.token}}
+Content-Type: application/json
+
+{
+  "current_password": "Admin@123",
+  "new_password": "Admin@456",
+  "confirm_password": "Admin@456"
+}
+
+
+### ---------------------------------------------------------------------
+### 0. SETUP: GENERATE LOCAL DEVELOPMENT TEST TOKENS
+### ---------------------------------------------------------------------
+
+### 0.1 Generate an admin JWT
+# @name getAdminToken
+POST {{baseUrl}}/api/v1/auth/dev-token?userId=1&phone=0900000001&role=admin
+
+### Store the adminToken from the response in a variable
+@adminToken = {{getAdminToken.response.body.data.token}}
+
+
+### 0.2 Generate a patient JWT
+# @name getPatientToken
+POST {{baseUrl}}/api/v1/auth/dev-token?userId=2&phone=0912345678&role=patient
+
+### Store the patientToken from the response in a variable
+@patientToken = {{getPatientToken.response.body.data.token}}
+
+
+### =====================================================================
+### PART 1: AUTHENTICATION AND PATIENT PROFILES (PROFILE_GET and PROFILE_PUT)
+### =====================================================================
+
+### PROFILE_GET - Get the authenticated patient's profile (200 OK)
+GET {{baseUrl}}/api/v1/profile
+Authorization: Bearer {{patientToken}}
+
+### PROFILE_GET - Unauthenticated request (401 Unauthorized - Code 3003)
+GET {{baseUrl}}/api/v1/profile
+
+### PROFILE_PUT - Patient updates their profile (200 OK)
+PUT {{baseUrl}}/api/v1/profile
+Authorization: Bearer {{patientToken}}
+Content-Type: application/json; charset=utf-8
+
+{
+  "full_name": "Nguyễn Văn Bệnh Nhân Cập Nhật",
+  "gender": "Nam",
+  "year_of_birth": 1996,
+  "address": "Số 1 Đại Cồ Việt, Hai Bà Trưng, Hà Nội",
+  "ethnic": "Kinh",
+  "occupation": "Hoc sinh - Sinh vien",
+  "bhyt_code": "GD4010123456789"
+}
+
+### PROFILE_PUT - Invalid birth year (400 Bad Request - Code 2003)
+PUT {{baseUrl}}/api/v1/profile
+Authorization: Bearer {{patientToken}}
+Content-Type: application/json
+
+{
+  "year_of_birth": 1850
+}
+
+
+### =====================================================================
+### PART 2: ADMIN USER MANAGEMENT (admin user endpoints)
+### =====================================================================
+
+### ADMIN_GET_LIST_USERS - Admin retrieves the paginated user list (200 OK)
+GET {{baseUrl}}/api/v1/admin/users?page=1&limit=10
+Authorization: Bearer {{adminToken}}
+
+### ADMIN_GET_LIST_USERS - Non-admin user is denied (403 Forbidden - Code 3102)
+GET {{baseUrl}}/api/v1/admin/users?page=1&limit=10
+Authorization: Bearer {{patientToken}}
+
+### ADMIN_GET_USER_DETAILS - Get user details by ID (200 OK)
+GET {{baseUrl}}/api/v1/admin/users/1
+Authorization: Bearer {{adminToken}}
+
+### ADMIN_GET_USER_DETAILS - ID does not exist (404 Not Found - Code 3007)
+GET {{baseUrl}}/api/v1/admin/users/999999
+Authorization: Bearer {{adminToken}}
+
+### ADMIN_CREATE_PERSON - Create a person record (201 Created - Code 1001)
+### ADMIN_CREATE_PERSON is the prerequisite for ADMIN_CREATE_USER, ADMIN_CREATE_PATIENT, and ADMIN_CREATE_STAFF.
+### @name createPerson
+POST {{baseUrl}}/api/v1/admin/persons
+Authorization: Bearer {{adminToken}}
+Content-Type: application/json
+
+{
+  "full_name": "Bác sĩ Nguyễn Văn C",
+  "phone_number": "0988776656",
+  "date_of_birth": "1985-04-15",
+  "gender": "Nam",
+  "province_city": "Hà Nội",
+  "ward_commune": "Phường Bạch Mai",
+  "address_line": "Số 10 phố Huế"
+}
+
+### ADMIN_CREATE_PERSON - Missing required field (400 Bad Request - Code 2001)
+POST {{baseUrl}}/api/v1/admin/persons
+Authorization: Bearer {{adminToken}}
+Content-Type: application/json
+
+{
+  "phone_number": "0988776657"
+}
+
+### ADMIN_CREATE_PERSON - Invalid phone number (400 Bad Request - Code 2004)
+POST {{baseUrl}}/api/v1/admin/persons
+Authorization: Bearer {{adminToken}}
+Content-Type: application/json
+
+{
+  "full_name": "Người Sai Số",
+  "phone_number": "0123"
+}
+
+### ADMIN_CREATE_USER - Create an account for the person created above (201 Created - Code 1001)
+POST {{baseUrl}}/api/v1/admin/users
+Authorization: Bearer {{adminToken}}
+Content-Type: application/json
+
+{
+  "person_id": {{createPerson.response.body.data.person_id}},
+  "role_id": 2,
+  "username": "doctor.nguyenvanc",
+  "password": "Password123@",
+  "is_active": true
+}
+
+### ADMIN_CREATE_USER - Person already has an account (409 Conflict - Code 3011)
+POST {{baseUrl}}/api/v1/admin/users
+Authorization: Bearer {{adminToken}}
+Content-Type: application/json
+
+{
+  "person_id": {{createPerson.response.body.data.person_id}},
+  "role_id": 2,
+  "username": "doctor.nguyenvanc.duplicate",
+  "password": "Password123@",
+  "is_active": true
+}
+
+### ADMIN_CREATE_USER - Person does not exist (404 Not Found - Code 3014)
+POST {{baseUrl}}/api/v1/admin/users
+Authorization: Bearer {{adminToken}}
+Content-Type: application/json
+
+{
+  "person_id": 999999,
+  "role_id": 2,
+  "username": "missing.person",
+  "password": "Password123@"
+}
+
+### ADMIN_CREATE_USER - Role does not exist (400 Bad Request - Code 2003)
+POST {{baseUrl}}/api/v1/admin/users
+Authorization: Bearer {{adminToken}}
+Content-Type: application/json
+
+{
+  "person_id": {{createPerson.response.body.data.person_id}},
+  "role_id": 999999,
+  "username": "invalid.role",
+  "password": "Password123@"
+}
+
+### ADMIN_CREATE_USER - Required field missing (400 Bad Request - Code 2001)
+POST {{baseUrl}}/api/v1/admin/users
+Authorization: Bearer {{adminToken}}
+Content-Type: application/json
+
+{
+  "person_id": {{createPerson.response.body.data.person_id}},
+  "role_id": 2,
+  "username": "",
+  "password": "Password123@"
+}
+
+### ADMIN_CREATE_PATIENT - Create a person first, then a patient profile (201 Created - Code 1001)
+### @name createPatientPerson
+POST {{baseUrl}}/api/v1/admin/persons
+Authorization: Bearer {{adminToken}}
+Content-Type: application/json
+
+{
+  "full_name": "Nguyễn Thị B",
+  "phone_number": "0988776657"
+}
+
+### @name createPatient
+POST {{baseUrl}}/api/v1/admin/patients
+Authorization: Bearer {{adminToken}}
+Content-Type: application/json
+
+{
+  "person_id": {{createPatientPerson.response.body.data.person_id}},
+  "his_code": "HIS-ADMIN-001",
+  "occupation": "Nong dan",
+  "ethnicity": "Kinh",
+  "health_insurance_number": "BHYT-ADMIN-001",
+  "health_insurance_valid_until": "2030-12-31",
+  "emergency_contact_name_address": "Nguyễn Văn C, Hà Nội",
+  "emergency_contact_phone": "0987654321"
+}
+
+### ADMIN_CREATE_PATIENT - Duplicate patient profile (409 Conflict - Code 3012)
+POST {{baseUrl}}/api/v1/admin/patients
+Authorization: Bearer {{adminToken}}
+Content-Type: application/json
+
+{
+  "person_id": {{createPatientPerson.response.body.data.person_id}}
+}
+
+### ADMIN_CREATE_PATIENT - Invalid occupation (400 Bad Request - Code 2003)
+POST {{baseUrl}}/api/v1/admin/patients
+Authorization: Bearer {{adminToken}}
+Content-Type: application/json
+
+{
+  "person_id": {{createPatientPerson.response.body.data.person_id}},
+  "occupation": "Unknown"
+}
+
+### ADMIN_CREATE_STAFF - Create a person first, then a staff profile (201 Created - Code 1001)
+### @name createStaffPerson
+POST {{baseUrl}}/api/v1/admin/persons
+Authorization: Bearer {{adminToken}}
+Content-Type: application/json
+
+{
+  "full_name": "Trần Văn D",
+  "phone_number": "0988776658"
+}
+
+### @name createStaff
+POST {{baseUrl}}/api/v1/admin/staff
+Authorization: Bearer {{adminToken}}
+Content-Type: application/json
+
+{
+  "person_id": {{createStaffPerson.response.body.data.person_id}},
+  "branch_id": 1
+}
+
+### ADMIN_CREATE_STAFF - Invalid branch (400 Bad Request - Code 2003)
+POST {{baseUrl}}/api/v1/admin/staff
+Authorization: Bearer {{adminToken}}
+Content-Type: application/json
+
+{
+  "person_id": {{createStaffPerson.response.body.data.person_id}},
+  "branch_id": 999999
+}
+
+### ADMIN_EDIT_USER - Update user information (200 OK - Code 1000)
+PUT {{baseUrl}}/api/v1/admin/users/1
+Authorization: Bearer {{adminToken}}
+Content-Type: application/json
+
+{
+  "full_name": "Quản Trị Viên Hệ Thống Mới",
+  "is_active": "1"
+}
+
+### ADMIN_EDIT_USER - Update a nonexistent user (404 Not Found - Code 3007)
+PUT {{baseUrl}}/api/v1/admin/users/999999
+Authorization: Bearer {{adminToken}}
+Content-Type: application/json
+
+{
+  "full_name": "Không Tồn Tại"
+}
+
+
+### =====================================================================
+### PHẦN 3: QUẢN TRỊ QUYỀN HẠN & VAI TRÒ (APIs 19 - 23)
+### =====================================================================
+
+### API 19: perm03 / edit_permission - Chỉnh sửa thông tin quyền hạn (200 OK - Mã 1000)
+PUT {{baseUrl}}/api/v1/permissions/1
+Authorization: Bearer {{adminToken}}
+Content-Type: application/json
+
+{
+  "permission_name": "manage_users_v2",
+  "description": "Quản lý người dùng phiên bản 2",
+  "group_name": "USER_MANAGEMENT"
+}
+
+### API 19: perm03 / edit_permission - Quyền hạn không tồn tại (404 Not Found - Mã 2006)
+PUT {{baseUrl}}/api/v1/permissions/999999
+Authorization: Bearer {{adminToken}}
+Content-Type: application/json
+
+{
+  "permission_name": "unknown_permission"
+}
+
+### API 20: perm04 / delete_permission - Xóa quyền hạn khỏi hệ thống (200 OK - Mã 1000)
+DELETE {{baseUrl}}/api/v1/permissions/99
+Authorization: Bearer {{adminToken}}
+
+### API 20: perm04 / delete_permission - Quyền hạn không tồn tại (404 Not Found - Mã 2006)
+DELETE {{baseUrl}}/api/v1/permissions/999999
+Authorization: Bearer {{adminToken}}
+
+### API 21: roleperm01 / set_role_permissions - Gán danh sách quyền hạn cho vai trò (200 OK - Mã 1000)
+POST {{baseUrl}}/api/v1/roles/1/permissions
+Authorization: Bearer {{adminToken}}
+Content-Type: application/json
+
+{
+  "permission_ids": ["1", "2"]
+}
+
+### API 22: roleperm02 / get_role_permissions - Lấy danh sách quyền hạn của vai trò (200 OK - Mã 1000)
+GET {{baseUrl}}/api/v1/roles/1/permissions
+Authorization: Bearer {{adminToken}}
+
+### API 23: roleperm03 / delete_role_permissions - Thu hồi một quyền hạn khỏi vai trò (200 OK - Mã 1000)
+DELETE {{baseUrl}}/api/v1/roles/1/permissions/2
+Authorization: Bearer {{adminToken}}

@@ -1,0 +1,85 @@
+# =============================================================================
+# DrMayDay Backend - Git Ignore Rules
+# =============================================================================
+
+# --- Build Artifacts & Binaries ---
+target/
+**/target/
+*.class
+*.jar
+*.war
+*.nar
+*.ear
+*.zip
+*.tar.gz
+*.rar
+
+# --- Environment & Secret Configuration Files ---
+.env
+.env.*
+!.env.example
+
+# --- IDE & Editor Settings ---
+# IntelliJ IDEA
+.idea/
+*.iml
+*.iws
+*.ipr
+out/
+**/out/
+
+# Eclipse
+.apt_generated
+.classpath
+.factorypath
+.project
+.settings
+.springBeans
+.sts4-cache
+
+# VS Code
+.vscode/
+
+# NetBeans
+/nbproject/private/
+/nbbuild/
+/dist/
+/nb-task-res/
+
+# --- Logs & Temporary Files ---
+*.log
+logs/
+**/logs/
+temp/
+tmp/
+**/tmp/
+
+# --- OS-generated Files ---
+.DS_Store
+.DS_Store?
+._*
+.Spotlight-V100
+.Trashes
+ehthumbs.db
+Thumbs.db
+[Dd]esktop.ini
+
+# --- Project Specific Ignored Folders ---
+docs/
+
+# --- Local AI Tooling ---
+.claude/
+.agents/
+AGENTS.md
+CLAUDE.md
+SKILL.md
+skills-lock.json
+test-preferences.json
+
+# --- Prohibited Scratch / Postman Files ---
+api_conversion_plan-1.md
+BaiTapTuan1.drawio
+final_restructured.sql
+*.postman_collection.json
+postman/
+.postman/
