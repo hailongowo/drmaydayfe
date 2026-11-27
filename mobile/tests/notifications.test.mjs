@@ -381,3 +381,18 @@ test('legacy stored F01/F03 session gains a separate F21 key and offline logout 
   await feature.openPush(demoPush);
   assert.equal(feature.getSnapshot().opened, undefined);
 });
+
+test('closing a notice clears its destination and keeps the inbox and read status', async () => {
+  const { feature, start, requests } = harness();
+  await start();
+  await feature.openNotice('1');
+  const inbox = feature.getSnapshot().inbox;
+  const operations = requests.length;
+  assert.equal(feature.getSnapshot().opened.id, '1');
+  assert.equal(inbox.rows.find(({ id }) => id === '1').is_read, true);
+  feature.closeNotice();
+  assert.equal(feature.getSnapshot().opened, undefined);
+  assert.equal(feature.getSnapshot().destination, undefined);
+  assert.equal(feature.getSnapshot().inbox, inbox);
+  assert.equal(requests.length, operations);
+});

@@ -1,3 +1,5 @@
+import { useScreenPanel } from '../ui/screenNavigation';
+import { colors } from '../ui/theme';
 import { useState } from 'react';
 import type { ComponentType, ReactNode } from 'react';
 import { StyleSheet, Text, TextInput, View } from 'react-native';
@@ -49,8 +51,6 @@ export function RecoveryScreen({ flow, state, online, Action, Feedback }: {
         {!online && <Feedback>{messages.offline}</Feedback>}
         {state.feedback && <Feedback error>{state.feedback}</Feedback>}
         {!state.unconfirmed && <RecoveryForm {...{ flow, state, screen, online, Action, Feedback }} />}
-        <Action label={screen === 'change' && !state.unconfirmed ? 'Về Cài đặt' : 'Về Đăng nhập'}
-          secondary disabled={screen === 'change' && Boolean(state.pending)} onPress={flow.back} />
       </View>
     </>
   );
@@ -64,10 +64,12 @@ function RecoveryForm({ flow, state, screen, online, Action, Feedback }: {
   Action: ComponentType<ActionProps>;
   Feedback: ComponentType<FeedbackProps>;
 }) {
-  const [values, setValues] = useState<Partial<Record<Field, string>>>({});
+  const [values, setValues] = useState<Partial<Record<Field, string>>>({ phone: state.phone });
   const [otp, setOtp] = useState<{ value: string; version?: number }>({ value: '' });
   const [gender, setGender] = useState<Gender>();
   const otpValue = otp.version === state.codeVersion ? otp.value : '';
+  useScreenPanel({ dirty: Boolean(otpValue || gender || Object.entries(values).some(([field, value]) =>
+    value && (field !== 'phone' || value !== state.phone))) });
   const value = (field: Field) => values[field] ?? '';
   const busy = Boolean(state.pending);
   const disabled = busy || !online;
@@ -148,11 +150,11 @@ function RecoveryForm({ flow, state, screen, online, Action, Feedback }: {
 }
 
 const styles = StyleSheet.create({
-  title: { color: '#102A25', fontSize: 36, fontWeight: '800' },
-  card: { backgroundColor: '#FFFFFF', borderRadius: 20, padding: 20, gap: 16, borderWidth: 1, borderColor: '#D5E5DD' },
+  title: { color: colors.ink, fontSize: 36, fontWeight: '800' },
+  card: { backgroundColor: colors.surface, borderRadius: 20, padding: 20, gap: 16, borderWidth: 1, borderColor: colors.divider },
   field: { gap: 6 },
-  label: { color: '#102A25', fontSize: 16, fontWeight: '600' },
-  input: { color: '#102A25', borderColor: '#B6CCC3', borderWidth: 1, borderRadius: 10, minHeight: 52,
+  label: { color: colors.ink, fontSize: 16, fontWeight: '600' },
+  input: { color: colors.ink, borderColor: colors.border, borderWidth: 1, borderRadius: 10, minHeight: 52,
     paddingHorizontal: 12, fontSize: 17 },
-  invalid: { borderColor: '#A12430' },
+  invalid: { borderColor: colors.error },
 });

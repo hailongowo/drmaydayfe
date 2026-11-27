@@ -1,3 +1,5 @@
+import { colors } from '../ui/theme';
+import { useRememberedState, useScreenPanel } from '../ui/screenNavigation';
 import { useState, useSyncExternalStore } from 'react';
 import type { ComponentType, ReactNode } from 'react';
 import { ActivityIndicator, StyleSheet, Text, TextInput, View } from 'react-native';
@@ -76,10 +78,9 @@ function Field({
 }
 
 export function MedicalRecordsScreen({
-  feature, home, openEncounters, openExam, openDynamicForms, openClinicalHistory, openDiagnoses, openDailyScores, openLabs, openPrescriptions, openAttachments, openLesionTracking, Action, Feedback,
+  feature, openEncounters, openExam, openDynamicForms, openClinicalHistory, openDiagnoses, openDailyScores, openLabs, openPrescriptions, openAttachments, openLesionTracking, Action, Feedback,
 }: {
   feature: MedicalRecordsFeature;
-  home: () => void;
   openEncounters?: (recordId: string, label?: string) => void;
   openExam?: (examId: string, recordId?: string) => void;
   openDynamicForms?: (recordId: string, templateId?: string, label?: string, recordStatus?: string) => void;
@@ -117,6 +118,24 @@ export function MedicalRecordsScreen({
   const [classifyAnswers, setClassifyAnswers] = useState<Record<string, string>>({});
 
   const isStaff = canListRecords(state.role);
+  const [historyFrom, setHistoryFrom] = useRememberedState<string | undefined>('history-from', undefined);
+  const [detailFrom, setDetailFrom] = useRememberedState<string | undefined>('detail-from', undefined);
+  const closePanel = () => {
+    if (confirmDelete) setConfirmDelete(false);
+    else if (editing) setEditing(false);
+    else if (creating) setCreating(false);
+    else if (state.view === 'detail' && detailFrom) { void feature.loadHistory(detailFrom); setDetailFrom(undefined); }
+    else if (state.view === 'history' && historyFrom) { void feature.openDetail(historyFrom); setHistoryFrom(undefined); }
+    else if (state.view === 'history' && state.selectedExam) feature.clearSelectedExam();
+    else if (state.view === 'detail') feature.closeDetail();
+    else if (isStaff) feature.openList();
+  };
+  const hasPanel = Boolean(creating || editing || confirmDelete || state.selectedExam ||
+    (state.view !== 'list' && (isStaff || state.view !== 'history')));
+  useScreenPanel({ id: `${state.view}/${state.detailRecordId ?? ''}${creating ? '/new' : ''}`,
+    busy: state.busy, detail: hasPanel, back: hasPanel ? closePanel : undefined,
+    dirty: Boolean(!confirmDelete && (creating || editing || (state.view === 'classify' && Object.keys(classifyAnswers).length))),
+  });
   const canWrite = canCreateOrEditRecord(state.role);
   const canDelete = canDeleteRecord(state.role);
   const canAccept = canAcceptRecord(state.role, state.source);
@@ -150,7 +169,6 @@ export function MedicalRecordsScreen({
         {isStaff ? 'Hồ sơ bệnh án' : 'Lịch sử hồ sơ'}
       </Text>
       <View style={styles.row}>
-        <Action label="Về trang chủ" secondary onPress={home} />
         {isStaff && state.view !== 'list' && (
           <Action label="Danh sách hồ sơ" secondary onPress={() => { setEditing(false); setConfirmDelete(false); feature.openList(); }} />
         )}
@@ -233,7 +251,7 @@ export function MedicalRecordsScreen({
                     {`${record.hoTen ?? `Người bệnh #${record.patientId}`} · ${statusLabels[record.trangThai]}`}
                   </Text>
                   <View style={styles.row}>
-                    <Action label="Chi tiết" secondary onPress={() => void feature.openDetail(record.recordId)} />
+                    <Action label="Chi tiết" secondary onPress={() => { setDetailFrom(undefined); void feature.openDetail(record.recordId); }} />
                     <Action label="Lịch sử phiên" secondary onPress={() => void feature.loadHistory(record.patientId)} />
                   </View>
                 </View>
@@ -372,7 +390,7 @@ export function MedicalRecordsScreen({
 
               <View style={styles.row}>
                 <Action label="Lịch sử phiên khám" secondary
-                  onPress={() => void feature.loadHistory(state.detail!.record.patientId)} />
+                  onPress={() => { setHistoryFrom(state.detail!.record.recordId); void feature.loadHistory(state.detail!.record.patientId); }} />
                 {openEncounters && (
                   <Action label="Phiên khám · QA"
                     onPress={() => openEncounters(
@@ -491,7 +509,6 @@ export function MedicalRecordsScreen({
               )}
             </>
           )}
-          <Action label="Quay lại" secondary onPress={() => { setEditing(false); setConfirmDelete(false); feature.closeDetail(); }} />
         </View>
       )}
 
@@ -547,7 +564,10 @@ export function MedicalRecordsScreen({
                     origin: 'records',
                   })} />
                 )}
-                <Action label="Mở hồ sơ" secondary onPress={() => void feature.openDetail(item.recordId)} />
+                <Action label="Mở hồ sơ" secondary onPress={() => {
+                  setDetailFrom(state.historyPatientId);
+                  void feature.openDetail(item.recordId);
+                }} />
               </View>
             </View>
           ))}
@@ -609,14 +629,14 @@ export function MedicalRecordsScreen({
 }
 
 const styles = StyleSheet.create({
-  title: { fontSize: 25, fontWeight: '700', color: '#102A25' },
-  subtitle: { fontSize: 18, fontWeight: '700', color: '#102A25' },
-  card: { padding: 14, gap: 10, borderRadius: 14, backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#D5E5DD' },
-  item: { padding: 10, gap: 6, borderRadius: 10, backgroundColor: '#F5FAF7', borderWidth: 1, borderColor: '#D5E5DD' },
-  itemTitle: { fontSize: 15, fontWeight: '700', color: '#102A25' },
+  title: { fontSize: 25, fontWeight: '700', color: colors.ink },
+  subtitle: { fontSize: 18, fontWeight: '700', color: colors.ink },
+  card: { padding: 14, gap: 10, borderRadius: 14, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.divider },
+  item: { padding: 10, gap: 6, borderRadius: 10, backgroundColor: colors.item, borderWidth: 1, borderColor: colors.divider },
+  itemTitle: { fontSize: 15, fontWeight: '700', color: colors.ink },
   field: { gap: 4 },
   row: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  label: { color: '#405D56', fontSize: 14 },
-  input: { borderColor: '#B6CCC3', borderWidth: 1, borderRadius: 8, padding: 9, minHeight: 44, color: '#102A25' },
+  label: { color: colors.muted, fontSize: 14 },
+  input: { borderColor: colors.border, borderWidth: 1, borderRadius: 8, padding: 9, minHeight: 48, color: colors.ink },
   multiline: { minHeight: 76, textAlignVertical: 'top' },
 });

@@ -521,3 +521,67 @@ test('mock transport supports slow abort and connection loss before or after sub
   await assert.rejects(new MockDataSource('offline-before').login(credentials, signal), { issue: 'offline' });
   await assert.rejects(new MockDataSource('offline-after').login(credentials, signal), { issue: 'network' });
 });
+
+test('Back restores the previous entry even when two entries use the same screen', async () => {
+  const { auth } = environment();
+  await auth.start();
+  await auth.login(credentials);
+  const home = auth.getSnapshot().navigationKey;
+  let selected = 'first';
+  auth.bindNavigationContext((route) => {
+    if (route !== 'settings') return;
+    const previous = selected;
+    return { restore: () => { selected = previous; } };
+  });
+  auth.open('settings');
+  const first = auth.getSnapshot().navigationKey;
+  auth.openContext('settings', () => { selected = 'second'; });
+  assert.notEqual(auth.getSnapshot().navigationKey, first);
+  assert.equal(selected, 'second');
+  assert.equal(auth.back(), true);
+  assert.equal(auth.getSnapshot().navigationKey, first);
+  assert.equal(selected, 'first');
+  assert.equal(auth.back(), true);
+  assert.equal(auth.getSnapshot().navigationKey, home);
+  assert.equal(auth.back(), false);
+});
+
+test('a deferred navigation loses its scope after logout and a new login', async () => {
+  const { auth } = environment();
+  await auth.start();
+  await auth.login(credentials);
+  auth.open('settings');
+  let confirm;
+  let prepared = false;
+  const unbind = auth.bindNavigationGuard((continueNavigation) => {
+    confirm = continueNavigation;
+    return false;
+  });
+  auth.openContext('change-password', () => { prepared = true; });
+  assert.equal(auth.getSnapshot().route, 'settings');
+  assert.equal(prepared, false);
+  await auth.logout();
+  assert.equal(auth.back(), false);
+  unbind();
+  await auth.login(credentials);
+  confirm();
+  assert.equal(auth.getSnapshot().route, 'home');
+  assert.equal(prepared, false);
+  assert.equal(auth.navigationKeys().length, 1);
+});
+
+test('in-app links return to their origin and a tab switch resets to Home', async () => {
+  const { auth } = environment();
+  await auth.start();
+  await auth.login(credentials);
+  auth.open('settings');
+  auth.openLink('drmayday://admin-rbac');
+  assert.equal(auth.getSnapshot().route, 'settings');
+  auth.open('change-password');
+  assert.equal(auth.back(), true);
+  assert.equal(auth.getSnapshot().route, 'settings');
+  auth.open('change-password');
+  auth.openRoot('settings');
+  assert.equal(auth.back(), true);
+  assert.equal(auth.getSnapshot().route, 'home');
+});

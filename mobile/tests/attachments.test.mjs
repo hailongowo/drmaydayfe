@@ -421,6 +421,7 @@ test('F19 encrypted cache TTL, offline read, and offline logout wipe cache/temp 
   const storage = encryptedStorage();
   const tempStore = new MemoryTempMediaStore();
   let sessionRaw = null;
+  let opening;
   const h = createHarness({ storage, tempStore });
   const sessionStore = new SecureSessionStore(
     {
@@ -446,7 +447,7 @@ test('F19 encrypted cache TTL, offline read, and offline logout wipe cache/temp 
       createKey: async () => secret,
       activate: (access, key, online) => h.feature.activate(access, key, online),
       setOnline: (online) => h.feature.setOnline(online),
-      open: (target) => h.feature.open(target),
+      open: (target) => { opening = h.feature.open(target); return opening; },
       leave: () => h.feature.leave(),
       refresh: () => h.feature.refresh(),
       stop: () => h.feature.stop(),
@@ -464,7 +465,7 @@ test('F19 encrypted cache TTL, offline read, and offline logout wipe cache/temp 
   // Patient login -> open via deep link, stage a temp file, verify cache + offline read
   await auth.login({ phone: '0900000041', password: mockPassword });
   auth.openLink('drmayday://attachments?recordId=63&answerId=ans-1');
-  await new Promise((r) => setTimeout(r, 20));
+  await opening;
   assert.equal(auth.getSnapshot().route, 'attachments');
   assert.ok(storage.stored);
   assert.equal(await h.feature.stageFiles(createQaSampleFiles(1)), true);

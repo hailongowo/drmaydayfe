@@ -1,4 +1,6 @@
-import { useSyncExternalStore } from 'react';
+import { colors } from '../ui/theme';
+import { useRememberedState, useScreenPanel } from '../ui/screenNavigation';
+import { useRef, useSyncExternalStore } from 'react';
 import type { ComponentType, ReactNode } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { canEditSection } from '../dynamic-forms/contracts';
@@ -44,17 +46,60 @@ function Choice({
 }
 
 export function PatientIntakeScreen({
-  feature, home, openHistory, openAttachments, Action, Feedback,
+  feature, openHistory, openAttachments, scrollToField, Action, Feedback,
 }: {
   feature: PatientIntakeFeature;
-  home: () => void;
   openHistory?: () => void;
   openAttachments?: (recordId: string, answerId: string, optionValue: string) => void;
+  scrollToField: (field: View) => void;
   Action: Action;
   Feedback: Feedback;
 }) {
   const state = useSyncExternalStore(feature.subscribe, feature.getSnapshot);
   const editable = state.recordStatus !== 'completed' && state.recordStatus !== 'cancelled';
+
+  const sections = state.template.sections;
+  const visibleIds = feature.getVisibleQuestionIds();
+  const visibleSections = sections.filter((section) => section.questions.some((q) => visibleIds.has(q.questionId)));
+  const [enteredFromTriage] = useRememberedState('intake-handoff', state.view === 'fill' && state.prefilledFromTriage);
+  const [sectionId, setSectionId] = useRememberedState<string | undefined>('intake-section', undefined);
+  const index = Math.max(0, visibleSections.findIndex((section) => section.sectionId === sectionId));
+  const section = visibleSections[index];
+  const moveTo = (next: number) => setSectionId(visibleSections[next]?.sectionId);
+  useScreenPanel({
+    id: state.view === 'fill' ? `fill/${section?.sectionId}` : state.view,
+    busy: state.busy,
+    detail: state.view !== 'select',
+    back: state.view === 'select' || (enteredFromTriage && state.view === 'fill' && index === 0) ? undefined : () => {
+      if (state.view === 'review') feature.backToFill();
+      else if (state.view === 'fill' && index > 0) moveTo(index - 1);
+      else { setSectionId(undefined); feature.backToSelect(); }
+    },
+  });
+
+  const missingField = useRef<View>(null);
+  const requestedField = useRef<string | undefined>(undefined);
+  const scrollToMissing = () => {
+    const field = missingField.current;
+    if (!field) return;
+    requestAnimationFrame(() => {
+      if (field === missingField.current) {
+        scrollToField(field);
+        requestedField.current = undefined;
+      }
+    });
+  };
+
+  function review() {
+    if (feature.goToReview()) return;
+    const missing = feature.getSnapshot().missingRequiredIds[0];
+    const first = visibleSections.find((item) => item.questions.some((q) => q.questionId === missing));
+    if (first && missing) {
+      requestedField.current = missing;
+      setSectionId(first.sectionId);
+      if (first.sectionId === section?.sectionId) scrollToMissing();
+    }
+  }
 
   const renderQuestion = (question: IntakeQuestion, sectionEditable: boolean) => {
     const entry = state.formAnswers[question.questionId];
@@ -231,7 +276,6 @@ export function PatientIntakeScreen({
         ))}
 
         {openHistory && <Action label="Mở lịch sử hồ sơ (F07)" secondary onPress={openHistory} />}
-        <Action label="Về trang chủ" secondary onPress={home} />
       </View>
     );
   }
@@ -276,13 +320,11 @@ export function PatientIntakeScreen({
           <Feedback>{`Xác nhận lúc ${new Date(state.confirmedAnswers.fetchedAt).toLocaleString('vi-VN')}`}</Feedback>
         )}
         {openHistory && <Action label="Xem lịch sử hồ sơ (F07)" onPress={openHistory} />}
-        <Action label="Chọn hồ sơ khác" secondary onPress={() => feature.backToSelect()} />
-        <Action label="Về trang chủ" secondary onPress={home} />
+        <Action label="Chọn hồ sơ khác" secondary onPress={() => { setSectionId(undefined); feature.backToSelect(); }} />
       </View>
     );
   }
 
-  const visibleIds = feature.getVisibleQuestionIds();
   return (
     <View style={styles.card}>
       <Text accessibilityRole="header" style={styles.title}>{state.template.name}</Text>
@@ -305,7 +347,7 @@ export function PatientIntakeScreen({
       {state.draft && (
         <Feedback>{`Nháp trên máy · lưu lúc ${new Date(state.draft.savedAt).toLocaleString('vi-VN')}`}</Feedback>
       )}
-      {state.answersReading && <ActivityIndicator accessibilityLabel="Đang tải câu trả lời" color="#075A47" />}
+      {state.answersReading && <ActivityIndicator accessibilityLabel="Đang tải câu trả lời" color={colors.accent} />}
       {state.answersIssue && <Feedback error>{intakeIssueMessage(state.answersIssue)}</Feedback>}
       {state.answersIssue && state.online && state.recordId && (
         <Action label="Thử tải lại" secondary onPress={() => void feature.loadRecordAnswers(state.recordId!, true)} />
@@ -313,55 +355,63 @@ export function PatientIntakeScreen({
       {state.notice && <Feedback>{state.notice}</Feedback>}
       {!editable && <Feedback>Hồ sơ đã đóng, chỉ có thể xem lại.</Feedback>}
 
-      {state.template.sections.map((section) => {
-        const visibleQuestions = section.questions.filter((q) => visibleIds.has(q.questionId));
-        if (visibleQuestions.length === 0) return null;
-        const sectionEditable = canEditSection(state.role, section.filledBy, state.recordStatus);
-        return (
-          <View key={section.sectionId} style={styles.sectionBox}>
-            <Text style={styles.heading}>{section.title}</Text>
-            {visibleQuestions.map((q) => renderQuestion(q, sectionEditable))}
-          </View>
-        );
-      })}
+      {section && <View style={styles.sectionBox}>
+        <Text style={styles.progress} accessibilityLiveRegion="polite">{`Phần ${index + 1} / ${visibleSections.length}`}</Text>
+        <View style={styles.progressTrack} aria-hidden>
+          <View style={[styles.progressFill, { width: `${((index + 1) / visibleSections.length) * 100}%` }]} />
+        </View>
+        <Text accessibilityRole="header" style={styles.heading}>{section.title}</Text>
+        {section.questions.filter((q) => visibleIds.has(q.questionId)).map((q) => {
+          const control = renderQuestion(q, canEditSection(state.role, section.filledBy, state.recordStatus));
+          if (q.questionId !== state.missingRequiredIds[0]) return control;
+          return <View key={q.questionId} ref={missingField} collapsable={false}
+            onLayout={() => { if (requestedField.current === q.questionId) scrollToMissing(); }}>
+            {control}
+          </View>;
+        })}
+      </View>}
 
       {state.errorMessage && <Feedback error>{state.errorMessage}</Feedback>}
       {state.unconfirmedSave ? (
         <Action label="Đối soát trạng thái" pending={state.busy} onPress={() => void feature.reconcileUnconfirmed()} />
+      ) : index + 1 < visibleSections.length ? (
+        <Action label="Phần tiếp theo" disabled={state.busy} onPress={() => moveTo(index + 1)} />
       ) : editable ? (
-        <Action label="Xem lại trước khi gửi" disabled={Boolean(state.busy)} onPress={() => feature.goToReview()} />
+        <Action label="Xem lại trước khi gửi" disabled={state.busy} onPress={review} />
       ) : null}
-      <Action label="Chọn hồ sơ khác" secondary disabled={Boolean(state.busy)} onPress={() => feature.backToSelect()} />
-      <Action label="Về trang chủ" secondary disabled={Boolean(state.busy)} onPress={home} />
+      <Action label="Chọn hồ sơ khác" secondary disabled={Boolean(state.busy)} onPress={() => { setSectionId(undefined); feature.backToSelect(); }} />
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  card: { backgroundColor: '#FFFFFF', borderRadius: 20, padding: 20, gap: 14, borderWidth: 1, borderColor: '#D5E5DD' },
-  title: { color: '#102A25', fontSize: 26, fontWeight: '800' },
-  heading: { color: '#075A47', fontSize: 18, fontWeight: '700' },
-  body: { color: '#102A25', fontSize: 15 },
-  muted: { color: '#405D56', fontSize: 14 },
+  progress: { color: '#20558A', fontSize: 14, fontWeight: '700' },
+  progressTrack: { backgroundColor: '#DCEAFF', borderRadius: 3, height: 5 },
+  progressFill: { backgroundColor: '#20558A', borderRadius: 3, height: 5 },
+  card: { backgroundColor: colors.surface, borderRadius: 20, padding: 20, gap: 14, borderWidth: 1, borderColor: colors.divider },
+  title: { color: colors.ink, fontSize: 26, fontWeight: '800' },
+  heading: { color: colors.accent, fontSize: 18, fontWeight: '700' },
+  body: { color: colors.ink, fontSize: 15 },
+  muted: { color: colors.muted, fontSize: 14 },
   badge: {
     color: '#7A4600', backgroundColor: '#FFF3D6', borderColor: '#E5B95C', borderWidth: 1,
     paddingVertical: 4, paddingHorizontal: 8, borderRadius: 6, fontSize: 13, fontWeight: '600',
   },
-  sectionBox: { gap: 10, paddingTop: 8, borderTopWidth: 1, borderTopColor: '#D5E5DD' },
+  sectionBox: { gap: 10, paddingTop: 8, borderTopWidth: 1, borderTopColor: colors.divider },
   questionBox: { gap: 6, padding: 10, borderRadius: 10, backgroundColor: '#F7FBF9', borderWidth: 1, borderColor: '#DCEAE3' },
-  invalidBox: { borderColor: '#A12430', backgroundColor: '#FDF4F5' },
-  questionLabel: { color: '#102A25', fontSize: 15, fontWeight: '600' },
+  invalidBox: { borderColor: colors.error, backgroundColor: '#FDF4F5' },
+  questionLabel: { color: colors.ink, fontSize: 15, fontWeight: '600' },
   systemCard: { gap: 6, padding: 12, borderRadius: 10, backgroundColor: '#EEF6F2', borderWidth: 1, borderColor: '#9BC4B4' },
-  systemTitle: { color: '#075A47', fontSize: 15, fontWeight: '700' },
-  choice: { backgroundColor: '#FFFFFF', borderColor: '#B6CCC3', borderWidth: 1, borderRadius: 8, padding: 10, minHeight: 44, justifyContent: 'center' },
-  checked: { backgroundColor: '#D7EDE3', borderColor: '#075A47' },
-  choiceText: { color: '#102A25', fontSize: 15 },
+  systemTitle: { color: colors.accent, fontSize: 15, fontWeight: '700' },
+  choice: { backgroundColor: colors.surface, borderColor: colors.border, borderWidth: 1, borderRadius: 8, padding: 10, minHeight: 48, justifyContent: 'center' },
+  checked: { backgroundColor: '#D7EDE3', borderColor: colors.accent },
+  choiceText: { color: colors.ink, fontSize: 15 },
   dim: { opacity: 0.6 },
-  input: { backgroundColor: '#FFFFFF', color: '#102A25', borderColor: '#B6CCC3', borderWidth: 1, borderRadius: 8, minHeight: 46, paddingHorizontal: 10, fontSize: 15 },
+  input: { backgroundColor: colors.surface, color: colors.ink, borderColor: colors.border, borderWidth: 1, borderRadius: 8, minHeight: 48, paddingHorizontal: 10, fontSize: 15 },
   textarea: { minHeight: 84, textAlignVertical: 'top', paddingVertical: 8 },
-  invalid: { borderColor: '#A12430' },
-  matrixRow: { gap: 6, padding: 8, borderRadius: 8, backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#D5E5DD' },
-  matrixTitle: { color: '#075A47', fontSize: 14, fontWeight: '700' },
+  invalid: { borderColor: colors.error },
+  matrixRow: { gap: 6, padding: 8, borderRadius: 8, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.divider },
+  matrixTitle: { color: colors.accent, fontSize: 14, fontWeight: '700' },
   field: { gap: 4 },
   row: { gap: 8 },
   recordItem: { gap: 8, padding: 12, borderRadius: 10, backgroundColor: '#F7FBF9', borderWidth: 1, borderColor: '#DCEAE3' },

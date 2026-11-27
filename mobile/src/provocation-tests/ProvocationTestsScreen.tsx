@@ -1,3 +1,4 @@
+import { useScreenPanel } from '../ui/screenNavigation';
 import { useState, useSyncExternalStore } from 'react';
 import type { ComponentType, ReactNode } from 'react';
 import { ActivityIndicator, Alert, StyleSheet, Text, TextInput, View } from 'react-native';
@@ -168,15 +169,15 @@ function Catalog({ feature, items, locked, Action }: {
   </>;
 }
 
-export function ProvocationTestsScreen({ feature, back, Action, Feedback }: Controls & {
-  feature: ProvocationFeature; back(): void;
+export function ProvocationTestsScreen({ feature, Action, Feedback }: Controls & {
+  feature: ProvocationFeature;
 }) {
   const state = useSyncExternalStore(feature.subscribe, feature.getSnapshot);
+  useScreenPanel({ busy: Boolean(state.writing) });
   const { target, online, catalog, catalogAt, result, resultAt, verified, uncertain, loading, writing, form } = state;
   const locked = !online || uncertain || loading || writing;
   const fetchedAt = target ? verified && resultAt : catalogAt;
   return <View style={styles.screen}>
-    <Action label={target ? 'Về phiên khám' : 'Về trang chủ'} onPress={back} secondary />
     <Text style={styles.title}>{target ? 'Nghiệm pháp kích thích · QA' : 'Danh mục nghiệm pháp · QA'}</Text>
     {target && verified && <Text style={styles.label}>{`Phiên mạn #${target.examId} · Hồ sơ #${target.recordId}`}</Text>}
     {fetchedAt ? <Feedback>{`${online ? 'Tải lần cuối' : 'Đang xem bản đã lưu'} · ${new Date(fetchedAt).toLocaleString('vi-VN')}`}</Feedback> : null}
@@ -216,6 +217,6 @@ const styles = StyleSheet.create({
   label: { fontSize: 15, color: '#244341' },
   field: { gap: 5 },
   choices: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  input: { minHeight: 44, paddingHorizontal: 10, borderColor: '#8fa8a5', borderWidth: 1, borderRadius: 8, color: '#133330' },
+  input: { minHeight: 48, paddingHorizontal: 10, borderColor: '#8fa8a5', borderWidth: 1, borderRadius: 8, color: '#133330' },
   invalid: { borderColor: '#9e2824', borderWidth: 2 },
 });

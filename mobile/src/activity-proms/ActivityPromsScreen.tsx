@@ -1,3 +1,4 @@
+import { useScreenPanel } from '../ui/screenNavigation';
 import { ActivityIndicator, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSyncExternalStore } from 'react';
 import type { ComponentType, ReactNode } from 'react';
@@ -27,9 +28,8 @@ const proms: readonly (readonly [PromsField, string])[] = [
 ];
 const display = (value: number | string | null | undefined) => value == null ? '—' : String(value);
 
-export function ActivityPromsScreen({ feature, back, Action, Feedback }: {
+export function ActivityPromsScreen({ feature, Action, Feedback }: {
   feature: ActivityFeature;
-  back: () => void;
   Action: ComponentType<ActionProps>;
   Feedback: ComponentType<{ error?: boolean; children: ReactNode }>;
 }) {
@@ -41,6 +41,7 @@ export function ActivityPromsScreen({ feature, back, Action, Feedback }: {
   const confirmedProms = promsResult?.value && !('assessor' in promsResult.value) ? promsResult.value : undefined;
   const writer = canWrite(state.role);
   const editDisabled = Boolean(state.busy);
+  useScreenPanel({ busy: editDisabled });
   const saveDisabled = !state.online || state.loading || editDisabled;
   const field = (kind: Kind, key: Exclude<keyof Draft, 'du_du_lieu_7_ngay'>, label: string, confirmed?: string | number | null, accessibilityLabel = label) => {
     const editing = writer && Boolean(entry?.results[kind]);
@@ -80,7 +81,6 @@ export function ActivityPromsScreen({ feature, back, Action, Feedback }: {
     <Text accessibilityRole="header" style={styles.title}>Hoạt động bệnh và PROMs · QA</Text>
     {state.target && <Text>{`Hồ sơ #${state.target.recordId} · Phiên #${state.target.examId}`}</Text>}
     <View style={styles.actions}>
-      <Action label="Về chi tiết lần khám" onPress={back} secondary />
       <Action label="Tải lại" onPress={() => void feature.refresh(true)} disabled={saveDisabled} secondary />
     </View>
     {state.loading && <ActivityIndicator accessibilityLabel="Đang tải kết quả" />}
@@ -153,5 +153,5 @@ const styles = StyleSheet.create({
   group: { gap: 6, paddingTop: 6 },
   field: { gap: 3, paddingVertical: 3 },
   label: { color: '#40536a' },
-  input: { borderWidth: 1, borderColor: '#8596a3', borderRadius: 8, minHeight: 44, paddingHorizontal: 10, color: '#172638' },
+  input: { borderWidth: 1, borderColor: '#8596a3', borderRadius: 8, minHeight: 48, paddingHorizontal: 10, color: '#172638' },
 });

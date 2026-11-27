@@ -1,3 +1,5 @@
+import { colors } from '../ui/theme';
+import { useScreenPanel } from '../ui/screenNavigation';
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import type { ComponentType, ReactNode } from 'react';
 import { ActivityIndicator, StyleSheet, Text, TextInput, View } from 'react-native';
@@ -187,16 +189,16 @@ function RowEditor({
 }
 
 export function LesionDetailsScreen({
-  feature, home, openEncounters, openExamFindings, Action, Feedback,
+  feature, openEncounters, openExamFindings, Action, Feedback,
 }: {
   feature: LesionDetailsFeature;
-  home: () => void;
   openEncounters?: () => void;
   openExamFindings?: (examId: string, subtype: LesionSubtype, label?: string) => void;
   Action: ComponentType<ActionProps>;
   Feedback: ComponentType<{ children: ReactNode; error?: boolean }>;
 }) {
   const state = useSyncExternalStore(feature.subscribe, feature.getSnapshot);
+  useScreenPanel({ busy: Boolean(state.submitting) });
   const canView = canViewLesionDetails(state.role);
   const canEdit = canEditLesionDetails(state.role);
   const canAdminCatalog = state.source === 'mock' && canManageWhealCatalog(state.role);
@@ -273,7 +275,6 @@ export function LesionDetailsScreen({
       </Text>
 
       <View style={styles.row}>
-        <Action label="Về trang chủ" secondary onPress={home} />
         {openEncounters && <Action label="Phiên khám (F08)" secondary onPress={openEncounters} />}
         {openExamFindings && canEdit && (
           <Action
@@ -530,20 +531,20 @@ export function LesionDetailsScreen({
 }
 
 const styles = StyleSheet.create({
-  title: { color: '#102A25', fontSize: 30, fontWeight: '800' },
-  subtitle: { color: '#102A25', fontSize: 18, fontWeight: '700' },
-  card: { backgroundColor: '#FFFFFF', borderRadius: 20, padding: 18, gap: 12, borderWidth: 1, borderColor: '#D5E5DD' },
-  item: { backgroundColor: '#F5FAF7', borderRadius: 12, padding: 12, gap: 8, borderWidth: 1, borderColor: '#D5E5DD' },
-  itemTitle: { color: '#102A25', fontSize: 15, fontWeight: '700' },
+  title: { color: colors.ink, fontSize: 30, fontWeight: '800' },
+  subtitle: { color: colors.ink, fontSize: 18, fontWeight: '700' },
+  card: { backgroundColor: colors.surface, borderRadius: 20, padding: 18, gap: 12, borderWidth: 1, borderColor: colors.divider },
+  item: { backgroundColor: colors.item, borderRadius: 12, padding: 12, gap: 8, borderWidth: 1, borderColor: colors.divider },
+  itemTitle: { color: colors.ink, fontSize: 15, fontWeight: '700' },
   row: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   field: { gap: 4 },
-  label: { color: '#102A25', fontSize: 14, fontWeight: '600' },
-  body: { color: '#405D56', fontSize: 14 },
+  label: { color: colors.ink, fontSize: 14, fontWeight: '600' },
+  body: { color: colors.muted, fontSize: 14 },
   input: {
-    color: '#102A25', borderColor: '#B6CCC3', borderWidth: 1, borderRadius: 10,
-    minHeight: 44, paddingHorizontal: 12, fontSize: 15,
+    color: colors.ink, borderColor: colors.border, borderWidth: 1, borderRadius: 10,
+    minHeight: 48, paddingHorizontal: 12, fontSize: 15,
   },
   multiline: { minHeight: 72, textAlignVertical: 'top', paddingVertical: 8 },
-  invalid: { borderColor: '#A12430' },
-  error: { color: '#A12430', fontSize: 14 },
+  invalid: { borderColor: colors.error },
+  error: { color: colors.error, fontSize: 14 },
 });

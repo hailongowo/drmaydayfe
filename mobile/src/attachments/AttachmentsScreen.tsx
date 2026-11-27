@@ -1,3 +1,5 @@
+import { colors } from '../ui/theme';
+import { useScreenPanel } from '../ui/screenNavigation';
 import { useState, useSyncExternalStore } from 'react';
 import type { ComponentType, ReactNode } from 'react';
 import { ActivityIndicator, StyleSheet, Text, TextInput, View } from 'react-native';
@@ -31,13 +33,11 @@ const batchStatusLabels = {
 
 export function AttachmentsScreen({
   feature,
-  back,
   openLesionTracking,
   Action,
   Feedback,
 }: {
   feature: AttachmentsFeature;
-  back: () => void;
   openLesionTracking?: (recordId: string, attachmentId: string) => void;
   Action: ComponentType<ActionProps>;
   Feedback: ComponentType<FeedbackProps>;
@@ -48,6 +48,7 @@ export function AttachmentsScreen({
   const [optionInput, setOptionInput] = useState(state.optionValue);
 
   const busy = Boolean(state.busy);
+  useScreenPanel({ busy, dirty: state.batch.length > 0 && state.batch.some((item) => !item.attachmentId) });
   const writeBlocked = busy || !state.online;
   const hasQueued = state.batch.some((item) => item.status === 'queued');
   const hasFailed = state.batch.some((item) => item.status === 'failed');
@@ -58,7 +59,6 @@ export function AttachmentsScreen({
       <Text accessibilityRole="header" style={styles.title}>Kho ảnh · QA</Text>
 
       <View style={styles.row}>
-        <Action label="Quay lại" secondary onPress={back} />
         <Action label="Tải lại" secondary disabled={busy || !state.online}
           onPress={() => void feature.refresh(true)} />
       </View>
@@ -116,7 +116,7 @@ export function AttachmentsScreen({
       {state.fetchedAt && (
         <Feedback>{`Tải lúc ${new Date(state.fetchedAt).toLocaleString('vi-VN')}`}</Feedback>
       )}
-      {state.loading && <ActivityIndicator accessibilityLabel="Đang tải kho ảnh" color="#075A47" />}
+      {state.loading && <ActivityIndicator accessibilityLabel="Đang tải kho ảnh" color={colors.accent} />}
       {state.issue && <Feedback error>{attachmentIssueMessages[state.issue]}</Feedback>}
       {state.notice && <Feedback>{state.notice}</Feedback>}
 
@@ -305,15 +305,15 @@ export function AttachmentsScreen({
 }
 
 const styles = StyleSheet.create({
-  title: { color: '#102A25', fontSize: 30, fontWeight: '800' },
-  sectionTitle: { color: '#102A25', fontSize: 18, fontWeight: '700' },
+  title: { color: colors.ink, fontSize: 30, fontWeight: '800' },
+  sectionTitle: { color: colors.ink, fontSize: 18, fontWeight: '700' },
   card: {
-    backgroundColor: '#FFFFFF',
+    backgroundColor: colors.surface,
     borderRadius: 16,
     padding: 16,
     gap: 12,
     borderWidth: 1,
-    borderColor: '#D5E5DD',
+    borderColor: colors.divider,
   },
   list: { gap: 10 },
   item: {
@@ -322,21 +322,21 @@ const styles = StyleSheet.create({
     padding: 12,
     gap: 8,
     borderWidth: 1,
-    borderColor: '#D5E5DD',
+    borderColor: colors.divider,
   },
-  itemTitle: { color: '#102A25', fontSize: 16, fontWeight: '700' },
-  label: { color: '#102A25', fontSize: 15, fontWeight: '600' },
-  meta: { color: '#405D56', fontSize: 14 },
+  itemTitle: { color: colors.ink, fontSize: 16, fontWeight: '700' },
+  label: { color: colors.ink, fontSize: 15, fontWeight: '600' },
+  meta: { color: colors.muted, fontSize: 14 },
   field: { gap: 6 },
   input: {
-    color: '#102A25',
-    borderColor: '#B6CCC3',
+    color: colors.ink,
+    borderColor: colors.border,
     borderWidth: 1,
     borderRadius: 10,
-    minHeight: 44,
+    minHeight: 48,
     paddingHorizontal: 12,
     fontSize: 16,
-    backgroundColor: '#FFFFFF',
+    backgroundColor: colors.surface,
   },
   row: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
 });

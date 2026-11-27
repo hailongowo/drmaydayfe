@@ -1,3 +1,5 @@
+import { colors } from '../ui/theme';
+import { useScreenPanel } from '../ui/screenNavigation';
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import type { ComponentType, ReactNode } from 'react';
 import { ActivityIndicator, StyleSheet, Text, TextInput, View } from 'react-native';
@@ -99,15 +101,15 @@ function VitalSignRow({ entry }: { entry: VitalSignEntry }) {
 }
 
 export function VitalSignsScreen({
-  feature, home, openEncounters, Action, Feedback,
+  feature, openEncounters, Action, Feedback,
 }: {
   feature: VitalSignsFeature;
-  home: () => void;
   openEncounters?: () => void;
   Action: ComponentType<ActionProps>;
   Feedback: ComponentType<{ children: ReactNode; error?: boolean }>;
 }) {
   const state = useSyncExternalStore(feature.subscribe, feature.getSnapshot);
+  useScreenPanel({ busy: Boolean(state.submitting) });
   const canWrite = canAddVitalSigns(state.role);
   const writeBlocked = !state.online || state.submitting;
 
@@ -133,7 +135,6 @@ export function VitalSignsScreen({
       </Text>
 
       <View style={styles.row}>
-        <Action label="Về trang chủ" secondary onPress={home} />
         {openEncounters && <Action label="Phiên khám (F08)" secondary onPress={openEncounters} />}
       </View>
 
@@ -327,18 +328,18 @@ export function VitalSignsScreen({
 }
 
 const styles = StyleSheet.create({
-  title: { fontSize: 25, fontWeight: '700', color: '#102A25' },
-  subtitle: { fontSize: 18, fontWeight: '700', color: '#102A25' },
-  card: { padding: 14, gap: 10, borderRadius: 14, backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#D5E5DD' },
-  item: { padding: 10, gap: 4, borderRadius: 10, backgroundColor: '#F5FAF7', borderWidth: 1, borderColor: '#D5E5DD' },
-  itemTitle: { fontSize: 15, fontWeight: '700', color: '#102A25' },
+  title: { fontSize: 25, fontWeight: '700', color: colors.ink },
+  subtitle: { fontSize: 18, fontWeight: '700', color: colors.ink },
+  card: { padding: 14, gap: 10, borderRadius: 14, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.divider },
+  item: { padding: 10, gap: 4, borderRadius: 10, backgroundColor: colors.item, borderWidth: 1, borderColor: colors.divider },
+  itemTitle: { fontSize: 15, fontWeight: '700', color: colors.ink },
   contextBox: { padding: 10, gap: 4, borderRadius: 8, backgroundColor: '#EEF6F2', borderWidth: 1, borderColor: '#C4DDD2' },
-  contextTitle: { fontSize: 13, fontWeight: '700', color: '#075A47' },
+  contextTitle: { fontSize: 13, fontWeight: '700', color: colors.accent },
   field: { gap: 4 },
   row: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  label: { color: '#405D56', fontSize: 14 },
-  input: { borderColor: '#B6CCC3', borderWidth: 1, borderRadius: 8, padding: 9, minHeight: 44, color: '#102A25' },
+  label: { color: colors.muted, fontSize: 14 },
+  input: { borderColor: colors.border, borderWidth: 1, borderRadius: 8, padding: 9, minHeight: 48, color: colors.ink },
   multiline: { minHeight: 72, textAlignVertical: 'top' },
-  invalid: { borderColor: '#A12430' },
-  fieldError: { color: '#A12430', fontSize: 13 },
+  invalid: { borderColor: colors.error },
+  fieldError: { color: colors.error, fontSize: 13 },
 });

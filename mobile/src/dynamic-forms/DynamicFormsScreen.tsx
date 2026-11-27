@@ -1,3 +1,5 @@
+import { colors } from '../ui/theme';
+import { useRememberedState, useScreenPanel } from '../ui/screenNavigation';
 import { useState, useSyncExternalStore } from 'react';
 import type { ComponentType, ReactNode } from 'react';
 import { ActivityIndicator, StyleSheet, Text, TextInput, View } from 'react-native';
@@ -61,10 +63,9 @@ function Field({
 }
 
 export function DynamicFormsScreen({
-  feature, home, openRecords, openAttachments, Action, Feedback,
+  feature, openRecords, openAttachments, Action, Feedback,
 }: {
   feature: DynamicFormsFeature;
-  home: () => void;
   openRecords?: () => void;
   openAttachments?: (recordId: string, answerId: string, optionValue: string) => void;
   Action: ComponentType<ActionProps>;
@@ -91,6 +92,9 @@ export function DynamicFormsScreen({
 
   const isAdmin = canDesignTemplates(state.role);
   const writeBlocked = !state.online || Boolean(state.busy);
+  const [entryView] = useRememberedState('entry-view', state.view);
+  useScreenPanel({ id: state.view, busy: state.busy, detail: state.view !== 'templates',
+    back: state.view !== entryView ? () => feature.setView(entryView) : undefined });
 
   const visibleQuestionIds = state.template
     ? evaluateQuestionVisibility(state.template.sections, state.formAnswers)
@@ -216,7 +220,6 @@ export function DynamicFormsScreen({
       <Text accessibilityRole="header" style={styles.title}>Biểu mẫu động · QA</Text>
 
       <View style={styles.row}>
-        <Action label="Về trang chủ" secondary onPress={home} />
         {openRecords && <Action label="Hồ sơ bệnh án" secondary onPress={openRecords} />}
       </View>
 
@@ -558,18 +561,18 @@ export function DynamicFormsScreen({
 }
 
 const styles = StyleSheet.create({
-  title: { color: '#102A25', fontSize: 30, fontWeight: '800' },
-  subtitle: { color: '#102A25', fontSize: 18, fontWeight: '700' },
-  card: { backgroundColor: '#FFFFFF', borderRadius: 20, padding: 18, gap: 14, borderWidth: 1, borderColor: '#D5E5DD' },
-  sectionBox: { gap: 10, paddingTop: 8, borderTopWidth: 1, borderTopColor: '#D5E5DD' },
+  title: { color: colors.ink, fontSize: 30, fontWeight: '800' },
+  subtitle: { color: colors.ink, fontSize: 18, fontWeight: '700' },
+  card: { backgroundColor: colors.surface, borderRadius: 20, padding: 18, gap: 14, borderWidth: 1, borderColor: colors.divider },
+  sectionBox: { gap: 10, paddingTop: 8, borderTopWidth: 1, borderTopColor: colors.divider },
   migrationBox: { backgroundColor: '#FFF8E6', borderRadius: 12, padding: 12, gap: 8, borderWidth: 1, borderColor: '#E5C77A' },
-  item: { gap: 8, padding: 12, borderRadius: 12, borderWidth: 1, borderColor: '#D5E5DD', backgroundColor: '#F8FBFA' },
-  missingItem: { borderColor: '#A12430' },
-  itemTitle: { color: '#102A25', fontSize: 16, fontWeight: '700' },
+  item: { gap: 8, padding: 12, borderRadius: 12, borderWidth: 1, borderColor: colors.divider, backgroundColor: '#F8FBFA' },
+  missingItem: { borderColor: colors.error },
+  itemTitle: { color: colors.ink, fontSize: 16, fontWeight: '700' },
   field: { gap: 6 },
-  label: { color: '#102A25', fontSize: 15, fontWeight: '600' },
-  meta: { color: '#405D56', fontSize: 13 },
-  input: { color: '#102A25', borderColor: '#B6CCC3', borderWidth: 1, borderRadius: 10, minHeight: 46, paddingHorizontal: 12, fontSize: 16, backgroundColor: '#FFFFFF' },
+  label: { color: colors.ink, fontSize: 15, fontWeight: '600' },
+  meta: { color: colors.muted, fontSize: 13 },
+  input: { color: colors.ink, borderColor: colors.border, borderWidth: 1, borderRadius: 10, minHeight: 48, paddingHorizontal: 12, fontSize: 16, backgroundColor: colors.surface },
   multiline: { minHeight: 84, textAlignVertical: 'top', paddingVertical: 10 },
   row: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, alignItems: 'center' },
 });

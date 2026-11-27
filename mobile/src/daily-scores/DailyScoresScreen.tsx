@@ -1,3 +1,4 @@
+import { useScreenPanel } from '../ui/screenNavigation';
 import { useSyncExternalStore } from 'react';
 import type { ComponentType, ReactNode } from 'react';
 import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
@@ -24,13 +25,13 @@ const iss = ['Không ngứa', 'Ngứa nhẹ', 'Ngứa khó chịu, không ảnh 
 
 type Props = {
   feature: DailyScoresFeature;
-  back: () => void;
   Action: ComponentType<{ label: string; onPress: () => void; secondary?: boolean; disabled?: boolean }>;
   Feedback: ComponentType<{ children: ReactNode; error?: boolean }>;
 };
 
-export function DailyScoresScreen({ feature, back, Action, Feedback }: Props) {
+export function DailyScoresScreen({ feature, Action, Feedback }: Props) {
   const state = useSyncExternalStore(feature.subscribe, feature.getSnapshot);
+  useScreenPanel({ busy: Boolean(state.writing) });
   const { confirmed, draft, today, loading, writing, uncertain } = state;
   const detail = confirmed?.detail;
   const eligibility = confirmed?.eligibility;
@@ -43,7 +44,6 @@ export function DailyScoresScreen({ feature, back, Action, Feedback }: Props) {
 
   return (
     <View style={styles.stack}>
-      <Action label="Quay lại" onPress={back} secondary />
       <Text accessibilityRole="header" style={styles.title}>Nhật ký điểm · QA</Text>
       {today && <Text>{`Hôm nay · ${today}`}</Text>}
       {(loading || writing) && <ActivityIndicator accessibilityLabel={writing ? 'Đang lưu' : 'Đang tải'} />}

@@ -1,3 +1,5 @@
+import { colors } from '../ui/theme';
+import { useScreenPanel } from '../ui/screenNavigation';
 import { useState, useSyncExternalStore } from 'react';
 import type { ComponentType, ReactNode } from 'react';
 import { ActivityIndicator, StyleSheet, Text, TextInput, View } from 'react-native';
@@ -85,11 +87,9 @@ function TriStatePicker({
 }
 
 export function LabsScreen({
-  feature, back, backLabel = 'Quay lại', Action, Feedback,
+  feature, Action, Feedback,
 }: {
   feature: LabsFeature;
-  back: () => void;
-  backLabel?: string;
   Action: ComponentType<ActionProps>;
   Feedback: ComponentType<{ children: ReactNode; error?: boolean }>;
 }) {
@@ -103,6 +103,7 @@ export function LabsScreen({
   const canWrite = canWriteLabResults(state.role);
   const canOrder = canCreateLabRequests(state.role, state.source);
   const busy = Boolean(state.busyAction);
+  useScreenPanel({ busy });
   const writeBlocked = !state.online || busy;
 
   const hisSpecs = labFields.filter(
@@ -134,7 +135,6 @@ export function LabsScreen({
       </Text>
 
       <View style={styles.row}>
-        <Action label={backLabel} secondary onPress={back} />
         {state.online && examId && (
           <Action label="Làm mới" secondary disabled={busy || state.loading}
             onPress={() => void feature.refresh(true)} />
@@ -366,19 +366,19 @@ export function LabsScreen({
 }
 
 const styles = StyleSheet.create({
-  title: { fontSize: 25, fontWeight: '700', color: '#102A25' },
-  subtitle: { fontSize: 18, fontWeight: '700', color: '#102A25' },
-  card: { padding: 14, gap: 10, borderRadius: 14, backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#D5E5DD' },
-  item: { padding: 10, gap: 8, borderRadius: 10, backgroundColor: '#F5FAF7', borderWidth: 1, borderColor: '#D5E5DD' },
-  subCard: { padding: 8, gap: 6, borderRadius: 8, backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#D5E5DD' },
-  itemTitle: { fontSize: 15, fontWeight: '700', color: '#102A25' },
+  title: { fontSize: 25, fontWeight: '700', color: colors.ink },
+  subtitle: { fontSize: 18, fontWeight: '700', color: colors.ink },
+  card: { padding: 14, gap: 10, borderRadius: 14, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.divider },
+  item: { padding: 10, gap: 8, borderRadius: 10, backgroundColor: colors.item, borderWidth: 1, borderColor: colors.divider },
+  subCard: { padding: 8, gap: 6, borderRadius: 8, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.divider },
+  itemTitle: { fontSize: 15, fontWeight: '700', color: colors.ink },
   readonlyRow: { paddingVertical: 4, borderBottomWidth: 1, borderBottomColor: '#E8F0EC', gap: 2 },
-  valueText: { fontSize: 15, fontWeight: '600', color: '#102A25' },
+  valueText: { fontSize: 15, fontWeight: '600', color: colors.ink },
   field: { gap: 4 },
   row: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  label: { color: '#405D56', fontSize: 14 },
-  input: { borderColor: '#B6CCC3', borderWidth: 1, borderRadius: 8, padding: 9, minHeight: 44, color: '#102A25' },
+  label: { color: colors.muted, fontSize: 14 },
+  input: { borderColor: colors.border, borderWidth: 1, borderRadius: 8, padding: 9, minHeight: 48, color: colors.ink },
   multiline: { minHeight: 72, textAlignVertical: 'top' },
-  invalid: { borderColor: '#A12430' },
-  fieldError: { color: '#A12430', fontSize: 13 },
+  invalid: { borderColor: colors.error },
+  fieldError: { color: colors.error, fontSize: 13 },
 });

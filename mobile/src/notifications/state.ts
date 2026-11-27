@@ -247,6 +247,10 @@ export class NotificationFeature {
     }
   }
 
+  closeNotice() {
+    this.update({ opened: undefined, destination: undefined });
+  }
+
   openNotice(id: string) {
     return this.open(id);
   }

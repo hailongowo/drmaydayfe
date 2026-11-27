@@ -291,3 +291,45 @@ test('F01 expiry on foreground clears the F04 draft before returning to login', 
   assert.equal(auth.getSnapshot().phase, 'public');
   assert.deepEqual(flow.getSnapshot(), { step: 'closed' });
 });
+
+test('Back restores completed screening steps and their inputs', () => {
+  const { flow } = harness(signedIn());
+  screenNegative(flow);
+  flow.editIdentity('name', 'QA patient');
+  flow.continueIdentity({});
+  flow.editDuration({ weeks: '6' });
+  flow.continueDuration();
+  flow.editRisk({ food: 'QA answer' });
+  flow.finish();
+  flow.back();
+  assert.equal(flow.getSnapshot().step, 'risk');
+  assert.equal(flow.getSnapshot().risk.food, 'QA answer');
+  flow.back();
+  assert.equal(flow.getSnapshot().step, 'duration');
+  assert.equal(flow.getSnapshot().duration.weeks, '6');
+  flow.back();
+  assert.equal(flow.getSnapshot().step, 'identity');
+  assert.equal(flow.getSnapshot().identity.name, 'QA patient');
+  flow.close();
+  assert.equal(flow.getSnapshot().step, 'closed');
+});
+
+test('returning from intake restores the same handoff only within its original session', () => {
+  const { flow, set } = harness(signedIn());
+  screenNegative(flow);
+  flow.continueIdentity({});
+  flow.editDuration({ weeks: '6' });
+  flow.continueDuration();
+  flow.finish();
+  const handoff = flow.getHandoffContext();
+  const restore = flow.captureHandoff();
+  set({ ...signedIn(), route: 'patient-intake' });
+  assert.equal(flow.getSnapshot().step, 'closed');
+  set(signedIn());
+  restore();
+  assert.equal(flow.getHandoffContext(), handoff);
+  flow.close();
+  set(signedIn({ ...patient }));
+  restore();
+  assert.equal(flow.getSnapshot().step, 'closed');
+});

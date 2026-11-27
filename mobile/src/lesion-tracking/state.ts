@@ -178,10 +178,13 @@ export class LesionTrackingFeature {
     this.emit({ prefilledAttachmentId: attachmentId });
   }
 
+  private opening = 0;
+
   async open(target?: LesionTrackingTarget) {
     const access = this.access;
     if (!access || !canViewLesionTracking(access.owner.role)) return;
     const gen = this.generation;
+    const opening = ++this.opening;
     const hoSoManFilter = target?.hoSoManId;
     this.emit({
       target: target ?? { origin: 'home' },
@@ -195,13 +198,14 @@ export class LesionTrackingFeature {
     });
 
     await this.ensureCacheLoaded(access, gen);
-    if (gen !== this.generation || this.access !== access) return;
+    if (gen !== this.generation || this.access !== access || opening !== this.opening) return;
 
     this.applyFromCache(hoSoManFilter, target?.episodeId, target?.locationId);
     await this.refresh(false);
   }
 
   leave() {
+    this.opening += 1;
     this.controller?.abort();
     this.controller = undefined;
     this.emit({ loading: false, busy: false });

@@ -1,3 +1,5 @@
+import { colors } from '../ui/theme';
+import { useScreenPanel } from '../ui/screenNavigation';
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import type { ComponentType, ReactNode } from 'react';
 import { ActivityIndicator, StyleSheet, Text, TextInput, View } from 'react-native';
@@ -105,10 +107,9 @@ function Field({
 }
 
 export function ClinicalHistoryScreen({
-  feature, home, openRecords, Action, Feedback,
+  feature, openRecords, Action, Feedback,
 }: {
   feature: ClinicalHistoryFeature;
-  home: () => void;
   openRecords?: () => void;
   Action: ComponentType<ActionProps>;
   Feedback: ComponentType<{ children: ReactNode; error?: boolean }>;
@@ -117,6 +118,7 @@ export function ClinicalHistoryScreen({
   const canEdit = canEditClinicalHistory(state.role);
   const canEditMock = canEditMockOnlyGroup(state.role, state.source);
   const writeBlocked = !state.online || Boolean(state.busyGroup);
+  useScreenPanel({ busy: Boolean(state.busyGroup) });
   const recordType = state.history?.loaiBenhAn;
 
   const [recordInput, setRecordInput] = useState(state.recordId);
@@ -270,7 +272,6 @@ export function ClinicalHistoryScreen({
       </Text>
 
       <View style={styles.row}>
-        <Action label="Về trang chủ" secondary onPress={home} />
         {openRecords && <Action label="Hồ sơ bệnh án" secondary onPress={openRecords} />}
       </View>
 
@@ -865,16 +866,16 @@ export function ClinicalHistoryScreen({
 }
 
 const styles = StyleSheet.create({
-  title: { fontSize: 25, fontWeight: '700', color: '#102A25' },
-  subtitle: { fontSize: 18, fontWeight: '700', color: '#102A25' },
-  card: { padding: 14, gap: 10, borderRadius: 14, backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#D5E5DD' },
-  item: { padding: 10, gap: 8, borderRadius: 10, backgroundColor: '#F5FAF7', borderWidth: 1, borderColor: '#D5E5DD' },
-  subCard: { padding: 8, gap: 6, borderRadius: 8, backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#D5E5DD' },
-  itemTitle: { fontSize: 15, fontWeight: '700', color: '#102A25' },
+  title: { fontSize: 25, fontWeight: '700', color: colors.ink },
+  subtitle: { fontSize: 18, fontWeight: '700', color: colors.ink },
+  card: { padding: 14, gap: 10, borderRadius: 14, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.divider },
+  item: { padding: 10, gap: 8, borderRadius: 10, backgroundColor: colors.item, borderWidth: 1, borderColor: colors.divider },
+  subCard: { padding: 8, gap: 6, borderRadius: 8, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.divider },
+  itemTitle: { fontSize: 15, fontWeight: '700', color: colors.ink },
   badge: { fontSize: 12, fontWeight: '700', color: '#7A4F01', backgroundColor: '#FFF3CD', paddingHorizontal: 8, paddingVertical: 4, borderRadius: 6, alignSelf: 'flex-start' },
   field: { gap: 4 },
   row: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  label: { color: '#405D56', fontSize: 14 },
-  input: { borderColor: '#B6CCC3', borderWidth: 1, borderRadius: 8, padding: 9, minHeight: 44, color: '#102A25' },
+  label: { color: colors.muted, fontSize: 14 },
+  input: { borderColor: colors.border, borderWidth: 1, borderRadius: 8, padding: 9, minHeight: 48, color: colors.ink },
   multiline: { minHeight: 72, textAlignVertical: 'top' },
 });

@@ -71,6 +71,7 @@ export class TriageFlow {
   private request?: AbortController;
   private applicationSession?: string;
   private lastHandoff?: TriageHandoff;
+  private handoffIdentity?: Identity;
   private readonly listeners = new Set<() => void>();
   private readonly session: Session;
   private readonly repository: ScreeningRepository;
@@ -116,6 +117,22 @@ export class TriageFlow {
     return this.state.step === 'handoff' ? this.lastHandoff : undefined;
   }
 
+  captureHandoff() {
+    const handoff = this.getHandoffContext();
+    const owner = this.owner;
+    const identity = this.handoffIdentity;
+    if (!handoff || !owner) return;
+    return () => {
+      const session = this.session.getSnapshot();
+      if (session.phase !== 'private' || session.account !== owner || session.route !== 'home' ||
+          !this.session.check() || this.state.step !== 'closed') return;
+      this.owner = owner;
+      this.lastHandoff = handoff;
+      this.handoffIdentity = identity;
+      this.update({ step: 'handoff', branch: handoff.branch });
+    };
+  }
+
   start() {
     const session = this.session.getSnapshot();
     if (this.state.step !== 'closed') return;
@@ -124,6 +141,7 @@ export class TriageFlow {
       this.owner = session.account;
     } else if (session.phase !== 'public' || session.pending || session.cleanupFailed) return;
     this.lastHandoff = undefined;
+    this.handoffIdentity = undefined;
     this.update({ step: 'flags', flags: {} });
   }
 
@@ -137,7 +155,31 @@ export class TriageFlow {
     this.cancelScreening();
     this.owner = undefined;
     this.lastHandoff = undefined;
+    this.handoffIdentity = undefined;
     this.update({ step: 'closed' });
+  };
+
+  back = () => {
+    const state = this.state;
+    if (state.step === 'warning' || state.step === 'flags' || state.step === 'denied') {
+      this.close();
+    } else if (state.step === 'login') {
+      this.update({ step: 'flags', flags: blankFlags() });
+    } else if (state.step === 'identity') {
+      this.close();
+    } else if (this.session.check()) {
+      if (state.step === 'handoff' && this.lastHandoff) {
+        const { branch, duration, risk } = this.lastHandoff;
+        const identity = this.handoffIdentity ?? {};
+        this.lastHandoff = undefined;
+        this.handoffIdentity = undefined;
+        this.update({ step: 'risk', branch, duration, risk, identity });
+      } else if (state.step === 'risk') {
+        this.update({ ...state, step: 'duration', error: undefined });
+      } else if (state.step === 'duration') {
+        this.update({ ...state, step: 'identity', error: undefined });
+      }
+    }
   };
 
   selectFlag(key: FlagKey) {
@@ -209,6 +251,7 @@ export class TriageFlow {
     const { step } = this.state;
     if (this.owner === owner && (step === 'identity' || step === 'duration' || step === 'risk' || step === 'handoff')) {
       this.lastHandoff = undefined;
+      this.handoffIdentity = undefined;
       this.update({ step: 'denied' });
     }
   }
@@ -281,6 +324,7 @@ export class TriageFlow {
         ...(state.risk.conditions ? { conditions: [...state.risk.conditions] } : {}),
       },
     };
+    this.handoffIdentity = state.identity;
     this.update({ step: 'handoff', branch: state.branch });
   }
 }

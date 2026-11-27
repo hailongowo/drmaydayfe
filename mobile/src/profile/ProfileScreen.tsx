@@ -1,6 +1,8 @@
-import { useEffect, useRef, useState } from 'react';
+import { colors } from '../ui/theme';
+import { useRememberedState, useScreenPanel } from '../ui/screenNavigation';
+import { useEffect, useRef } from 'react';
 import type { ComponentType, ReactNode } from 'react';
-import { ActivityIndicator, BackHandler, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import type { Confirmed, Section } from './contracts';
 import { hisKeys, profileSection } from './contracts';
 import { fields } from './fields';
@@ -18,30 +20,18 @@ const hisLabels = {
 };
 const inputDateHint = 'YYYY-MM-DD';
 
-export function ProfileScreen({ feature, state, role, home, openTopology, Action, Feedback }: {
+export function ProfileScreen({ feature, state, role, openTopology, Action, Feedback }: {
   feature: ProfileFeature;
   state: ProfileState;
   role: string;
-  home: () => void;
   openTopology?: (branchId?: string) => void;
   Action: ComponentType<{ label: string; onPress: () => void; secondary?: boolean; pending?: boolean; disabled?: boolean }>;
   Feedback: ComponentType<{ children: ReactNode; error?: boolean }>;
 }) {
-  const [step, setStep] = useState<Step>('profile');
+  const [step, setStep] = useRememberedState<Step>('profile-step', 'profile');
   const inputs = useRef<Record<string, TextInput | null>>({});
   const extension = profileSection(role);
   const sections = extension ? ['person', extension] as const : ['person'] as const;
-
-  useEffect(() => {
-    const back = BackHandler.addEventListener('hardwareBackPress', () => {
-      feature.closeHis();
-      const target = previous[step];
-      if (target) setStep(target);
-      else home();
-      return true;
-    });
-    return () => back.remove();
-  }, [feature, home, step]);
 
   useEffect(() => () => feature.closeHis(), [feature]);
   useEffect(() => {
@@ -50,11 +40,16 @@ export function ProfileScreen({ feature, state, role, home, openTopology, Action
   }, [state.errors]);
 
   function goBack() {
-    feature.closeHis();
+    if (state.his || state.hisPending || state.hisIssue) {
+      feature.closeHis();
+      return;
+    }
     const target = previous[step];
     if (target) setStep(target);
-    else home();
   }
+
+  useScreenPanel({ id: step, busy: state.saving, detail: step !== 'profile',
+    back: step !== 'profile' || state.his || state.hisPending || state.hisIssue ? goBack : undefined });
 
   async function save() {
     await feature.save();
@@ -187,23 +182,22 @@ export function ProfileScreen({ feature, state, role, home, openTopology, Action
           )}
         </>
       )}
-      <Action label={step === 'profile' ? 'Về trang chủ' : 'Quay lại'} onPress={goBack} secondary />
     </>
   );
 }
 
 const styles = StyleSheet.create({
-  title: { color: '#102A25', fontSize: 32, fontWeight: '800' },
-  heading: { color: '#102A25', fontSize: 20, fontWeight: '700' },
-  card: { backgroundColor: '#FFFFFF', borderRadius: 20, padding: 20, gap: 14, borderWidth: 1, borderColor: '#D5E5DD' },
+  title: { color: colors.ink, fontSize: 32, fontWeight: '800' },
+  heading: { color: colors.ink, fontSize: 20, fontWeight: '700' },
+  card: { backgroundColor: colors.surface, borderRadius: 20, padding: 20, gap: 14, borderWidth: 1, borderColor: colors.divider },
   field: { gap: 4 },
-  label: { color: '#102A25', fontSize: 16, fontWeight: '600' },
-  value: { color: '#405D56', fontSize: 16 },
-  input: { color: '#102A25', borderColor: '#B6CCC3', borderWidth: 1, borderRadius: 10, minHeight: 48,
+  label: { color: colors.ink, fontSize: 16, fontWeight: '600' },
+  value: { color: colors.muted, fontSize: 16 },
+  input: { color: colors.ink, borderColor: colors.border, borderWidth: 1, borderRadius: 10, minHeight: 48,
     paddingHorizontal: 12, fontSize: 17 },
-  invalid: { borderColor: '#A12430' },
+  invalid: { borderColor: colors.error },
   options: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  option: { borderColor: '#B6CCC3', borderWidth: 1, borderRadius: 10, minHeight: 48,
+  option: { borderColor: colors.border, borderWidth: 1, borderRadius: 10, minHeight: 48,
     justifyContent: 'center', paddingHorizontal: 12 },
-  selected: { backgroundColor: '#D7ECE1', borderColor: '#075A47' },
+  selected: { backgroundColor: colors.accentTint, borderColor: colors.accent },
 });

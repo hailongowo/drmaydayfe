@@ -1,4 +1,6 @@
-import { useEffect, useState, useSyncExternalStore } from 'react';
+import { colors } from '../ui/theme';
+import { confirmDiscard, useRememberedState, useScreenPanel } from '../ui/screenNavigation';
+import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
 import type { ComponentType, ReactNode } from 'react';
 import { ActivityIndicator, StyleSheet, Text, TextInput, View } from 'react-native';
 import {
@@ -107,12 +109,21 @@ const emptyFollowUpForm = (): PatientFollowUpInput => ({
   attachmentIds: [],
 });
 
+function useExamForm<T>(initial: () => T) {
+  const [baseline, setBaseline] = useState(initial);
+  const [value, setValue] = useState(baseline);
+  const load = useCallback((next: T) => {
+    setBaseline(next);
+    setValue(next);
+  }, []);
+  return [value, setValue, load, JSON.stringify(value) !== JSON.stringify(baseline)] as const;
+}
+
 export function EncountersScreen({
-  feature, home, openRecords, openClinicalHistory, openVitalSigns, openExamFindings, openDiagnoses, openLesionDetails,
+  feature, openRecords, openClinicalHistory, openVitalSigns, openExamFindings, openDiagnoses, openLesionDetails,
   provocationEmployeeId, openProvocationTests, openActivityProms, openLabs, openPrescriptions, openAttachments, openLesionTracking, Action, Feedback,
 }: {
   feature: EncountersFeature;
-  home: () => void;
   openRecords?: () => void;
   openClinicalHistory?: (recordId: string, label?: string) => void;
   openVitalSigns?: (examId: string, label?: string, fever?: { sot: boolean; sotNhietDoC?: number }) => void;
@@ -147,9 +158,21 @@ export function EncountersScreen({
 
   const [recordInput, setRecordInput] = useState(state.recordId);
   const [creating, setCreating] = useState(false);
-  const [createForm, setCreateForm] = useState<CreateExamInput>(() => emptyExamForm(state.recordId));
-  const [editForm, setEditForm] = useState<CreateExamInput>(() => emptyExamForm(state.recordId));
-  const [followUpForm, setFollowUpForm] = useState<PatientFollowUpInput>(() => emptyFollowUpForm());
+  const [createForm, setCreateForm, loadCreateForm, createDirty] = useExamForm<CreateExamInput>(() => emptyExamForm(state.recordId));
+  const [editForm, setEditForm, loadEditForm, editDirty] = useExamForm<CreateExamInput>(() => emptyExamForm(state.recordId));
+  const [followUpForm, setFollowUpForm, loadFollowUpForm, followUpDirty] = useExamForm<PatientFollowUpInput>(() => emptyFollowUpForm());
+  const [enteredDetail] = useRememberedState('entered-detail', state.view === 'detail');
+  const dirty = creating ? createDirty : state.view === 'detail' && (editDirty || followUpDirty);
+  const leaveForm = (close: () => void) => {
+    if (state.busy) return;
+    if (dirty) confirmDiscard(close);
+    else close();
+  };
+  useScreenPanel({ id: `${state.view}/${state.examId ?? ''}/${state.activeTab}${creating ? '/new' : ''}`,
+    busy: state.busy, detail: state.view === 'detail' || creating,
+    dirty,
+    back: creating ? () => setCreating(false) : state.view === 'detail' && !enteredDetail ? () => feature.backToList() : undefined,
+  });
 
   useEffect(() => {
     setRecordInput(state.recordId);
@@ -157,7 +180,7 @@ export function EncountersScreen({
 
   useEffect(() => {
     if (state.view === 'list' && state.examDraft && !state.examDraft.examId) {
-      setCreateForm({
+      loadCreateForm({
         recordId: state.examDraft.recordId,
         maPhongKham: state.examDraft.maPhongKham,
         ngayKham: state.examDraft.ngayKham,
@@ -172,12 +195,12 @@ export function EncountersScreen({
         danDo: state.examDraft.danDo,
       });
     }
-  }, [state.view, state.examDraft]);
+  }, [state.view, state.examDraft, loadCreateForm]);
 
   useEffect(() => {
     if (state.view !== 'detail') return;
     if (state.examDraft && state.examDraft.examId === state.examId) {
-      setEditForm({
+      loadEditForm({
         recordId: state.examDraft.recordId,
         maPhongKham: state.examDraft.maPhongKham,
         ngayKham: state.examDraft.ngayKham,
@@ -192,7 +215,7 @@ export function EncountersScreen({
         danDo: state.examDraft.danDo,
       });
     } else if (state.detail) {
-      setEditForm({
+      loadEditForm({
         recordId: state.detail.recordId,
         maPhongKham: state.detail.phongKham.maPhongKham,
         ngayKham: state.detail.ngayKham,
@@ -207,12 +230,12 @@ export function EncountersScreen({
         danDo: state.detail.danDo ?? '',
       });
     }
-  }, [state.view, state.examId, state.detail, state.examDraft]);
+  }, [state.view, state.examId, state.detail, state.examDraft, loadEditForm]);
 
   useEffect(() => {
     if (state.view !== 'detail') return;
     if (state.followUpDraft && state.followUpDraft.examId === state.examId) {
-      setFollowUpForm({
+      loadFollowUpForm({
         tuanThu: state.followUpDraft.tuanThu,
         lyDo: state.followUpDraft.lyDo,
         hasTacDungPhu: state.followUpDraft.hasTacDungPhu,
@@ -222,7 +245,7 @@ export function EncountersScreen({
         attachmentIds: state.followUpDraft.attachmentIds,
       });
     } else if (state.followUp) {
-      setFollowUpForm({
+      loadFollowUpForm({
         tuanThu: state.followUp.tuanThu,
         lyDo: state.followUp.lyDo,
         hasTacDungPhu: Boolean(state.followUp.tacDungPhu),
@@ -232,9 +255,9 @@ export function EncountersScreen({
         attachmentIds: state.followUp.attachmentIds,
       });
     } else {
-      setFollowUpForm(emptyFollowUpForm());
+      loadFollowUpForm(emptyFollowUpForm());
     }
-  }, [state.view, state.examId, state.followUp, state.followUpDraft]);
+  }, [state.view, state.examId, state.followUp, state.followUpDraft, loadFollowUpForm]);
 
   const toggleReason = (reason: string) => {
     setFollowUpForm((prev) => ({
@@ -259,10 +282,9 @@ export function EncountersScreen({
       </Text>
 
       <View style={styles.row}>
-        <Action label="Về trang chủ" secondary onPress={home} />
         {openRecords && <Action label="Hồ sơ bệnh án" secondary onPress={openRecords} />}
         {state.view === 'detail' && (
-          <Action label="Danh sách phiên" secondary onPress={() => feature.backToList()} />
+          <Action label="Danh sách phiên" secondary onPress={() => leaveForm(() => feature.backToList())} />
         )}
       </View>
 
@@ -325,7 +347,7 @@ export function EncountersScreen({
 
           {isDoctor && !creating && !state.unconfirmedCreate && (
             <Action label="Khởi tạo phiên khám" disabled={writeBlocked} onPress={() => {
-              setCreateForm(emptyExamForm(state.recordId));
+              loadCreateForm(emptyExamForm(state.recordId));
               setCreating(true);
             }} />
           )}
@@ -394,7 +416,7 @@ export function EncountersScreen({
                   onPress={() => void feature.createExam({ ...createForm, recordId: state.recordId }).then((res) => {
                     if (res) setCreating(false);
                   })} />
-                <Action label="Hủy" secondary disabled={Boolean(state.busy)} onPress={() => setCreating(false)} />
+                <Action label="Hủy" secondary disabled={Boolean(state.busy)} onPress={() => leaveForm(() => setCreating(false))} />
               </View>
             </View>
           )}
@@ -403,9 +425,12 @@ export function EncountersScreen({
 
       {state.view === 'detail' && (
         <View style={styles.card}>
-          <Text accessibilityRole="header" style={styles.subtitle}>
-            {`Chi tiết phiên khám #${state.examId ?? ''}`}
-          </Text>
+          <View style={styles.examContext}>
+            <Text accessibilityRole="header" style={styles.subtitle}>{`Phiên khám #${state.examId ?? ''}`}</Text>
+            {state.detail && <Text style={styles.label}>
+              {`Bệnh án #${state.detail.recordId} · Lần khám ${state.detail.lanKhamThu}`}
+            </Text>}
+          </View>
           {!state.online && <Feedback>{state.detail ? 'Đang xem bản đã lưu.' : 'Bạn đang ngoại tuyến.'}</Feedback>}
           {state.detail && <Feedback>{`Tải lúc ${new Date(state.detail.fetchedAt).toLocaleString('vi-VN')}`}</Feedback>}
           {state.detailReading && <ActivityIndicator accessibilityLabel="Đang tải chi tiết phiên khám" />}
@@ -784,16 +809,17 @@ export function EncountersScreen({
 }
 
 const styles = StyleSheet.create({
-  title: { fontSize: 25, fontWeight: '700', color: '#102A25' },
-  subtitle: { fontSize: 18, fontWeight: '700', color: '#102A25' },
-  card: { padding: 14, gap: 10, borderRadius: 14, backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#D5E5DD' },
-  item: { padding: 10, gap: 8, borderRadius: 10, backgroundColor: '#F5FAF7', borderWidth: 1, borderColor: '#D5E5DD' },
-  subCard: { padding: 8, gap: 4, borderRadius: 8, backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#D5E5DD' },
-  itemTitle: { fontSize: 15, fontWeight: '700', color: '#102A25' },
+  examContext: { backgroundColor: colors.accentTint, borderRadius: 8, padding: 12, gap: 4 },
+  title: { fontSize: 25, fontWeight: '700', color: colors.ink },
+  subtitle: { fontSize: 18, fontWeight: '700', color: colors.ink },
+  card: { padding: 14, gap: 10, borderRadius: 14, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.divider },
+  item: { padding: 10, gap: 8, borderRadius: 10, backgroundColor: colors.item, borderWidth: 1, borderColor: colors.divider },
+  subCard: { padding: 8, gap: 4, borderRadius: 8, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.divider },
+  itemTitle: { fontSize: 15, fontWeight: '700', color: colors.ink },
   badge: { fontSize: 12, fontWeight: '700', color: '#7A4F01', backgroundColor: '#FFF3CD', paddingHorizontal: 8, paddingVertical: 4, borderRadius: 6, alignSelf: 'flex-start' },
   field: { gap: 4 },
   row: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  label: { color: '#405D56', fontSize: 14 },
-  input: { borderColor: '#B6CCC3', borderWidth: 1, borderRadius: 8, padding: 9, minHeight: 44, color: '#102A25' },
+  label: { color: colors.muted, fontSize: 14 },
+  input: { borderColor: colors.border, borderWidth: 1, borderRadius: 8, padding: 9, minHeight: 48, color: colors.ink },
   multiline: { minHeight: 72, textAlignVertical: 'top' },
 });

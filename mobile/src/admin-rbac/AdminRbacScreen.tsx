@@ -1,3 +1,5 @@
+import { colors } from '../ui/theme';
+import { useScreenPanel } from '../ui/screenNavigation';
 import { useState, useSyncExternalStore } from 'react';
 import type { ComponentType, ReactNode } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
@@ -41,18 +43,17 @@ function renderRoleTree(
 
 export function AdminRbacScreen({
   feature,
-  back,
   Action,
   Feedback,
 }: {
   feature: AdminRbacFeature;
-  back: () => void;
   Action: ComponentType<{ label: string; onPress: () => void; secondary?: boolean; pending?: boolean; disabled?: boolean }>;
   Feedback: ComponentType<{ children: ReactNode; error?: boolean }>;
 }) {
   const state = useSyncExternalStore(feature.subscribe, feature.getSnapshot);
   const isAdmin = canAccessAdminRbac(state.role);
   const busy = Boolean(state.busyAction);
+  useScreenPanel({ busy });
   const loading = state.restoring || state.loadingUsers || state.loadingRoles ||
     state.loadingPermissions || state.loadingRolePermissions;
 
@@ -100,7 +101,6 @@ export function AdminRbacScreen({
       <>
         <Text accessibilityRole="header" style={styles.title}>Quản trị người dùng & RBAC</Text>
         <Feedback error>Bạn không có quyền truy cập khu vực quản trị (403/3102).</Feedback>
-        <Action label="Quay lại" secondary onPress={back} />
       </>
     );
   }
@@ -157,7 +157,7 @@ export function AdminRbacScreen({
       )}
       {fetchedAt && <Feedback>{`Tải lúc ${new Date(fetchedAt).toLocaleString('vi-VN')}`}</Feedback>}
       {state.storageIssue && <Feedback error>Không thể đọc hoặc cập nhật bản lưu trên thiết bị.</Feedback>}
-      {loading && <ActivityIndicator accessibilityLabel="Đang tải dữ liệu quản trị" color="#075A47" />}
+      {loading && <ActivityIndicator accessibilityLabel="Đang tải dữ liệu quản trị" color={colors.accent} />}
       {state.error && <Feedback error>{state.error}</Feedback>}
       {state.notice && <Feedback>{state.notice}</Feedback>}
 
@@ -747,43 +747,42 @@ export function AdminRbacScreen({
       {state.online && (
         <Action label="Tải lại" secondary disabled={loading || busy} onPress={() => void feature.refresh(true)} />
       )}
-      <Action label="Quay lại" secondary onPress={back} />
     </>
   );
 }
 
 const styles = StyleSheet.create({
-  title: { color: '#102A25', fontSize: 28, fontWeight: '800' },
-  heading: { color: '#102A25', fontSize: 19, fontWeight: '700' },
+  title: { color: colors.ink, fontSize: 28, fontWeight: '800' },
+  heading: { color: colors.ink, fontSize: 19, fontWeight: '700' },
   metaRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   badge: {
-    color: '#075A47', backgroundColor: '#D7ECE1', paddingVertical: 4, paddingHorizontal: 10,
+    color: colors.accent, backgroundColor: colors.accentTint, paddingVertical: 4, paddingHorizontal: 10,
     borderRadius: 8, fontSize: 13, fontWeight: '600',
   },
   card: {
-    backgroundColor: '#FFFFFF', borderRadius: 20, padding: 18, gap: 12,
-    borderWidth: 1, borderColor: '#D5E5DD',
+    backgroundColor: colors.surface, borderRadius: 20, padding: 18, gap: 12,
+    borderWidth: 1, borderColor: colors.divider,
   },
   list: { gap: 10 },
   itemCard: {
-    borderWidth: 1, borderColor: '#D5E5DD', borderRadius: 12, padding: 12, gap: 8,
+    borderWidth: 1, borderColor: colors.divider, borderRadius: 12, padding: 12, gap: 8,
     backgroundColor: '#F8FBFA',
   },
-  itemTitle: { color: '#102A25', fontSize: 16, fontWeight: '700' },
-  value: { color: '#102A25', fontSize: 15 },
-  muted: { color: '#405D56', fontSize: 14 },
+  itemTitle: { color: colors.ink, fontSize: 16, fontWeight: '700' },
+  value: { color: colors.ink, fontSize: 15 },
+  muted: { color: colors.muted, fontSize: 14 },
   chip: {
-    borderWidth: 1, borderColor: '#B6CCC3', borderRadius: 10, paddingVertical: 8, paddingHorizontal: 12,
-    backgroundColor: '#FFFFFF',
+    borderWidth: 1, borderColor: colors.border, borderRadius: 10, paddingVertical: 8, paddingHorizontal: 12,
+    backgroundColor: colors.surface,
   },
-  chipSelected: { borderColor: '#075A47', backgroundColor: '#D7ECE1' },
-  chipText: { color: '#102A25', fontSize: 14, fontWeight: '600' },
+  chipSelected: { borderColor: colors.accent, backgroundColor: colors.accentTint },
+  chipText: { color: colors.ink, fontSize: 14, fontWeight: '600' },
   rowActions: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   form: { gap: 10 },
-  label: { color: '#102A25', fontSize: 16, fontWeight: '700' },
+  label: { color: colors.ink, fontSize: 16, fontWeight: '700' },
   input: {
-    color: '#102A25', borderColor: '#B6CCC3', borderWidth: 1, borderRadius: 10,
-    minHeight: 48, paddingHorizontal: 12, fontSize: 16, backgroundColor: '#FFFFFF',
+    color: colors.ink, borderColor: colors.border, borderWidth: 1, borderRadius: 10,
+    minHeight: 48, paddingHorizontal: 12, fontSize: 16, backgroundColor: colors.surface,
   },
-  invalid: { borderColor: '#A12430' },
+  invalid: { borderColor: colors.error },
 });

@@ -94,6 +94,10 @@ export class DirectoryFeature {
     }
   }
 
+  closeSelection() {
+    this.update({ selected: undefined, handoff: undefined, created: undefined });
+  }
+
   async search(input: Query) {
     if (!this.scope() || !this.visible || this.denied) return;
     this.read?.abort();

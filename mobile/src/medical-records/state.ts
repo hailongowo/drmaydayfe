@@ -424,6 +424,10 @@ export class MedicalRecordsFeature {
     }
   }
 
+  clearSelectedExam() {
+    this.update({ selectedExam: undefined });
+  }
+
   selectExam(examId: string) {
     const item = this.state.history?.items.find((entry) => entry.examId === examId);
     if (item) this.update({ selectedExam: item });

@@ -140,11 +140,7 @@ export class EncountersFeature {
   open() {
     if (!this.active) return;
     this.visible = true;
-    if (this.state.view === 'detail' && this.state.examId) {
-      void this.openExam(this.state.examId, this.state.recordId);
-    } else if (this.state.recordId) {
-      void this.loadList(this.state.recordId);
-    }
+    void this.refresh();
   }
 
   leave() {

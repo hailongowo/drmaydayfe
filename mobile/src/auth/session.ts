@@ -16,9 +16,23 @@ import type { TopologyTarget } from '../topology/contracts.ts';
 import { ProfileError } from '../profile/contracts.ts';
 import type { ProfileAccess } from '../profile/contracts.ts';
 
-type Route = 'home' | 'settings' | 'profile' | 'notifications' | 'notification-settings' | 'change-password'
+export type Route = 'home' | 'settings' | 'profile' | 'notifications' | 'notification-settings' | 'change-password'
   | 'patient-directory' | 'medical-records' | 'encounters' | 'dynamic-forms' | 'patient-intake' | 'clinical-history'
   | 'vital-signs' | 'exam-findings' | 'diagnoses' | 'lesion-details' | 'provocation-tests' | 'daily-scores' | 'activity-proms' | 'labs' | 'prescriptions' | 'attachments' | 'lesion-tracking' | 'topology' | 'admin-rbac';
+export type RouteTarget = {
+  provocationTarget?: ProvocationTarget;
+  dailyRecordId?: string;
+  activityTarget?: ActivityTarget;
+  labTarget?: LabTarget;
+  prescriptionTarget?: PrescriptionTarget;
+  attachmentTarget?: AttachmentTarget;
+  lesionTrackingTarget?: LesionTrackingTarget;
+  topologyTarget?: TopologyTarget;
+};
+
+type RouteEntry = { route: Route; key: number; target: RouteTarget; restore?: () => void };
+type NavigationContext = { target?: RouteTarget; restore?: () => void };
+
 type Account = { accountId: string; role: string; roleId?: number; expiresAt: number };
 type ConfirmedProfile = { data: Profile; fetchedAt: number };
 type SessionState =
@@ -28,6 +42,7 @@ type SessionState =
       phase: 'private';
       account: Account;
       route: Route;
+      navigationKey: number;
       name?: string;
       profile?: ConfirmedProfile;
       profilePending: boolean;
@@ -157,6 +172,52 @@ export class AuthSession {
   }
 
   getSnapshot = () => this.state;
+
+  private navigationId = 0;
+  private history: RouteEntry[] = [];
+  private navigationGuard?: (retry: () => void) => boolean;
+
+  bindNavigationGuard(guard: (retry: () => void) => boolean) {
+    this.navigationGuard = guard;
+    return () => { if (this.navigationGuard === guard) this.navigationGuard = undefined; };
+  }
+  private currentEntry?: RouteEntry;
+  private captureNavigation?: (route: Route, next: Route) => NavigationContext | undefined;
+
+  bindNavigationContext(capture: (route: Route, next: Route) => NavigationContext | undefined) {
+    this.captureNavigation = capture;
+    return () => { if (this.captureNavigation === capture) this.captureNavigation = undefined; };
+  }
+
+  navigationKeys() {
+    const keys = this.history.map((entry) => entry.key);
+    if (this.currentEntry) keys.push(this.currentEntry.key);
+    return keys;
+  }
+
+  back = () => {
+    if (!this.check() || this.state.phase !== 'private' || this.state.route === 'home') return false;
+    while (this.history.length) {
+      const previous = this.history.pop()!;
+      if (this.openRoute(previous.route, previous.target, { resume: previous })) return true;
+    }
+    return this.openRoute('home', {}, { skipGuard: true });
+  };
+
+  addColdLinkParent(route: Route, restore?: () => void) {
+    if (this.state.phase !== 'private' || this.state.route === route || this.state.route === 'home' ||
+        this.history.length !== 1 || this.history[0].route !== 'home') return;
+    this.history.push({ route, key: ++this.navigationId, target: {}, restore });
+  }
+
+  openRoot(route: Route, prepare?: () => void) {
+    if (this.state.phase === 'private' && this.state.route === route) return;
+    this.openRoute(route, {}, { root: true, prepare });
+  }
+
+  openContext(route: Route, prepare: () => void) {
+    this.openRoute(route, {}, { prepare });
+  }
 
   subscribe = (listener: () => void) => {
     this.listeners.add(listener);
@@ -316,6 +377,7 @@ export class AuthSession {
     this.update({
       phase: 'private',
       route: 'home',
+      navigationKey: this.resetNavigation(),
       account,
       name: knownRole(claims.role) ? name : undefined,
       profilePending: false,
@@ -429,92 +491,112 @@ export class AuthSession {
     if (online) void this.loadProfile(true);
   }
 
+  private resetNavigation() {
+    this.history = [];
+    const key = ++this.navigationId;
+    this.currentEntry = { route: 'home', key, target: {} };
+    return key;
+  }
+
   open(route: Route, provocationTarget?: ProvocationTarget) {
-    this.openRoute(route, provocationTarget);
+    this.openRoute(route, { provocationTarget });
   }
 
-  openDailyScores(recordId?: string) { this.openRoute('daily-scores', undefined, recordId); }
-
-  openActivityProms(target: ActivityTarget) { this.openRoute('activity-proms', undefined, undefined, target); }
-
-  openLabs(target: LabTarget) { this.openRoute('labs', undefined, undefined, undefined, target); }
-
-  openPrescriptions(target: PrescriptionTarget) {
-    this.openRoute('prescriptions', undefined, undefined, undefined, undefined, target);
-  }
-
-  openAttachments(target?: AttachmentTarget) {
-    this.openRoute('attachments', undefined, undefined, undefined, undefined, undefined, target);
-  }
-
-  openLesionTracking(target?: LesionTrackingTarget) {
-    this.openRoute('lesion-tracking', undefined, undefined, undefined, undefined, undefined, undefined, target);
-  }
-
-  openTopology(target?: TopologyTarget) {
-    this.openRoute('topology', undefined, undefined, undefined, undefined, undefined, undefined, undefined, target);
-  }
+  openDailyScores(dailyRecordId?: string) { this.openRoute('daily-scores', { dailyRecordId }); }
+  openActivityProms(activityTarget: ActivityTarget) { this.openRoute('activity-proms', { activityTarget }); }
+  openLabs(labTarget: LabTarget) { this.openRoute('labs', { labTarget }); }
+  openPrescriptions(prescriptionTarget: PrescriptionTarget) { this.openRoute('prescriptions', { prescriptionTarget }); }
+  openAttachments(attachmentTarget?: AttachmentTarget) { this.openRoute('attachments', { attachmentTarget }); }
+  openLesionTracking(lesionTrackingTarget?: LesionTrackingTarget) { this.openRoute('lesion-tracking', { lesionTrackingTarget }); }
+  openTopology(topologyTarget?: TopologyTarget) { this.openRoute('topology', { topologyTarget }); }
 
   private openRoute(
     route: Route,
-    provocationTarget?: ProvocationTarget,
-    dailyRecordId?: string,
-    activityTarget?: ActivityTarget,
-    labTarget?: LabTarget,
-    prescriptionTarget?: PrescriptionTarget,
-    attachmentTarget?: AttachmentTarget,
-    lesionTrackingTarget?: LesionTrackingTarget,
-    topologyTarget?: TopologyTarget,
-  ) {
-    if (!this.check() || this.state.phase !== 'private') return;
+    target: RouteTarget = {},
+    { resume, root, prepare, skipGuard }: {
+      resume?: RouteEntry; root?: boolean; prepare?: () => void; skipGuard?: boolean;
+    } = {},
+  ): boolean {
+    if (!this.check() || this.state.phase !== 'private') return false;
+    const { provocationTarget, dailyRecordId, activityTarget, labTarget, prescriptionTarget,
+      attachmentTarget, lesionTrackingTarget, topologyTarget } = target;
     if (route === 'admin-rbac' &&
-        (this.state.account.role !== 'admin' || !this.adminRbac?.supports(this.state.account.role) || !this.active?.adminRbacKey)) return;
+        (this.state.account.role !== 'admin' || !this.adminRbac?.supports(this.state.account.role) || !this.active?.adminRbacKey)) return false;
     if (route === 'topology' &&
-        (!this.topology?.supports(this.state.account.role) || !this.active?.topologyKey)) return;
+        (!this.topology?.supports(this.state.account.role) || !this.active?.topologyKey)) return false;
     if (route === 'lesion-tracking' &&
-        (!this.lesionTracking?.supports(this.state.account.role) || !this.active?.lesionTrackingKey)) return;
+        (!this.lesionTracking?.supports(this.state.account.role) || !this.active?.lesionTrackingKey)) return false;
     if (route === 'attachments' &&
-        (!this.attachments?.supports(this.state.account.role) || !this.active?.attachmentsKey)) return;
+        (!this.attachments?.supports(this.state.account.role) || !this.active?.attachmentsKey)) return false;
     if (route === 'prescriptions' &&
-        (!prescriptionTarget || !this.prescriptions?.supports(this.state.account.role) || !this.active?.prescriptionsKey)) return;
+        (!prescriptionTarget || !this.prescriptions?.supports(this.state.account.role) || !this.active?.prescriptionsKey)) return false;
     if (route === 'labs' &&
-        (!labTarget || !this.labs?.supports(this.state.account.role) || !this.active?.labsKey)) return;
+        (!labTarget || !this.labs?.supports(this.state.account.role) || !this.active?.labsKey)) return false;
     if (route === 'activity-proms' &&
-        (!activityTarget || !this.activityProms?.supports(this.state.account.role) || !this.active?.activityPromsKey)) return;
+        (!activityTarget || !this.activityProms?.supports(this.state.account.role) || !this.active?.activityPromsKey)) return false;
     if (route === 'daily-scores') {
       const { role } = this.state.account;
-      if (!this.dailyScores?.supports(role) || !this.active?.dailyScoresKey) return;
-      if (role === 'bac_si' && !dailyRecordId) { this.open('medical-records'); return; }
+      if (!this.dailyScores?.supports(role) || !this.active?.dailyScoresKey) return false;
+      if (role === 'bac_si' && !dailyRecordId) { return !resume && this.openRoute('medical-records'); }
     }
     if (route === 'provocation-tests') {
       const { role } = this.state.account;
-      if (!this.provocationTests?.supports(role) || !this.active?.provocationTestsKey) return;
-      if (role === 'bac_si' && !provocationTarget) { this.open('encounters'); return; }
-      if (role === 'admin' && provocationTarget) return;
+      if (!this.provocationTests?.supports(role) || !this.active?.provocationTestsKey) return false;
+      if (role === 'bac_si' && !provocationTarget) { return !resume && this.openRoute('encounters'); }
+      if (role === 'admin' && provocationTarget) return false;
     }
-    if (route === 'change-password' && !knownRole(this.state.account.role)) return;
-    if (route === 'profile' && !this.profile?.supports(this.state.account.role)) return;
-    if (route === 'patient-directory' && (!this.directory?.supports(this.state.account.role) || !this.active?.directoryKey)) return;
+    if (route === 'change-password' && !knownRole(this.state.account.role)) return false;
+    if (route === 'profile' && !this.profile?.supports(this.state.account.role)) return false;
+    if (route === 'patient-directory' && (!this.directory?.supports(this.state.account.role) || !this.active?.directoryKey)) return false;
     if (route === 'medical-records' &&
-        (!this.medicalRecords?.supports(this.state.account.role) || !this.active?.medicalRecordsKey)) return;
+        (!this.medicalRecords?.supports(this.state.account.role) || !this.active?.medicalRecordsKey)) return false;
     if (route === 'encounters' &&
-        (!this.encounters?.supports(this.state.account.role) || !this.active?.encountersKey)) return;
+        (!this.encounters?.supports(this.state.account.role) || !this.active?.encountersKey)) return false;
     if (route === 'dynamic-forms' &&
-        (!this.dynamicForms?.supports(this.state.account.role) || !this.active?.dynamicFormsKey)) return;
+        (!this.dynamicForms?.supports(this.state.account.role) || !this.active?.dynamicFormsKey)) return false;
     if (route === 'patient-intake' &&
-        (!this.patientIntake?.supports(this.state.account.role) || !this.active?.patientIntakeKey)) return;
+        (!this.patientIntake?.supports(this.state.account.role) || !this.active?.patientIntakeKey)) return false;
     if (route === 'clinical-history' &&
-        (!this.clinicalHistory?.supports(this.state.account.role) || !this.active?.clinicalHistoryKey)) return;
+        (!this.clinicalHistory?.supports(this.state.account.role) || !this.active?.clinicalHistoryKey)) return false;
     if (route === 'vital-signs' &&
-        (!this.vitalSigns?.supports(this.state.account.role) || !this.active?.vitalSignsKey)) return;
+        (!this.vitalSigns?.supports(this.state.account.role) || !this.active?.vitalSignsKey)) return false;
     if (route === 'exam-findings' &&
-        (!this.examFindings?.supports(this.state.account.role) || !this.active?.examFindingsKey)) return;
+        (!this.examFindings?.supports(this.state.account.role) || !this.active?.examFindingsKey)) return false;
     if (route === 'diagnoses' &&
-        (!this.diagnoses?.supports(this.state.account.role) || !this.active?.diagnosesKey)) return;
+        (!this.diagnoses?.supports(this.state.account.role) || !this.active?.diagnosesKey)) return false;
     if (route === 'lesion-details' &&
-        (!this.lesionDetails?.supports(this.state.account.role) || !this.active?.lesionDetailsKey)) return;
+        (!this.lesionDetails?.supports(this.state.account.role) || !this.active?.lesionDetailsKey)) return false;
     if ((route === 'notifications' || route === 'notification-settings') &&
-        !this.notifications?.supports(this.state.account.role)) return;
+        !this.notifications?.supports(this.state.account.role)) return false;
+    const current = this.currentEntry;
+    const reuse = !resume && !root && !prepare && current?.route === route &&
+      JSON.stringify(current.target) === JSON.stringify(target);
+
+    if (!resume && !skipGuard && this.navigationGuard && !this.navigationGuard(() => {
+      if (this.currentEntry === current) this.openRoute(route, target, { root, prepare, skipGuard: true });
+    })) return false;
+
+    let entry: RouteEntry;
+    if (resume) {
+      entry = resume;
+    } else if (reuse) {
+      entry = current;
+    } else if (route === 'home') {
+      entry = { route, key: this.resetNavigation(), target };
+    } else {
+      if (root) {
+        const home = this.history.find((item) => item.route === 'home');
+        this.history = home ? [home] : [];
+      }
+      if (current && (!root || current.route === 'home')) {
+        const context = this.captureNavigation?.(current.route, route);
+        if (context?.target) current.target = context.target;
+        current.restore = context?.restore;
+        this.history.push(current);
+      }
+      entry = { route, key: ++this.navigationId, target };
+    }
+    this.currentEntry = entry;
     if (this.state.route === 'patient-directory' && route !== 'patient-directory') this.directory?.leave();
     if (this.state.route === 'medical-records' && route !== 'medical-records') this.medicalRecords?.leave();
     if (this.state.route === 'encounters' && route !== 'encounters') this.encounters?.leave();
@@ -534,7 +616,8 @@ export class AuthSession {
     if (this.state.route === 'lesion-tracking' && route !== 'lesion-tracking') this.lesionTracking?.leave();
     if (this.state.route === 'topology' && route !== 'topology') this.topology?.leave();
     if (this.state.route === 'admin-rbac' && route !== 'admin-rbac') this.adminRbac?.leave();
-    this.update({ ...this.state, route });
+    if (entry !== current) this.update({ ...this.state, route, navigationKey: entry.key });
+    prepare?.();
     if (route === 'profile') this.profile?.open();
     if (route === 'patient-directory') this.directory?.open();
     if (route === 'medical-records') this.medicalRecords?.open();
@@ -555,6 +638,8 @@ export class AuthSession {
     if (route === 'lesion-tracking') void this.lesionTracking?.open(lesionTrackingTarget);
     if (route === 'topology') void this.topology?.open(topologyTarget);
     if (route === 'admin-rbac') void this.adminRbac?.open();
+    resume?.restore?.();
+    return true;
   }
 
   openLink(url: string) {
@@ -805,6 +890,8 @@ export class AuthSession {
     const token = revoke && this.state.online ? this.active?.token : undefined;
     this.generation += 1;
     this.active = undefined;
+    this.history = [];
+    this.currentEntry = undefined;
     this.profile?.stop();
     this.notifications?.stop();
     this.directory?.stop();

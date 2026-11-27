@@ -1,3 +1,5 @@
+import { colors } from '../ui/theme';
+import { useScreenPanel } from '../ui/screenNavigation';
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import type { ComponentType, ReactNode } from 'react';
 import { ActivityIndicator, StyleSheet, Text, TextInput, View } from 'react-native';
@@ -80,10 +82,9 @@ function Toggle({
 }
 
 export function ExamFindingsScreen({
-  feature, home, openEncounters, openLesionDetails, openAttachments, Action, Feedback,
+  feature, openEncounters, openLesionDetails, openAttachments, Action, Feedback,
 }: {
   feature: ExamFindingsFeature;
-  home: () => void;
   openEncounters?: () => void;
   openLesionDetails?: (examId: string, subtype: ExamSubtype, label?: string) => void;
   openAttachments?: (purposeHint: 'Anh san phu' | 'Anh phu mach', label?: string) => void;
@@ -91,6 +92,7 @@ export function ExamFindingsScreen({
   Feedback: ComponentType<{ children: ReactNode; error?: boolean }>;
 }) {
   const state = useSyncExternalStore(feature.subscribe, feature.getSnapshot);
+  useScreenPanel({ busy: Boolean(state.submitting) });
   const canEdit = canManageExamFindings(state.role);
   const writeBlocked = !state.online || state.submitting || Boolean(state.unconfirmedWrite);
 
@@ -137,7 +139,6 @@ export function ExamFindingsScreen({
       </Text>
 
       <View style={styles.row}>
-        <Action label="Về trang chủ" secondary onPress={home} />
         {openEncounters && <Action label="Phiên khám (F08)" secondary onPress={openEncounters} />}
         {openLesionDetails && state.subtype && (
           <Action
@@ -377,17 +378,17 @@ export function ExamFindingsScreen({
 }
 
 const styles = StyleSheet.create({
-  title: { color: '#102A25', fontSize: 30, fontWeight: '800' },
-  subtitle: { color: '#102A25', fontSize: 19, fontWeight: '700' },
-  card: { backgroundColor: '#FFFFFF', borderRadius: 20, padding: 18, gap: 12, borderWidth: 1, borderColor: '#D5E5DD' },
+  title: { color: colors.ink, fontSize: 30, fontWeight: '800' },
+  subtitle: { color: colors.ink, fontSize: 19, fontWeight: '700' },
+  card: { backgroundColor: colors.surface, borderRadius: 20, padding: 18, gap: 12, borderWidth: 1, borderColor: colors.divider },
   row: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   field: { gap: 4 },
-  label: { color: '#102A25', fontSize: 15, fontWeight: '600' },
+  label: { color: colors.ink, fontSize: 15, fontWeight: '600' },
   input: {
-    color: '#102A25', borderColor: '#B6CCC3', borderWidth: 1, borderRadius: 10,
-    minHeight: 46, paddingHorizontal: 12, fontSize: 16,
+    color: colors.ink, borderColor: colors.border, borderWidth: 1, borderRadius: 10,
+    minHeight: 48, paddingHorizontal: 12, fontSize: 16,
   },
   multiline: { minHeight: 80, textAlignVertical: 'top', paddingVertical: 10 },
-  invalid: { borderColor: '#A12430' },
-  error: { color: '#A12430', fontSize: 14 },
+  invalid: { borderColor: colors.error },
+  error: { color: colors.error, fontSize: 14 },
 });

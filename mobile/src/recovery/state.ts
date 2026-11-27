@@ -54,7 +54,7 @@ function phoneError(phone: string) {
 }
 
 type ChangeScope = NonNullable<ReturnType<AuthSession['passwordChangeScope']>>;
-type Session = Pick<AuthSession, 'getSnapshot' | 'subscribe' | 'open' | 'publicRecoveryScope' | 'passwordChangeScope'>;
+type Session = Pick<AuthSession, 'getSnapshot' | 'subscribe' | 'open' | 'back' | 'publicRecoveryScope' | 'passwordChangeScope'>;
 
 export class RecoveryFlow {
   private state: Snapshot = {};
@@ -115,18 +115,22 @@ export class RecoveryFlow {
   }
 
   back = () => {
-    if (this.state.screen === 'change' && this.request) return;
+    if (this.request) return;
     if (this.state.unconfirmed) {
       return this.finish('unconfirmed');
     }
+    if (this.state.screen === 'reset') {
+      this.update({ screen: 'forgot', phone: this.state.phone });
+      return;
+    }
     const change = this.state.screen === 'change';
     this.clear();
-    if (change) this.session.open('settings');
+    if (change) this.session.back();
   };
 
   async forgot(rawPhone: string) {
     if (this.state.screen !== 'forgot' && this.state.screen !== 'reset') return;
-    const phone = (this.state.phone ?? rawPhone).trim();
+    const phone = (this.state.screen === 'reset' ? this.state.phone ?? rawPhone : rawPhone).trim();
     const error = phoneError(phone);
     await this.run('forgot', error ? { phone: error } : {}, async (signal) => {
       await this.repository.forgot({ phone }, signal);

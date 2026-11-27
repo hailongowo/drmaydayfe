@@ -89,6 +89,7 @@ export class AttachmentsFeature {
   private readonly cache: AttachmentsCache;
   private readonly tempStore: TempMediaStore;
   private readonly picker: MediaPickerPort;
+  private opening = 0;
   private readonly onSelectForCaller?: (target: AttachmentTarget, attachmentId: string) => void;
 
   constructor(
@@ -158,6 +159,7 @@ export class AttachmentsFeature {
   }
 
   leave() {
+    this.opening += 1;
     this.cancel();
     this.replace(initialSnapshot(this.state.role, this.state.online));
   }
@@ -196,9 +198,10 @@ export class AttachmentsFeature {
       ...(answerId ? { answerId } : {}),
       optionValue,
     };
+    const opening = ++this.opening;
     this.cancel();
     await active.ready;
-    if (!this.isCurrent(active)) return;
+    if (!this.isCurrent(active) || opening !== this.opening) return;
 
     const now = active.access.now();
     if (now !== undefined) {

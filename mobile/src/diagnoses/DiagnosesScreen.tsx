@@ -1,3 +1,5 @@
+import { colors } from '../ui/theme';
+import { useScreenPanel } from '../ui/screenNavigation';
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import type { ComponentType, ReactNode } from 'react';
 import {
@@ -129,16 +131,16 @@ function Field({
 }
 
 export function DiagnosesScreen({
-  feature, home, openRecords, openEncounters, Action, Feedback,
+  feature, openRecords, openEncounters, Action, Feedback,
 }: {
   feature: DiagnosesFeature;
-  home: () => void;
   openRecords?: () => void;
   openEncounters?: () => void;
   Action: ComponentType<ActionProps>;
   Feedback: ComponentType<{ children: ReactNode; error?: boolean }>;
 }) {
   const state = useSyncExternalStore(feature.subscribe, feature.getSnapshot);
+  useScreenPanel({ busy: Boolean(state.submitting) });
   const [recordInput, setRecordInput] = useState(state.recordId);
   const [examInput, setExamInput] = useState(state.examId ?? '82');
   const [acuteForm, setAcuteForm] = useState<AcuteDiagnosisInput>(() => emptyAcuteInput(state.recordId));
@@ -221,7 +223,7 @@ export function DiagnosesScreen({
               : 'Đang ngoại tuyến — chưa có dữ liệu chẩn đoán trên thiết bị.'}
           </Feedback>
         )}
-        {state.reading && <ActivityIndicator accessibilityLabel="Đang tải chẩn đoán" color="#075A47" />}
+        {state.reading && <ActivityIndicator accessibilityLabel="Đang tải chẩn đoán" color={colors.accent} />}
         {state.readIssue && <Feedback error>{issueMessages[state.readIssue]}</Feedback>}
         {state.readIssue && state.online && (
           <Action label="Thử lại" secondary onPress={() => void feature.refresh(true)} />
@@ -489,37 +491,36 @@ export function DiagnosesScreen({
       <View style={styles.row}>
         {openRecords && <Action label="Quay lại hồ sơ (A0)" secondary onPress={openRecords} />}
         {openEncounters && <Action label="Phiên khám" secondary onPress={openEncounters} />}
-        <Action label="Về trang chủ" secondary onPress={home} />
       </View>
     </>
   );
 }
 
 const styles = StyleSheet.create({
-  title: { color: '#102A25', fontSize: 30, fontWeight: '800' },
-  sectionTitle: { color: '#102A25', fontSize: 18, fontWeight: '700' },
+  title: { color: colors.ink, fontSize: 30, fontWeight: '800' },
+  sectionTitle: { color: colors.ink, fontSize: 18, fontWeight: '700' },
   card: {
-    backgroundColor: '#FFFFFF',
+    backgroundColor: colors.surface,
     borderRadius: 20,
     padding: 18,
     gap: 12,
     borderWidth: 1,
-    borderColor: '#D5E5DD',
+    borderColor: colors.divider,
   },
   field: { gap: 6 },
-  label: { color: '#102A25', fontSize: 15, fontWeight: '600' },
-  meta: { color: '#405D56', fontSize: 13 },
+  label: { color: colors.ink, fontSize: 15, fontWeight: '600' },
+  meta: { color: colors.muted, fontSize: 13 },
   input: {
-    color: '#102A25',
-    borderColor: '#B6CCC3',
+    color: colors.ink,
+    borderColor: colors.border,
     borderWidth: 1,
     borderRadius: 10,
-    minHeight: 46,
+    minHeight: 48,
     paddingHorizontal: 12,
     fontSize: 16,
   },
-  invalid: { borderColor: '#A12430' },
-  error: { color: '#A12430', fontSize: 14 },
+  invalid: { borderColor: colors.error },
+  error: { color: colors.error, fontSize: 14 },
   row: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   chip: {
@@ -527,23 +528,23 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     borderRadius: 8,
     borderWidth: 1,
-    borderColor: '#B6CCC3',
-    backgroundColor: '#F5FAF7',
+    borderColor: colors.border,
+    backgroundColor: colors.item,
   },
-  chipActive: { backgroundColor: '#075A47', borderColor: '#075A47' },
-  chipText: { color: '#102A25', fontSize: 14, fontWeight: '600' },
-  chipTextActive: { color: '#FFFFFF' },
+  chipActive: { backgroundColor: colors.accent, borderColor: colors.accent },
+  chipText: { color: colors.ink, fontSize: 14, fontWeight: '600' },
+  chipTextActive: { color: colors.surface },
   toggle: {
     paddingVertical: 10,
     paddingHorizontal: 12,
     borderRadius: 10,
     borderWidth: 1,
-    borderColor: '#D5E5DD',
+    borderColor: colors.divider,
     backgroundColor: '#F8FBF9',
   },
-  toggleActive: { borderColor: '#075A47', backgroundColor: '#E4F3EC' },
-  toggleText: { color: '#102A25', fontSize: 15 },
-  toggleTextActive: { color: '#075A47', fontWeight: '700' },
+  toggleActive: { borderColor: colors.accent, backgroundColor: '#E4F3EC' },
+  toggleText: { color: colors.ink, fontSize: 15 },
+  toggleTextActive: { color: colors.accent, fontWeight: '700' },
   summaryBox: {
     backgroundColor: '#F2F8F5',
     borderRadius: 12,
@@ -552,7 +553,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: '#CBE0D6',
   },
-  summaryLine: { color: '#102A25', fontSize: 14 },
+  summaryLine: { color: colors.ink, fontSize: 14 },
   draftBadge: {
     backgroundColor: '#FFF4E0',
     borderRadius: 8,

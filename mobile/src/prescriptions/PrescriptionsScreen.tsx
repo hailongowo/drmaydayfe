@@ -1,3 +1,4 @@
+import { useScreenPanel } from '../ui/screenNavigation';
 import { useState, useSyncExternalStore } from 'react';
 import type { ComponentType, ReactNode } from 'react';
 import { ActivityIndicator, StyleSheet, Text, TextInput, View } from 'react-native';
@@ -62,11 +63,9 @@ function Field({
 }
 
 export function PrescriptionsScreen({
-  feature, back, backLabel = 'Quay lại', Action, Feedback,
+  feature, Action, Feedback,
 }: {
   feature: PrescriptionsFeature;
-  back: () => void;
-  backLabel?: string;
   Action: ComponentType<ActionProps>;
   Feedback: ComponentType<{ children: ReactNode; error?: boolean }>;
 }) {
@@ -76,6 +75,7 @@ export function PrescriptionsScreen({
   const canWrite = canWritePrescriptions(state.role);
   const canManageCatalog = canManageMedicines(state.role, state.source);
   const busy = Boolean(state.busyAction);
+  useScreenPanel({ busy, detail: creatingNew, back: creatingNew ? () => setCreatingNew(false) : undefined });
   const uncertain = Boolean(state.pendingCreate || state.pendingUpdate || state.pendingStop);
   const list = state.prescriptions;
   const selected = list?.find((item) => item.prescriptionId === state.selectedId);
@@ -588,7 +588,6 @@ export function PrescriptionsScreen({
         {state.online && (
           <Action label="Làm mới" secondary disabled={busy || state.loading} onPress={() => void feature.refresh(true)} />
         )}
-        <Action label={backLabel} secondary onPress={back} />
       </View>
     </>
   );

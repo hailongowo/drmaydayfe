@@ -1,3 +1,5 @@
+import { colors } from '../ui/theme';
+import { useScreenPanel } from '../ui/screenNavigation';
 import type { ReactNode } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { messages } from '../auth/issues';
@@ -28,20 +30,21 @@ function Status({ feature, state, Action, Feedback }: Props) {
 }
 
 export function InboxScreen(props: Props & {
-  home: () => void;
   settings: () => void;
   openEncounter?: (examId: string) => void;
   openLabResult?: (examId: string) => void;
   openPrescription?: (examId: string) => void;
 }) {
-  const { feature, state, Action, Feedback, home, settings, openEncounter, openLabResult, openPrescription } = props;
+  const { feature, state, Action, Feedback, settings, openEncounter, openLabResult, openPrescription } = props;
   const { inbox, loading, online, pending, uncertain, opened, destination } = state;
+  useScreenPanel({ id: opened ? `notice/${opened.id}` : 'inbox', detail: Boolean(opened), busy: pending,
+    back: opened ? () => feature.closeNotice() : undefined });
   const disabled = pending || loading;
   return <>
     <Text accessibilityRole="header" style={styles.heading}>Thông báo</Text>
     <Status {...props} />
     {inbox && <Feedback>{`Tải lúc ${new Date(inbox.fetchedAt).toLocaleString('vi-VN')}`}</Feedback>}
-    {inbox?.done && inbox.rows.length === 0 && <Feedback>Chưa có dữ liệu.</Feedback>}
+    {!opened && inbox?.done && inbox.rows.length === 0 && <Feedback>Chưa có dữ liệu.</Feedback>}
     {opened && <View style={styles.card}>
       <Text style={styles.title}>{opened.title}</Text>
       <Feedback>{opened.body}</Feedback>
@@ -66,7 +69,7 @@ export function InboxScreen(props: Props & {
       {destination === 'unavailable' && <Feedback>Bản thử nghiệm chưa có màn hình chi tiết.</Feedback>}
       {destination === 'unverified' && <Feedback>Chưa xác minh được quyền mở nội dung liên quan.</Feedback>}
     </View>}
-    {inbox?.rows.map((row) => (
+    {!opened && inbox?.rows.map((row) => (
       <View style={styles.card} key={row.id}>
         <Text style={styles.title}>{row.title}</Text>
         <Feedback>{row.is_read ? 'Đã đọc' : 'Chưa đọc'} · {new Date(row.created_at).toLocaleDateString('vi-VN')}</Feedback>
@@ -75,18 +78,18 @@ export function InboxScreen(props: Props & {
           onPress={() => void feature.delete(row.id)} />
       </View>
     ))}
-    {online && inbox && !inbox.done && <Action label="Tải thêm" secondary disabled={disabled}
+    {!opened && online && inbox && !inbox.done && <Action label="Tải thêm" secondary disabled={disabled}
       onPress={() => void feature.more()} />}
-    {online && <Action label="Làm mới" secondary disabled={disabled}
+    {!opened && online && <Action label="Làm mới" secondary disabled={disabled}
       onPress={() => void feature.refresh()} />}
-    <Action label="Cài đặt thông báo" secondary onPress={settings} />
-    <Action label="Về trang chủ" secondary onPress={home} />
+    {!opened && <Action label="Cài đặt thông báo" secondary onPress={settings} />}
   </>;
 }
 
-export function PreferencesScreen(props: Props & { back: () => void; simulate: () => void }) {
-  const { feature, state, Action, Feedback, back, simulate } = props;
+export function PreferencesScreen(props: Props & { simulate: () => void }) {
+  const { feature, state, Action, Feedback, simulate } = props;
   const { online, pending, uncertain, loading, permission, binding, preferences } = state;
+  useScreenPanel({ busy: pending });
   const busy = pending || loading;
   const blocked = busy || uncertain || !online;
   const permissionText = { undecided: 'Chưa chọn', granted: 'Đã cấp', denied: 'Đã từ chối' };
@@ -115,12 +118,11 @@ export function PreferencesScreen(props: Props & { back: () => void; simulate: (
       {binding && <Action label="Gỡ liên kết thiết bị" secondary disabled={blocked}
         onPress={() => void feature.removeBinding()} />}
     </View>
-    <Action label="Về cài đặt" secondary onPress={back} />
   </>;
 }
 
 const styles = StyleSheet.create({
-  heading: { color: '#102A25', fontSize: 26, fontWeight: '700' },
-  title: { color: '#102A25', fontSize: 16, fontWeight: '700' },
-  card: { backgroundColor: '#FFFFFF', borderRadius: 12, padding: 16, gap: 10 },
+  heading: { color: colors.ink, fontSize: 26, fontWeight: '700' },
+  title: { color: colors.ink, fontSize: 16, fontWeight: '700' },
+  card: { backgroundColor: colors.surface, borderRadius: 12, padding: 16, gap: 10 },
 });

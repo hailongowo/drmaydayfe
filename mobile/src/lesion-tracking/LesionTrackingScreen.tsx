@@ -1,3 +1,5 @@
+import { colors } from '../ui/theme';
+import { useScreenPanel } from '../ui/screenNavigation';
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import type { ComponentType, ReactNode } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
@@ -32,13 +34,11 @@ function parseOptionalInt(text: string): number | null | undefined {
 
 export function LesionTrackingScreen({
   feature,
-  back,
   openAttachments,
   Action,
   Feedback,
 }: {
   feature: LesionTrackingFeature;
-  back: () => void;
   openAttachments?: (recordId: string) => void;
   Action: ActionComponent;
   Feedback: FeedbackComponent;
@@ -77,6 +77,7 @@ export function LesionTrackingScreen({
   }, [state.hoSoManFilter]);
 
   const writeBlocked = !state.canWrite || !state.online || Boolean(state.busy);
+  useScreenPanel({ id: state.selectedLocationId ?? state.selectedEpisodeId ?? 'episodes', busy: Boolean(state.busy), back: state.selectedLocationId ? () => { void feature.selectLocation(undefined); } : undefined });
   const selectedEpisode = state.episodes.find((ep) => ep.episodeId === state.selectedEpisodeId);
   const selectedLocation = state.locations.find((loc) => loc.locationId === state.selectedLocationId);
   const issueMessage = state.validationMessage ?? (state.issue ? lesionTrackingIssueMessages[state.issue] : undefined);
@@ -96,7 +97,7 @@ export function LesionTrackingScreen({
       {state.fetchedAt && (
         <Text style={styles.meta}>{`Tải lúc ${new Date(state.fetchedAt).toLocaleString('vi-VN')}`}</Text>
       )}
-      {state.loading && <ActivityIndicator accessibilityLabel="Đang tải nhật ký tổn thương" color="#075A47" />}
+      {state.loading && <ActivityIndicator accessibilityLabel="Đang tải nhật ký tổn thương" color={colors.accent} />}
       {issueMessage && <Feedback error>{issueMessage}</Feedback>}
       {state.notice && <Feedback>{state.notice}</Feedback>}
 
@@ -108,7 +109,6 @@ export function LesionTrackingScreen({
       <View style={styles.row}>
         <Action label="Tải lại" secondary onPress={() => void feature.refresh(true)}
           disabled={!state.online || state.loading} />
-        <Action label="Quay lại" secondary onPress={back} />
       </View>
 
       {/* 1. Đợt tổn thương */}
@@ -411,31 +411,31 @@ export function LesionTrackingScreen({
 
 const styles = StyleSheet.create({
   container: { gap: 14 },
-  title: { color: '#102A25', fontSize: 28, fontWeight: '800' },
-  sectionTitle: { color: '#102A25', fontSize: 18, fontWeight: '700' },
-  subTitle: { color: '#102A25', fontSize: 15, fontWeight: '700' },
-  meta: { color: '#405D56', fontSize: 14 },
-  card: { backgroundColor: '#FFFFFF', borderRadius: 16, padding: 16, gap: 12, borderWidth: 1, borderColor: '#D5E5DD' },
-  item: { backgroundColor: '#F5FAF7', borderRadius: 12, padding: 12, gap: 6, borderWidth: 1, borderColor: '#D5E5DD' },
-  activeItem: { borderColor: '#075A47', borderWidth: 2 },
-  itemTitle: { color: '#102A25', fontSize: 15, fontWeight: '700' },
-  form: { gap: 10, paddingTop: 8, borderTopWidth: 1, borderTopColor: '#D5E5DD' },
+  title: { color: colors.ink, fontSize: 28, fontWeight: '800' },
+  sectionTitle: { color: colors.ink, fontSize: 18, fontWeight: '700' },
+  subTitle: { color: colors.ink, fontSize: 15, fontWeight: '700' },
+  meta: { color: colors.muted, fontSize: 14 },
+  card: { backgroundColor: colors.surface, borderRadius: 16, padding: 16, gap: 12, borderWidth: 1, borderColor: colors.divider },
+  item: { backgroundColor: colors.item, borderRadius: 12, padding: 12, gap: 6, borderWidth: 1, borderColor: colors.divider },
+  activeItem: { borderColor: colors.accent, borderWidth: 2 },
+  itemTitle: { color: colors.ink, fontSize: 15, fontWeight: '700' },
+  form: { gap: 10, paddingTop: 8, borderTopWidth: 1, borderTopColor: colors.divider },
   input: {
-    color: '#102A25',
-    borderColor: '#B6CCC3',
+    color: colors.ink,
+    borderColor: colors.border,
     borderWidth: 1,
     borderRadius: 10,
-    minHeight: 46,
+    minHeight: 48,
     paddingHorizontal: 12,
     fontSize: 15,
-    backgroundColor: '#FFFFFF',
+    backgroundColor: colors.surface,
   },
-  invalid: { borderColor: '#A12430' },
+  invalid: { borderColor: colors.error },
   row: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   half: { flex: 1, minWidth: 130 },
   chipRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
-  chip: { paddingVertical: 6, paddingHorizontal: 10, borderRadius: 8, borderWidth: 1, borderColor: '#B6CCC3', backgroundColor: '#FFFFFF' },
-  chipActive: { backgroundColor: '#075A47', borderColor: '#075A47' },
-  chipText: { color: '#102A25', fontSize: 13, fontWeight: '600' },
-  chipTextActive: { color: '#FFFFFF', fontSize: 13, fontWeight: '600' },
+  chip: { paddingVertical: 6, paddingHorizontal: 10, borderRadius: 8, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface },
+  chipActive: { backgroundColor: colors.accent, borderColor: colors.accent },
+  chipText: { color: colors.ink, fontSize: 13, fontWeight: '600' },
+  chipTextActive: { color: colors.surface, fontSize: 13, fontWeight: '600' },
 });

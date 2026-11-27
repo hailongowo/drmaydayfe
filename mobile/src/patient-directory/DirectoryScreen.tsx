@@ -1,3 +1,5 @@
+import { colors } from '../ui/theme';
+import { confirmDiscard, useScreenPanel } from '../ui/screenNavigation';
 import { useState, useSyncExternalStore } from 'react';
 import type { ComponentType, ReactNode } from 'react';
 import { ActivityIndicator, StyleSheet, Text, TextInput, View } from 'react-native';
@@ -46,8 +48,8 @@ function GenderPicker({ value, onChange, Action, disabled }: {
   </View>;
 }
 
-export function DirectoryScreen({ feature, home, openRecords, Action, Feedback }: {
-  feature: DirectoryFeature; home: () => void;
+export function DirectoryScreen({ feature, openRecords, Action, Feedback }: {
+  feature: DirectoryFeature;
   openRecords?: (personId: number, patientName: string) => void;
   Action: ComponentType<ActionProps>;
   Feedback: ComponentType<{ children: ReactNode; error?: boolean }>;
@@ -59,6 +61,14 @@ export function DirectoryScreen({ feature, home, openRecords, Action, Feedback }
   const [forming, setForming] = useState(false);
   const [showOptional, setShowOptional] = useState(false);
   const [form, setForm] = useState<Form>(emptyForm);
+  const discardForm = () => { setForm(emptyForm); setForming(false); };
+  const formDirty = Object.values(form).some(Boolean);
+  useScreenPanel({
+    id: forming ? 'create' : state.selected ? 'patient' : 'list',
+    detail: Boolean(forming || state.selected), busy: state.busy,
+    dirty: forming && formDirty,
+    back: forming ? discardForm : state.selected ? () => feature.closeSelection() : undefined,
+  });
   const updateForm = (change: Partial<Form>) => setForm((value) => ({ ...value, ...change }));
 
   function filter(change: Partial<typeof filters>) {
@@ -81,7 +91,7 @@ export function DirectoryScreen({ feature, home, openRecords, Action, Feedback }
 
   return <>
     <Text accessibilityRole="header" style={styles.title}>Tìm bệnh nhân · QA</Text>
-    <Action label="Về trang chủ" secondary onPress={home} />
+    {!forming && !state.selected && <>
     {!denied && <View style={styles.card}>
       <Field label="Tên hoặc số điện thoại" value={filters.keyword} onChange={(keyword) => filter({ keyword })} />
       <GenderPicker value={filters.gender} onChange={(gender) => filter({ gender })} Action={Action} />
@@ -98,7 +108,7 @@ export function DirectoryScreen({ feature, home, openRecords, Action, Feedback }
     {online && !denied && state.issue && state.issue !== 'validation' &&
       <Action label="Tải lại danh sách" secondary onPress={() => void feature.refresh(true)} />}
     {!reading && !online && !page && !state.issue && <Feedback>Chưa có dữ liệu trên thiết bị.</Feedback>}
-    {page?.total === 0 && <Feedback>Chưa có dữ liệu.</Feedback>}
+    {page?.total === 0 && <Feedback>Chưa tìm thấy bệnh nhân phù hợp.</Feedback>}
     {page && page.total > 0 && <View style={styles.card}>
       {page.rows.map(row)}
       {page.rows.length === 0 && <Feedback>Trang này không có kết quả.</Feedback>}
@@ -112,6 +122,7 @@ export function DirectoryScreen({ feature, home, openRecords, Action, Feedback }
     </View>}
     {!page && !online && query.page > 1 && <Action label="Trang trước" secondary
       onPress={() => void feature.search({ ...query, page: query.page - 1 })} />}
+    </>}
 
     {state.writeIssue && <Feedback error>{errors[state.writeIssue]}</Feedback>}
     {state.matches?.length ? <View style={styles.card}>{state.matches.map(row)}</View> : null}
@@ -126,7 +137,7 @@ export function DirectoryScreen({ feature, home, openRecords, Action, Feedback }
       onPress={() => void feature.reconcile().then(() => {
         if (feature.getSnapshot().created) { setForm(emptyForm); setForming(false); }
       })} />}
-    {canCreate && !forming && !unconfirmed && <Action label="Tạo bệnh nhân" disabled={!online || busy}
+    {canCreate && !state.selected && !forming && !unconfirmed && <Action label="Tạo bệnh nhân" disabled={!online || busy}
       onPress={() => setForming(true)} />}
     {canCreate && forming && <View style={styles.card}>
       <Text accessibilityRole="header" style={styles.subtitle}>Tạo bệnh nhân</Text>
@@ -148,16 +159,16 @@ export function DirectoryScreen({ feature, home, openRecords, Action, Feedback }
           if (saved) { setForm(emptyForm); setForming(false); }
           else if (feature.getSnapshot().unconfirmed) updateForm({ password: '' });
         })} />
-      <Action label="Đóng biểu mẫu" disabled={busy} secondary onPress={() => { setForm(emptyForm); setForming(false); }} />
+      <Action label="Đóng biểu mẫu" disabled={busy} secondary onPress={() => { if (formDirty) confirmDiscard(discardForm); else discardForm(); }} />
     </View>}
   </>;
 }
 
 const styles = StyleSheet.create({
-  title: { fontSize: 25, fontWeight: '700', color: '#102A25' },
-  subtitle: { fontSize: 18, fontWeight: '700', color: '#102A25' },
-  card: { padding: 12, gap: 10, borderRadius: 12, backgroundColor: '#FFFFFF' },
+  title: { fontSize: 25, fontWeight: '700', color: colors.ink },
+  subtitle: { fontSize: 18, fontWeight: '700', color: colors.ink },
+  card: { padding: 12, gap: 10, borderRadius: 12, backgroundColor: colors.surface },
   field: { gap: 4 }, row: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  label: { color: '#405D56', fontSize: 14 },
-  input: { borderColor: '#B6CCC3', borderWidth: 1, borderRadius: 8, padding: 9, minHeight: 44, color: '#102A25' },
+  label: { color: colors.muted, fontSize: 14 },
+  input: { borderColor: colors.border, borderWidth: 1, borderRadius: 8, padding: 9, minHeight: 48, color: colors.ink },
 });

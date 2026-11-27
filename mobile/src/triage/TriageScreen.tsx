@@ -1,3 +1,4 @@
+import { colors } from '../ui/theme';
 import { useState } from 'react';
 import type { ComponentType, ReactNode } from 'react';
 import { ActivityIndicator, Alert, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
@@ -223,13 +224,13 @@ export function TriageScreen({ flow, state, profile, online, canOpenHis, openHis
 
 const styles = StyleSheet.create({
   group: { gap: 8 },
-  heading: { color: '#102A25', fontSize: 22, fontWeight: '700' },
-  label: { color: '#102A25', fontSize: 16 },
-  input: { backgroundColor: '#FFFFFF', borderColor: '#B6CCC3', borderWidth: 1, borderRadius: 8,
-    color: '#102A25', fontSize: 16, padding: 12, minHeight: 48 },
-  choice: { backgroundColor: '#FFFFFF', borderColor: '#B6CCC3', borderWidth: 1, borderRadius: 8,
+  heading: { color: colors.ink, fontSize: 22, fontWeight: '700' },
+  label: { color: colors.ink, fontSize: 16 },
+  input: { backgroundColor: colors.surface, borderColor: colors.border, borderWidth: 1, borderRadius: 8,
+    color: colors.ink, fontSize: 16, padding: 12, minHeight: 48 },
+  choice: { backgroundColor: colors.surface, borderColor: colors.border, borderWidth: 1, borderRadius: 8,
     padding: 12, minHeight: 48, justifyContent: 'center' },
-  checked: { backgroundColor: '#D7EDE3', borderColor: '#075A47' },
-  warning: { backgroundColor: '#FBE8E8', borderColor: '#A12430', borderWidth: 1, borderRadius: 8, gap: 10, padding: 12 },
-  warningTitle: { color: '#A12430', fontSize: 22, fontWeight: '700' },
+  checked: { backgroundColor: '#D7EDE3', borderColor: colors.accent },
+  warning: { backgroundColor: '#FBE8E8', borderColor: colors.error, borderWidth: 1, borderRadius: 8, gap: 10, padding: 12 },
+  warningTitle: { color: colors.error, fontSize: 22, fontWeight: '700' },
 });
