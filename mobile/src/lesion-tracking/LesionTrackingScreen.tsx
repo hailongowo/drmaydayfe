@@ -1,0 +1,441 @@
+import { useEffect, useState, useSyncExternalStore } from 'react';
+import type { ComponentType, ReactNode } from 'react';
+import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import {
+  durationUnitLabels,
+  durationUnits,
+  isOtherOnsetContext,
+  lesionTrackingIssueMessages,
+  onsetContextOptions,
+  progressionMilestoneLabels,
+  progressionMilestones,
+} from './contracts';
+import type { DurationUnit, ProgressionMilestone } from './contracts';
+import type { LesionTrackingFeature } from './state';
+
+type ActionComponent = ComponentType<{
+  label: string;
+  onPress: () => void;
+  pending?: boolean;
+  disabled?: boolean;
+  secondary?: boolean;
+}>;
+
+type FeedbackComponent = ComponentType<{ children: ReactNode; error?: boolean }>;
+
+function parseOptionalInt(text: string): number | null | undefined {
+  const trimmed = text.trim();
+  if (!trimmed) return undefined;
+  if (!/^-?[0-9]+$/.test(trimmed)) return Number.NaN;
+  return Number(trimmed);
+}
+
+export function LesionTrackingScreen({
+  feature,
+  back,
+  openAttachments,
+  Action,
+  Feedback,
+}: {
+  feature: LesionTrackingFeature;
+  back: () => void;
+  openAttachments?: (recordId: string) => void;
+  Action: ActionComponent;
+  Feedback: FeedbackComponent;
+}) {
+  const state = useSyncExternalStore(feature.subscribe, feature.getSnapshot);
+
+  // Episode form
+  const [episodeName, setEpisodeName] = useState('');
+  const [episodeRecordId, setEpisodeRecordId] = useState(state.hoSoManFilter ?? '');
+  const [onsetContext, setOnsetContext] = useState<string>('');
+  const [onsetContextOther, setOnsetContextOther] = useState('');
+  const [durationUnit, setDurationUnit] = useState<DurationUnit | undefined>(undefined);
+  const [episodeDetails, setEpisodeDetails] = useState('');
+
+  // Location form
+  const [bodyPart, setBodyPart] = useState('');
+
+  // Photo form
+  const [attachmentIdInput, setAttachmentIdInput] = useState(state.prefilledAttachmentId ?? '');
+  const [milestone, setMilestone] = useState<ProgressionMilestone>('normal');
+  const [itchNrs, setItchNrs] = useState('');
+  const [painNrs, setPainNrs] = useState('');
+  const [burningNrs, setBurningNrs] = useState('');
+  const [whealCount, setWhealCount] = useState('');
+
+  useEffect(() => {
+    if (state.prefilledAttachmentId) {
+      setAttachmentIdInput(state.prefilledAttachmentId);
+    }
+  }, [state.prefilledAttachmentId]);
+
+  useEffect(() => {
+    if (state.hoSoManFilter) {
+      setEpisodeRecordId(state.hoSoManFilter);
+    }
+  }, [state.hoSoManFilter]);
+
+  const writeBlocked = !state.canWrite || !state.online || Boolean(state.busy);
+  const selectedEpisode = state.episodes.find((ep) => ep.episodeId === state.selectedEpisodeId);
+  const selectedLocation = state.locations.find((loc) => loc.locationId === state.selectedLocationId);
+  const issueMessage = state.validationMessage ?? (state.issue ? lesionTrackingIssueMessages[state.issue] : undefined);
+
+  return (
+    <View style={styles.container}>
+      <Text accessibilityRole="header" style={styles.title}>Nhật ký đợt tổn thương · QA</Text>
+      {state.target?.label && <Text style={styles.meta}>{state.target.label}</Text>}
+      {!state.canWrite && (
+        <Feedback>Chế độ chỉ đọc theo phân quyền vai trò (chỉ bệnh nhân chủ sở hữu được ghi).</Feedback>
+      )}
+      {!state.online && (
+        <Feedback>
+          {state.fetchedAt ? 'Đang xem bản đã lưu trên thiết bị.' : 'Bạn đang ngoại tuyến.'}
+        </Feedback>
+      )}
+      {state.fetchedAt && (
+        <Text style={styles.meta}>{`Tải lúc ${new Date(state.fetchedAt).toLocaleString('vi-VN')}`}</Text>
+      )}
+      {state.loading && <ActivityIndicator accessibilityLabel="Đang tải nhật ký tổn thương" color="#075A47" />}
+      {issueMessage && <Feedback error>{issueMessage}</Feedback>}
+      {state.notice && <Feedback>{state.notice}</Feedback>}
+
+      {state.uncertain && (
+        <Action label="Đối soát trạng thái với máy chủ (GET)" onPress={() => void feature.reconcile()}
+          disabled={!state.online || state.loading} />
+      )}
+
+      <View style={styles.row}>
+        <Action label="Tải lại" secondary onPress={() => void feature.refresh(true)}
+          disabled={!state.online || state.loading} />
+        <Action label="Quay lại" secondary onPress={back} />
+      </View>
+
+      {/* 1. Đợt tổn thương */}
+      <View style={styles.card}>
+        <Text style={styles.sectionTitle}>1. Đợt tổn thương</Text>
+        {!state.loading && !state.online && !state.fetchedAt && !state.issue && (
+          <Feedback>Chưa có dữ liệu trên thiết bị.</Feedback>
+        )}
+        {!state.loading && state.episodes.length === 0 && (state.fetchedAt || state.online) && (
+          <Feedback>Chưa có dữ liệu</Feedback>
+        )}
+        {state.episodes.map((ep) => {
+          const active = ep.episodeId === state.selectedEpisodeId;
+          return (
+            <View key={ep.episodeId} style={[styles.item, active && styles.activeItem]}>
+              <Text style={styles.itemTitle}>{`#${ep.episodeId} · ${ep.tenDotTonThuongDa}`}</Text>
+              <Text style={styles.meta}>
+                {`Hồ sơ MAN: ${ep.hoSoManId ?? 'Chưa gắn'} · Tạo: ${new Date(ep.thoiDiemTao).toLocaleString('vi-VN')}`}
+              </Text>
+              {ep.hoanCanhXuatHien && (
+                <Text style={styles.meta}>
+                  {`Hoàn cảnh: ${ep.hoanCanhXuatHien}${ep.hoanCanhXuatHienKhac ? ` (${ep.hoanCanhXuatHienKhac})` : ''}`}
+                </Text>
+              )}
+              <View style={styles.row}>
+                <Action label={active ? 'Đang chọn' : 'Xem đợt'} secondary={!active}
+                  onPress={() => void feature.selectEpisode(ep.episodeId)} />
+                {state.canWrite && (
+                  <Action label="Xóa đợt" secondary pending={state.busy === 'delete-episode'}
+                    disabled={writeBlocked} onPress={() => void feature.deleteEpisode(ep.episodeId)} />
+                )}
+              </View>
+            </View>
+          );
+        })}
+
+        {state.canWrite && (
+          <View style={styles.form}>
+            <Text style={styles.subTitle}>Tạo đợt tổn thương mới</Text>
+            <TextInput
+              style={[styles.input, state.fieldErrors.includes('tenDotTonThuongDa') && styles.invalid]}
+              placeholder="Tên đợt tổn thương *"
+              value={episodeName}
+              onChangeText={setEpisodeName}
+            />
+            <TextInput
+              style={styles.input}
+              placeholder="Mã hồ sơ MAN (tùy chọn, VD: 63)"
+              value={episodeRecordId}
+              onChangeText={setEpisodeRecordId}
+              keyboardType="number-pad"
+            />
+            <View style={styles.chipRow}>
+              {onsetContextOptions.map((opt) => (
+                <Pressable key={opt} onPress={() => setOnsetContext(onsetContext === opt ? '' : opt)}
+                  style={[styles.chip, onsetContext === opt && styles.chipActive]}>
+                  <Text style={onsetContext === opt ? styles.chipTextActive : styles.chipText}>{opt}</Text>
+                </Pressable>
+              ))}
+            </View>
+            {isOtherOnsetContext(onsetContext) && (
+              <TextInput
+                style={[styles.input, state.fieldErrors.includes('hoanCanhXuatHienKhac') && styles.invalid]}
+                placeholder="Ghi rõ hoàn cảnh khác *"
+                value={onsetContextOther}
+                onChangeText={setOnsetContextOther}
+              />
+            )}
+            <View style={styles.chipRow}>
+              {durationUnits.map((u) => (
+                <Pressable key={u} onPress={() => setDurationUnit(durationUnit === u ? undefined : u)}
+                  style={[styles.chip, durationUnit === u && styles.chipActive]}>
+                  <Text style={durationUnit === u ? styles.chipTextActive : styles.chipText}>{durationUnitLabels[u]}</Text>
+                </Pressable>
+              ))}
+            </View>
+            <TextInput
+              style={styles.input}
+              placeholder="Chi tiết đợt tổn thương (tùy chọn)"
+              value={episodeDetails}
+              onChangeText={setEpisodeDetails}
+            />
+            <Action
+              label="Tạo đợt tổn thương"
+              pending={state.busy === 'create-episode'}
+              disabled={writeBlocked}
+              onPress={() => {
+                void feature.createEpisode({
+                  tenDotTonThuongDa: episodeName,
+                  ...(episodeRecordId.trim() ? { hoSoManId: episodeRecordId.trim() } : {}),
+                  ...(onsetContext ? { hoanCanhXuatHien: onsetContext } : {}),
+                  ...(isOtherOnsetContext(onsetContext) ? { hoanCanhXuatHienKhac: onsetContextOther } : {}),
+                  ...(durationUnit ? { donViThoiGian: durationUnit } : {}),
+                  ...(episodeDetails.trim() ? { chiTietDotTonThuong: episodeDetails.trim() } : {}),
+                }).then((created) => {
+                  if (created) {
+                    setEpisodeName('');
+                    setOnsetContext('');
+                    setOnsetContextOther('');
+                    setEpisodeDetails('');
+                  }
+                });
+              }}
+            />
+          </View>
+        )}
+      </View>
+
+      {/* 2. Vị trí tổn thương */}
+      {selectedEpisode && (
+        <View style={styles.card}>
+          <Text style={styles.sectionTitle}>{`2. Vị trí tổn thương · Đợt #${selectedEpisode.episodeId}`}</Text>
+          {state.locations.length === 0 ? (
+            <Feedback>Chưa có dữ liệu</Feedback>
+          ) : (
+            state.locations.map((loc) => {
+              const active = loc.locationId === state.selectedLocationId;
+              return (
+                <View key={loc.locationId} style={[styles.item, active && styles.activeItem]}>
+                  <Text style={styles.itemTitle}>{`#${loc.locationId} · ${loc.viTriCoThe}`}</Text>
+                  <View style={styles.row}>
+                    <Action label={active ? 'Đang chọn' : 'Xem ảnh vị trí'} secondary={!active}
+                      onPress={() => void feature.selectLocation(loc.locationId)} />
+                    {state.canWrite && (
+                      <Action label="Xóa vị trí" secondary pending={state.busy === 'delete-location'}
+                        disabled={writeBlocked} onPress={() => void feature.deleteLocation(loc.locationId)} />
+                    )}
+                  </View>
+                </View>
+              );
+            })
+          )}
+          {state.canWrite && (
+            <View style={styles.form}>
+              <TextInput
+                style={[styles.input, state.fieldErrors.includes('viTriCoThe') && styles.invalid]}
+                placeholder="Vị trí cơ thể * (VD: Chi trên, Thân mình)"
+                value={bodyPart}
+                onChangeText={setBodyPart}
+              />
+              <Action
+                label="Thêm vị trí tổn thương"
+                pending={state.busy === 'create-location'}
+                disabled={writeBlocked}
+                onPress={() => {
+                  void feature.createLocation({
+                    episodeId: selectedEpisode.episodeId,
+                    viTriCoThe: bodyPart,
+                  }).then((created) => {
+                    if (created) setBodyPart('');
+                  });
+                }}
+              />
+            </View>
+          )}
+        </View>
+      )}
+
+      {/* 3. Ảnh ba mốc & AI */}
+      {selectedEpisode && (
+        <View style={styles.card}>
+          <Text style={styles.sectionTitle}>
+            {selectedLocation
+              ? `3. Ảnh ba mốc & AI · Vị trí #${selectedLocation.locationId} (${selectedLocation.viTriCoThe})`
+              : `3. Ảnh ba mốc & AI · Đợt #${selectedEpisode.episodeId}`}
+          </Text>
+          {state.photos.length === 0 ? (
+            <Feedback>Chưa có dữ liệu</Feedback>
+          ) : (
+            state.photos.map((photo) => {
+              const ai = state.analyses[photo.photoId];
+              const aiErr = state.analysisErrors[photo.photoId];
+              return (
+                <View key={photo.photoId} style={styles.item}>
+                  <Text style={styles.itemTitle}>
+                    {`Ảnh #${photo.photoId} · Tệp F19 #${photo.attachmentId} · ${photo.mocTienTrien ? progressionMilestoneLabels[photo.mocTienTrien] : 'Chưa gắn mốc'}`}
+                  </Text>
+                  <Text style={styles.meta}>{`Chụp lúc: ${new Date(photo.thoiDiemChup).toLocaleString('vi-VN')}`}</Text>
+                  <Text style={styles.meta}>
+                    {`NRS Ngứa: ${photo.diemNguaNrs ?? '—'} · Đau: ${photo.diemDauNrs ?? '—'} · Bỏng rát: ${photo.diemBongRatNrs ?? '—'} · Nốt sẩn: ${photo.soLuongNotSan ?? '—'}`}
+                  </Text>
+                  <Text style={styles.meta}>
+                    {ai
+                      ? `AI: ${ai.status ?? 'chưa có trạng thái'} · Nốt sẩn AI: ${ai.soLuongNotSan ?? '—'} · aUAS cục bộ: ${ai.chiSoAuasCucBo ?? '—'}`
+                      : aiErr
+                        ? `AI tạm chưa có kết quả (${aiErr}) — ảnh vẫn được giữ nguyên.`
+                        : 'AI: chưa kiểm tra.'}
+                  </Text>
+                  <View style={styles.row}>
+                    <Action label="Kiểm tra AI" secondary pending={state.busy === 'analysis'}
+                      disabled={!state.online || Boolean(state.busy)}
+                      onPress={() => void feature.refreshAnalysis(photo.photoId)} />
+                    {state.canWrite && (
+                      <Action label="Xóa bản ghi ảnh" secondary pending={state.busy === 'delete-photo'}
+                        disabled={writeBlocked} onPress={() => void feature.deletePhoto(photo.photoId)} />
+                    )}
+                  </View>
+                </View>
+              );
+            })
+          )}
+
+          {state.canWrite && (
+            <View style={styles.form}>
+              <Text style={styles.subTitle}>Gắn ảnh từ F19 vào mốc thời gian</Text>
+              {openAttachments && (
+                <Action
+                  label="Chọn / tải ảnh từ Kho ảnh F19"
+                  secondary
+                  onPress={() => openAttachments(selectedEpisode.hoSoManId ?? state.hoSoManFilter ?? '63')}
+                />
+              )}
+              <TextInput
+                style={[styles.input, state.fieldErrors.includes('attachmentId') && styles.invalid]}
+                placeholder="attachment_id đã tải từ F19 * (VD: 93)"
+                value={attachmentIdInput}
+                onChangeText={setAttachmentIdInput}
+                keyboardType="number-pad"
+              />
+              <View style={styles.chipRow}>
+                {progressionMilestones.map((m) => (
+                  <Pressable key={m} onPress={() => setMilestone(m)}
+                    style={[styles.chip, milestone === m && styles.chipActive]}>
+                    <Text style={milestone === m ? styles.chipTextActive : styles.chipText}>{progressionMilestoneLabels[m]}</Text>
+                  </Pressable>
+                ))}
+              </View>
+              <View style={styles.row}>
+                <TextInput style={[styles.input, styles.half]} placeholder="Ngứa NRS (0–10)" value={itchNrs}
+                  onChangeText={setItchNrs} keyboardType="number-pad" />
+                <TextInput style={[styles.input, styles.half]} placeholder="Đau NRS (0–10)" value={painNrs}
+                  onChangeText={setPainNrs} keyboardType="number-pad" />
+              </View>
+              <View style={styles.row}>
+                <TextInput style={[styles.input, styles.half]} placeholder="Bỏng rát NRS (0–10)" value={burningNrs}
+                  onChangeText={setBurningNrs} keyboardType="number-pad" />
+                <TextInput style={[styles.input, styles.half]} placeholder="Số nốt sẩn (≥0)" value={whealCount}
+                  onChangeText={setWhealCount} keyboardType="number-pad" />
+              </View>
+              <Action
+                label="Lưu ảnh vào nhật ký"
+                pending={state.busy === 'create-photo'}
+                disabled={writeBlocked}
+                onPress={() => {
+                  void feature.createPhoto({
+                    attachmentId: attachmentIdInput.trim(),
+                    episodeId: selectedEpisode.episodeId,
+                    ...(selectedLocation ? { locationId: selectedLocation.locationId } : {}),
+                    thoiDiemChup: new Date().toISOString(),
+                    mocTienTrien: milestone,
+                    diemNguaNrs: parseOptionalInt(itchNrs),
+                    diemDauNrs: parseOptionalInt(painNrs),
+                    diemBongRatNrs: parseOptionalInt(burningNrs),
+                    soLuongNotSan: parseOptionalInt(whealCount),
+                  }).then((created) => {
+                    if (created) {
+                      setAttachmentIdInput('');
+                      setItchNrs('');
+                      setPainNrs('');
+                      setBurningNrs('');
+                      setWhealCount('');
+                    }
+                  });
+                }}
+              />
+            </View>
+          )}
+        </View>
+      )}
+
+      {/* 4. So sánh 3 mốc thời gian (start / peak / normal) */}
+      {selectedEpisode && (
+        <View style={styles.card}>
+          <Text style={styles.sectionTitle}>4. So sánh theo 3 mốc thời gian (start / peak / normal)</Text>
+          <Text style={styles.meta}>
+            Trục thời gian nhật ký F20 (sắp theo thoi_diem_chup), tách biệt với góc chụp nghiên cứu của F19.
+          </Text>
+          {progressionMilestones.map((m) => {
+            const list = state.comparison[m];
+            return (
+              <View key={m} style={styles.item}>
+                <Text style={styles.itemTitle}>{`${progressionMilestoneLabels[m]} (${list.length} ảnh)`}</Text>
+                {list.length === 0 ? (
+                  <Text style={styles.meta}>Chưa có ảnh ở mốc này.</Text>
+                ) : (
+                  list.map((p) => (
+                    <Text key={p.photoId} style={styles.meta}>
+                      {`• #${p.photoId} (${new Date(p.thoiDiemChup).toLocaleString('vi-VN')}) — Ngứa ${p.diemNguaNrs ?? '—'}, Nốt sẩn ${p.soLuongNotSan ?? '—'}`}
+                    </Text>
+                  ))
+                )}
+              </View>
+            );
+          })}
+        </View>
+      )}
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: { gap: 14 },
+  title: { color: '#102A25', fontSize: 28, fontWeight: '800' },
+  sectionTitle: { color: '#102A25', fontSize: 18, fontWeight: '700' },
+  subTitle: { color: '#102A25', fontSize: 15, fontWeight: '700' },
+  meta: { color: '#405D56', fontSize: 14 },
+  card: { backgroundColor: '#FFFFFF', borderRadius: 16, padding: 16, gap: 12, borderWidth: 1, borderColor: '#D5E5DD' },
+  item: { backgroundColor: '#F5FAF7', borderRadius: 12, padding: 12, gap: 6, borderWidth: 1, borderColor: '#D5E5DD' },
+  activeItem: { borderColor: '#075A47', borderWidth: 2 },
+  itemTitle: { color: '#102A25', fontSize: 15, fontWeight: '700' },
+  form: { gap: 10, paddingTop: 8, borderTopWidth: 1, borderTopColor: '#D5E5DD' },
+  input: {
+    color: '#102A25',
+    borderColor: '#B6CCC3',
+    borderWidth: 1,
+    borderRadius: 10,
+    minHeight: 46,
+    paddingHorizontal: 12,
+    fontSize: 15,
+    backgroundColor: '#FFFFFF',
+  },
+  invalid: { borderColor: '#A12430' },
+  row: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  half: { flex: 1, minWidth: 130 },
+  chipRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
+  chip: { paddingVertical: 6, paddingHorizontal: 10, borderRadius: 8, borderWidth: 1, borderColor: '#B6CCC3', backgroundColor: '#FFFFFF' },
+  chipActive: { backgroundColor: '#075A47', borderColor: '#075A47' },
+  chipText: { color: '#102A25', fontSize: 13, fontWeight: '600' },
+  chipTextActive: { color: '#FFFFFF', fontSize: 13, fontWeight: '600' },
+});

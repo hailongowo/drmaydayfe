@@ -1,0 +1,293 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { MockDataSource, mockAccounts, mockPassword } from '../src/auth/mock.ts';
+import { AuthRepository } from '../src/auth/repository.ts';
+import { AuthSession } from '../src/auth/session.ts';
+import { mockScreening } from '../src/triage/mock.ts';
+import { prefillIdentity } from '../src/triage/profile.ts';
+import { redFlags } from '../src/triage/questions.ts';
+import { incompleteFlags, ScreeningRepository } from '../src/triage/repository.ts';
+import { branchFor, TriageFlow, triageEnabled } from '../src/triage/state.ts';
+
+const patient = { accountId: '41', role: 'benh_nhan' };
+const applicationSession = 'cb5da6bc-707c-4f58-9f74-b63ccae6e113';
+const immediate = async () => {};
+const noFlags = Object.fromEntries(redFlags.map(([key]) => [key, false]));
+const signedIn = (account = patient, online = true) => ({ phase: 'private', route: 'home', account, online });
+const guest = (online = true) => ({ phase: 'public', pending: false, online });
+
+function harness(snapshot = guest(), source = mockScreening(undefined, immediate)) {
+  let current = snapshot;
+  let listener;
+  const set = (next) => { current = next; listener(); };
+  const session = {
+    getSnapshot: () => current,
+    subscribe: (callback) => { listener = callback; },
+    check: () => current.phase === 'private',
+  };
+  const flow = new TriageFlow(session, new ScreeningRepository(source), () => applicationSession);
+  return { flow, set };
+}
+
+function screenNegative(flow) {
+  flow.start();
+  flow.confirmNone();
+  flow.continueScreening();
+}
+
+test('F04 requires explicit opt-in and mock Auth', () => {
+  for (const source of ['mock', 'remote', 'invalid']) {
+    for (const config of [undefined, '0', 'true', '1']) {
+      assert.equal(triageEnabled(source, config), source === 'mock' && config === '1');
+    }
+  }
+});
+
+for (const [flag] of redFlags) {
+  test(`${flag} immediately stops guest flow offline`, () => {
+    const { flow, set } = harness(guest(false), () => assert.fail('Local evaluation must not call the source'));
+    flow.start();
+    flow.selectFlag(flag);
+    flow.confirmNone();
+    flow.continueScreening();
+    set(guest(true));
+    set(guest(false));
+    assert.deepEqual(flow.getSnapshot(), { step: 'warning', flags: { [flag]: true } });
+  });
+}
+
+test('incomplete flags block navigation and the QA fixture; all negative works offline', async () => {
+  const { flow } = harness(guest(false), () => assert.fail('No request expected'));
+  flow.start();
+  flow.continueScreening();
+  await flow.runFixture();
+  assert.equal(flow.getSnapshot().error, incompleteFlags);
+  flow.confirmNone();
+  assert.deepEqual(flow.getSnapshot().flags, noFlags);
+  flow.continueScreening();
+  assert.deepEqual(flow.getSnapshot(), { step: 'login' });
+});
+
+test('only the guest continuation accepts a patient login, and it carries no answers or identifiers', () => {
+  const { flow, set } = harness();
+  flow.start();
+  set(signedIn());
+  assert.deepEqual(flow.getSnapshot(), { step: 'closed' });
+  set(guest());
+  screenNegative(flow);
+  set(signedIn({ accountId: '42', role: 'bac_si' }));
+  flow.start();
+  assert.deepEqual(flow.getSnapshot(), { step: 'closed' });
+  set(guest());
+  screenNegative(flow);
+  set(signedIn());
+  assert.deepEqual(flow.getSnapshot(), { step: 'identity', identity: {}, duration: {}, risk: {} });
+  flow.editIdentity('name', 'Bệnh nhân tổng hợp QA');
+  set(signedIn({ ...patient }));
+  assert.deepEqual(flow.getSnapshot(), { step: 'closed' });
+});
+
+test('prefill needs matching person and HIS identifiers and uses confirmed fields', () => {
+  const person = { personId: '1045', fields: { full_name: 'Hồ sơ QA', date_of_birth: '1998-03-12' } };
+  const patientProfile = { personId: '1045', fields: { his_code: 'QA-00045', occupation: 'Khac' } };
+  const his = { ma_benh_nhan: 'QA-00045', ho_ten: 'HIS QA', gioi_tinh: 'Nam' };
+  assert.deepEqual(prefillIdentity(undefined, patientProfile, his), {});
+  const unrelated = prefillIdentity(person, { ...patientProfile, personId: '1041' }, his);
+  assert.equal(unrelated.his, undefined);
+  assert.equal(unrelated.occupation, undefined);
+  assert.equal(prefillIdentity(person, patientProfile, { ...his, ma_benh_nhan: 'QA-00041' }).gender, undefined);
+  const result = prefillIdentity(person, patientProfile, his);
+  assert.equal(result.name, 'Hồ sơ QA');
+  assert.equal(result.year, '1998');
+  assert.equal(result.his, 'QA-00045');
+  assert.equal(result.gender, 'Nam');
+});
+
+test('numeric weeks must be known; six weeks belongs to B without rounding', () => {
+  for (const value of [undefined, '', 'NaN', 'Infinity', '-1', '6 tuần', '1e2', '6.']) {
+    assert.equal(branchFor(value), undefined);
+  }
+  assert.equal(branchFor('0'), 'A');
+  assert.equal(branchFor('5.9999999999999999999'), 'A');
+  assert.equal(branchFor(' 5,99 '), 'A');
+  assert.equal(branchFor('6'), 'B');
+  assert.equal(branchFor('6,01'), 'B');
+});
+
+for (const [weeks, branch] of [['5,99', 'A'], ['6', 'B']]) {
+  test(`collects risk inputs on branch ${branch}, then drops inputs at handoff`, () => {
+    const { flow } = harness(signedIn());
+    screenNegative(flow);
+    flow.editIdentity('name', 'Tên nhập QA');
+    flow.continueIdentity({ name: 'Tên hồ sơ QA', year: '1998' });
+    assert.deepEqual(flow.getSnapshot().identity, { name: 'Tên nhập QA', year: '1998' });
+    flow.continueDuration();
+    assert.equal(flow.getSnapshot().step, 'duration');
+    flow.editDuration({ weeks, manifestation: 'Cả hai', lesionDuration: '1-24 giờ' });
+    flow.continueDuration();
+    flow.editRisk({ food: 'QA food', medicine: 'QA medicine', insect: 'QA insect', other: 'QA other', repeat: 'Không rõ' });
+    flow.selectHistory('Dị ứng (ghi rõ)');
+    flow.finish();
+    assert.equal(flow.getSnapshot().step, 'risk');
+    flow.editRisk({ historyDetail: 'QA trigger' });
+    flow.toggleCondition('Không có');
+    flow.toggleCondition('Hen phế quản');
+    flow.toggleCondition('Viêm da cơ địa');
+    assert.deepEqual(flow.getSnapshot().risk, {
+      food: 'QA food', medicine: 'QA medicine', insect: 'QA insect', other: 'QA other', repeat: 'Không rõ',
+      history: 'Dị ứng (ghi rõ)', historyDetail: 'QA trigger', conditions: ['Hen phế quản', 'Viêm da cơ địa'],
+    });
+    flow.finish();
+    assert.deepEqual(flow.getSnapshot(), { step: 'handoff', branch });
+    flow.close();
+    assert.deepEqual(flow.getSnapshot(), { step: 'closed' });
+  });
+}
+
+test('403 for the active profile removes input and prevents continuing', () => {
+  const { flow, set } = harness(signedIn());
+  screenNegative(flow);
+  flow.editIdentity('name', 'Bệnh nhân QA');
+  flow.deny({ ...patient });
+  assert.equal(flow.getSnapshot().step, 'identity');
+  flow.deny(patient);
+  flow.continueIdentity({ name: 'QA' });
+  assert.deepEqual(flow.getSnapshot(), { step: 'denied' });
+  set({ ...signedIn(), route: 'settings' });
+  assert.deepEqual(flow.getSnapshot(), { step: 'closed' });
+});
+
+test('QA POST maps only anonymous fields and collapses duplicate taps', async () => {
+  let sent;
+  let release;
+  let count = 0;
+  const response = new Promise((resolve) => { release = resolve; });
+  const { flow, set } = harness(guest(), (body) => { count++; sent = body; return response; });
+  flow.start();
+  flow.confirmNone();
+  assert.equal(count, 0);
+  const result = flow.runFixture();
+  await flow.runFixture();
+  set(guest());
+  assert.equal(count, 1);
+  assert.equal(flow.getSnapshot().receipt, 'pending');
+  assert.deepEqual(sent, { ...noFlags, ma_phien_ung_dung: applicationSession, phien_ban_bo_cau_hoi: 'APP_GD1_V1' });
+  release(await mockScreening(undefined, immediate)(sent, new AbortController().signal));
+  await result;
+  assert.equal(flow.getSnapshot().receipt, 'accepted');
+});
+
+test('QA fixture on the red screen represents the trigger and leaves the local stop in place', async () => {
+  const repository = new ScreeningRepository(mockScreening(undefined, immediate));
+  const [flag] = redFlags[0];
+  assert.deepEqual(await repository.submit({ ...noFlags, [flag]: true }, applicationSession, new AbortController().signal),
+    { id: 1, flagged: true });
+  const { flow } = harness();
+  flow.start();
+  flow.selectFlag(flag);
+  await flow.runFixture();
+  assert.equal(flow.getSnapshot().step, 'warning');
+  assert.equal(flow.getSnapshot().receipt, 'accepted');
+});
+
+test('the repository never passes extra input fields to the fixture', async () => {
+  const mock = mockScreening(undefined, immediate);
+  const repository = new ScreeningRepository((body, signal) => {
+    assert.equal(Object.hasOwn(body, 'name'), false);
+    return mock(body, signal);
+  });
+  await repository.submit({ ...noFlags, name: 'Tên tổng hợp QA' }, applicationSession, new AbortController().signal);
+});
+
+for (const [scenario, status, code] of [
+  ['bad-request', 400, '2003'], ['unauthorized', 401, '3002'], ['forbidden', 403, '3106'],
+  ['not-found', 404, '2006'], ['server-error', 500, '9999'],
+]) {
+  test(`${status}/${code} remains a public QA fixture error`, async () => {
+    const { flow } = harness(guest(), mockScreening(scenario, immediate));
+    flow.start();
+    flow.confirmNone();
+    await flow.runFixture();
+    const { step, flags, receipt } = flow.getSnapshot();
+    assert.equal(step, 'flags');
+    assert.deepEqual(flags, noFlags);
+    assert.equal(receipt.status, status);
+    assert.equal(receipt.code, code);
+    flow.continueScreening();
+    assert.equal(flow.getSnapshot().step, 'login');
+  });
+}
+
+for (const [scenario, expected, retryable] of [
+  ['offline-before', 'offline', true], ['offline-after', 'unknown', false],
+  ['timeout', 'unknown', false], ['malformed', 'data', false],
+]) {
+  test(`${scenario} fixture leaves the local result with the expected retry behavior`, async () => {
+    const mock = mockScreening(scenario, immediate);
+    let attempts = 0;
+    const { flow } = harness(guest(), (...args) => { attempts++; return mock(...args); });
+    flow.start();
+    flow.confirmNone();
+    await flow.runFixture();
+    const { receipt } = flow.getSnapshot();
+    assert.equal(typeof receipt === 'string' ? receipt : receipt.kind, expected);
+    await flow.runFixture();
+    assert.equal(attempts, retryable ? 2 : 1);
+    assert.deepEqual(flow.getSnapshot().flags, noFlags);
+  });
+}
+
+test('losing network aborts a pending request and ignores its late result', async () => {
+  let release;
+  let signal;
+  const reply = new Promise((resolve) => { release = resolve; });
+  const { flow, set } = harness(guest(), (_, currentSignal) => { signal = currentSignal; return reply; });
+  flow.start();
+  flow.confirmNone();
+  const result = flow.runFixture();
+  set(guest(false));
+  assert.equal(signal.aborted, true);
+  assert.equal(flow.getSnapshot().receipt, 'unknown');
+  flow.close();
+  release({ status: 500, body: { code: '9999' } });
+  await result;
+  assert.deepEqual(flow.getSnapshot(), { step: 'closed' });
+});
+
+test('F01 login, foreground and offline logout clear the F04 continuation', async () => {
+  const auth = new AuthSession(new AuthRepository(new MockDataSource()), {
+    load: async () => null, save: async () => {}, clear: async () => {},
+  });
+  const flow = new TriageFlow(auth, new ScreeningRepository(mockScreening()), () => applicationSession);
+  await auth.start();
+  screenNegative(flow);
+  await auth.login({ phone: mockAccounts[0].phone, password: mockPassword });
+  assert.equal(flow.getSnapshot().step, 'identity');
+  flow.editIdentity('name', 'Bệnh nhân QA');
+  auth.setOnline(false);
+  await auth.foreground();
+  assert.equal(flow.getSnapshot().identity.name, 'Bệnh nhân QA');
+  await auth.logout();
+  auth.openLink('drmayday://settings');
+  assert.equal(auth.getSnapshot().phase, 'public');
+  assert.deepEqual(flow.getSnapshot(), { step: 'closed' });
+});
+
+test('F01 expiry on foreground clears the F04 draft before returning to login', async () => {
+  const start = Date.parse('2026-11-27T12:00:00Z');
+  let elapsed = 0;
+  const now = () => start + elapsed;
+  const auth = new AuthSession(new AuthRepository(new MockDataSource('happy', now)), {
+    load: async () => null, save: async () => {}, clear: async () => {},
+  }, { now, monotonic: () => elapsed });
+  const flow = new TriageFlow(auth, new ScreeningRepository(mockScreening()), () => applicationSession);
+  await auth.start();
+  await auth.login({ phone: mockAccounts[0].phone, password: mockPassword });
+  screenNegative(flow);
+  flow.editIdentity('name', 'Bệnh nhân QA');
+  auth.setOnline(false);
+  elapsed = 3_600_001;
+  await auth.foreground();
+  assert.equal(auth.getSnapshot().phase, 'public');
+  assert.deepEqual(flow.getSnapshot(), { step: 'closed' });
+});

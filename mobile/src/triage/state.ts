@@ -1,0 +1,286 @@
+import type { AuthSession } from '../auth/session.ts';
+import type { Owner } from '../profile/contracts.ts';
+import { conditions, redFlags } from './questions.ts';
+import type { exposures, historyOptions, lesionDurationOptions, manifestationOptions, repeatOptions } from './questions.ts';
+import { complete, incompleteFlags, ScreeningError } from './repository.ts';
+import type { FlagKey, Flags, ScreeningRepository } from './repository.ts';
+
+type Session = Pick<AuthSession, 'getSnapshot' | 'subscribe' | 'check'>;
+type Branch = 'A' | 'B';
+export type Identity = Partial<Record<'his' | 'name' | 'year' | 'gender' | 'phone' | 'size' | 'occupation', string>>;
+type Duration = {
+  weeks?: string;
+  manifestation?: typeof manifestationOptions[number];
+  lesionDuration?: typeof lesionDurationOptions[number];
+};
+type Condition = typeof conditions[number];
+type History = typeof historyOptions[number];
+export type Risk = Partial<Record<typeof exposures[number][0], string>> & {
+  repeat?: typeof repeatOptions[number];
+  history?: History;
+  historyDetail?: string;
+  conditions?: Condition[];
+};
+
+type Receipt = 'pending' | 'accepted' | 'unknown' | ScreeningError;
+type Screening = { step: 'flags' | 'warning'; flags: Flags; error?: string; receipt?: Receipt };
+type Patient = { identity: Identity; duration: Duration; risk: Risk; error?: string };
+type Snapshot = Screening | { step: 'closed' | 'login' | 'denied' } |
+  (Patient & { step: 'identity' | 'duration' }) |
+  (Patient & { step: 'risk'; branch: Branch }) | { step: 'handoff'; branch: Branch };
+
+function blankFlags(flag?: FlagKey): Record<FlagKey, boolean> {
+  return Object.fromEntries(redFlags.map(([key]) => [key, key === flag])) as Record<FlagKey, boolean>;
+}
+
+export function triageEnabled(source: string, optIn?: string): boolean {
+  return source === 'mock' && optIn === '1';
+}
+
+export function branchFor(input?: string): Branch | undefined {
+  const value = input?.trim();
+  if (!value || !/^\d+(?:[.,]\d+)?$/.test(value)) return;
+  const weeks = Number(value.replace(',', '.'));
+  if (Number.isFinite(weeks)) {
+    // Compare the integer part so a decimal just below six cannot round up to six.
+    return Number(value.split(/[.,]/)[0]) < 6 ? 'A' : 'B';
+  }
+}
+
+export function screeningMessage(issue: ScreeningError): string {
+  if (issue.kind === 'offline') return 'Cần kết nối để chạy fixture QA.';
+  if (issue.kind === 'data') return 'Không đọc được phản hồi mô phỏng. Cần đối soát trước khi gửi lại.';
+  switch (issue.status) {
+    case 400: return incompleteFlags;
+    case 401: return 'Fixture QA trả lỗi phiên.';
+    case 403: return 'Fixture QA trả lỗi quyền.';
+    case 404: return 'Không tìm thấy dữ liệu mô phỏng.';
+    default: return 'Dịch vụ mô phỏng tạm thời gián đoạn.';
+  }
+}
+
+export function canRunFixture(receipt?: Receipt) {
+  return receipt === undefined || (receipt instanceof ScreeningError && receipt.kind !== 'data');
+}
+
+export type TriageHandoff = { branch: Branch; duration: Duration; risk: Risk };
+
+export class TriageFlow {
+  private state: Snapshot = { step: 'closed' };
+  private owner?: Owner;
+  private request?: AbortController;
+  private applicationSession?: string;
+  private lastHandoff?: TriageHandoff;
+  private readonly listeners = new Set<() => void>();
+  private readonly session: Session;
+  private readonly repository: ScreeningRepository;
+  private readonly newId: () => string;
+
+  constructor(session: Session, repository: ScreeningRepository, newId: () => string) {
+    this.session = session;
+    this.repository = repository;
+    this.newId = newId;
+    session.subscribe(() => this.sync());
+  }
+
+  getSnapshot = () => this.state;
+  subscribe = (listener: () => void) => {
+    this.listeners.add(listener);
+    return () => { this.listeners.delete(listener); };
+  };
+
+  private update(state: Snapshot) {
+    this.state = state;
+    this.listeners.forEach((listener) => listener());
+  }
+
+  private sync() {
+    const session = this.session.getSnapshot();
+    if (this.state.step === 'closed') return;
+    if (session.phase === 'private') {
+      if (this.state.step === 'login' && session.account.role === 'benh_nhan' && session.route === 'home') {
+        this.identify(session.account);
+      } else if (session.account !== this.owner || session.route !== 'home') {
+        this.close();
+      }
+    } else if (this.owner || (session.phase === 'public' && (session.pending === 'cleanup' || session.cleanupFailed))) {
+      this.close();
+    }
+    if (!session.online && this.request && (this.state.step === 'flags' || this.state.step === 'warning')) {
+      this.cancelScreening();
+      this.update({ ...this.state, receipt: 'unknown' });
+    }
+  }
+
+  getHandoffContext(): TriageHandoff | undefined {
+    return this.state.step === 'handoff' ? this.lastHandoff : undefined;
+  }
+
+  start() {
+    const session = this.session.getSnapshot();
+    if (this.state.step !== 'closed') return;
+    if (session.phase === 'private') {
+      if (session.route !== 'home' || session.account.role !== 'benh_nhan' || !this.session.check()) return;
+      this.owner = session.account;
+    } else if (session.phase !== 'public' || session.pending || session.cleanupFailed) return;
+    this.lastHandoff = undefined;
+    this.update({ step: 'flags', flags: {} });
+  }
+
+  private cancelScreening() {
+    this.request?.abort();
+    this.request = undefined;
+    this.applicationSession = undefined;
+  }
+
+  close = () => {
+    this.cancelScreening();
+    this.owner = undefined;
+    this.lastHandoff = undefined;
+    this.update({ step: 'closed' });
+  };
+
+  selectFlag(key: FlagKey) {
+    const state = this.state;
+    if (state.step !== 'flags') return;
+    this.cancelScreening();
+    this.update({ step: 'warning', flags: { [key]: true } });
+  }
+
+  confirmNone() {
+    const state = this.state;
+    if (state.step === 'flags') this.update({ ...state, flags: blankFlags(), error: undefined });
+  }
+
+  continueScreening() {
+    const state = this.state;
+    if (state.step !== 'flags') return;
+    if (!complete(state.flags)) {
+      this.update({ ...state, error: incompleteFlags });
+      return;
+    }
+    const session = this.session.getSnapshot();
+    this.cancelScreening();
+    if (session.phase === 'private' && this.owner === session.account && this.session.check()) {
+      this.identify(session.account);
+    } else if (session.phase === 'public') this.update({ step: 'login' });
+  }
+
+  async runFixture() {
+    const state = this.state;
+    if (state.step !== 'flags' && state.step !== 'warning') return;
+    if (!canRunFixture(state.receipt) || this.request) return;
+    if (state.step === 'flags' && !complete(state.flags)) {
+      this.update({ ...state, error: incompleteFlags });
+      return;
+    }
+    if (!this.session.getSnapshot().online) {
+      this.update({ ...state, receipt: new ScreeningError('offline') });
+      return;
+    }
+    const request = new AbortController();
+    this.request = request;
+    // The warning screen stops at the first flag. Supply the remaining answers from the QA fixture.
+    const fixture = blankFlags(redFlags.find(([key]) => state.flags[key] === true)?.[0]);
+    const id = this.applicationSession ??= this.newId();
+    this.update({ ...state, receipt: 'pending' });
+    try {
+      await this.repository.submit(fixture, id, request.signal);
+      this.finishFixture(request, 'accepted');
+    } catch (error) {
+      const receipt = error instanceof ScreeningError && error.kind !== 'unknown' ? error : 'unknown';
+      this.finishFixture(request, receipt);
+    }
+  }
+
+  private finishFixture(request: AbortController, receipt: Receipt) {
+    const state = this.state;
+    if (this.request !== request || (state.step !== 'flags' && state.step !== 'warning')) return;
+    this.request = undefined;
+    this.update({ ...state, receipt });
+  }
+
+  private identify(owner: Owner) {
+    this.owner = owner;
+    this.update({ step: 'identity', identity: {}, duration: {}, risk: {} });
+  }
+
+  deny(owner: Owner) {
+    const { step } = this.state;
+    if (this.owner === owner && (step === 'identity' || step === 'duration' || step === 'risk' || step === 'handoff')) {
+      this.lastHandoff = undefined;
+      this.update({ step: 'denied' });
+    }
+  }
+
+  editIdentity(key: keyof Identity, value: string) {
+    const state = this.state;
+    if (state.step === 'identity' && this.session.check()) {
+      this.update({ ...state, identity: { ...state.identity, [key]: value } });
+    }
+  }
+
+  continueIdentity(prefilled: Identity) {
+    const state = this.state;
+    if (state.step === 'identity' && this.session.check()) {
+      this.update({ ...state, step: 'duration', identity: { ...prefilled, ...state.identity } });
+    }
+  }
+
+  editDuration(patch: Duration) {
+    const state = this.state;
+    if (state.step === 'duration' && this.session.check()) {
+      const duration = { ...state.duration, ...patch };
+      if (duration.manifestation === 'Phù mạch') duration.lesionDuration = undefined;
+      this.update({ ...state, duration, error: undefined });
+    }
+  }
+
+  continueDuration() {
+    const state = this.state;
+    if (state.step !== 'duration' || !this.session.check()) return;
+    const branch = branchFor(state.duration.weeks);
+    if (!branch) {
+      this.update({ ...state, error: 'Nhập thời gian khởi phát theo tuần.' });
+      return;
+    }
+    this.update({ ...state, step: 'risk', branch });
+  }
+
+  editRisk(patch: Risk) {
+    const state = this.state;
+    if (state.step !== 'risk' || !this.session.check()) return;
+    this.update({ ...state, risk: { ...state.risk, ...patch }, error: undefined });
+  }
+
+  selectHistory(history: History) {
+    this.editRisk({ history, historyDetail: undefined });
+  }
+
+  toggleCondition(condition: Condition) {
+    if (this.state.step !== 'risk') return;
+    const previous = this.state.risk.conditions ?? [];
+    const selected = previous.includes(condition) ? previous.filter((item) => item !== condition)
+      : condition === 'Không có' ? [condition] : [...previous.filter((item) => item !== 'Không có'), condition];
+    this.editRisk({ conditions: selected });
+  }
+
+  finish() {
+    const state = this.state;
+    if (state.step !== 'risk' || !this.session.check()) return;
+    const { history, historyDetail } = state.risk;
+    if (history && history !== 'Không' && !historyDetail?.trim()) {
+      this.update({ ...state, error: 'Ghi rõ tác nhân theo câu trả lời đã chọn.' });
+      return;
+    }
+    this.lastHandoff = {
+      branch: state.branch,
+      duration: { ...state.duration },
+      risk: {
+        ...state.risk,
+        ...(state.risk.conditions ? { conditions: [...state.risk.conditions] } : {}),
+      },
+    };
+    this.update({ step: 'handoff', branch: state.branch });
+  }
+}

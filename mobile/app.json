@@ -1,0 +1,12 @@
+{
+  "expo": {
+    "name": "DrMayDay",
+    "slug": "drmayday-mobile",
+    "version": "1.0.0",
+    "orientation": "default",
+    "scheme": "drmayday",
+    "ios": { "bundleIdentifier": "com.drmayday.mobile" },
+    "android": { "package": "com.drmayday.mobile" },
+    "plugins": ["expo-secure-store"]
+  }
+}
