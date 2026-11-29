@@ -53,8 +53,11 @@ public class RoomController {
      */
     @GetMapping
     public ResponseEntity<BaseResponse<List<RoomResponse>>> getListRooms(
-            @RequestParam(name = "branch_id", required = false) Long branchId) {
-        return ResponseEntity.ok(BaseResponse.success(roomService.getListRooms(branchId)));
+            @RequestParam(name = "branch_id", required = false) Long branchId,
+            @RequestParam(name = "department_id", required = false) Long departmentId) {
+        List<RoomResponse> rooms = departmentId == null ? roomService.getListRooms(branchId)
+                : roomService.getListRooms(branchId, departmentId);
+        return ResponseEntity.ok(BaseResponse.success(rooms));
     }
 
     /**

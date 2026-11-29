@@ -46,6 +46,8 @@ export class ProvocationFeature {
   private readonly cache: ProvocationCache;
   private readonly verify: VerifyExam;
   private readonly runtime: string;
+  private readonly environment: string;
+  private readonly source: 'mock' | 'remote';
   private readonly readDiagnosis?: DiagnosisReader;
 
   constructor(
@@ -54,11 +56,15 @@ export class ProvocationFeature {
     verify: VerifyExam,
     runtime: string,
     readDiagnosis?: DiagnosisReader,
+    source: 'mock' | 'remote' = 'mock',
+    environment = 'qa',
   ) {
     this.repo = repo;
     this.cache = cache;
     this.verify = verify;
     this.runtime = runtime;
+    this.source = source;
+    this.environment = environment;
     this.readDiagnosis = readDiagnosis;
   }
 
@@ -81,10 +87,10 @@ export class ProvocationFeature {
     this.stop();
     if (!canReadCatalog(access.owner.role)) return;
     const { accountId, role } = access.owner;
-    const namespace = JSON.stringify(['provocation-tests', 1, 'qa', 'mock', accountId, role]);
+    const namespace = JSON.stringify(['provocation-tests', 1, this.environment, this.source, accountId, role]);
     const now = access.now();
     if (now === undefined) return;
-    const active: Active = { access, key, scope: { accountId, role }, namespace, ready: Promise.resolve() };
+    const active: Active = { access, key, scope: { accountId, role, authorize: access.authorize }, namespace, ready: Promise.resolve() };
     this.active = active;
     this.update({ online });
     active.ready = this.cache.load(key, namespace, now).then((data) => {

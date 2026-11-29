@@ -287,8 +287,9 @@ test('non-admin roles are blocked from mutations (403/3102) on both UI state and
   );
 });
 
-test('remote mode calls all 10 real endpoints without mock fallback and returns unsupported with 0 HTTP calls for 5 department endpoints', async () => {
+test('remote topology calls all 15 endpoints, selects the hierarchy, and keeps confirmed data on server error', async () => {
   const calls = [];
+  let departmentListError;
   const fakeFetch = async (url, options) => {
     calls.push({ url, method: options.method, body: options.body ? JSON.parse(options.body) : undefined });
     const parsed = new URL(url);
@@ -342,7 +343,10 @@ test('remote mode calls all 10 real endpoints without mock fallback and returns 
         json: async () => ({
           code: '1000',
           message: 'Thành công',
-          data: [{ room_id: '11', branch_id: '1', branch_name: 'CS1 Remote', name: 'Phòng 101' }],
+          data: [
+            { room_id: '11', branch_id: '1', branch_name: 'CS1 Remote', name: 'Phòng 101', department_id: '101' },
+            { room_id: '13', branch_id: '1', branch_name: 'CS1 Remote', name: 'Phòng Legacy' },
+          ],
         }),
       };
     }
@@ -379,6 +383,14 @@ test('remote mode calls all 10 real endpoints without mock fallback and returns 
     if (path === '/api/v1/rooms/12' && options.method === 'DELETE') {
       return { status: 200, json: async () => ({ code: '1000', message: 'Thành công' }) };
     }
+    if (path.startsWith('/api/v1/departments')) {
+      if (departmentListError) return departmentListError;
+      const department = { department_id: '101', branch_id: '1', name: 'Khoa QA', description: '' };
+      const method = options.method;
+      const data = method === 'GET' && path === '/api/v1/departments' ? [department] : department;
+      const status = method === 'POST' ? 201 : 200;
+      return { status, json: async () => ({ code: status === 201 ? '1001' : '1000', data }) };
+    }
     return { status: 500, json: async () => ({ code: '9999', message: 'Lỗi hệ thống nội bộ' }) };
   };
 
@@ -396,32 +408,53 @@ test('remote mode calls all 10 real endpoints without mock fallback and returns 
   assert.equal((await repo.editBranch(access, scope, '1', { name: 'CS1 Updated' }, signal)).name, 'CS1 Updated');
   await repo.deleteBranch(access, scope, '2', signal);
 
-  assert.equal((await repo.listRooms(access, scope, '1', signal)).length, 1);
+  assert.equal((await repo.listRooms(access, scope, '1', signal)).length, 2);
   assert.equal(calls.at(-1).url, 'https://api.example.test/api/v1/rooms?branch_id=1');
-  // Ensure mock-only department_id is stripped on remote
   assert.equal((await repo.createRoom(access, scope, { branch_id: '1', name: 'Phòng 102', department_id: '101' }, signal)).roomId, '12');
-  assert.deepEqual(calls.at(-1).body, { branch_id: '1', name: 'Phòng 102' });
+  assert.deepEqual(calls.at(-1).body, { branch_id: '1', name: 'Phòng 102', department_id: '101' });
   assert.equal((await repo.getRoomDetail(access, scope, '11', signal)).roomId, '11');
   assert.equal((await repo.editRoom(access, scope, '12', { name: 'Phòng 102B', department_id: '101' }, signal)).name, 'Phòng 102B');
-  assert.deepEqual(calls.at(-1).body, { name: 'Phòng 102B' });
+  assert.deepEqual(calls.at(-1).body, { name: 'Phòng 102B', department_id: '101' });
   await repo.deleteRoom(access, scope, '12', signal);
 
-  const countBeforeDepts = calls.length;
-  assert.equal(countBeforeDepts, 10);
+  const input = { branch_id: '1', name: 'Khoa QA', description: '' };
+  assert.equal((await repo.createDepartment(access, scope, input, signal)).departmentId, '101');
+  assert.equal((await repo.listDepartments(access, scope, '1', signal)).length, 1);
+  assert.equal(calls.at(-1).url, 'https://api.example.test/api/v1/departments?branch_id=1');
+  assert.equal((await repo.getDepartmentDetail(access, scope, '101', signal)).branchId, '1');
+  assert.equal((await repo.editDepartment(access, scope, '101', input, signal)).name, 'Khoa QA');
+  await repo.deleteDepartment(access, scope, '101', signal);
+  assert.equal(calls.length, 15);
 
-  // All 5 [MISSING] department endpoints must reject with unsupported and 0 HTTP calls
-  await assert.rejects(() => repo.createDepartment(access, scope, { branch_id: '1', name: 'K1', description: '' }, signal), (e) => e.issue === 'unsupported');
-  await assert.rejects(() => repo.listDepartments(access, scope, '1', signal), (e) => e.issue === 'unsupported');
-  await assert.rejects(() => repo.getDepartmentDetail(access, scope, '1', signal), (e) => e.issue === 'unsupported');
-  await assert.rejects(() => repo.editDepartment(access, scope, '1', { branch_id: '1', name: 'K1', description: '' }, signal), (e) => e.issue === 'unsupported');
-  await assert.rejects(() => repo.deleteDepartment(access, scope, '1', signal), (e) => e.issue === 'unsupported');
-  assert.equal(calls.length, countBeforeDepts);
-
-  // Remote feature does not infer departments from branch_id and does not fallback on 500
   const feature = new TopologyFeature('remote', 'https://api.example.test', repo, new TopologyCache(encryptedStorage()));
   feature.activate(access, keyA, true);
   await feature.open();
-  assert.equal(feature.getSnapshot().departmentsUnsupported, true);
+  await feature.selectBranch('1');
+  feature.selectDepartment('101');
+  feature.selectRoom('13');
+  assert.equal(feature.getSnapshot().selection.roomId, undefined);
+  feature.selectRoom('11');
+  assert.deepEqual(feature.getSnapshot().selection, { branchId: '1', departmentId: '101', roomId: '11' });
+  feature.selectDepartment(undefined);
+  feature.selectRoom('13');
+  assert.equal(feature.getSnapshot().selection.roomId, '13');
+
+  const beforeMobileWrite = calls.length;
+  assert.equal((await feature.createDepartment({ branchId: '1', name: 'Web Admin only', description: '' })).issue, 'forbidden');
+  assert.equal(calls.length, beforeMobileWrite);
+  departmentListError = { status: 500, json: async () => ({ code: '9999' }) };
+  await feature.refresh();
+  assert.equal(feature.getSnapshot().departments[0].name, 'Khoa QA');
+  assert.equal(feature.getSnapshot().error, 'Lỗi dịch vụ. Vui lòng thử lại sau.');
+  await feature.selectBranch(undefined);
+  assert.deepEqual(feature.getSnapshot().selection, {});
+  departmentListError = { status: 403, json: async () => ({ code: '3102' }) };
+  await feature.refresh();
+  assert.equal(feature.getSnapshot().branches, undefined);
+  assert.equal(feature.getSnapshot().rooms, undefined);
+  assert.equal(feature.getSnapshot().departments, undefined);
+  feature.setOnline(false);
+  await feature.open({ branchId: '1' });
   assert.equal(feature.getSnapshot().departments, undefined);
 });
 

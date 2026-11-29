@@ -86,12 +86,11 @@ export function PrescriptionsScreen({
   const contextText = [
     state.proof?.examId || state.target?.examId ? `Phiên #${state.proof?.examId ?? state.target?.examId}` : undefined,
     state.proof?.recordId || state.target?.recordId ? `Hồ sơ #${state.proof?.recordId ?? state.target?.recordId}` : undefined,
-    state.source === 'mock' ? 'QA mock' : 'Remote',
   ].filter(Boolean).join(' · ');
 
   return (
     <>
-      <Text accessibilityRole="header" style={styles.heading}>Đơn thuốc & Ngừng thuốc (F18)</Text>
+      <Text accessibilityRole="header" style={styles.heading}>Đơn thuốc và ngừng thuốc</Text>
       {contextText !== '' && <Feedback>{contextText}</Feedback>}
 
       {state.loading && (
@@ -501,7 +500,7 @@ export function PrescriptionsScreen({
 
       {canManageCatalog && (
         <View style={styles.card}>
-          <Text style={styles.title}>Quản lý danh mục thuốc · QA (Admin)</Text>
+          <Text style={styles.title}>Quản lý danh mục thuốc</Text>
           <View style={styles.row}>
             <Action
               label="Tất cả nhóm"

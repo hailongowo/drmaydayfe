@@ -1,0 +1,28 @@
+maestro --device emulator-5554 test .maestro/patient-directory.yaml
+Running on Pixel_8
+ > Flow F06 · patient-directory
+Launch app "com.drmayday.mobile" with clear state... COMPLETED
+Assert that "Quên mật khẩu" is visible... COMPLETED
+Run flows/sign-in.yaml...
+  Tap on "Số điện thoại", focused... COMPLETED
+  Input text ${QA_PHONE}... COMPLETED
+  Tap on "Mật khẩu", Below "Số điện thoại"... COMPLETED
+  Input text ${QA_PASSWORD}... COMPLETED
+  Tap on "Đăng nhập", Below "Mật khẩu"... COMPLETED
+  Assert that "${QA_ROLE}" is visible... COMPLETED
+Run flows/sign-in.yaml... COMPLETED
+Run flow when "Tìm bệnh nhân · QA" is not visible...
+Run flow when "Tìm bệnh nhân · QA" is not visible... SKIPPED
+Tap on "Tìm bệnh nhân · QA"... COMPLETED
+Assert that "Tên hoặc số điện thoại" is visible... COMPLETED
+Tap on "Tên hoặc số điện thoại", Below "Tên hoặc số điện thoại"... COMPLETED
+Input text 090000004... COMPLETED
+Assert that "Nguyễn An .* · 0900000041 · #42" is visible... COMPLETED
+Run flow when "Tạo bệnh nhân" is not visible...
+  Scrolling DOWN until "Tạo bệnh nhân" is visible with speed 40, visibility percentage 100%, timeout 10000 ms, with centering disabled... COMPLETED
+Run flow when "Tạo bệnh nhân" is not visible... COMPLETED
+Tap on "Tạo bệnh nhân"... COMPLETED
+Run flow when "Lưu bệnh nhân" is not visible...
+Run flow when "Lưu bệnh nhân" is not visible... SKIPPED
+Tap on "Lưu bệnh nhân"... COMPLETED
+Assert that ".*bắt buộc.*|.*Kiểm tra.*" is visible... COMPLETED

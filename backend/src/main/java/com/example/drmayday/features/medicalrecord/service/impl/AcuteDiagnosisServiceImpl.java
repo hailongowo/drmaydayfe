@@ -2,6 +2,7 @@ package com.example.drmayday.features.medicalrecord.service.impl;
 
 import com.example.drmayday.common.exception.AppException;
 import com.example.drmayday.common.exception.ErrorCode;
+import com.example.drmayday.common.security.ClinicalAccess;
 import com.example.drmayday.entity.AcuteUrticariaRecord;
 import com.example.drmayday.entity.MedicalRecord;
 import com.example.drmayday.features.medicalrecord.dto.AcuteDiagnosisResponse;
@@ -24,18 +25,21 @@ public class AcuteDiagnosisServiceImpl implements AcuteDiagnosisService {
 
     private final MedicalRecordRepository medicalRecordRepo;
     private final AcuteUrticariaRecordRepository acuteRepo;
+    private final ClinicalAccess clinicalAccess;
 
     public AcuteDiagnosisServiceImpl(MedicalRecordRepository medicalRecordRepo,
-                                      AcuteUrticariaRecordRepository acuteRepo) {
+                                      AcuteUrticariaRecordRepository acuteRepo, ClinicalAccess clinicalAccess) {
         this.medicalRecordRepo = medicalRecordRepo;
         this.acuteRepo = acuteRepo;
+        this.clinicalAccess = clinicalAccess;
     }
 
     @Override
     @Transactional
     public AcuteDiagnosisResponse upsertAcuteDiagnosis(UpsertAcuteDiagnosisRequest req) {
-        MedicalRecord record = medicalRecordRepo.findById(req.getRecordId())
+        MedicalRecord record = medicalRecordRepo.findForUpdate(req.getRecordId())
                 .orElseThrow(() -> new AppException(ErrorCode.MEDICAL_RECORD_NOT_FOUND));
+        clinicalAccess.requireRecordWrite(record);
 
         if (!"CAP".equals(record.getMedicalRecordType())) {
             throw new AppException(ErrorCode.RECORD_TYPE_MISMATCH, "Hồ sơ bệnh án không phải hồ sơ bệnh án cấp tính");

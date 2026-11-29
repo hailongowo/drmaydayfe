@@ -9,6 +9,7 @@ import com.example.drmayday.features.topology.dto.EditBranchRequest;
 import com.example.drmayday.features.topology.service.BranchService;
 import com.example.drmayday.repository.BranchRepository;
 import com.example.drmayday.repository.ClinicRoomRepository;
+import com.example.drmayday.repository.DepartmentRepository;
 import com.example.drmayday.repository.EmployeeRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -28,13 +29,16 @@ public class BranchServiceImpl implements BranchService {
     private final BranchRepository branchRepository;
     private final ClinicRoomRepository clinicRoomRepository;
     private final EmployeeRepository employeeRepository;
+    private final DepartmentRepository departmentRepository;
 
     public BranchServiceImpl(BranchRepository branchRepository,
                              ClinicRoomRepository clinicRoomRepository,
-                             EmployeeRepository employeeRepository) {
+                             EmployeeRepository employeeRepository,
+                             DepartmentRepository departmentRepository) {
         this.branchRepository = branchRepository;
         this.clinicRoomRepository = clinicRoomRepository;
         this.employeeRepository = employeeRepository;
+        this.departmentRepository = departmentRepository;
     }
 
     @Override
@@ -96,6 +100,7 @@ public class BranchServiceImpl implements BranchService {
     @Transactional
     public void deleteBranch(String id) {
         log.info("Admin deletes branch: id={}", id);
+        branchRepository.lockForDeletion();
         Branch branch = findBranch(id);
         Long branchId = branch.getBranchId();
 
@@ -104,7 +109,8 @@ public class BranchServiceImpl implements BranchService {
             throw new AppException(ErrorCode.LAST_BRANCH_CANNOT_BE_DELETED);
         }
         if (clinicRoomRepository.existsByBranchId(branchId)
-                || employeeRepository.existsByBranchId(branchId)) {
+                || employeeRepository.existsByBranchId(branchId)
+                || departmentRepository.existsByBranchId(branchId)) {
             throw new AppException(ErrorCode.BRANCH_HAS_DEPENDENCIES);
         }
 

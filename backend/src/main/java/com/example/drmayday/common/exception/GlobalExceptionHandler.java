@@ -32,8 +32,8 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(MethodArgumentNotValidException.class)
     public ResponseEntity<BaseResponse<Void>> handleValidationException(MethodArgumentNotValidException ex) {
-        log.warn("Input validation failed: {}", ex.getMessage());
         FieldError fieldError = ex.getBindingResult().getFieldError();
+        log.warn("Input validation failed for {} field(s)", ex.getBindingResult().getFieldErrorCount());
 
         if (fieldError != null) {
             String defaultMessage = fieldError.getDefaultMessage();
@@ -80,7 +80,7 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(org.springframework.http.converter.HttpMessageNotReadableException.class)
     public ResponseEntity<BaseResponse<Void>> handleHttpMessageNotReadableException(org.springframework.http.converter.HttpMessageNotReadableException ex) {
-        log.warn("Failed to read request body: {}", ex.getMessage());
+        log.warn("Failed to read request body");
         return ResponseEntity.status(HttpStatus.BAD_REQUEST)
                 .body(BaseResponse.error(ErrorCode.INVALID_PARAMETER_VALUE.getCode(), describeUnreadableBody(ex)));
     }
@@ -147,6 +147,12 @@ public class GlobalExceptionHandler {
         return ResponseEntity.status(HttpStatus.BAD_REQUEST)
                 .body(BaseResponse.error(ErrorCode.INVALID_PARAMETER_VALUE.getCode(),
                         ErrorCode.INVALID_PARAMETER_VALUE.getMessage()));
+    }
+
+    @ExceptionHandler(org.springframework.web.multipart.MaxUploadSizeExceededException.class)
+    public ResponseEntity<BaseResponse<Void>> handleUploadTooLarge() {
+        var code = ErrorCode.IMAGE_FILE_TOO_LARGE;
+        return ResponseEntity.status(code.getHttpStatus()).body(BaseResponse.error(code.getCode(), code.getMessage()));
     }
 
     @ExceptionHandler(Exception.class)

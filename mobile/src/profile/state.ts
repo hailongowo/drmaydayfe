@@ -1,7 +1,7 @@
 import { ProfileCache } from './cache.ts';
 import type { CacheState, Draft, Edit, PendingWrite } from './cache.ts';
 import { freshness, ProfileError, profileSection } from './contracts.ts';
-import type { Confirmed, Owner, ProfileAccess, Section, Source } from './contracts.ts';
+import type { Confirmed, HisProfile, Owner, ProfileAccess, Section, Source } from './contracts.ts';
 import { editableFields, recent, validateChanges } from './fields.ts';
 import type { MockProfileSource } from './mock.ts';
 import { mockHisTarget } from './mock.ts';
@@ -21,7 +21,7 @@ type Run = {
 };
 
 type WriteStatus = { kind: 'saved' | 'failed' | 'unknown'; message?: string };
-type His = Awaited<ReturnType<MockProfileSource['his']>> & { fetchedAt: number };
+type His = HisProfile & { fetchedAt: number };
 export type ProfileState = CacheState & {
   online: boolean;
   restoring: boolean;
@@ -61,6 +61,12 @@ export function profileMessage(error: ProfileError): string {
     case 'scope': return 'Kiểm tra cấu hình và quyền của phiên.';
     default: return 'Không thể kết nối với dịch vụ.';
   }
+}
+
+export function hisProfileMessage(error: ProfileError): string {
+  if (error.code === '3016') return 'Hồ sơ chưa liên kết HIS.';
+  if (error.status === 404) return 'Không có hồ sơ HIS đã lưu.';
+  return profileMessage(error);
 }
 
 export class ProfileFeature {
@@ -317,7 +323,7 @@ export class ProfileFeature {
   editable(section: Section) {
     const run = this.run;
     return run && this.state.details && this.record(section)
-      ? editableFields(section, this.source, run.access.owner.role, this.state.details.fields) : [];
+      ? editableFields(section, run.access.owner.role, this.state.details.fields) : [];
   }
 
   setField(section: Section, key: string, value: string) {
@@ -488,26 +494,37 @@ export class ProfileFeature {
     }
   }
 
-  canOpenHis() {
+  private hisTarget() {
     const run = this.run;
-    return Boolean(this.mock && run && mockHisTarget(run.access.owner) && this.state.online &&
-      this.state.person && this.state.details);
+    const { person, details, online } = this.state;
+    if (!run || !online || !person || details?.personId !== person.personId) return;
+    if (this.source === 'mock') return this.mock && mockHisTarget(run.access.owner);
+    if (run.extension === 'patient') return details.personId;
+  }
+
+  canOpenHis() {
+    return Boolean(this.hisTarget());
   }
 
   async openHis() {
     const run = this.run;
-    if (!run || !this.mock || !this.canOpenHis() || this.time(run) === undefined || run.hisRequest) return;
-    const target = mockHisTarget(run.access.owner);
-    if (!target) return;
+    const target = this.hisTarget();
+    if (!run || !target || this.time(run) === undefined || run.hisRequest) return;
     const request = new AbortController();
     run.hisRequest = request;
     this.update({ hisPending: true, his: undefined, hisIssue: undefined });
     try {
-      const his = await this.mock.his(run.access, target, request.signal);
+      const his = await (this.source === 'mock' && this.mock
+        ? this.mock.his(run.access, target, request.signal)
+        : this.repository.getStoredHis(run.access, target, request.signal));
       const now = this.time(run, request.signal);
-      if (now !== undefined) this.update({ his: { ...his, fetchedAt: Math.floor(now) } });
+      if (now !== undefined && this.hisTarget() === target) this.update({ his: { ...his, fetchedAt: Math.floor(now) } });
     } catch (error) {
-      if (this.time(run, request.signal) !== undefined) this.update({ hisIssue: asError(error) });
+      if (this.time(run, request.signal) !== undefined) {
+        const issue = asError(error);
+        if (issue.status === 401) run.access.invalidate('expired');
+        else this.update({ hisIssue: issue });
+      }
     } finally {
       if (run.hisRequest === request) {
         run.hisRequest = undefined;

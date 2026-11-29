@@ -17,6 +17,13 @@ public class Employee {
 
     @Column(name = "ma_chi_nhanh", nullable = false)
     private Long branchId;
+
+    @Column(name = "ma_khoa")
+    private Long departmentId;
+
+    @Column(name = "ma_phong_kham")
+    private Long clinicRoomId;
+
     @OneToOne(fetch = FetchType.LAZY)
     @MapsId // Uses the associated person's ID as this entity's primary key.
     @JoinColumn(name = "ma_nhan_vien", referencedColumnName = "ma_nguoi")

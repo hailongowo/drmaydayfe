@@ -34,7 +34,7 @@ const issueMessages: Record<MedicalRecordIssue, string> = {
   'accept-conflict': 'Hồ sơ đã có bác sĩ khác tiếp nhận hoặc không thể nhận ca.',
   'already-completed': 'Hồ sơ đã hoàn tất, không thể chốt lại (4003).',
   uncertain: 'Chưa xác nhận kết quả tạo hồ sơ. Hãy tra cứu lại trước khi gửi lại.',
-  unsupported: 'Thao tác này chỉ khả dụng trong chế độ QA mock.',
+  unsupported: 'Thao tác này hiện chưa khả dụng.',
   storage: 'Không thể cập nhật bộ nhớ đệm trên thiết bị.',
   timeout: 'Yêu cầu quá thời gian chờ. Vui lòng thử lại.',
 };
@@ -130,7 +130,7 @@ export function MedicalRecordsScreen({
     else if (state.view === 'detail') feature.closeDetail();
     else if (isStaff) feature.openList();
   };
-  const hasPanel = Boolean(creating || editing || confirmDelete || state.selectedExam ||
+  const hasPanel = Boolean(creating || editing || confirmDelete || (state.view === 'history' && state.selectedExam) ||
     (state.view !== 'list' && (isStaff || state.view !== 'history')));
   useScreenPanel({ id: `${state.view}/${state.detailRecordId ?? ''}${creating ? '/new' : ''}`,
     busy: state.busy, detail: hasPanel, back: hasPanel ? closePanel : undefined,
@@ -138,9 +138,9 @@ export function MedicalRecordsScreen({
   });
   const canWrite = canCreateOrEditRecord(state.role);
   const canDelete = canDeleteRecord(state.role);
-  const canAccept = canAcceptRecord(state.role, state.source);
-  const canComplete = canCompleteRecord(state.role, state.source);
-  const canClassify = canClassifyRecord(state.role, state.source);
+  const canAccept = canAcceptRecord(state.role);
+  const canComplete = canCompleteRecord(state.role);
+  const canClassify = canClassifyRecord(state.role);
   const writeBlocked = !state.online || Boolean(state.busy);
 
   const applyFilter = (change: Partial<typeof state.query>) => {
@@ -173,7 +173,7 @@ export function MedicalRecordsScreen({
           <Action label="Danh sách hồ sơ" secondary onPress={() => { setEditing(false); setConfirmDelete(false); feature.openList(); }} />
         )}
         {canClassify && state.view !== 'classify' && (
-          <Action label="Phân loại mẫu · QA" secondary disabled={!state.online}
+          <Action label={`Phân loại mẫu`} secondary disabled={!state.online}
             onPress={() => void feature.loadClassifyQuestions()} />
         )}
       </View>
@@ -203,7 +203,7 @@ export function MedicalRecordsScreen({
           )}
 
           <View style={styles.card}>
-            <Field label="Mã bệnh nhân (person_id)" mode="numeric" value={filterPatient} onChange={(value) => {
+            <Field label="Mã bệnh nhân" mode="numeric" value={filterPatient} onChange={(value) => {
               setFilterPatient(value);
               applyFilter({ patientId: value.trim() || undefined });
             }} />
@@ -365,7 +365,7 @@ export function MedicalRecordsScreen({
                 <Text style={styles.label}>{`Dặn dò chốt hồ sơ: ${state.detail.record.instructions}`}</Text>
               )}
               {state.summary && (
-                <Text style={styles.label}>{`Tóm tắt QA: ${state.summary.patientName} · ${state.summary.status}`}</Text>
+                <Text style={styles.label}>{`${state.summary.patientName} · ${statusLabels[state.summary.status as keyof typeof statusLabels] ?? state.summary.status}`}</Text>
               )}
               <View style={styles.item}>
                 <Text style={styles.label}>A0 · Chẩn đoán chuyên môn (chỉ đọc từ §6)</Text>
@@ -392,17 +392,19 @@ export function MedicalRecordsScreen({
                 <Action label="Lịch sử phiên khám" secondary
                   onPress={() => { setHistoryFrom(state.detail!.record.recordId); void feature.loadHistory(state.detail!.record.patientId); }} />
                 {openEncounters && (
-                  <Action label="Phiên khám · QA"
+                  <Action label="Phiên khám"
                     onPress={() => openEncounters(
                       state.detail!.record.recordId,
                       `Hồ sơ #${state.detail!.record.recordId} (${typeLabels[state.detail!.record.loaiBenhAn]})`,
                     )} />
                 )}
                 {openDynamicForms && (
-                  <Action label="Biểu mẫu hồ sơ · QA" secondary
+                  <Action label={`Biểu mẫu hồ sơ`} secondary
                     onPress={() => openDynamicForms(
                       state.detail!.record.recordId,
-                      state.detail!.record.loaiBenhAn === 'CAP' ? '2' : '1',
+                      state.source === 'mock'
+                        ? (state.detail!.record.loaiBenhAn === 'CAP' ? '2' : '1')
+                        : (state.detail!.record.loaiBenhAn === 'CAP' ? 'TMPL_URT_ACUTE' : 'TMPL_URT_CHRONIC'),
                       `Hồ sơ #${state.detail!.record.recordId} (${typeLabels[state.detail!.record.loaiBenhAn]})`,
                       state.detail!.record.trangThai,
                     )} />
@@ -415,10 +417,10 @@ export function MedicalRecordsScreen({
                     )} />
                 )}
                 {openDailyScores && state.detail.record.loaiBenhAn === 'MAN' && (
-                  <Action label="Nhật ký điểm · QA" secondary onPress={() => openDailyScores(state.detail!.record.recordId)} />
+                  <Action label="Nhật ký điểm" secondary onPress={() => openDailyScores(state.detail!.record.recordId)} />
                 )}
                 {openDiagnoses && (
-                  <Action label="Chẩn đoán (F12)" secondary
+                  <Action label="Chẩn đoán" secondary
                     onPress={() => openDiagnoses(
                       state.detail!.record.recordId,
                       state.detail!.record.loaiBenhAn,
@@ -426,25 +428,25 @@ export function MedicalRecordsScreen({
                     )} />
                 )}
                 {openAttachments && (
-                  <Action label="Kho ảnh hồ sơ · QA" secondary
+                  <Action label="Kho ảnh hồ sơ" secondary
                     onPress={() => openAttachments(
                       state.detail!.record.recordId,
                       `Hồ sơ #${state.detail!.record.recordId} (${typeLabels[state.detail!.record.loaiBenhAn]})`,
                     )} />
                 )}
                 {openLesionTracking && state.detail.record.loaiBenhAn === 'MAN' && (
-                  <Action label="Nhật ký đợt tổn thương (F20) · QA" secondary
+                  <Action label="Nhật ký đợt tổn thương" secondary
                     onPress={() => openLesionTracking(
                       state.detail!.record.recordId,
                       `Hồ sơ #${state.detail!.record.recordId} (${typeLabels[state.detail!.record.loaiBenhAn]})`,
                     )} />
                 )}
-                {canWrite && !editing && (
+                {canWrite && !editing && !state.detail.record.completedAt && (
                   <Action label="Cập nhật" secondary disabled={writeBlocked}
                     onPress={() => openEdit(state.detail!.record)} />
                 )}
-                {canAccept && state.detail.record.trangThai !== 'completed' && state.detail.record.trangThai !== 'cancelled' && (
-                  <Action label="Nhận ca · QA" pending={state.busy} disabled={writeBlocked}
+                {canAccept && state.detail.record.trangThai === 'pending' && (
+                  <Action label={`Nhận ca`} pending={state.busy} disabled={writeBlocked}
                     onPress={() => void feature.accept(state.detail!.record.recordId)} />
                 )}
                 {canDelete && !confirmDelete && (
@@ -465,11 +467,12 @@ export function MedicalRecordsScreen({
                 </View>
               )}
 
-              {canComplete && state.detail.record.trangThai !== 'completed' && (
+              {canComplete && state.detail.record.trangThai === 'in_progress' &&
+                (state.detail.record.assignedDoctorId || state.role === 'admin') && (
                 <View style={styles.item}>
-                  <Field label="Dặn dò khi chốt hồ sơ · QA" multiline value={instructions} disabled={writeBlocked}
+                  <Field label={`Dặn dò khi chốt hồ sơ`} multiline value={instructions} disabled={writeBlocked}
                     onChange={setInstructions} />
-                  <Action label="Chốt hồ sơ · QA" pending={state.busy} disabled={writeBlocked}
+                  <Action label={`Chốt hồ sơ`} pending={state.busy} disabled={writeBlocked}
                     onPress={() => void feature.complete(state.detail!.record.recordId, instructions).then((ok) => {
                       if (ok) setInstructions('');
                     })} />
@@ -543,10 +546,10 @@ export function MedicalRecordsScreen({
                 <Action label="Chọn phiên" secondary={state.selectedExam?.examId !== item.examId}
                   onPress={() => feature.selectExam(item.examId)} />
                 {openExam && (
-                  <Action label="Mở phiên · QA" onPress={() => openExam(item.examId, item.recordId)} />
+                  <Action label="Mở phiên" onPress={() => openExam(item.examId, item.recordId)} />
                 )}
                 {openLabs && (
-                  <Action label="Cận lâm sàng (F17)" secondary onPress={() => openLabs({
+                  <Action label="Cận lâm sàng" secondary onPress={() => openLabs({
                     examId: item.examId,
                     recordId: item.recordId,
                     subtype: item.loaiBenhAn,
@@ -556,7 +559,7 @@ export function MedicalRecordsScreen({
                   })} />
                 )}
                 {openPrescriptions && (
-                  <Action label="Đơn thuốc (F18)" secondary onPress={() => openPrescriptions({
+                  <Action label="Đơn thuốc" secondary onPress={() => openPrescriptions({
                     examId: item.examId,
                     recordId: item.recordId,
                     patientId: state.historyPatientId,
@@ -587,7 +590,7 @@ export function MedicalRecordsScreen({
 
       {state.view === 'classify' && (
         <View style={styles.card}>
-          <Text accessibilityRole="header" style={styles.subtitle}>Phân loại mẫu hồ sơ · QA</Text>
+          <Text accessibilityRole="header" style={styles.subtitle}>{`Phân loại mẫu hồ sơ`}</Text>
           {state.classifyReading && <ActivityIndicator accessibilityLabel="Đang tải câu hỏi phân loại" />}
           {state.classifyIssue && <Feedback error>{issueMessages[state.classifyIssue]}</Feedback>}
           {state.classifyQuestions && state.classifyQuestions.length === 0 && <Feedback>Chưa có câu hỏi phân loại.</Feedback>}
@@ -613,7 +616,7 @@ export function MedicalRecordsScreen({
             <>
               <Feedback>{`Mẫu phù hợp: ${state.classifyResult.templateName} (${state.classifyResult.templateId})`}</Feedback>
               {openDynamicForms && (
-                <Action label="Mở biểu mẫu đã phân loại · QA"
+                <Action label={`Mở biểu mẫu đã phân loại`}
                   onPress={() => openDynamicForms(
                     state.detailRecordId ?? '61',
                     state.classifyResult!.templateId,

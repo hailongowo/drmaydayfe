@@ -91,6 +91,19 @@ export class PatientIntakeRepository {
     return this.source.listKnownRecords?.(scope) ?? [];
   }
 
+  async listRecords(scope: PatientIntakeScope, signal: AbortSignal): Promise<IntakeRecordSummary[]> {
+    if (!this.source.listRecords) return this.listKnownRecords(scope);
+    const data = readEnvelope(await this.source.listRecords(scope, signal), 200, '1000');
+    if (!Array.isArray(data)) throw new PatientIntakeError('data');
+    return data.map(row => {
+      if (!isObject(row) || (row.branch !== 'A' && row.branch !== 'B') || !isIntakeRecordStatus(row.trang_thai)) {
+        throw new PatientIntakeError('data');
+      }
+      return { recordId: normalizeIntakeId(row.record_id), templateId: normalizeIntakeId(row.template_id),
+        branch: row.branch, status: row.trang_thai };
+    });
+  }
+
   async createMyRecord(
     scope: PatientIntakeScope,
     body: CreateMyRecordWireBody,

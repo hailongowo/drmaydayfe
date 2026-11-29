@@ -2,7 +2,7 @@ package com.example.drmayday.features.medicalrecord.service.impl;
 
 import com.example.drmayday.common.exception.AppException;
 import com.example.drmayday.common.exception.ErrorCode;
-import com.example.drmayday.common.security.SecurityUtils;
+import com.example.drmayday.common.security.ClinicalAccess;
 import com.example.drmayday.entity.*;
 import com.example.drmayday.features.medicalrecord.dto.AddLesionDetailsBulkRequest;
 import com.example.drmayday.features.medicalrecord.dto.LesionDetailItemRequest;
@@ -27,20 +27,20 @@ public class LesionDetailsServiceImpl implements LesionDetailsService {
     private final AcuteLesionDetailRepository acuteLesionDetailRepository;
     private final WhealLesionDetailRepository whealLesionDetailRepository;
     private final WhealFeatureRepository whealFeatureRepository;
-    private final UserAccountRepository userAccountRepository;
+    private final ClinicalAccess clinicalAccess;
 
     public LesionDetailsServiceImpl(MedicalVisitRepository medicalVisitRepository,
                                     MedicalRecordRepository medicalRecordRepository,
                                     AcuteLesionDetailRepository acuteLesionDetailRepository,
                                     WhealLesionDetailRepository whealLesionDetailRepository,
                                     WhealFeatureRepository whealFeatureRepository,
-                                    UserAccountRepository userAccountRepository) {
+                                    ClinicalAccess clinicalAccess) {
         this.medicalVisitRepository = medicalVisitRepository;
         this.medicalRecordRepository = medicalRecordRepository;
         this.acuteLesionDetailRepository = acuteLesionDetailRepository;
         this.whealLesionDetailRepository = whealLesionDetailRepository;
         this.whealFeatureRepository = whealFeatureRepository;
-        this.userAccountRepository = userAccountRepository;
+        this.clinicalAccess = clinicalAccess;
     }
 
     @Override
@@ -64,6 +64,7 @@ public class LesionDetailsServiceImpl implements LesionDetailsService {
                 .orElseThrow(() -> new AppException(ErrorCode.EXAM_NOT_FOUND, "Không tìm thấy phiên khám: " + examIdLong));
 
         String loaiBenhAn = visit.getMedicalRecordType() != null ? visit.getMedicalRecordType().toUpperCase() : "CAP";
+        requireExam(visit, true);
         List<LesionDetailResponse> result = new ArrayList<>();
 
         if ("CAP".equals(loaiBenhAn)) {
@@ -117,10 +118,11 @@ public class LesionDetailsServiceImpl implements LesionDetailsService {
                         .whealFeatureId(featureId)
                         .lesionType(item.getGiaTriGhiNhan())
                         .location(item.getViTriGhiNhan())
+                        .note(item.getGhiChu())
                         .build();
 
                 WhealLesionDetail saved = whealLesionDetailRepository.save(entity);
-                result.add(mapWhealToResponse(saved, feature.getName(), item.getGhiChu()));
+                result.add(mapWhealToResponse(saved, feature.getName()));
             }
         } else {
             throw new AppException(ErrorCode.RECORD_TYPE_MISMATCH, "Loại bệnh án không được hỗ trợ: " + loaiBenhAn);
@@ -146,21 +148,7 @@ public class LesionDetailsServiceImpl implements LesionDetailsService {
         MedicalVisit visit = medicalVisitRepository.findById(examIdLong)
                 .orElseThrow(() -> new AppException(ErrorCode.EXAM_NOT_FOUND, "Không tìm thấy phiên khám: " + examIdLong));
 
-        // Verify ownership when the caller is a patient.
-        if (SecurityUtils.hasRole("patient") && !SecurityUtils.hasRole("doctor") && !SecurityUtils.hasRole("admin")) {
-            MedicalRecord record = medicalRecordRepository.findById(visit.getMedicalRecordId())
-                    .orElseThrow(() -> new AppException(ErrorCode.RESOURCE_NOT_FOUND, "Không tìm thấy hồ sơ bệnh án: " + visit.getMedicalRecordId()));
-
-            Long currentUserId = SecurityUtils.getCurrentUserId();
-            UserAccount account = userAccountRepository.findById(currentUserId).orElse(null);
-            Long callerPatientId = (account != null && account.getPerson() != null)
-                    ? account.getPerson().getPersonId()
-                    : currentUserId;
-
-            if (!record.getPatientId().equals(callerPatientId)) {
-                throw new AppException(ErrorCode.CANNOT_ACCESS_ANOTHER_USER_DATA, "Người dùng không có quyền truy cập dữ liệu của người khác");
-            }
-        }
+        requireExam(visit, false);
 
         String loaiBenhAn = visit.getMedicalRecordType() != null ? visit.getMedicalRecordType().toUpperCase() : "CAP";
 
@@ -178,7 +166,7 @@ public class LesionDetailsServiceImpl implements LesionDetailsService {
 
             return list.stream().map(w -> {
                 String featureName = w.getWhealFeatureId() != null ? featureNames.get(w.getWhealFeatureId()) : null;
-                return mapWhealToResponse(w, featureName, null);
+                return mapWhealToResponse(w, featureName);
             }).collect(Collectors.toList());
         }
     }
@@ -205,6 +193,7 @@ public class LesionDetailsServiceImpl implements LesionDetailsService {
         if ("CAP".equals(normalizedType)) {
             AcuteLesionDetail entity = acuteLesionDetailRepository.findById(idLong)
                     .orElseThrow(() -> new AppException(ErrorCode.LESION_DETAIL_NOT_FOUND, "Không tìm thấy chi tiết tổn thương với id: " + idLong));
+            requireExamById(entity.getMedicalVisitId());
 
             if (req.getKichThuocMm() != null && req.getKichThuocMm().compareTo(BigDecimal.ZERO) <= 0) {
                 throw new AppException(ErrorCode.INVALID_PARAMETER_VALUE, "Kích thước mm phải lớn hơn 0");
@@ -229,6 +218,7 @@ public class LesionDetailsServiceImpl implements LesionDetailsService {
         } else {
             WhealLesionDetail entity = whealLesionDetailRepository.findById(idLong)
                     .orElseThrow(() -> new AppException(ErrorCode.LESION_DETAIL_NOT_FOUND, "Không tìm thấy chi tiết tổn thương với id: " + idLong));
+            requireExamById(entity.getMedicalVisitId());
 
             String featureName = null;
             if (req.getMaDacDiemSanPhu() != null && !req.getMaDacDiemSanPhu().isBlank()) {
@@ -249,9 +239,10 @@ public class LesionDetailsServiceImpl implements LesionDetailsService {
 
             if (req.getGiaTriGhiNhan() != null) entity.setLesionType(req.getGiaTriGhiNhan());
             if (req.getViTriGhiNhan() != null) entity.setLocation(req.getViTriGhiNhan());
+            if (req.getGhiChu() != null) entity.setNote(req.getGhiChu());
 
             WhealLesionDetail saved = whealLesionDetailRepository.save(entity);
-            return mapWhealToResponse(saved, featureName, req.getGhiChu());
+            return mapWhealToResponse(saved, featureName);
         }
     }
 
@@ -275,16 +266,27 @@ public class LesionDetailsServiceImpl implements LesionDetailsService {
         }
 
         if ("CAP".equals(normalizedType)) {
-            if (!acuteLesionDetailRepository.existsById(idLong)) {
-                throw new AppException(ErrorCode.LESION_DETAIL_NOT_FOUND, "Không tìm thấy chi tiết tổn thương với id: " + idLong);
-            }
-            acuteLesionDetailRepository.deleteById(idLong);
+            var entity = acuteLesionDetailRepository.findById(idLong)
+                    .orElseThrow(() -> new AppException(ErrorCode.LESION_DETAIL_NOT_FOUND));
+            requireExamById(entity.getMedicalVisitId());
+            acuteLesionDetailRepository.delete(entity);
         } else {
-            if (!whealLesionDetailRepository.existsById(idLong)) {
-                throw new AppException(ErrorCode.LESION_DETAIL_NOT_FOUND, "Không tìm thấy chi tiết tổn thương với id: " + idLong);
-            }
-            whealLesionDetailRepository.deleteById(idLong);
+            var entity = whealLesionDetailRepository.findById(idLong)
+                    .orElseThrow(() -> new AppException(ErrorCode.LESION_DETAIL_NOT_FOUND));
+            requireExamById(entity.getMedicalVisitId());
+            whealLesionDetailRepository.delete(entity);
         }
+    }
+
+    private void requireExamById(Long id) {
+        requireExam(medicalVisitRepository.findById(id)
+                .orElseThrow(() -> new AppException(ErrorCode.EXAM_NOT_FOUND)), true);
+    }
+
+    private void requireExam(MedicalVisit visit, boolean write) {
+        MedicalRecord record = medicalRecordRepository.findById(visit.getMedicalRecordId())
+                .orElseThrow(() -> new AppException(ErrorCode.RESOURCE_NOT_FOUND));
+        clinicalAccess.requireExam(visit, record, write);
     }
 
     private LesionDetailResponse mapAcuteToResponse(AcuteLesionDetail entity) {
@@ -301,7 +303,7 @@ public class LesionDetailsServiceImpl implements LesionDetailsService {
                 .build();
     }
 
-    private LesionDetailResponse mapWhealToResponse(WhealLesionDetail entity, String featureName, String ghiChu) {
+    private LesionDetailResponse mapWhealToResponse(WhealLesionDetail entity, String featureName) {
         return LesionDetailResponse.builder()
                 .lesionDetailId(entity.getWhealLesionDetailId() != null ? String.valueOf(entity.getWhealLesionDetailId()) : null)
                 .examId(entity.getMedicalVisitId() != null ? String.valueOf(entity.getMedicalVisitId()) : null)
@@ -310,7 +312,7 @@ public class LesionDetailsServiceImpl implements LesionDetailsService {
                 .tenDacDiem(featureName)
                 .giaTriGhiNhan(entity.getLesionType())
                 .viTriGhiNhan(entity.getLocation())
-                .ghiChu(ghiChu)
+                .ghiChu(entity.getNote())
                 .build();
     }
 }

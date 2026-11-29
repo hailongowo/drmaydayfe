@@ -6,6 +6,7 @@ import com.example.drmayday.common.security.SecurityUtils;
 import com.example.drmayday.entity.*;
 import com.example.drmayday.features.medicalrecord.dto.*;
 import com.example.drmayday.features.medicalrecord.service.MedicalRecordService;
+import com.example.drmayday.features.medicalrecord.service.ClinicalHistoryData;
 import com.example.drmayday.repository.*;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -36,19 +37,25 @@ public class MedicalRecordServiceImpl implements MedicalRecordService {
     private final PersonalMedicalHistoryRepository selfHistoryRepo;
     private final MedicalVisitRepository visitRepo;
     private final PatientRepository patientRepo;
+    private final UserAccountRepository accountRepo;
+    private final ClinicalHistoryData clinicalHistory;
 
     public MedicalRecordServiceImpl(MedicalRecordRepository medicalRecordRepo,
                                      AcuteUrticariaRecordRepository acuteRepo,
                                      ChronicUrticariaRecordRepository chronicRepo,
                                      PersonalMedicalHistoryRepository selfHistoryRepo,
                                      MedicalVisitRepository visitRepo,
-                                     PatientRepository patientRepo) {
+                                     PatientRepository patientRepo,
+                                     UserAccountRepository accountRepo,
+                                     ClinicalHistoryData clinicalHistory) {
         this.medicalRecordRepo = medicalRecordRepo;
         this.acuteRepo = acuteRepo;
         this.chronicRepo = chronicRepo;
         this.selfHistoryRepo = selfHistoryRepo;
         this.visitRepo = visitRepo;
         this.patientRepo = patientRepo;
+        this.accountRepo = accountRepo;
+        this.clinicalHistory = clinicalHistory;
     }
 
     // ── API 30: create_medical_record ──
@@ -57,7 +64,7 @@ public class MedicalRecordServiceImpl implements MedicalRecordService {
     @Transactional
     public MedicalRecordResponse createMedicalRecord(CreateMedicalRecordRequest req) {
         Long patientId = req.getPatientId();
-        if (!patientRepo.existsById(patientId)) {
+        if (patientRepo.findForRecordCreation(patientId).isEmpty()) {
             throw new AppException(ErrorCode.USER_ACCOUNT_NOT_FOUND);
         }
 
@@ -115,6 +122,9 @@ public class MedicalRecordServiceImpl implements MedicalRecordService {
     @Override
     @Transactional(readOnly = true)
     public Page<MedicalRecordResponse> listMedicalRecords(String patientIdStr, String loaiBenhAn, String trangThai, int page, int size) {
+        if (page < 1 || size < 1 || (long) (page - 1) * size > Integer.MAX_VALUE) {
+            throw new AppException(ErrorCode.INVALID_PARAMETER_VALUE);
+        }
         Long patientId = patientIdStr != null ? parseLong(patientIdStr, ErrorCode.INVALID_PARAMETER_VALUE) : null;
 
         if (loaiBenhAn != null && !VALID_TYPES.contains(loaiBenhAn)) {
@@ -144,12 +154,12 @@ public class MedicalRecordServiceImpl implements MedicalRecordService {
                 .orElseThrow(() -> new AppException(ErrorCode.MEDICAL_RECORD_NOT_FOUND));
 
         checkPatientAccess(record.getPatientId());
+        checkDoctorAssignment(record);
 
-        MedicalRecordResponse recordResp = MedicalRecordResponse.from(record);
+        MedicalRecordResponse recordResp = MedicalRecordResponse.fromWithName(record,
+                record.getPatient().getPerson().getFullName());
 
         Object diagnosis = null;
-        Object previousEpisodes = null;
-        Object infectionStatus = null;
 
         if ("CAP".equals(record.getMedicalRecordType())) {
             diagnosis = acuteRepo.findById(id).map(AcuteDiagnosisResponse::from).orElse(null);
@@ -164,10 +174,72 @@ public class MedicalRecordServiceImpl implements MedicalRecordService {
                 .record(recordResp)
                 .diagnosis(diagnosis)
                 .selfHistory(selfHistory)
-                .allergyContext(null)
-                .previousEpisodes(previousEpisodes)
-                .infectionStatus(infectionStatus)
+                .allergyContext(clinicalHistory.read(ClinicalHistoryData.Kind.ALLERGY, id))
+                .previousEpisodes("MAN".equals(record.getMedicalRecordType())
+                        ? clinicalHistory.read(ClinicalHistoryData.Kind.PREVIOUS, id) : null)
+                .infectionStatus("CAP".equals(record.getMedicalRecordType())
+                        ? clinicalHistory.read(ClinicalHistoryData.Kind.INFECTION, id) : null)
                 .build();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public MedicalRecordWorkflow.Summary summarize(String idStr) {
+        Long id = parseLong(idStr, ErrorCode.MEDICAL_RECORD_NOT_FOUND);
+        var record = medicalRecordRepo.findById(id)
+                .orElseThrow(() -> new AppException(ErrorCode.MEDICAL_RECORD_NOT_FOUND));
+        checkPatientAccess(record.getPatientId());
+        return new MedicalRecordWorkflow.Summary(id, record.getStatus(),
+                record.getPatient().getPerson().getFullName(), record.getCreatedAt());
+    }
+
+    @Override
+    @Transactional
+    public MedicalRecordWorkflow.Assignment accept(String idStr) {
+        MedicalRecord record = lockRecord(idStr);
+        if ("in_progress".equals(record.getStatus())) {
+            throw new AppException(ErrorCode.MEDICAL_RECORD_ALREADY_ASSIGNED);
+        }
+        if (!"pending".equals(record.getStatus())) {
+            throw new AppException(ErrorCode.INVALID_PARAMETER_VALUE, "Chỉ nhận hồ sơ đang chờ.");
+        }
+        if (record.getAssignedDoctorId() != null) {
+            throw new AppException(ErrorCode.MEDICAL_RECORD_ALREADY_ASSIGNED);
+        }
+        Long doctorId = SecurityUtils.getCurrentUserId();
+        record.setAssignedDoctorId(doctorId);
+        record.setStatus("in_progress");
+        return new MedicalRecordWorkflow.Assignment(record.getMedicalRecordId().toString(), doctorId.toString(), record.getStatus());
+    }
+
+    @Override
+    @Transactional
+    public MedicalRecordWorkflow.Completion complete(String idStr, MedicalRecordWorkflow.CompleteRequest request) {
+        MedicalRecord record = lockRecord(idStr);
+        if (!SecurityUtils.hasRole("ADMIN") && !SecurityUtils.getCurrentUserId().equals(record.getAssignedDoctorId())) {
+            throw new AppException(ErrorCode.CANNOT_ACCESS_ANOTHER_USER_DATA);
+        }
+        String instructions = request.instructions().strip();
+        if (record.getCompletedAt() != null && instructions.equals(record.getInstructions())) {
+            return completionReceipt(record);
+        }
+        if (!"in_progress".equals(record.getStatus())) {
+            throw new AppException(ErrorCode.INVALID_PARAMETER_VALUE, "Chỉ chốt hồ sơ đang xử lý.");
+        }
+        record.setStatus("completed");
+        record.setCompletedAt(OffsetDateTime.now());
+        record.setInstructions(instructions);
+        return completionReceipt(record);
+    }
+
+    private MedicalRecordWorkflow.Completion completionReceipt(MedicalRecord record) {
+        return new MedicalRecordWorkflow.Completion(record.getMedicalRecordId().toString(), record.getStatus(),
+                record.getCompletedAt(), record.getInstructions());
+    }
+
+    private MedicalRecord lockRecord(String id) {
+        return medicalRecordRepo.findForUpdate(parseLong(id, ErrorCode.MEDICAL_RECORD_NOT_FOUND))
+                .orElseThrow(() -> new AppException(ErrorCode.MEDICAL_RECORD_NOT_FOUND));
     }
 
     // ── API 33: update_medical_record ──
@@ -175,13 +247,26 @@ public class MedicalRecordServiceImpl implements MedicalRecordService {
     @Override
     @Transactional
     public MedicalRecordResponse updateMedicalRecord(String idStr, UpdateMedicalRecordRequest req) {
-        Long id = parseLong(idStr, ErrorCode.MEDICAL_RECORD_NOT_FOUND);
-        MedicalRecord record = medicalRecordRepo.findById(id)
-                .orElseThrow(() -> new AppException(ErrorCode.MEDICAL_RECORD_NOT_FOUND));
+        MedicalRecord record = lockRecord(idStr);
+        Long id = record.getMedicalRecordId();
+        checkDoctorAssignment(record);
+        if (record.getCompletedAt() != null) {
+            throw new AppException(ErrorCode.INVALID_PARAMETER_VALUE, "Hồ sơ đã chốt.");
+        }
 
         if (req.getTrangThai() != null) {
             if (!VALID_STATUSES.contains(req.getTrangThai())) {
                 throw new AppException(ErrorCode.INVALID_PARAMETER_VALUE, "Trạng thái không hợp lệ");
+            }
+            if (record.getAssignedDoctorId() != null && !"in_progress".equals(req.getTrangThai())
+                    && !"cancelled".equals(req.getTrangThai())) {
+                throw new AppException(ErrorCode.INVALID_PARAMETER_VALUE, "Dùng thao tác chốt hồ sơ.");
+            }
+            if (TERMINAL_STATUSES.contains(record.getStatus()) && !TERMINAL_STATUSES.contains(req.getTrangThai())) {
+                patientRepo.findForRecordCreation(record.getPatientId()).orElseThrow();
+                if (medicalRecordRepo.existsByPatientIdAndStatusNotIn(record.getPatientId(), TERMINAL_STATUSES)) {
+                    throw new AppException(ErrorCode.PATIENT_ALREADY_HAS_ACTIVE_RECORD);
+                }
             }
             record.setStatus(req.getTrangThai());
         }
@@ -200,6 +285,7 @@ public class MedicalRecordServiceImpl implements MedicalRecordService {
         if (req.getTienSuGiaDinh() != null || req.getTienSuGiaDinhGhiRo() != null) {
             String familyHistory = req.getTienSuGiaDinh() != null ? req.getTienSuGiaDinh() : record.getFamilyHistory();
             String familyHistoryDesc = req.getTienSuGiaDinhGhiRo() != null ? req.getTienSuGiaDinhGhiRo() : record.getFamilyHistoryDescription();
+            if (req.getTienSuGiaDinh() != null && !"Co".equals(familyHistory)) familyHistoryDesc = null;
             validateFamilyHistory(familyHistory, familyHistoryDesc);
             record.setFamilyHistory(familyHistory);
             record.setFamilyHistoryDescription(familyHistoryDesc);
@@ -216,9 +302,9 @@ public class MedicalRecordServiceImpl implements MedicalRecordService {
     @Override
     @Transactional
     public void deleteMedicalRecord(String idStr) {
-        Long id = parseLong(idStr, ErrorCode.MEDICAL_RECORD_NOT_FOUND);
-        MedicalRecord record = medicalRecordRepo.findById(id)
-                .orElseThrow(() -> new AppException(ErrorCode.MEDICAL_RECORD_NOT_FOUND));
+        MedicalRecord record = lockRecord(idStr);
+        Long id = record.getMedicalRecordId();
+        checkDoctorAssignment(record);
 
         try {
             selfHistoryRepo.findByMedicalRecordId(id).ifPresent(selfHistoryRepo::delete);
@@ -315,10 +401,17 @@ public class MedicalRecordServiceImpl implements MedicalRecordService {
 
     private void checkPatientAccess(Long patientId) {
         if (SecurityUtils.hasRole("BENH_NHAN")) {
-            Long currentUserId = SecurityUtils.getCurrentUserId();
-            if (!patientId.equals(currentUserId)) {
+            Long ownerPersonId = accountRepo.findActivePersonId(SecurityUtils.getCurrentUserId()).orElse(null);
+            if (!patientId.equals(ownerPersonId)) {
                 throw new AppException(ErrorCode.CANNOT_ACCESS_ANOTHER_USER_DATA);
             }
+        }
+    }
+
+    private void checkDoctorAssignment(MedicalRecord record) {
+        if (SecurityUtils.hasRole("BAC_SI") && record.getAssignedDoctorId() != null
+                && !record.getAssignedDoctorId().equals(SecurityUtils.getCurrentUserId())) {
+            throw new AppException(ErrorCode.CANNOT_ACCESS_ANOTHER_USER_DATA);
         }
     }
 

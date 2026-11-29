@@ -330,7 +330,7 @@ export class LabsRepository {
     signal: AbortSignal,
   ): Promise<LabRequest> {
     if (!canCreateLabRequests(scope.role, scope.source)) {
-      throw new LabsError(scope.source === 'remote' ? 'unsupported' : 'forbidden', scope.source === 'remote' ? undefined : '3106');
+      throw new LabsError('forbidden', '3106');
     }
     const wire = validateLabRequestInput(input);
     const reply = await this.source.createLabRequest(access, scope, wire, signal);
@@ -348,7 +348,6 @@ export class LabsRepository {
     signal: AbortSignal,
   ): Promise<LabRequest[]> {
     if (!canReadLabs(scope.role)) throw new LabsError('forbidden', '3106');
-    if (scope.source === 'remote') throw new LabsError('unsupported');
     if (!validPositiveId(recordId)) throw new LabsError('validation', '2001');
     const reply = await this.source.listLabRequests(access, scope, recordId, signal);
     if (signal.aborted || access.now() === undefined) throw new LabsError('scope');

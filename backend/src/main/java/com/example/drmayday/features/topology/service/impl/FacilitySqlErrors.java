@@ -1,12 +1,13 @@
 package com.example.drmayday.features.topology.service.impl;
 
+import org.hibernate.exception.ConstraintViolationException;
 import org.springframework.dao.DataIntegrityViolationException;
 
 import java.sql.SQLException;
 
 /**
- * Identifies database errors by SQLState. Constraint names are not used because PostgreSQL generates
- * the names for phongkham constraints.
+ * Identifies database errors by SQLState. The named room-department constraint also distinguishes
+ * relationship conflicts from the legacy branch foreign key.
  */
 final class FacilitySqlErrors {
 
@@ -22,6 +23,11 @@ final class FacilitySqlErrors {
 
     static boolean isForeignKeyViolation(DataIntegrityViolationException ex) {
         return FOREIGN_KEY_VIOLATION.equals(sqlState(ex));
+    }
+
+    static boolean violatesConstraint(DataIntegrityViolationException ex, String constraint) {
+        return ex.getCause() instanceof ConstraintViolationException violation
+                && constraint.equals(violation.getConstraintName());
     }
 
     private static String sqlState(DataIntegrityViolationException ex) {

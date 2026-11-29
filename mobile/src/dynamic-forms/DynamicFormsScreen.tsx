@@ -63,18 +63,18 @@ function Field({
 }
 
 export function DynamicFormsScreen({
-  feature, openRecords, openAttachments, Action, Feedback,
+  feature, openRecords, openAttachments, scrollToField, Action, Feedback,
 }: {
   feature: DynamicFormsFeature;
   openRecords?: () => void;
   openAttachments?: (recordId: string, answerId: string, optionValue: string) => void;
+  scrollToField: (field: View) => void;
   Action: ComponentType<ActionProps>;
   Feedback: ComponentType<{ children: ReactNode; error?: boolean }>;
 }) {
   const state = useSyncExternalStore(feature.subscribe, feature.getSnapshot);
   const [recordInput, setRecordInput] = useState(state.recordId);
 
-  // Admin QA design form states
   const [newCode, setNewCode] = useState('');
   const [newName, setNewName] = useState('');
   const [newDesc, setNewDesc] = useState('');
@@ -177,22 +177,22 @@ export function DynamicFormsScreen({
         {showImageHint && (
           <View style={styles.row}>
             <Text style={styles.meta}>
-              {`Ảnh đính kèm (mô phỏng F19): ${(entry?.attachmentIds ?? []).length} tệp`}
+              {`Ảnh đính kèm: ${(entry?.attachmentIds ?? []).length} tệp`}
             </Text>
             {editable && (
               <>
                 {openAttachments && (
                   <Action
-                    label="Mở kho ảnh F19 · QA"
-                    disabled={Boolean(state.busy)}
+                    label="Mở kho ảnh"
+                    disabled={Boolean(state.busy) || !state.recordId}
                     onPress={() => openAttachments(
-                      state.recordId || '63',
+                      state.recordId,
                       question.questionId,
                       entry?.optionValue ?? 'co',
                     )}
                   />
                 )}
-                <Action
+                {state.source === 'mock' && <Action
                   label="+ Gắn ảnh mẫu"
                   secondary
                   disabled={Boolean(state.busy)}
@@ -204,7 +204,7 @@ export function DynamicFormsScreen({
                       attachmentIds: [...list, nextId],
                     });
                   }}
-                />
+                />}
               </>
             )}
           </View>
@@ -217,7 +217,7 @@ export function DynamicFormsScreen({
 
   return (
     <>
-      <Text accessibilityRole="header" style={styles.title}>Biểu mẫu động · QA</Text>
+      <Text accessibilityRole="header" style={styles.title}>Biểu mẫu động</Text>
 
       <View style={styles.row}>
         {openRecords && <Action label="Hồ sơ bệnh án" secondary onPress={openRecords} />}
@@ -228,18 +228,18 @@ export function DynamicFormsScreen({
         <Action label="Điền biểu mẫu" secondary={state.view !== 'form'} onPress={() => feature.setView('form')} />
         <Action label="Lịch sử" secondary={state.view !== 'history'} onPress={() => feature.setView('history')} />
         {isAdmin && (
-          <Action label="Thiết kế mẫu · QA" secondary={state.view !== 'design'} onPress={() => feature.setView('design')} />
+          <Action label="Thiết kế mẫu" secondary={state.view !== 'design'} onPress={() => feature.setView('design')} />
         )}
       </View>
 
-      {state.notice && <Feedback>{state.notice}</Feedback>}
-      {state.writeIssue && <Feedback error>{issueMessages[state.writeIssue]}</Feedback>}
+      {state.view !== 'form' && state.notice && <Feedback>{state.notice}</Feedback>}
+      {state.view !== 'form' && state.writeIssue && <Feedback error>{issueMessages[state.writeIssue]}</Feedback>}
 
       {state.view === 'templates' && (
         <View style={styles.card}>
           <Text accessibilityRole="header" style={styles.subtitle}>Danh sách mẫu biểu mẫu</Text>
           <Field
-            label="Mã hồ sơ (record_id)"
+            label="Mã hồ sơ"
             value={recordInput}
             numeric
             onChange={setRecordInput}
@@ -346,6 +346,18 @@ export function DynamicFormsScreen({
             );
           })}
 
+          {state.notice && <Feedback>{state.notice}</Feedback>}
+          {!state.recordId && <Feedback>Nhập mã hồ sơ để lưu câu trả lời.</Feedback>}
+          {state.writeIssue && (
+            <View
+              collapsable={false}
+              ref={(feedback) => {
+                if (feedback) scrollToField(feedback);
+              }}
+            >
+              <Feedback error>{issueMessages[state.writeIssue]}</Feedback>
+            </View>
+          )}
           {state.unconfirmedSave ? (
             <Action
               label="Tra cứu lại câu trả lời"
@@ -358,7 +370,7 @@ export function DynamicFormsScreen({
               <Action
                 label="Lưu câu trả lời"
                 pending={state.busy}
-                disabled={writeBlocked || !state.template}
+                disabled={writeBlocked || !state.template || !state.recordId}
                 onPress={() => void feature.submitAnswers()}
               />
               {state.draft && (
@@ -417,10 +429,10 @@ export function DynamicFormsScreen({
       {state.view === 'design' && isAdmin && (
         <View style={styles.card}>
           <Text accessibilityRole="header" style={styles.subtitle}>
-            Thiết kế mẫu · QA (tham chiếu Web Admin)
+            Thiết kế mẫu biểu mẫu
           </Text>
           <Feedback>
-            Khu vực này chỉ hiển thị cho quản trị viên trong chế độ QA mock để kiểm chứng cây mẫu, vòng lặp điều kiện và phiên bản.
+            Quản lý phần, câu hỏi và điều kiện hiển thị của mẫu.
           </Feedback>
 
           {state.template && (
@@ -506,12 +518,12 @@ export function DynamicFormsScreen({
               <View style={styles.item}>
                 <Text style={styles.itemTitle}>Thêm câu hỏi vào phần</Text>
                 <Field
-                  label="ID phần (section_id)"
+                  label="Mã phần của biểu mẫu"
                   value={qSectionId || state.template.sections[0]?.sectionId || ''}
                   disabled={writeBlocked}
                   onChange={setQSectionId}
                 />
-                <Field label="Mã câu hỏi (question_id)" value={qId} disabled={writeBlocked} onChange={setQId} />
+                <Field label="Mã câu hỏi" value={qId} disabled={writeBlocked} onChange={setQId} />
                 <Field label="Nội dung câu hỏi" value={qText} disabled={writeBlocked} onChange={setQText} />
                 <View style={styles.row}>
                   {questionTypes.map((type) => (

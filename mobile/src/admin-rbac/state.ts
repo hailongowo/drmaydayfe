@@ -26,6 +26,8 @@ export type AdminRbacState = {
   loadingPermissions: boolean;
   loadingRolePermissions: boolean;
   loadingMyPermissions: boolean;
+  ownPermissionsConfirmed: boolean;
+  ownPermissionsError?: string;
   loadingTopology: boolean;
   busyAction?: string;
   usersPage?: AdminUsersPage;
@@ -66,12 +68,13 @@ function initialState(source: 'remote' | 'mock'): AdminRbacState {
     loadingPermissions: false,
     loadingRolePermissions: false,
     loadingMyPermissions: false,
+    ownPermissionsConfirmed: false,
     loadingTopology: false,
     page: 1,
     limit: 20,
     roleTree: [],
-    rolesUnsupported: source === 'remote',
-    permissionsUnsupported: source === 'remote',
+    rolesUnsupported: false,
+    permissionsUnsupported: false,
     selectedRoleId: '4',
     branches: [],
     departments: [],
@@ -113,6 +116,8 @@ export class AdminRbacFeature {
   private cacheLoaded = false;
   private generation = 0;
   private opened = false;
+  private ownPermissionsRequest?: Promise<void>;
+  private topologyRequest = 0;
   private controllers = new Set<AbortController>();
 
   constructor(
@@ -212,6 +217,7 @@ export class AdminRbacFeature {
     this.cacheData = {};
     this.cacheLoaded = false;
     this.opened = false;
+    this.ownPermissionsRequest = undefined;
     this.state = {
       ...initialState(this.source),
       online,
@@ -257,21 +263,31 @@ export class AdminRbacFeature {
     }
   }
 
-  async loadMyPermissions(force = false): Promise<void> {
-    if (!this.access) return;
+  loadMyPermissions(force = false): Promise<void> {
+    if (!this.access) return Promise.resolve();
+    if (this.ownPermissionsRequest) return this.ownPermissionsRequest;
+    const request = this.fetchMyPermissions(force).finally(() => {
+      if (this.ownPermissionsRequest === request) this.ownPermissionsRequest = undefined;
+    });
+    this.ownPermissionsRequest = request;
+    return request;
+  }
+
+  private async fetchMyPermissions(force: boolean): Promise<void> {
     const gen = this.generation;
     await this.ensureCacheRestored(gen);
-    if (!this.isActive(gen)) return;
+    if (!this.isActive(gen) || !this.access) return;
     const now = this.access.now();
-    if (now === undefined || !this.state.online) return;
+    if (now === undefined || !this.state.online || this.state.loadingMyPermissions) return;
     const cached = this.cacheData.myPermissions;
-    if (!force && cached && now - cached.fetchedAt < adminRbacFreshness) return;
+    if (!force && cached && now - cached.fetchedAt < adminRbacFreshness &&
+        (this.source === 'mock' || this.state.ownPermissionsConfirmed)) return;
     const scope = this.scope();
     if (!scope) return;
     const controller = this.trackController();
     this.emit({ loadingMyPermissions: true });
     try {
-      const perms = await this.repository.getRolePermissions(this.access, scope, scope.roleId, controller.signal);
+      const perms = await this.repository.getOwnPermissions(this.access, scope, controller.signal);
       if (!this.isActive(gen)) return;
       const fetchedAt = this.access.now() ?? Date.now();
       this.cacheData = { ...this.cacheData, myPermissions: { value: perms, fetchedAt } };
@@ -279,16 +295,26 @@ export class AdminRbacFeature {
         myPermissions: perms,
         myPermissionsFetchedAt: fetchedAt,
         loadingMyPermissions: false,
+        ownPermissionsConfirmed: true,
+        ownPermissionsError: undefined,
       });
       this.persistCache(gen);
     } catch (error) {
       if (!this.isActive(gen)) return;
       const mapped = toAdminRbacError(error, this.state.online);
+      if (mapped.issue === 'forbidden') {
+        this.cacheData = { ...this.cacheData, myPermissions: undefined };
+        this.persistCache(gen);
+      }
+      const message = mapped.issue !== 'scope' && mapped.issue !== 'expired'
+        ? adminRbacErrorMessage(mapped.issue, mapped.code)
+        : undefined;
       this.emit({
         loadingMyPermissions: false,
-        ...(mapped.issue !== 'scope' && mapped.issue !== 'expired'
-          ? { error: adminRbacErrorMessage(mapped.issue, mapped.code) }
-          : {}),
+        ...(mapped.issue === 'forbidden' ? { myPermissions: undefined, myPermissionsFetchedAt: undefined } : {}),
+        ownPermissionsConfirmed: false,
+        ownPermissionsError: message,
+        ...(this.source === 'mock' && message ? { error: message } : {}),
       });
     } finally {
       this.releaseController(controller);
@@ -338,13 +364,14 @@ export class AdminRbacFeature {
     this.cacheData = {};
     this.cacheLoaded = false;
     this.opened = false;
+    this.ownPermissionsRequest = undefined;
     this.state = initialState(this.source);
     this.listeners.forEach((listener) => listener());
   }
 
   async refresh(force = true): Promise<void> {
     if (!this.access || !this.state.online) return;
-    if (!canAccessAdminRbac(this.access.owner.role)) {
+    if (!this.opened || !canAccessAdminRbac(this.access.owner.role)) {
       await this.loadMyPermissions(force);
       return;
     }
@@ -355,8 +382,8 @@ export class AdminRbacFeature {
     const needUsers = force || !this.cacheData.usersPages?.[pKey] || now - this.cacheData.usersPages[pKey]!.fetchedAt >= adminRbacFreshness;
     const needRolePerms = force || !this.cacheData.rolePermissions?.[this.state.selectedRoleId] ||
       now - this.cacheData.rolePermissions[this.state.selectedRoleId]!.fetchedAt >= adminRbacFreshness;
-    const needRoles = this.source === 'mock' && (force || !this.cacheData.roles || now - this.cacheData.roles.fetchedAt >= adminRbacFreshness);
-    const needPerms = this.source === 'mock' && (force || !this.cacheData.permissions || now - this.cacheData.permissions.fetchedAt >= adminRbacFreshness);
+    const needRoles = force || !this.cacheData.roles || now - this.cacheData.roles.fetchedAt >= adminRbacFreshness;
+    const needPerms = force || !this.cacheData.permissions || now - this.cacheData.permissions.fetchedAt >= adminRbacFreshness;
 
     const tasks: Promise<void>[] = [];
     if (needUsers) tasks.push(this.fetchUsers(gen, this.state.page, this.state.limit));
@@ -369,25 +396,26 @@ export class AdminRbacFeature {
 
   private async fetchTopologyCatalog(gen: number, branchId?: string): Promise<void> {
     if (!this.access || !this.topologyReader) return;
+    const request = ++this.topologyRequest;
     const controller = this.trackController();
     this.emit({ loadingTopology: true });
     try {
-      const branches = await this.topologyReader.listBranches(this.access, controller.signal);
-      if (!this.isActive(gen)) return;
-      let departments: Department[] = this.state.departments;
-      let rooms: Room[] = this.state.rooms;
-      if (this.source === 'mock') {
-        if (this.topologyReader.listDepartments) {
-          departments = await this.topologyReader.listDepartments(this.access, branchId, controller.signal).catch(() => []);
-        }
-        if (this.topologyReader.listRooms) {
-          rooms = await this.topologyReader.listRooms(this.access, branchId, controller.signal).catch(() => []);
-        }
-      }
-      if (!this.isActive(gen)) return;
+      const includePlacement = this.source === 'mock' || branchId !== undefined;
+      const [branches, departments, rooms] = await Promise.all([
+        this.topologyReader.listBranches(this.access, controller.signal),
+        includePlacement && this.topologyReader.listDepartments
+          ? this.topologyReader.listDepartments(this.access, branchId, controller.signal)
+          : this.state.departments,
+        includePlacement && this.topologyReader.listRooms
+          ? this.topologyReader.listRooms(this.access, branchId, controller.signal)
+          : this.state.rooms,
+      ]);
+      if (!this.isActive(gen) || this.topologyRequest !== request) return;
       this.emit({ branches, departments, rooms, loadingTopology: false });
-    } catch {
-      if (this.isActive(gen)) this.emit({ loadingTopology: false });
+    } catch (error) {
+      if (!this.isActive(gen) || this.topologyRequest !== request) return;
+      const mapped = toAdminRbacError(error, this.state.online);
+      this.emit({ loadingTopology: false, error: adminRbacErrorMessage(mapped.issue, mapped.code) });
     } finally {
       this.releaseController(controller);
     }
@@ -854,7 +882,7 @@ export class AdminRbacFeature {
     }
   }
 
-  // Step 4: POST /api/v1/admin/users/assign (mock QA, online-only)
+  // Step 4: POST /api/v1/admin/users/assign (online-only)
   async assignUser(input: {
     userId: string;
     branchId: string;
@@ -1102,7 +1130,7 @@ export class AdminRbacFeature {
     }
   }
 
-  // POST /api/v1/roles [MISSING on remote]
+  // POST /api/v1/roles
   async createRole(input: {
     roleName: string;
     description?: string;
@@ -1157,7 +1185,7 @@ export class AdminRbacFeature {
     }
   }
 
-  // POST /api/v1/permissions [MISSING on remote]
+  // POST /api/v1/permissions
   async createPermission(input: {
     permissionName: string;
     description?: string;

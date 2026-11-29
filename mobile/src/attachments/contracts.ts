@@ -27,9 +27,9 @@ export const attachmentPurposes: readonly AttachmentPurpose[] = [
 ];
 export const attachmentPurposeLabels: Record<AttachmentPurpose, string> = {
   'Anh ton thuong': 'Ảnh tổn thương',
-  'Anh san phu': 'Ảnh sẩn phù (STT 31)',
-  'Anh phu mach': 'Ảnh phù mạch (STT 41)',
-  'Anh tai kham': 'Ảnh tái khám (B.10)',
+  'Anh san phu': 'Ảnh sẩn phù',
+  'Anh phu mach': 'Ảnh phù mạch',
+  'Anh tai kham': 'Ảnh tái khám',
 };
 
 export type AttachmentOrigin =
@@ -45,6 +45,7 @@ export type AttachmentOrigin =
 export type AttachmentTarget = {
   recordId: string;
   answerId?: string;
+  questionKey?: string;
   optionValue?: string;
   examId?: string;
   label?: string;
@@ -169,7 +170,8 @@ export function attachmentsEnabled(
   medicalRecordsMode: 'remote' | 'mock' | 'off',
   qaFlag?: string,
 ): boolean {
-  return authSource === 'mock' && medicalRecordsMode === 'mock' && qaFlag === '1';
+  return (authSource === 'remote' && medicalRecordsMode === 'remote') ||
+    (authSource === 'mock' && medicalRecordsMode === 'mock' && qaFlag === '1');
 }
 
 export function canUseAttachments(role: string): boolean {

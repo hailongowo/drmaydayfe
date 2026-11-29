@@ -32,7 +32,7 @@ const initial = (source: ClinicalHistorySourceMode): ClinicalHistorySnapshot => 
   source,
   role: '',
   online: true,
-  recordId: '61',
+  recordId: source === 'mock' ? '61' : '',
   step: 'overview',
   cached: false,
   reading: false,

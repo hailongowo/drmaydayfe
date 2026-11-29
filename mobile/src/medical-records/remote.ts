@@ -53,24 +53,24 @@ export class RemoteMedicalRecordsSource implements MedicalRecordsSource {
     return this.send(access, `/api/v1/medical-records/by-patient/${encodeURIComponent(patientId)}/history`, 'GET', signal);
   }
 
-  classifyQuestions(): Promise<never> {
-    return Promise.reject(new MedicalRecordError('unsupported'));
+  classifyQuestions(access: MedicalRecordsAccess, _scope: MedicalRecordsScope, signal: AbortSignal) {
+    return this.send(access, '/api/v1/medical-records/classify-questions', 'GET', signal);
   }
 
-  classify(_access: MedicalRecordsAccess, _scope: MedicalRecordsScope, _answers: ClassifyAnswer[]): Promise<never> {
-    return Promise.reject(new MedicalRecordError('unsupported'));
+  classify(access: MedicalRecordsAccess, _scope: MedicalRecordsScope, answers: ClassifyAnswer[], signal: AbortSignal) {
+    return this.send(access, '/api/v1/medical-records/classify', 'POST', signal, { answers });
   }
 
-  summary(): Promise<never> {
-    return Promise.reject(new MedicalRecordError('unsupported'));
+  summary(access: MedicalRecordsAccess, _scope: MedicalRecordsScope, recordId: string, signal: AbortSignal) {
+    return this.send(access, `/api/v1/medical-records/${encodeURIComponent(recordId)}/summary`, 'GET', signal);
   }
 
-  accept(): Promise<never> {
-    return Promise.reject(new MedicalRecordError('unsupported'));
+  accept(access: MedicalRecordsAccess, _scope: MedicalRecordsScope, recordId: string, signal: AbortSignal) {
+    return this.send(access, `/api/v1/medical-records/${encodeURIComponent(recordId)}/accept`, 'POST', signal);
   }
 
-  complete(): Promise<never> {
-    return Promise.reject(new MedicalRecordError('unsupported'));
+  complete(access: MedicalRecordsAccess, _scope: MedicalRecordsScope, recordId: string, instructions: string, signal: AbortSignal) {
+    return this.send(access, `/api/v1/medical-records/${encodeURIComponent(recordId)}/completion`, 'PUT', signal, { instructions });
   }
 
   private async send(

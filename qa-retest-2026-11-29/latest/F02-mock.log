@@ -1,0 +1,37 @@
+maestro --device emulator-5554 test .maestro/account-recovery.yaml
+Running on Pixel_8
+ > Flow F02 · account-recovery
+Launch app "com.drmayday.mobile" with clear state... COMPLETED
+Assert that "Quên mật khẩu" is visible... COMPLETED
+Run flow when "Quên mật khẩu" is not visible...
+Run flow when "Quên mật khẩu" is not visible... SKIPPED
+Tap on "Quên mật khẩu"... COMPLETED
+Assert that "Gửi mã SMS" is visible... COMPLETED
+Tap on "Gửi mã SMS"... COMPLETED
+Assert that "Nhập số điện thoại\." is visible... COMPLETED
+Tap on "Số điện thoại", Below "Số điện thoại"... COMPLETED
+Input text 0900000041... COMPLETED
+Tap on "Gửi mã SMS"... COMPLETED
+Assert that "Mã SMS mô phỏng .*012345" is visible... COMPLETED
+Tap on "Mã xác thực sáu chữ số", Below "Mã xác thực sáu chữ số"... COMPLETED
+Input text 012345... COMPLETED
+Tap on "Mật khẩu mới", Below "Mật khẩu mới"... COMPLETED
+Input text QA-Reset-41... COMPLETED
+Tap on "Xác nhận mật khẩu mới", Below "Xác nhận mật khẩu mới"... COMPLETED
+Input text QA-Reset-41... COMPLETED
+Run flow when "Đặt lại mật khẩu" is not visible...
+Run flow when "Đặt lại mật khẩu" is not visible... SKIPPED
+Tap on "Đặt lại mật khẩu", Below "Xác nhận mật khẩu mới"... FAILED
+
+Element not found: Text matching regex: Đặt lại mật khẩu, Below: "Xác nhận mật khẩu mới"
+
+Element with Text matching regex: Đặt lại mật khẩu, Below: "Xác nhận mật khẩu mới" not found. Check the UI hierarchy in debug artifacts to verify if the element exists.
+
+Possible causes:
+- Element selector may be incorrect - check if there are similar elements with slightly different names/properties.
+- Element may be temporarily unavailable due to loading state.
+- This could be a real regression that needs to be addressed.
+
+==== Debug output (logs & screenshots) ====
+
+C:\Users\ADMIN\AppData\Local\Temp\drmayday-retest-bafc9a95-1ab3-41ce-98f8-b9a2e4d1f9a6\runs\F02-mock\artifacts\2026-11-29_164526

@@ -1,0 +1,7 @@
+F01-mock,1,auth-login
+F02-remote,1,account-recovery-remote
+F02-mock,1,account-recovery
+F03-remote,1,profile-remote
+F03-mock,1,profile
+F04-remote,1,patient-triage-remote
+F04-mock,1,patient-triage

@@ -1,0 +1,26 @@
+maestro --device emulator-5554 test .maestro/attachments.yaml
+Running on Pixel_8
+ > Flow F19 · attachments
+Launch app "com.drmayday.mobile" with clear state... COMPLETED
+Assert that "Quên mật khẩu" is visible... COMPLETED
+Run flows/sign-in.yaml...
+  Tap on "Số điện thoại", focused... COMPLETED
+  Input text ${QA_PHONE}... COMPLETED
+  Tap on "Mật khẩu", Below "Số điện thoại"... COMPLETED
+  Input text ${QA_PASSWORD}... COMPLETED
+  Tap on "Đăng nhập", Below "Mật khẩu"... COMPLETED
+  Assert that "${QA_ROLE}" is visible... COMPLETED
+Run flows/sign-in.yaml... COMPLETED
+Run flow when "Kho ảnh · QA" is not visible...
+Run flow when "Kho ảnh · QA" is not visible... SKIPPED
+Tap on "Kho ảnh · QA"... COMPLETED
+Assert that "Chọn 3 ảnh · QA" is visible... COMPLETED
+Scrolling DOWN until "Thử 11 ảnh \(chặn\)" is visible with speed 40, visibility percentage 100%, timeout 12000 ms, with centering enabled... COMPLETED
+Tap on "Thử 11 ảnh \(chặn\)"... COMPLETED
+Scrolling DOWN until "Chọn tệp hợp lệ và đúng bệnh án\." is visible with speed 40, visibility percentage 100%, timeout 12000 ms, with centering disabled... COMPLETED
+Scrolling UP until "Chọn 3 ảnh · QA" is visible with speed 40, visibility percentage 100%, timeout 12000 ms, with centering enabled... COMPLETED
+Tap on "Chọn 3 ảnh · QA"... COMPLETED
+Run flow when "Tải lô lên kho ảnh" is not visible...
+Run flow when "Tải lô lên kho ảnh" is not visible... SKIPPED
+Tap on "Tải lô lên kho ảnh"... COMPLETED
+Scrolling UP until "Đã tải lên thành công 3 ảnh và xóa ảnh tạm\." is visible with speed 40, visibility percentage 100%, timeout 12000 ms, with centering disabled... COMPLETED

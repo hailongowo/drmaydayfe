@@ -1,0 +1,108 @@
+# Requires the dedicated DrMayDay QA APK with mock feature flags. Resets fixture state at start.
+appId: com.drmayday.mobile
+name: "F18 · prescriptions"
+---
+- launchApp:
+    clearState: true
+- extendedWaitUntil:
+    visible:
+      text: "Quên mật khẩu"
+    timeout: 15000
+- runFlow:
+    file: "flows/sign-in.yaml"
+    env:
+      QA_PHONE: "0900000042"
+      QA_PASSWORD: "Demo-only-41"
+      QA_ROLE: "Bác sĩ"
+- runFlow:
+    when:
+      notVisible:
+        text: "Phiên khám & Tái khám"
+    commands:
+      - scrollUntilVisible:
+          element:
+            text: "Phiên khám & Tái khám"
+          direction: "DOWN"
+          timeout: 10000
+- tapOn:
+    text: "Phiên khám & Tái khám"
+- runFlow:
+    when:
+      notVisible:
+        text: "Tải phiên khám"
+    commands:
+      - scrollUntilVisible:
+          element:
+            text: "Tải phiên khám"
+          direction: "DOWN"
+          timeout: 10000
+- tapOn:
+    text: "Tải phiên khám"
+- runFlow:
+    when:
+      notVisible:
+        text: "Xem chi tiết phiên khám"
+    commands:
+      - scrollUntilVisible:
+          element:
+            text: "Xem chi tiết phiên khám"
+          direction: "DOWN"
+          timeout: 10000
+- tapOn:
+    text: "Xem chi tiết phiên khám"
+- runFlow:
+    when:
+      notVisible:
+        text: "B\\. Chuyên môn"
+    commands:
+      - scrollUntilVisible:
+          element:
+            text: "B\\. Chuyên môn"
+          direction: "DOWN"
+          timeout: 10000
+- tapOn:
+    text: "B\\. Chuyên môn"
+- runFlow:
+    when:
+      notVisible:
+        text: "Mở đơn thuốc"
+    commands:
+      - scrollUntilVisible:
+          element:
+            text: "Mở đơn thuốc"
+          direction: "DOWN"
+          timeout: 10000
+- tapOn:
+    text: "Mở đơn thuốc"
+- extendedWaitUntil:
+    visible:
+      text: "\\+ Kê đơn mới"
+    timeout: 12000
+- runFlow:
+    when:
+      notVisible:
+        text: "\\+ Kê đơn mới"
+    commands:
+      - scrollUntilVisible:
+          element:
+            text: "\\+ Kê đơn mới"
+          direction: "DOWN"
+          timeout: 10000
+- tapOn:
+    text: "\\+ Kê đơn mới"
+- runFlow:
+    when:
+      notVisible:
+        text: "Kê đơn thuốc"
+    commands:
+      - scrollUntilVisible:
+          element:
+            text: "Kê đơn thuốc"
+          direction: "DOWN"
+          timeout: 10000
+- tapOn:
+    text: "Kê đơn thuốc"
+- extendedWaitUntil:
+    visible:
+      text: ".*(thuốc|liều|Thuốc).*"
+    timeout: 12000

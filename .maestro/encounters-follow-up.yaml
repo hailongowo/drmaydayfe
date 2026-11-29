@@ -1,0 +1,66 @@
+# Requires the dedicated DrMayDay QA APK with mock feature flags. Resets fixture state at start.
+appId: com.drmayday.mobile
+name: "F08 · encounters-follow-up"
+---
+- launchApp:
+    clearState: true
+- extendedWaitUntil:
+    visible:
+      text: "Quên mật khẩu"
+    timeout: 15000
+- runFlow:
+    file: "flows/sign-in.yaml"
+    env:
+      QA_PHONE: "0900000042"
+      QA_PASSWORD: "Demo-only-41"
+      QA_ROLE: "Bác sĩ"
+- runFlow:
+    when:
+      notVisible:
+        text: "Phiên khám & Tái khám"
+    commands:
+      - scrollUntilVisible:
+          element:
+            text: "Phiên khám & Tái khám"
+          direction: "DOWN"
+          timeout: 10000
+- tapOn:
+    text: "Phiên khám & Tái khám"
+- extendedWaitUntil:
+    visible:
+      text: "Tải phiên khám"
+    timeout: 12000
+- tapOn:
+    text: "Tải phiên khám"
+- runFlow:
+    when:
+      notVisible:
+        text: "Xem chi tiết phiên khám"
+    commands:
+      - scrollUntilVisible:
+          element:
+            text: "Xem chi tiết phiên khám"
+          direction: "DOWN"
+          timeout: 10000
+- tapOn:
+    text: "Xem chi tiết phiên khám"
+- extendedWaitUntil:
+    visible:
+      text: "B\\. Chuyên môn"
+    timeout: 12000
+- runFlow:
+    when:
+      notVisible:
+        text: "C\\. Tái khám"
+    commands:
+      - scrollUntilVisible:
+          element:
+            text: "C\\. Tái khám"
+          direction: "DOWN"
+          timeout: 10000
+- tapOn:
+    text: "C\\. Tái khám"
+- extendedWaitUntil:
+    visible:
+      text: "Dặn dò hiển thị cho bệnh nhân"
+    timeout: 12000

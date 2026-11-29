@@ -205,7 +205,7 @@ export class AdminRbacRepository {
     return parseUser(readEnvelope(access, reply, [200], ['1000']));
   }
 
-  // 8. DELETE /api/v1/admin/users/{id} [MISSING]
+  // 8. DELETE /api/v1/admin/users/{id}
   async deleteUser(
     access: AdminRbacAccess,
     scope: AdminRbacScope,
@@ -217,7 +217,7 @@ export class AdminRbacRepository {
     readEnvelope(access, reply, [200], ['1000']);
   }
 
-  // 9. POST /api/v1/admin/users/assign [MISSING]
+  // 9. POST /api/v1/admin/users/assign
   async assignUser(
     access: AdminRbacAccess,
     scope: AdminRbacScope,
@@ -281,6 +281,15 @@ export class AdminRbacRepository {
     return parsePermissionList(readEnvelope(access, reply, [200], ['1000']));
   }
 
+  async getOwnPermissions(
+    access: AdminRbacAccess,
+    scope: AdminRbacScope,
+    signal: AbortSignal,
+  ): Promise<PermissionItem[]> {
+    const reply = await this.source.getOwnPermissions(access, scope, signal);
+    return parsePermissionList(readEnvelope(access, reply, [200], ['1000']));
+  }
+
   // 14. DELETE /api/v1/roles/{role_id}/permissions/{permission_id}
   async deleteRolePermission(
     access: AdminRbacAccess,
@@ -294,7 +303,7 @@ export class AdminRbacRepository {
     readEnvelope(access, reply, [200], ['1000']);
   }
 
-  // 15. POST /api/v1/roles [MISSING]
+  // 15. POST /api/v1/roles
   async createRole(
     access: AdminRbacAccess,
     scope: AdminRbacScope,
@@ -306,7 +315,7 @@ export class AdminRbacRepository {
     return parseRole(readEnvelope(access, reply, [201, 200], ['1001', '1000']));
   }
 
-  // 16. GET /api/v1/roles [MISSING]
+  // 16. GET /api/v1/roles
   async listRoles(
     access: AdminRbacAccess,
     scope: AdminRbacScope,
@@ -317,7 +326,7 @@ export class AdminRbacRepository {
     return parseRoleList(readEnvelope(access, reply, [200], ['1000']));
   }
 
-  // 17. POST /api/v1/permissions [MISSING]
+  // 17. POST /api/v1/permissions
   async createPermission(
     access: AdminRbacAccess,
     scope: AdminRbacScope,
@@ -329,7 +338,7 @@ export class AdminRbacRepository {
     return parsePermission(readEnvelope(access, reply, [201, 200], ['1001', '1000']));
   }
 
-  // 18. GET /api/v1/permissions [MISSING]
+  // 18. GET /api/v1/permissions
   async listPermissions(
     access: AdminRbacAccess,
     scope: AdminRbacScope,

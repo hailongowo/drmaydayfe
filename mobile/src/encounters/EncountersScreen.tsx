@@ -1,3 +1,4 @@
+import { qaRecordId as activityQaRecordId } from '../activity-proms/fixtures';
 import { colors } from '../ui/theme';
 import { confirmDiscard, useRememberedState, useScreenPanel } from '../ui/screenNavigation';
 import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
@@ -278,7 +279,7 @@ export function EncountersScreen({
   return (
     <>
       <Text accessibilityRole="header" style={styles.title}>
-        {isDoctor ? 'Phiên khám & Tái khám · QA' : 'Dặn dò & Tái khám · QA'}
+        {isDoctor ? 'Phiên khám & Tái khám' : 'Dặn dò & Tái khám'}
       </Text>
 
       <View style={styles.row}>
@@ -295,27 +296,27 @@ export function EncountersScreen({
         <>
           <View style={styles.card}>
             {state.recordLabel && <Text style={styles.label}>{`Hồ sơ đang chọn: ${state.recordLabel}`}</Text>}
-            <Field label="Mã hồ sơ bệnh án (record_id)" mode="numeric" value={recordInput} onChange={setRecordInput} />
-            <View style={styles.row}>
-              <Action label="Tải phiên khám" onPress={() => void feature.openForRecord(recordInput)} />
-              {state.online && (
-                <Action label="Làm mới" secondary onPress={() => void feature.loadList(state.recordId, true)} />
-              )}
-            </View>
+            <Field label="Mã hồ sơ bệnh án" mode="numeric" value={recordInput} onChange={setRecordInput} />
+            {!recordInput.trim() && <Feedback>Chọn hồ sơ bệnh án hoặc nhập mã để xem các phiên khám.</Feedback>}
+            {state.listIssue && <Feedback error>{issueMessages[state.listIssue]}</Feedback>}
+            <Action
+              label={state.online && state.listIssue && recordInput.trim() === state.recordId ? 'Thử lại' : 'Tải phiên khám'}
+              disabled={!recordInput.trim() || state.listReading}
+              onPress={() => {
+                if (recordInput.trim() === state.recordId) void feature.loadList(state.recordId, true);
+                else feature.openForRecord(recordInput);
+              }}
+            />
           </View>
 
           {!state.online && <Feedback>{state.list ? 'Đang xem bản đã lưu.' : 'Bạn đang ngoại tuyến.'}</Feedback>}
           {state.online && state.listCached && state.list && <Feedback>Đang xem bản đã lưu.</Feedback>}
           {state.list && <Feedback>{`Tải lúc ${new Date(state.list.fetchedAt).toLocaleString('vi-VN')}`}</Feedback>}
           {state.listReading && <ActivityIndicator accessibilityLabel="Đang tải danh sách phiên khám" />}
-          {state.listIssue && <Feedback error>{issueMessages[state.listIssue]}</Feedback>}
-          {state.online && state.listIssue && (
-            <Action label="Thử lại" secondary onPress={() => void feature.loadList(state.recordId, true)} />
-          )}
           {!state.listReading && !state.online && !state.list && !state.listIssue && (
             <Feedback>Chưa có dữ liệu trên thiết bị.</Feedback>
           )}
-          {state.list && state.list.items.length === 0 && <Feedback>Chưa có dữ liệu.</Feedback>}
+          {state.list && state.list.items.length === 0 && <Feedback>Hồ sơ này chưa có phiên khám.</Feedback>}
 
           {state.list && state.list.items.length > 0 && (
             <View style={styles.card}>
@@ -333,7 +334,7 @@ export function EncountersScreen({
                   {isDoctor && item.tomTatBuoiKham && (
                     <Text style={styles.label}>{`Tóm tắt nội bộ: ${item.tomTatBuoiKham}`}</Text>
                   )}
-                  <Action label={isDoctor ? 'Mở 4 tab phiên khám' : 'Xem dặn dò & tái khám'} secondary
+                  <Action label={isDoctor ? 'Xem chi tiết phiên khám' : 'Xem dặn dò & tái khám'} secondary
                     onPress={() => void feature.openExam(item.examId, item.recordId)} />
                 </View>
               ))}
@@ -498,14 +499,14 @@ export function EncountersScreen({
                     }`}
                   </Text>
                   {openClinicalHistory && (
-                    <Action label="Mở bệnh sử (F09)" secondary
+                    <Action label="Mở bệnh sử" secondary
                       onPress={() => openClinicalHistory(
                         state.detail!.recordId,
                         `Hồ sơ #${state.detail!.recordId} (${state.detail!.loaiBenhAn})`,
                       )} />
                   )}
                   {openVitalSigns && (
-                    <Action label="Mở sinh hiệu (F10)" secondary
+                    <Action label="Mở sinh hiệu" secondary
                       onPress={() => openVitalSigns(
                         state.detail!.examId,
                         `Phiên #${state.detail!.examId} · Lần ${state.detail!.lanKhamThu} (${state.detail!.ngayKham})`,
@@ -513,7 +514,7 @@ export function EncountersScreen({
                       )} />
                   )}
                   {openExamFindings && (
-                    <Action label="Mở khám thực thể (F11)" secondary
+                    <Action label="Mở khám thực thể" secondary
                       onPress={() => openExamFindings(
                         state.detail!.examId,
                         state.detail!.loaiBenhAn,
@@ -521,7 +522,7 @@ export function EncountersScreen({
                       )} />
                   )}
                   {openDiagnoses && (
-                    <Action label="Mở chẩn đoán (F12)" secondary
+                    <Action label="Mở chẩn đoán" secondary
                       onPress={() => openDiagnoses(
                         state.detail!.recordId,
                         state.detail!.loaiBenhAn,
@@ -530,7 +531,7 @@ export function EncountersScreen({
                       )} />
                   )}
                   {openLesionDetails && (
-                    <Action label="Mở bảng tổn thương (F13)" secondary
+                    <Action label="Mở bảng tổn thương" secondary
                       onPress={() => openLesionDetails(
                         state.detail!.examId,
                         state.detail!.loaiBenhAn,
@@ -538,16 +539,17 @@ export function EncountersScreen({
                       )} />
                   )}
                   {openProvocationTests && state.detail.loaiBenhAn === 'MAN' &&
-                    state.detail.bacSi.maBacSi === provocationEmployeeId && (
-                    <Action label="Nghiệm pháp kích thích · QA" secondary
+                    (state.source === 'remote' || state.detail.bacSi.maBacSi === provocationEmployeeId) && (
+                    <Action label="Nghiệm pháp kích thích" secondary
                       onPress={() => openProvocationTests({ examId: state.detail!.examId, recordId: state.detail!.recordId })} />
                   )}
-                  {openActivityProms && state.detail.loaiBenhAn === 'MAN' && (
-                    <Action label="Hoạt động bệnh và PROMs · QA" secondary
+                  {openActivityProms && state.detail.loaiBenhAn === 'MAN' &&
+                    (state.source === 'remote' || state.detail.recordId === activityQaRecordId) && (
+                    <Action label="Hoạt động bệnh và PROMs" secondary
                       onPress={() => openActivityProms({ examId: state.detail!.examId, recordId: state.detail!.recordId })} />
                   )}
                   {openLabs && (
-                    <Action label="Mở xét nghiệm (F17)" secondary
+                    <Action label="Mở xét nghiệm" secondary
                       onPress={() => openLabs({
                         examId: state.detail!.examId,
                         recordId: state.detail!.recordId,
@@ -556,7 +558,7 @@ export function EncountersScreen({
                       })} />
                   )}
                   {openPrescriptions && (
-                    <Action label="Mở đơn thuốc (F18)" secondary
+                    <Action label="Mở đơn thuốc" secondary
                       onPress={() => openPrescriptions({
                         examId: state.detail!.examId,
                         recordId: state.detail!.recordId,
@@ -568,12 +570,12 @@ export function EncountersScreen({
 
               {state.activeTab === 'D' && (
                 <View style={styles.item}>
-                  <Text style={styles.itemTitle}>D. Ảnh theo dõi (F19 / F20)</Text>
+                  <Text style={styles.itemTitle}>D. Ảnh theo dõi</Text>
                   <Feedback>
-                    Kho ảnh đính kèm (F19) quản lý tệp theo hồ sơ và góc chụp nghiên cứu; nhật ký tổn thương ba mốc thời gian (start/peak/normal) thuộc F20.
+                    Kho ảnh lưu tệp theo hồ sơ. Nhật ký tổn thương theo dõi ảnh theo thời điểm.
                   </Feedback>
                   {openAttachments && (
-                    <Action label="Mở kho ảnh hồ sơ (F19) · QA"
+                    <Action label="Mở kho ảnh hồ sơ"
                       onPress={() => openAttachments({
                         recordId: state.detail!.recordId,
                         examId: state.detail!.examId,
@@ -583,7 +585,7 @@ export function EncountersScreen({
                       })} />
                   )}
                   {openLesionTracking && (
-                    <Action label="Nhật ký tổn thương 3 mốc (F20) · QA" secondary
+                    <Action label="Nhật ký tổn thương" secondary
                       onPress={() => openLesionTracking({
                         hoSoManId: state.detail!.recordId,
                         examId: state.detail!.examId,
@@ -593,7 +595,7 @@ export function EncountersScreen({
                   )}
                   {state.followUp && state.followUp.attachmentIds.length > 0 && (
                     <Text style={styles.label}>
-                      {`Ảnh bệnh nhân đính kèm B.10 (mô phỏng): ${state.followUp.attachmentIds.join(', ')}`}
+                      {`Ảnh bệnh nhân đính kèm: ${state.followUp.attachmentIds.join(', ')}`}
                     </Text>
                   )}
                 </View>
@@ -668,11 +670,11 @@ export function EncountersScreen({
                 <Text style={styles.itemTitle}>Dặn dò của bác sĩ</Text>
                 <Text style={styles.label}>{state.detail.danDo ?? 'Chưa có dặn dò.'}</Text>
                 {openActivityProms && state.detail.loaiBenhAn === 'MAN' && (
-                  <Action label="Xem hoạt động bệnh và PROMs · QA" secondary
+                  <Action label="Xem hoạt động bệnh và PROMs" secondary
                     onPress={() => openActivityProms({ examId: state.detail!.examId, recordId: state.detail!.recordId })} />
                 )}
                 {openVitalSigns && (
-                  <Action label="Xem dấu hiệu sinh tồn (F10)" secondary
+                  <Action label="Xem dấu hiệu sinh tồn" secondary
                     onPress={() => openVitalSigns(
                       state.detail!.examId,
                       `Phiên #${state.detail!.examId} · Lần ${state.detail!.lanKhamThu} (${state.detail!.ngayKham})`,
@@ -680,7 +682,7 @@ export function EncountersScreen({
                     )} />
                 )}
                 {openLesionDetails && (
-                  <Action label="Xem chi tiết tổn thương (F13)" secondary
+                  <Action label="Xem chi tiết tổn thương" secondary
                     onPress={() => openLesionDetails(
                       state.detail!.examId,
                       state.detail!.loaiBenhAn,
@@ -688,7 +690,7 @@ export function EncountersScreen({
                     )} />
                 )}
                 {openLabs && (
-                  <Action label="Xem kết quả xét nghiệm (F17)" secondary
+                  <Action label="Xem kết quả xét nghiệm" secondary
                     onPress={() => openLabs({
                       examId: state.detail!.examId,
                       recordId: state.detail!.recordId,
@@ -697,7 +699,7 @@ export function EncountersScreen({
                     })} />
                 )}
                 {openPrescriptions && (
-                  <Action label="Xem đơn thuốc (F18)" secondary
+                  <Action label="Xem đơn thuốc" secondary
                     onPress={() => openPrescriptions({
                       examId: state.detail!.examId,
                       recordId: state.detail!.recordId,
@@ -764,7 +766,7 @@ export function EncountersScreen({
                   value={followUpForm.cauHoi} disabled={writeBlocked}
                   onChange={(cauHoi) => setFollowUpForm((f) => ({ ...f, cauHoi }))} />
 
-                <Text style={styles.itemTitle}>B.10 Ảnh theo dõi tái khám (mô phỏng chờ F19/F20)</Text>
+                <Text style={styles.itemTitle}>B.10 Ảnh theo dõi tái khám</Text>
                 <Text style={styles.label}>
                   {followUpForm.attachmentIds.length > 0
                     ? `Đã gắn mã ảnh: ${followUpForm.attachmentIds.join(', ')}`
@@ -772,7 +774,7 @@ export function EncountersScreen({
                 </Text>
                 <View style={styles.row}>
                   {openAttachments && (
-                    <Action label="Kho ảnh F19 · QA" disabled={writeBlocked}
+                    <Action label="Kho ảnh" disabled={writeBlocked}
                       onPress={() => openAttachments({
                         recordId: state.detail!.recordId,
                         examId: state.detail!.examId,
@@ -781,7 +783,9 @@ export function EncountersScreen({
                         origin: 'encounters',
                       })} />
                   )}
-                  <Action label="+ Thêm ảnh mô phỏng" secondary disabled={writeBlocked} onPress={addSimulatedPhoto} />
+                  {state.source === 'mock' && (
+                    <Action label="+ Thêm ảnh mô phỏng" secondary disabled={writeBlocked} onPress={addSimulatedPhoto} />
+                  )}
                   {followUpForm.attachmentIds.length > 0 && (
                     <Action label="Gỡ ảnh cuối" secondary disabled={writeBlocked}
                       onPress={() => setFollowUpForm((f) => ({ ...f, attachmentIds: f.attachmentIds.slice(0, -1) }))} />

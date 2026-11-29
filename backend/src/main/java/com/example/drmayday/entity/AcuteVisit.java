@@ -25,6 +25,11 @@ public class AcuteVisit implements Persistable<Long> {
     @Column(name = "co_san_phu") private Boolean hasWheals;
     @Column(name = "co_anh_san_phu") private Boolean hasWhealPhotos;
     @Column(name = "so_lan_non") private Integer vomitingEpisodes;
+    @Column(name = "co_trieu_chung_da") private Boolean skinSymptomsPresent;
+    @Column(name = "co_trieu_chung_ho_hap") private Boolean respiratorySymptomsPresent;
+    @Column(name = "co_trieu_chung_tuan_hoan") private Boolean cardiovascularSymptomsPresent;
+    @Column(name = "co_trieu_chung_tieu_hoa") private Boolean gastrointestinalSymptomsPresent;
+    @Column(name = "trieu_chung_khac") private String otherSymptoms;
 
     @Transient
     @Builder.Default

@@ -1,5 +1,6 @@
 import type { Reply } from '../auth/contracts.ts';
 import type { SessionAccess } from '../auth/session.ts';
+import type { ProfileAccess } from '../profile/contracts.ts';
 import {
   canEditSection, evaluateQuestionVisibility, hasAnswerValue, pruneHiddenAnswers,
 } from '../dynamic-forms/contracts.ts';
@@ -9,7 +10,7 @@ import type {
 import type { Risk } from '../triage/state.ts';
 
 export type IntakeBranch = 'A' | 'B';
-export type IntakeSourceMode = 'mock';
+export type IntakeSourceMode = 'mock' | 'remote';
 export type IntakeProvenance = 'APP' | 'BACAP' | 'BAMAN' | 'BAMAN_SL' | 'MOI';
 export type IntakeControl = 'photo_upload' | 'matrix_table' | 'system_output';
 export type IntakeRecordStatus = 'draft' | 'pending' | 'in_progress' | 'completed' | 'cancelled';
@@ -24,7 +25,7 @@ export const intakeRetention = 24 * 60 * 60 * 1000;
 export const incompleteVisibleMessage = 'Hoàn tất câu hỏi đang hiển thị.';
 
 export function patientIntakeEnabled(authSource: 'mock' | 'remote', flag?: string): boolean {
-  return authSource === 'mock' && flag === '1';
+  return authSource === 'remote' || (authSource === 'mock' && flag === '1');
 }
 
 export function canUsePatientIntake(role: string): boolean {
@@ -111,15 +112,17 @@ export type PatientIntakeScope = {
   role: string;
   environment: string;
   source: IntakeSourceMode;
+  authorize?: ProfileAccess['authorize'];
 };
 
-export type PatientIntakeAccess = SessionAccess;
+export type PatientIntakeAccess = SessionAccess & Partial<Pick<ProfileAccess, 'authorize'>>;
 
 export interface PatientIntakeSource {
   createMyRecord(scope: PatientIntakeScope, body: CreateMyRecordWireBody, signal: AbortSignal): Promise<Reply>;
   getAnswers(scope: PatientIntakeScope, recordId: string, signal: AbortSignal): Promise<Reply>;
   putAnswers(scope: PatientIntakeScope, recordId: string, body: PutAnswersWireBody, signal: AbortSignal): Promise<Reply>;
   listKnownRecords?(scope: PatientIntakeScope): IntakeRecordSummary[];
+  listRecords?(scope: PatientIntakeScope, signal: AbortSignal): Promise<Reply>;
 }
 
 export type PatientIntakeIssue =

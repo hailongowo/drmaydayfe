@@ -1,0 +1,32 @@
+maestro --device emulator-5554 test .maestro/profile.yaml
+Running on Pixel_8
+ > Flow F03 · profile
+Launch app "com.drmayday.mobile" with clear state... COMPLETED
+Assert that "Quên mật khẩu" is visible... COMPLETED
+Run flows/sign-in.yaml...
+  Tap on "Số điện thoại", focused... COMPLETED
+  Input text ${QA_PHONE}... COMPLETED
+  Tap on "Mật khẩu", Below "Số điện thoại"... COMPLETED
+  Input text ${QA_PASSWORD}... COMPLETED
+  Tap on "Đăng nhập", Below "Mật khẩu"... COMPLETED
+  Assert that "${QA_ROLE}" is visible... COMPLETED
+Run flows/sign-in.yaml... COMPLETED
+Run flow when "Hồ sơ" is not visible...
+  Scrolling DOWN until "Hồ sơ" is visible with speed 40, visibility percentage 100%, timeout 10000 ms, with centering disabled... COMPLETED
+Run flow when "Hồ sơ" is not visible... COMPLETED
+Tap on "Hồ sơ"... COMPLETED
+Assert that "Hành chính" is visible... COMPLETED
+Tap on "Hành chính"... COMPLETED
+Tap on "Bệnh nhân"... COMPLETED
+Assert that "Tải lúc .*" is visible... COMPLETED
+Assert that "Mã tài khoản 45" is visible... COMPLETED
+Assert that "Mã người 1045" is visible... COMPLETED
+Scrolling DOWN until "HIS-QA-0045" is visible with speed 40, visibility percentage 100%, timeout 20000 ms, with centering disabled... COMPLETED
+Assert that "HIS-QA-0045" is visible... COMPLETED
+Assert that "Chỉnh sửa" is not visible... COMPLETED
+Enable airplane mode... COMPLETED
+Assert that "Đang xem .*|Bạn đang ngoại tuyến\." is visible... COMPLETED
+Stop com.drmayday.mobile... COMPLETED
+Launch app "com.drmayday.mobile"... COMPLETED
+Assert that "Bệnh nhân" is visible... COMPLETED
+Disable airplane mode... COMPLETED

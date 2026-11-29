@@ -1,7 +1,7 @@
 import { colors } from '../ui/theme';
 import { useState } from 'react';
 import type { ComponentType, ReactNode } from 'react';
-import { ActivityIndicator, Alert, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Alert, Linking, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import type { TextInputProps } from 'react-native';
 import { genders, occupations } from '../profile/fields';
 import { profileMessage } from '../profile/state';
@@ -12,7 +12,7 @@ import {
   repeatOptions, riskQuestionnaireVersion, riskQuestions,
 } from './questions';
 import { complete } from './repository';
-import { canRunFixture, screeningMessage } from './state';
+import { canSubmitScreening, screeningMessage } from './state';
 import type { TriageFlow } from './state';
 
 type Action = ComponentType<{
@@ -52,20 +52,35 @@ function Choices<T extends string>({ label, options, selected, onChange }: {
   );
 }
 
-function Warning({ Action, Feedback }: { Action: Action; Feedback: Feedback }) {
+function Warning({ mock, emergencyNumber, Action, Feedback }: {
+  mock: boolean; emergencyNumber?: string; Action: Action; Feedback: Feedback;
+}) {
   const [simulated, setSimulated] = useState(false);
+  const [dialFailed, setDialFailed] = useState(false);
+  function confirmCall() {
+    if (mock) {
+      setSimulated(true);
+    } else if (emergencyNumber) {
+      setDialFailed(false);
+      void Linking.openURL(`tel:${emergencyNumber}`).catch(() => setDialFailed(true));
+    }
+  }
   return (
     <View style={styles.warning}>
       <Text accessibilityRole="alert" accessibilityLiveRegion="assertive" style={styles.warningTitle}>
-        Cảnh báo đỏ · Mô phỏng QA
+        {mock ? 'Cảnh báo đỏ · Mô phỏng' : 'Cảnh báo đỏ · Nguy cơ phản vệ'}
       </Text>
-      <Action label="Mô phỏng gọi cấp cứu" onPress={() => Alert.alert(
-        'Mô phỏng QA', 'Bạn có muốn gọi cấp cứu ngay bây giờ không?', [
+      {!mock && <Feedback>Hãy liên hệ cấp cứu ngay.</Feedback>}
+      {(mock || emergencyNumber) && <Action
+        label={mock ? 'Mô phỏng gọi cấp cứu' : `Gọi cấp cứu ${emergencyNumber}`}
+        onPress={() => Alert.alert(
+        mock ? 'Mô phỏng' : 'Gọi cấp cứu', 'Bạn có muốn gọi cấp cứu ngay bây giờ không?', [
           { text: 'Không', style: 'cancel' },
-          { text: 'Có · Mô phỏng', onPress: () => setSimulated(true) },
+          { text: mock ? 'Có · Mô phỏng' : 'Mở trình quay số', onPress: confirmCall },
         ], { cancelable: true },
-      )} />
+      )} />}
       {simulated && <Feedback>Đã xác nhận thao tác mô phỏng.</Feedback>}
+      {dialFailed && <Feedback error>Không mở được trình quay số.</Feedback>}
     </View>
   );
 }
@@ -78,11 +93,12 @@ const identityFields = [
   ['size', 'Chiều cao và cân nặng của bạn?', 'default'],
 ] as const;
 
-export function TriageScreen({ flow, state, profile, online, canOpenHis, openHis, retryProfile, continueIntake, Action, Feedback }: {
+export function TriageScreen({ flow, state, profile, online, emergencyNumber, canOpenHis, openHis, retryProfile, continueIntake, Action, Feedback }: {
   flow: TriageFlow;
   state: ReturnType<TriageFlow['getSnapshot']>;
   profile?: ProfileState;
   online: boolean;
+  emergencyNumber?: string;
   canOpenHis: boolean;
   openHis: () => void;
   retryProfile: () => void;
@@ -90,6 +106,7 @@ export function TriageScreen({ flow, state, profile, online, canOpenHis, openHis
   Action: Action;
   Feedback: Feedback;
 }) {
+  const mock = flow.mode === 'mock';
   let content: ReactNode;
   switch (state.step) {
     case 'flags':
@@ -98,21 +115,25 @@ export function TriageScreen({ flow, state, profile, online, canOpenHis, openHis
       const { receipt } = state;
       content = (
         <>
-          {state.step === 'warning' ? <Warning Action={Action} Feedback={Feedback} /> : (
+          {state.step === 'warning' ? <Warning mock={mock} emergencyNumber={emergencyNumber} Action={Action} Feedback={Feedback} /> : (
             <>
               <Text style={styles.heading}>Bước 0 · Dấu hiệu báo động đỏ</Text>
               {redFlags.map(([key, label]) => <Choice key={key} label={label} checked={state.flags[key] === true}
                 multi onPress={() => flow.selectFlag(key)} />)}
               <Choice label="Xác nhận không có dấu hiệu" checked={checkedNone} multi onPress={() => flow.confirmNone()} />
               {state.error && <Feedback error>{state.error}</Feedback>}
-              <Action label="Tiếp tục" onPress={() => flow.continueScreening()} />
+              <Action label="Tiếp tục" pending={!mock && receipt === 'pending'}
+                disabled={!mock && receipt === 'pending'} onPress={() => flow.continueScreening()} />
             </>
           )}
-          <Action label="Chạy fixture POST mô phỏng" secondary pending={receipt === 'pending'}
-            disabled={!canRunFixture(receipt)} onPress={() => void flow.runFixture()} />
-          {receipt === 'accepted' && <Feedback>Fixture QA trả 201/1001.</Feedback>}
-          {receipt === 'unknown' && <Feedback error>Chưa xác nhận kết quả fixture. Cần đối soát trước khi gửi lại.</Feedback>}
-          {receipt && typeof receipt !== 'string' && <Feedback error>{screeningMessage(receipt)}</Feedback>}
+          {mock && <Action label="Chạy fixture POST mô phỏng" secondary pending={receipt === 'pending'}
+            disabled={!canSubmitScreening(receipt, flow.mode)} onPress={() => void flow.submitScreening()} />}
+          {!mock && state.step === 'warning' && online && canSubmitScreening(receipt, flow.mode) &&
+            <Action label="Lưu sàng lọc" secondary onPress={() => void flow.submitScreening()} />}
+          {receipt === 'accepted' && <Feedback>Đã lưu sàng lọc.</Feedback>}
+          {receipt === 'unknown' && <Feedback error>{mock ? 'Chưa xác nhận kết quả fixture. Cần đối soát trước khi gửi lại.'
+            : 'Chưa xác nhận đã lưu sàng lọc. Có thể thử lại khi có kết nối.'}</Feedback>}
+          {receipt && typeof receipt !== 'string' && <Feedback error>{screeningMessage(receipt, flow.mode)}</Feedback>}
         </>
       );
       break;
@@ -131,9 +152,9 @@ export function TriageScreen({ flow, state, profile, online, canOpenHis, openHis
           {!pending && !profile?.person && <Feedback>Chưa có hồ sơ để điền trước.</Feedback>}
           {issue && <Feedback error>{profileMessage(issue)}</Feedback>}
           {issue && online && <Action label="Tải lại hồ sơ" secondary onPress={retryProfile} />}
-          {canOpenHis && <Action label="Đọc HIS mô phỏng" secondary pending={profile?.hisPending} onPress={openHis} />}
+          {canOpenHis && <Action label={mock ? 'Đọc HIS mô phỏng' : 'Xem hồ sơ HIS đã lưu'} secondary pending={profile?.hisPending} onPress={openHis} />}
           {profile?.hisIssue && <Feedback error>{profileMessage(profile.hisIssue)}</Feedback>}
-          {profile?.his && <Feedback>Nguồn HIS mô phỏng · {new Date(profile.his.fetchedAt).toLocaleString('vi-VN')}</Feedback>}
+          {profile?.his && <Feedback>{mock ? 'Nguồn HIS mô phỏng' : 'Hồ sơ HIS đã lưu'} · {new Date(profile.his.fetchedAt).toLocaleString('vi-VN')}</Feedback>}
           {identityFields.map(([key, label, keyboardType]) => <Field key={key} label={label} keyboardType={keyboardType}
             value={values[key] ?? ''} onChangeText={(value) => flow.editIdentity(key, value)} />)}
           <Choices label="Giới tính của bạn?" options={Object.values(genders)}
@@ -163,7 +184,7 @@ export function TriageScreen({ flow, state, profile, online, canOpenHis, openHis
             label="Mỗi nốt sẩn phù đơn lẻ thường biến mất trong bao lâu? (Dưới 1 giờ / 1-24 giờ / Trên 24 giờ)"
             options={lesionDurationOptions} selected={state.duration.lesionDuration}
             onChange={(lesionDuration) => flow.editDuration({ lesionDuration })} />}
-          <Feedback>Chụp, tải và đối chiếu ảnh tổn thương · Chờ tích hợp.</Feedback>
+          <Feedback>Bạn có thể chụp hoặc tải ảnh khi khai hồ sơ sau bước sàng lọc.</Feedback>
           {state.error && <Feedback error>{state.error}</Feedback>}
           <Action label="Tiếp tục" onPress={() => flow.continueDuration()} />
         </>
@@ -173,7 +194,7 @@ export function TriageScreen({ flow, state, profile, online, canOpenHis, openHis
       content = (
         <>
           <Text style={styles.heading}>Bước 3 · Yếu tố nguy cơ</Text>
-          <Feedback>{riskQuestionnaireVersion} · Chờ duyệt lâm sàng</Feedback>
+          {mock && <Feedback>{riskQuestionnaireVersion} · Chờ duyệt lâm sàng</Feedback>}
           {exposures.map(([key, label]) => <Field key={key} label={label} multiline value={state.risk[key] ?? ''}
             onChangeText={(value) => flow.editRisk({ [key]: value })} />)}
           <Choices label={riskQuestions.repeat} options={repeatOptions} selected={state.risk.repeat}
@@ -198,7 +219,7 @@ export function TriageScreen({ flow, state, profile, online, canOpenHis, openHis
           </Text>
           {continueIntake && (
             <Action
-              label={state.branch === 'A' ? 'Tiếp tục khai hồ sơ nhánh A · QA' : 'Tiếp tục khai hồ sơ nhánh B · QA'}
+              label={`Tiếp tục khai hồ sơ nhánh ${state.branch}`}
               onPress={continueIntake}
             />
           )}
@@ -214,7 +235,7 @@ export function TriageScreen({ flow, state, profile, online, canOpenHis, openHis
 
   return (
     <View style={styles.group}>
-      <Text accessibilityRole="header" style={styles.heading}>Sàng lọc · QA/Demo</Text>
+      <Text accessibilityRole="header" style={styles.heading}>Sàng lọc</Text>
       {!online && <Feedback>Bạn đang ngoại tuyến.</Feedback>}
       {content}
       <Action label={state.step === 'handoff' ? 'Kết thúc' : 'Thoát sàng lọc'} secondary onPress={flow.close} />

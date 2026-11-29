@@ -1,0 +1,27 @@
+maestro --device emulator-5554 test .maestro/exam-findings.yaml
+Running on Pixel_8
+ > Flow F11 · exam-findings
+Launch app "com.drmayday.mobile" with clear state... COMPLETED
+Assert that "Quên mật khẩu" is visible... COMPLETED
+Run flows/sign-in.yaml...
+  Tap on "Số điện thoại", focused... COMPLETED
+  Input text ${QA_PHONE}... COMPLETED
+  Tap on "Mật khẩu", Below "Số điện thoại"... COMPLETED
+  Input text ${QA_PASSWORD}... COMPLETED
+  Tap on "Đăng nhập", Below "Mật khẩu"... COMPLETED
+  Assert that "${QA_ROLE}" is visible... COMPLETED
+Run flows/sign-in.yaml... COMPLETED
+Run flow when "Khám thực thể · QA" is not visible...
+Run flow when "Khám thực thể · QA" is not visible... SKIPPED
+Tap on "Khám thực thể · QA"... COMPLETED
+Assert that "Phiên #82 \(MAN\)" is visible... COMPLETED
+Tap on "Phiên #82 \(MAN\)"... COMPLETED
+Assert that "Biểu hiện khám mạn tính \(MAN\)" is visible... COMPLETED
+Run flow when "Trong đợt có phù mạch: .*" is not visible...
+Run flow when "Trong đợt có phù mạch: .*" is not visible... SKIPPED
+Tap on "Trong đợt có phù mạch: .*"... COMPLETED
+Run flow when "Vị trí khác: .*" is not visible...
+  Scrolling DOWN until "Vị trí khác: .*" is visible with speed 40, visibility percentage 100%, timeout 10000 ms, with centering disabled... COMPLETED
+Run flow when "Vị trí khác: .*" is not visible... COMPLETED
+Tap on "Vị trí khác: .*"... COMPLETED
+Assert that "Ghi rõ vị trí phù khác \(bắt buộc\)" is visible... COMPLETED

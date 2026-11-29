@@ -7,6 +7,13 @@
       "sourceType": "github",
       "skillPath": "skills/frontend-design/SKILL.md",
       "computedHash": "83485963700bcf11d5bf78118facb301676b69d918fee2e45a95e7f1a2840f6c"
+    },
+    "maestro-mobile-testing": {
+      "source": "tovimx/maestro-mobile-testing-skill",
+      "commit": "d4c0be2c1e75735712fa01398fa43d74bcf8ccc7",
+      "sourceType": "github",
+      "skillPath": "SKILL.md",
+      "computedHash": "6de6f7ed0b50c259588256c9c0164ee0f2147c00b62059be0312c2e4a9ac6d1d"
     }
   }
 }

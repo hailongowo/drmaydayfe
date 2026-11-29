@@ -7,6 +7,7 @@ import com.example.drmayday.features.auth.dto.LoginRequest;
 import com.example.drmayday.features.auth.dto.LoginResponse;
 import com.example.drmayday.features.auth.dto.ResetPasswordRequest;
 import com.example.drmayday.features.auth.service.AuthService;
+import com.example.drmayday.features.auth.service.PatientSignupService;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -62,6 +63,9 @@ class AuthControllerTest {
 
     @MockitoBean
     private AuthService authService;
+
+    @MockitoBean
+    private PatientSignupService patientSignupService;
 
     @Nested
     @DisplayName("POST /api/v1/auth/login")

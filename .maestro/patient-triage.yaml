@@ -1,0 +1,38 @@
+# Requires the dedicated DrMayDay QA APK with mock feature flags. Resets fixture state at start.
+appId: com.drmayday.mobile
+name: "F04 · patient-triage"
+---
+- launchApp:
+    clearState: true
+- extendedWaitUntil:
+    visible:
+      text: "Quên mật khẩu"
+    timeout: 15000
+- runFlow:
+    when:
+      notVisible:
+        text: "Sàng lọc"
+    commands:
+      - scrollUntilVisible:
+          element:
+            text: "Sàng lọc"
+          direction: "DOWN"
+          timeout: 10000
+- tapOn:
+    text: "Sàng lọc"
+- tapOn:
+    text: "Khó thở, thở khò khè hoặc cảm giác nghẹn họng\\."
+- extendedWaitUntil:
+    visible:
+      text: "Mô phỏng gọi cấp cứu"
+    timeout: 12000
+- assertNotVisible:
+    text: "Xác nhận không có dấu hiệu"
+- tapOn:
+    text: "Mô phỏng gọi cấp cứu"
+- tapOn:
+    text: "Không"
+- extendedWaitUntil:
+    visible:
+      text: "Mô phỏng gọi cấp cứu"
+    timeout: 12000

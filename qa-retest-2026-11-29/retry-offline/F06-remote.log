@@ -1,0 +1,43 @@
+maestro --device emulator-5554 test .maestro/patient-directory-remote.yaml
+Running on Pixel_8
+ > Flow F06 · Danh bạ bệnh nhân remote
+Launch app "com.drmayday.mobile" with clear state... COMPLETED
+Assert that "Quên mật khẩu" is visible... COMPLETED
+Run flows/sign-in.yaml...
+  Tap on "Số điện thoại", focused... COMPLETED
+  Input text ${QA_PHONE}... COMPLETED
+  Tap on "Mật khẩu", Below "Số điện thoại"... COMPLETED
+  Input text ${QA_PASSWORD}... COMPLETED
+  Tap on "Đăng nhập", Below "Mật khẩu"... COMPLETED
+  Assert that "${QA_ROLE}" is visible... COMPLETED
+Run flows/sign-in.yaml... COMPLETED
+Scrolling DOWN until "Tìm bệnh nhân" is visible with speed 40, visibility percentage 100%, timeout 20000 ms, with centering disabled... COMPLETED
+Tap on "Tìm bệnh nhân"... COMPLETED
+Tap on "Tên hoặc số điện thoại"... COMPLETED
+Input text ${PATIENT_PHONE}... COMPLETED
+Hide Keyboard... COMPLETED
+Scrolling DOWN until ".* · ${PATIENT_PHONE} · #${FIRST_USER_ID}" is visible with speed 40, visibility percentage 100%, timeout 20000 ms, with centering disabled... COMPLETED
+Tap on ".* · ${PATIENT_PHONE} · #${FIRST_USER_ID}"... COMPLETED
+Assert that "Đã xác minh để bàn giao hồ sơ · Mã người ${FIRST_PERSON_ID}" is visible... COMPLETED
+Tap on "Quay lại"... COMPLETED
+Enable airplane mode... COMPLETED
+Assert that "Đang xem bản đã lưu\." is visible... COMPLETED
+Disable airplane mode... COMPLETED
+Scrolling DOWN until "Tạo bệnh nhân" is visible with speed 40, visibility percentage 100%, timeout 20000 ms, with centering disabled... COMPLETED
+Tap on "Tạo bệnh nhân"... COMPLETED
+Scrolling DOWN until "Lưu bệnh nhân" is visible with speed 40, visibility percentage 100%, timeout 20000 ms, with centering disabled... FAILED
+
+No visible element found: "Lưu bệnh nhân"
+
+Could not find a visible element matching selector: "Lưu bệnh nhân"
+Tip: Try adjusting the following settings to improve detection:
+- `timeout`: current = 20000ms → Increase if you need more time to find the element
+- `speed`: current = 40 (0-100 scale) → Increase for faster scrolling if element is far away
+- `waitToSettleTimeoutMs`: current = Not defined → Set this value (e.g., 500ms) if your UI updates frequently between scrolls
+- `visibilityPercentage`: current = 100% → Lower this value if you want to detect partially visible elements
+- `centerElement`: current = false → Enable if you want the element to be centered after finding it
+
+
+==== Debug output (logs & screenshots) ====
+
+C:\Users\ADMIN\AppData\Local\Temp\drmayday-retest-bafc9a95-1ab3-41ce-98f8-b9a2e4d1f9a6\runs\F06-remote\artifacts\2026-11-29_173956

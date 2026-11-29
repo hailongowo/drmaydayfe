@@ -1,0 +1,29 @@
+maestro --device emulator-5554 test .maestro/auth-login.yaml
+Running on Pixel_8
+ > Flow F01 · Auth login and offline logout
+Launch app "com.drmayday.mobile" with clear state... COMPLETED
+Tap on "Đăng nhập", Below "Mật khẩu"... COMPLETED
+Assert that "Nhập số điện thoại." is visible... COMPLETED
+Assert that "Nhập mật khẩu." is visible... COMPLETED
+Tap on "Số điện thoại", Below "Số điện thoại"... COMPLETED
+Input text 123... COMPLETED
+Tap on "Đăng nhập", Below "Mật khẩu"... COMPLETED
+Assert that "Số điện thoại không hợp lệ." is visible... COMPLETED
+Launch app "com.drmayday.mobile" with clear state... COMPLETED
+Run flows/sign-in.yaml...
+  Tap on "Số điện thoại", focused... COMPLETED
+  Input text ${QA_PHONE}... COMPLETED
+  Tap on "Mật khẩu", Below "Số điện thoại"... COMPLETED
+  Input text ${QA_PASSWORD}... COMPLETED
+  Tap on "Đăng nhập", Below "Mật khẩu"... COMPLETED
+  Assert that "${QA_ROLE}" is visible... COMPLETED
+Run flows/sign-in.yaml... COMPLETED
+Enable airplane mode... COMPLETED
+Tap on "Cài đặt"... COMPLETED
+Tap on "Đăng xuất"... COMPLETED
+Assert that "Đăng nhập" is visible... COMPLETED
+Stop com.drmayday.mobile... COMPLETED
+Launch app "com.drmayday.mobile"... COMPLETED
+Assert that "Đăng nhập" is visible... COMPLETED
+Assert that "Đăng xuất" is not visible... COMPLETED
+Disable airplane mode... COMPLETED

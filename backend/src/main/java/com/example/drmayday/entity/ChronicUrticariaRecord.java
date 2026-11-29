@@ -19,6 +19,7 @@ public class ChronicUrticariaRecord {
     @Column(name = "chung_da_ve_noi") private Boolean dermographism;
     @Column(name = "may_day_cholinergic") private Boolean cholinergicUrticaria;
     @Column(name = "may_day_do_lanh") private Boolean coldUrticaria;
+    @Column(name = "may_day_do_nong") private Boolean heatUrticaria;
     @Column(name = "may_day_adrenergic") private Boolean adrenergicUrticaria;
     @Column(name = "may_day_do_nuoc") private Boolean aquagenicUrticaria;
     @Column(name = "may_day_do_anh_sang") private Boolean solarUrticaria;

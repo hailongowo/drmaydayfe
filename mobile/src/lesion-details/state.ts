@@ -50,7 +50,7 @@ const initial = (source: LesionDetailsSourceMode): LesionDetailsSnapshot => ({
   source,
   role: '',
   online: true,
-  examId: '83',
+  examId: source === 'mock' ? '83' : '',
   subtype: 'CAP',
   cached: false,
   reading: false,

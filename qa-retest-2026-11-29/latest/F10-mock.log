@@ -1,0 +1,27 @@
+maestro --device emulator-5554 test .maestro/vital-signs.yaml
+Running on Pixel_8
+ > Flow F10 · vital-signs
+Launch app "com.drmayday.mobile" with clear state... COMPLETED
+Assert that "Quên mật khẩu" is visible... COMPLETED
+Run flows/sign-in.yaml...
+  Tap on "Số điện thoại", focused... COMPLETED
+  Input text ${QA_PHONE}... COMPLETED
+  Tap on "Mật khẩu", Below "Số điện thoại"... COMPLETED
+  Input text ${QA_PASSWORD}... COMPLETED
+  Tap on "Đăng nhập", Below "Mật khẩu"... COMPLETED
+  Assert that "${QA_ROLE}" is visible... COMPLETED
+Run flows/sign-in.yaml... COMPLETED
+Run flow when "Dấu hiệu sinh tồn · QA" is not visible...
+Run flow when "Dấu hiệu sinh tồn · QA" is not visible... SKIPPED
+Tap on "Dấu hiệu sinh tồn · QA"... COMPLETED
+Assert that "Tải sinh hiệu" is visible... COMPLETED
+Tap on "Tải sinh hiệu"... COMPLETED
+Run flow when "SpO₂ \(%\)" is not visible...
+  Scrolling DOWN until "SpO₂ \(%\)" is visible with speed 40, visibility percentage 100%, timeout 10000 ms, with centering disabled... COMPLETED
+Run flow when "SpO₂ \(%\)" is not visible... COMPLETED
+Tap on "SpO₂ \(%\)"... COMPLETED
+Input text 101... COMPLETED
+Run flow when "Lưu lần đo" is not visible...
+Run flow when "Lưu lần đo" is not visible... SKIPPED
+Tap on "Lưu lần đo"... COMPLETED
+Assert that ".*(SpO₂|SpO2).*0.*100.*" is visible... COMPLETED

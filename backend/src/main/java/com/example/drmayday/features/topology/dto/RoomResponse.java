@@ -2,6 +2,7 @@ package com.example.drmayday.features.topology.dto;
 
 import com.example.drmayday.entity.Branch;
 import com.example.drmayday.entity.ClinicRoom;
+import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonProperty;
 
 /**
@@ -22,6 +23,10 @@ public class RoomResponse {
     @JsonProperty("name")
     private String name;
 
+    @JsonProperty("department_id")
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    private String departmentId;
+
     public RoomResponse() {
     }
 
@@ -34,11 +39,19 @@ public class RoomResponse {
 
     public static RoomResponse from(ClinicRoom room) {
         Branch branch = room.getBranch();
-        return new RoomResponse(
+        RoomResponse response = new RoomResponse(
                 String.valueOf(room.getClinicRoomId()),
                 String.valueOf(branch.getBranchId()),
                 branch.getName(),
                 room.getName());
+        if (room.getDepartmentId() != null) {
+            response.departmentId = room.getDepartmentId().toString();
+        }
+        return response;
+    }
+
+    public String getDepartmentId() {
+        return departmentId;
     }
 
     public String getRoomId() {

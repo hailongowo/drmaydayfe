@@ -1,0 +1,5 @@
+11-29 16:40:59.268 E/ReactNativeJS(22247): [runtime not ready]: Error: Cannot find native module 'ExpoPushTokenManager'
+11-29 16:40:59.275 W/unknown:BridgelessReact(22247): ReactHost{0}.handleHostException(message = "[runtime not ready]: Error: Cannot find native module 'ExpoPushTokenManager', stack:
+11-29 16:40:59.283 E/libc++abi(22247): terminating due to uncaught exception of type facebook::jni::JniException: com.facebook.react.common.JavascriptException: [runtime not ready]: Error: Cannot find native module 'ExpoPushTokenManager', stack:
+11-29 16:40:59.283 F/libc    (22247): Fatal signal 6 (SIGABRT), code -1 (SI_QUEUE) in tid 22265 (mqt_v_js), pid 22247 (drmayday.mobile)
+11-29 16:41:00.704 F/DEBUG   (22283): Abort message: 'terminating due to uncaught exception of type facebook::jni::JniException: com.facebook.react.common.JavascriptException: [runtime not ready]: Error: Cannot find native module 'ExpoPushTokenManager', stack:

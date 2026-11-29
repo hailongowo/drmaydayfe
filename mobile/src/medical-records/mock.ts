@@ -391,7 +391,7 @@ export class MockMedicalRecordsSource implements MedicalRecordsSource {
   }
 
   async classifyQuestions(_access: MedicalRecordsAccess, scope: MedicalRecordsScope, signal: AbortSignal) {
-    if (!canClassifyRecord(scope.role, scope.source)) return fail(403, '3106', 'Không có quyền');
+    if (!canClassifyRecord(scope.role)) return fail(403, '3106', 'Không có quyền');
     await pause(this.delay, signal);
     const fault = this.failure();
     if (fault) return fault;
@@ -404,7 +404,7 @@ export class MockMedicalRecordsSource implements MedicalRecordsSource {
     answers: ClassifyAnswer[],
     signal: AbortSignal,
   ) {
-    if (!canClassifyRecord(scope.role, scope.source)) return fail(403, '3106', 'Không có quyền');
+    if (!canClassifyRecord(scope.role)) return fail(403, '3106', 'Không có quyền');
     await pause(this.delay, signal);
     const fault = this.failure();
     if (fault) return fault;
@@ -434,7 +434,7 @@ export class MockMedicalRecordsSource implements MedicalRecordsSource {
   }
 
   async accept(_access: MedicalRecordsAccess, scope: MedicalRecordsScope, recordId: string, signal: AbortSignal) {
-    if (!canAcceptRecord(scope.role, scope.source)) return fail(403, '3103', 'Yêu cầu quyền bác sĩ');
+    if (!canAcceptRecord(scope.role)) return fail(403, '3103', 'Yêu cầu quyền bác sĩ');
     const numericId = Number(recordId);
     if (this.accepting.has(numericId)) {
       await pause(this.delay, signal);
@@ -471,7 +471,7 @@ export class MockMedicalRecordsSource implements MedicalRecordsSource {
     instructions: string,
     signal: AbortSignal,
   ) {
-    if (!canCompleteRecord(scope.role, scope.source)) return fail(403, '3106', 'Không có quyền');
+    if (!canCompleteRecord(scope.role)) return fail(403, '3106', 'Không có quyền');
     await pause(this.delay, signal);
     const fault = this.failure();
     if (fault) return fault;

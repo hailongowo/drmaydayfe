@@ -17,7 +17,7 @@ const errors: Record<DirectoryIssue, string> = {
   'offline-after': 'Đã mất kết nối khi ghi dữ liệu.',
   expired: 'Phiên đã hết hạn.', forbidden: 'Bạn không có quyền thực hiện thao tác này.',
   missing: 'Không tìm thấy tài nguyên.', server: 'Dịch vụ tạm thời gián đoạn.',
-  duplicate: 'Số điện thoại đã có trong danh sách QA. Kiểm tra từng người trước khi chọn.',
+  duplicate: 'Số điện thoại đã có trong danh sách. Kiểm tra từng người trước khi chọn.',
   uncertain: 'Chưa xác nhận kết quả tạo. Hãy tra cứu trước khi gửi lại.',
   mapping: 'Chưa xác minh được mã người để bàn giao hồ sơ.', storage: 'Không thể cập nhật dữ liệu trên thiết bị.',
 };
@@ -90,7 +90,7 @@ export function DirectoryScreen({ feature, openRecords, Action, Feedback }: {
   const pages = page ? Math.max(1, Math.ceil(page.total / query.limit)) : 1;
 
   return <>
-    <Text accessibilityRole="header" style={styles.title}>Tìm bệnh nhân · QA</Text>
+    <Text accessibilityRole="header" style={styles.title}>Tìm bệnh nhân</Text>
     {!forming && !state.selected && <>
     {!denied && <View style={styles.card}>
       <Field label="Tên hoặc số điện thoại" value={filters.keyword} onChange={(keyword) => filter({ keyword })} />
@@ -128,7 +128,7 @@ export function DirectoryScreen({ feature, openRecords, Action, Feedback }: {
     {state.matches?.length ? <View style={styles.card}>{state.matches.map(row)}</View> : null}
     {state.selected && <View style={styles.card}>
       <Text style={styles.label}>{`${state.created ? 'Đã tạo' : 'Đã chọn'} ${state.selected.name} · #${state.selected.userId}`}</Text>
-      {state.handoff && <Feedback>{`Đã xác minh để bàn giao hồ sơ QA · Mã người ${state.handoff.personId}`}</Feedback>}
+      {state.handoff && <Feedback>{`Đã xác minh để bàn giao hồ sơ · Mã người ${state.handoff.personId}`}</Feedback>}
       {state.handoff && openRecords && (
         <Action label="Mở hồ sơ bệnh nhân" onPress={() => openRecords(state.handoff!.personId, state.selected!.name)} />
       )}
@@ -145,7 +145,7 @@ export function DirectoryScreen({ feature, openRecords, Action, Feedback }: {
         onChange={(full_name) => updateForm({ full_name })} />
       <Field label="Điện thoại (bắt buộc)" mode="tel" value={form.phone} disabled={blocked}
         onChange={(phone) => updateForm({ phone })} />
-      <Field label="Mật khẩu QA (bắt buộc)" secret value={form.password} disabled={blocked}
+      <Field label="Mật khẩu (bắt buộc)" secret value={form.password} disabled={blocked}
         onChange={(password) => updateForm({ password })} />
       <Field label="Năm sinh" mode="numeric" value={form.year} disabled={blocked}
         onChange={(year) => updateForm({ year })} />

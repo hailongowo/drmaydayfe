@@ -13,6 +13,9 @@ import java.time.*;
 @AllArgsConstructor
 @Builder
 public class ProvocationTestType {
+    @Column(name = "la_can_nguyen_khac", nullable = false)
+    private boolean otherCause;
+
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     @Column(name = "ma_nghiem_phap", nullable = false) private Long provocationTestId;

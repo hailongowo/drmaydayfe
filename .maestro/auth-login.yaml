@@ -1,0 +1,39 @@
+# Dedicated QA installation with mock auth. Clears app data between cases.
+appId: com.drmayday.mobile
+name: F01 · Auth login and offline logout
+---
+- launchApp:
+    clearState: true
+- tapOn:
+    text: "Đăng nhập"
+    below: "Mật khẩu"
+- assertVisible: "Nhập số điện thoại."
+- assertVisible: "Nhập mật khẩu."
+- tapOn:
+    text: "Số điện thoại"
+    below:
+      text: "Số điện thoại"
+- inputText: "123"
+- tapOn:
+    text: "Đăng nhập"
+    below: "Mật khẩu"
+- assertVisible: "Số điện thoại không hợp lệ."
+- launchApp:
+    clearState: true
+- runFlow:
+    file: flows/sign-in.yaml
+    env:
+      QA_PHONE: "0900000041"
+      QA_PASSWORD: "Demo-only-41"
+      QA_ROLE: "Bệnh nhân"
+- setAirplaneMode: enabled
+- tapOn: "Cài đặt"
+- tapOn: "Đăng xuất"
+- extendedWaitUntil:
+    visible: "Đăng nhập"
+    timeout: 15000
+- stopApp
+- launchApp
+- assertVisible: "Đăng nhập"
+- assertNotVisible: "Đăng xuất"
+- setAirplaneMode: disabled

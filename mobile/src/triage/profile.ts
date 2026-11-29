@@ -9,7 +9,7 @@ export function prefillIdentity(person?: Confirmed, patient?: Confirmed, his?: H
     his: details?.his_code ?? undefined,
     name: person.fields.full_name ?? linked?.ho_ten,
     year: (person.fields.date_of_birth ?? linked?.ngay_sinh)?.slice(0, 4),
-    gender: person.fields.gender ?? linked?.gioi_tinh,
+    gender: person.fields.gender ?? linked?.gioi_tinh ?? undefined,
     phone: person.fields.phone_number ?? undefined,
     occupation: details?.occupation ?? undefined,
   };

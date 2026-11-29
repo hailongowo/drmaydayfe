@@ -1,5 +1,7 @@
 package com.example.drmayday.features.admin.service;
 
+import com.example.drmayday.features.admin.dto.AssignUserRequest;
+import com.example.drmayday.features.admin.dto.StaffAssignmentResponse;
 import com.example.drmayday.features.admin.dto.CreatePatientRequest;
 import com.example.drmayday.features.admin.dto.CreatePersonRequest;
 import com.example.drmayday.features.admin.dto.CreateStaffRequest;
@@ -54,4 +56,8 @@ public interface AdminUserService {
      * @return The updated user's details
      */
     UserResponse editUser(String id, EditUserRequest request);
+
+    void deleteUser(String id);
+
+    StaffAssignmentResponse assignUser(AssignUserRequest request);
 }

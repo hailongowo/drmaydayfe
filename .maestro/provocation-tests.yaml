@@ -1,0 +1,65 @@
+# Requires the dedicated DrMayDay QA APK with mock feature flags. Resets fixture state at start.
+appId: com.drmayday.mobile
+name: "F14 · provocation-tests"
+---
+- launchApp:
+    clearState: true
+- extendedWaitUntil:
+    visible:
+      text: "Quên mật khẩu"
+    timeout: 15000
+- runFlow:
+    file: "flows/sign-in.yaml"
+    env:
+      QA_PHONE: "0900000044"
+      QA_PASSWORD: "Demo-only-41"
+      QA_ROLE: "Quản trị viên"
+- runFlow:
+    when:
+      notVisible:
+        text: "Danh mục nghiệm pháp"
+    commands:
+      - scrollUntilVisible:
+          element:
+            text: "Danh mục nghiệm pháp"
+          direction: "DOWN"
+          timeout: 10000
+- tapOn:
+    text: "Danh mục nghiệm pháp"
+- extendedWaitUntil:
+    visible:
+      text: "Da vẽ nổi"
+    timeout: 12000
+- runFlow:
+    when:
+      notVisible:
+        text: "Thêm loại"
+    commands:
+      - scrollUntilVisible:
+          element:
+            text: "Thêm loại"
+          direction: "DOWN"
+          timeout: 10000
+- tapOn:
+    text: "Thêm loại"
+- extendedWaitUntil:
+    visible:
+      text: "Tên nghiệm pháp"
+    timeout: 12000
+- runFlow:
+    when:
+      notVisible:
+        text: "Lưu loại"
+    commands:
+      - scrollUntilVisible:
+          element:
+            text: "Lưu loại"
+          direction: "DOWN"
+          timeout: 10000
+- tapOn:
+    text: "Lưu loại"
+- scrollUntilVisible:
+    element:
+      text: "Kiểm tra tên hoặc thời gian danh mục\\."
+    direction: UP
+    timeout: 15000

@@ -1,0 +1,112 @@
+# Requires the dedicated DrMayDay QA APK with mock feature flags. Resets fixture state at start.
+appId: com.drmayday.mobile
+name: "F17 · labs"
+---
+- launchApp:
+    clearState: true
+- extendedWaitUntil:
+    visible:
+      text: "Quên mật khẩu"
+    timeout: 15000
+- runFlow:
+    file: "flows/sign-in.yaml"
+    env:
+      QA_PHONE: "0900000042"
+      QA_PASSWORD: "Demo-only-41"
+      QA_ROLE: "Bác sĩ"
+- runFlow:
+    when:
+      notVisible:
+        text: "Phiên khám & Tái khám"
+    commands:
+      - scrollUntilVisible:
+          element:
+            text: "Phiên khám & Tái khám"
+          direction: "DOWN"
+          timeout: 10000
+- tapOn:
+    text: "Phiên khám & Tái khám"
+- runFlow:
+    when:
+      notVisible:
+        text: "Tải phiên khám"
+    commands:
+      - scrollUntilVisible:
+          element:
+            text: "Tải phiên khám"
+          direction: "DOWN"
+          timeout: 10000
+- tapOn:
+    text: "Tải phiên khám"
+- runFlow:
+    when:
+      notVisible:
+        text: "Xem chi tiết phiên khám"
+    commands:
+      - scrollUntilVisible:
+          element:
+            text: "Xem chi tiết phiên khám"
+          direction: "DOWN"
+          timeout: 10000
+- tapOn:
+    text: "Xem chi tiết phiên khám"
+- runFlow:
+    when:
+      notVisible:
+        text: "B\\. Chuyên môn"
+    commands:
+      - scrollUntilVisible:
+          element:
+            text: "B\\. Chuyên môn"
+          direction: "DOWN"
+          timeout: 10000
+- tapOn:
+    text: "B\\. Chuyên môn"
+- runFlow:
+    when:
+      notVisible:
+        text: "Mở xét nghiệm"
+    commands:
+      - scrollUntilVisible:
+          element:
+            text: "Mở xét nghiệm"
+          direction: "DOWN"
+          timeout: 10000
+- tapOn:
+    text: "Mở xét nghiệm"
+- extendedWaitUntil:
+    visible:
+      text: "Kết quả HIS & giá trị tính sẵn \\(chỉ đọc\\)"
+    timeout: 12000
+- runFlow:
+    when:
+      notVisible:
+        text: "\\+ Thêm hạng mục"
+    commands:
+      - scrollUntilVisible:
+          element:
+            text: "\\+ Thêm hạng mục"
+          direction: "DOWN"
+          timeout: 10000
+- tapOn:
+    text: "\\+ Thêm hạng mục"
+- extendedWaitUntil:
+    visible:
+      text: "Xóa hạng mục"
+    timeout: 12000
+- runFlow:
+    when:
+      notVisible:
+        text: "Gửi chỉ định"
+    commands:
+      - scrollUntilVisible:
+          element:
+            text: "Gửi chỉ định"
+          direction: "DOWN"
+          timeout: 10000
+- tapOn:
+    text: "Gửi chỉ định"
+- extendedWaitUntil:
+    visible:
+      text: ".*(Kiểm tra|Chọn|hạng mục).*"
+    timeout: 12000

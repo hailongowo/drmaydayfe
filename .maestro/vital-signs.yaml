@@ -1,0 +1,68 @@
+# Requires the dedicated DrMayDay QA APK with mock feature flags. Resets fixture state at start.
+appId: com.drmayday.mobile
+name: "F10 · vital-signs"
+---
+- launchApp:
+    clearState: true
+- extendedWaitUntil:
+    visible:
+      text: "Quên mật khẩu"
+    timeout: 15000
+- runFlow:
+    file: "flows/sign-in.yaml"
+    env:
+      QA_PHONE: "0900000042"
+      QA_PASSWORD: "Demo-only-41"
+      QA_ROLE: "Bác sĩ"
+- runFlow:
+    when:
+      notVisible:
+        text: "Dấu hiệu sinh tồn"
+    commands:
+      - scrollUntilVisible:
+          element:
+            text: "Dấu hiệu sinh tồn"
+          direction: "DOWN"
+          timeout: 10000
+- tapOn:
+    text: "Dấu hiệu sinh tồn"
+- extendedWaitUntil:
+    visible:
+      text: "Tải sinh hiệu"
+    timeout: 12000
+- assertVisible:
+    text: "Mã phiên khám"
+- assertNotVisible:
+    text: ".*exam_id.*"
+- assertNotVisible: "Làm mới"
+- tapOn:
+    text: "Tải sinh hiệu"
+- runFlow:
+    when:
+      notVisible:
+        text: "SpO₂ \\(%\\)"
+    commands:
+      - scrollUntilVisible:
+          element:
+            text: "SpO₂ \\(%\\)"
+          direction: "DOWN"
+          timeout: 10000
+- tapOn:
+    text: "SpO₂ \\(%\\)"
+- inputText: "101"
+- runFlow:
+    when:
+      notVisible:
+        text: "Lưu lần đo"
+    commands:
+      - scrollUntilVisible:
+          element:
+            text: "Lưu lần đo"
+          direction: "DOWN"
+          timeout: 10000
+- tapOn:
+    text: "Lưu lần đo"
+- extendedWaitUntil:
+    visible:
+      text: ".*(SpO₂|SpO2).*0.*100.*"
+    timeout: 12000

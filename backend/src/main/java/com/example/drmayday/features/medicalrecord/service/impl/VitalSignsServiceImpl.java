@@ -2,17 +2,15 @@ package com.example.drmayday.features.medicalrecord.service.impl;
 
 import com.example.drmayday.common.exception.AppException;
 import com.example.drmayday.common.exception.ErrorCode;
-import com.example.drmayday.common.security.SecurityUtils;
+import com.example.drmayday.common.security.ClinicalAccess;
 import com.example.drmayday.entity.MedicalRecord;
 import com.example.drmayday.entity.MedicalVisit;
-import com.example.drmayday.entity.UserAccount;
 import com.example.drmayday.entity.VitalSign;
 import com.example.drmayday.features.medicalrecord.dto.AddVitalSignsRequest;
 import com.example.drmayday.features.medicalrecord.dto.VitalSignsResponse;
 import com.example.drmayday.features.medicalrecord.service.VitalSignsService;
 import com.example.drmayday.repository.MedicalRecordRepository;
 import com.example.drmayday.repository.MedicalVisitRepository;
-import com.example.drmayday.repository.UserAccountRepository;
 import com.example.drmayday.repository.VitalSignRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -28,16 +26,16 @@ public class VitalSignsServiceImpl implements VitalSignsService {
     private final MedicalVisitRepository medicalVisitRepository;
     private final MedicalRecordRepository medicalRecordRepository;
     private final VitalSignRepository vitalSignRepository;
-    private final UserAccountRepository userAccountRepository;
+    private final ClinicalAccess clinicalAccess;
 
     public VitalSignsServiceImpl(MedicalVisitRepository medicalVisitRepository,
                                  MedicalRecordRepository medicalRecordRepository,
                                  VitalSignRepository vitalSignRepository,
-                                 UserAccountRepository userAccountRepository) {
+                                 ClinicalAccess clinicalAccess) {
         this.medicalVisitRepository = medicalVisitRepository;
         this.medicalRecordRepository = medicalRecordRepository;
         this.vitalSignRepository = vitalSignRepository;
-        this.userAccountRepository = userAccountRepository;
+        this.clinicalAccess = clinicalAccess;
     }
 
     @Override
@@ -54,9 +52,7 @@ public class VitalSignsServiceImpl implements VitalSignsService {
             throw new AppException(ErrorCode.INVALID_PARAMETER_VALUE, "exam_id phải là giá trị số");
         }
 
-        if (!medicalVisitRepository.existsById(examIdLong)) {
-            throw new AppException(ErrorCode.EXAM_NOT_FOUND, "Phiên khám không tìm thấy: " + examIdLong);
-        }
+        requireExam(examIdLong, true);
 
         if (req.getMachLanPhut() != null && req.getMachLanPhut() <= 0) {
             throw new AppException(ErrorCode.INVALID_PARAMETER_VALUE, "Mạch/phút phải là một giá trị dương");
@@ -93,7 +89,8 @@ public class VitalSignsServiceImpl implements VitalSignsService {
                 .respiratoryRate(req.getNhipThoLanPhut() != null ? BigDecimal.valueOf(req.getNhipThoLanPhut()) : null)
                 .oxygenSaturation(req.getSpo2PhanTram())
                 .otherOrganAbnormality(req.getCoBatThuongCoQuan())
-                .otherOrganAbnormalityDescription(req.getBatThuongCoQuanGhiRo())
+                .otherOrganAbnormalityDescription(Boolean.TRUE.equals(req.getCoBatThuongCoQuan())
+                        ? req.getBatThuongCoQuanGhiRo().strip() : null)
                 .build();
 
         VitalSign saved = vitalSignRepository.save(entity);
@@ -115,27 +112,18 @@ public class VitalSignsServiceImpl implements VitalSignsService {
             throw new AppException(ErrorCode.INVALID_PARAMETER_VALUE, "exam_id phải là một giá trị số");
         }
 
-        MedicalVisit visit = medicalVisitRepository.findById(examIdLong)
-                .orElseThrow(() -> new AppException(ErrorCode.EXAM_NOT_FOUND, "Phiên khám không tìm thấy: " + examIdLong));
-
-        // Verify ownership when the caller is a patient.
-        if (SecurityUtils.hasRole("patient") && !SecurityUtils.hasRole("doctor") && !SecurityUtils.hasRole("admin")) {
-            MedicalRecord record = medicalRecordRepository.findById(visit.getMedicalRecordId())
-                    .orElseThrow(() -> new AppException(ErrorCode.RESOURCE_NOT_FOUND, "Hồ sơ bệnh án không tìm thấy"));
-
-            Long currentUserId = SecurityUtils.getCurrentUserId();
-            UserAccount account = userAccountRepository.findById(currentUserId).orElse(null);
-            Long callerPatientId = (account != null && account.getPerson() != null)
-                    ? account.getPerson().getPersonId()
-                    : currentUserId;
-
-            if (!record.getPatientId().equals(callerPatientId)) {
-                throw new AppException(ErrorCode.CANNOT_ACCESS_ANOTHER_USER_DATA, "Không thể truy cập dữ liệu của người dùng khác");
-            }
-        }
+        requireExam(examIdLong, false);
 
         List<VitalSign> list = vitalSignRepository.findByMedicalVisitIdOrderByTimestampAsc(examIdLong);
         return list.stream().map(this::mapToResponse).collect(Collectors.toList());
+    }
+
+    private void requireExam(Long id, boolean write) {
+        MedicalVisit visit = medicalVisitRepository.findById(id)
+                .orElseThrow(() -> new AppException(ErrorCode.EXAM_NOT_FOUND));
+        MedicalRecord record = medicalRecordRepository.findById(visit.getMedicalRecordId())
+                .orElseThrow(() -> new AppException(ErrorCode.MEDICAL_RECORD_NOT_FOUND));
+        clinicalAccess.requireExam(visit, record, write);
     }
 
     private VitalSignsResponse mapToResponse(VitalSign entity) {

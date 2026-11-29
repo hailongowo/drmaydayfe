@@ -18,7 +18,7 @@ import {
   lesionTrackingRetention,
 } from '../src/lesion-tracking/contracts.ts';
 import { MockLesionTrackingSource } from '../src/lesion-tracking/mock.ts';
-import { unsupportedLesionTrackingSource } from '../src/lesion-tracking/remote.ts';
+import { remoteLesionTracking } from '../src/lesion-tracking/remote.ts';
 import { createQaLesionTrackingVerifier, LesionTrackingRepository } from '../src/lesion-tracking/repository.ts';
 import { LesionTrackingFeature } from '../src/lesion-tracking/state.ts';
 import { MockMedicalRecordsSource } from '../src/medical-records/mock.ts';
@@ -107,36 +107,23 @@ function createHarness({ scenario = 'happy', wait = instant, storage = encrypted
   };
 }
 
-test('F20.1: QA opt-in disabled on remote and unsupportedLesionTrackingSource makes 0 HTTP calls', async () => {
+test('F20.1: availability requires matching sources and remote episode requests use the record filter', async () => {
   assert.equal(lesionTrackingEnabled('remote', 'remote', false, '1'), false);
+  assert.equal(lesionTrackingEnabled('remote', 'remote', true), true);
   assert.equal(lesionTrackingEnabled('remote', 'mock', true, '1'), false);
   assert.equal(lesionTrackingEnabled('mock', 'remote', true, '1'), false);
   assert.equal(lesionTrackingEnabled('mock', 'mock', false, '1'), false);
   assert.equal(lesionTrackingEnabled('mock', 'mock', true, undefined), false);
   assert.equal(lesionTrackingEnabled('mock', 'mock', true, '1'), true);
 
-  const originalFetch = globalThis.fetch;
-  let fetchCalls = 0;
-  globalThis.fetch = async () => {
-    fetchCalls += 1;
-    throw new Error('fetch should not be called');
-  };
-  try {
-    const repo = new LesionTrackingRepository(unsupportedLesionTrackingSource);
-    const dummyAccess = {
-      owner: patient,
-      now: () => baseTime,
-      invalidate: () => {},
-      authorize: (send, signal) => send('token', signal),
-    };
-    await assert.rejects(
-      () => repo.listEpisodes(dummyAccess, undefined, new AbortController().signal),
-      (err) => err instanceof LesionTrackingError && err.issue === 'unsupported',
-    );
-    assert.equal(fetchCalls, 0);
-  } finally {
-    globalThis.fetch = originalFetch;
-  }
+  const calls = [];
+  const remote = remoteLesionTracking('https://qa.example.test', async (url, options) => {
+    calls.push([url, options.method]);
+    return Response.json({ code: '1000', data: [] });
+  });
+  const access = { authorize: (send) => send('qa-token') };
+  await remote.request(access, { kind: 'listEpisodes', hoSoManId: '63' }, new AbortController().signal);
+  assert.deepEqual(calls, [['https://qa.example.test/api/v1/lesion-episodes?ho_so_man_id=63', 'GET']]);
 });
 
 test('F20.2: Patient happy path (personId !== accountId): episode -> location -> start/peak/normal comparison & no patient_id on GET', async () => {

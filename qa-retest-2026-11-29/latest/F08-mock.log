@@ -1,0 +1,26 @@
+maestro --device emulator-5554 test .maestro/encounters-follow-up.yaml
+Running on Pixel_8
+ > Flow F08 · encounters-follow-up
+Launch app "com.drmayday.mobile" with clear state... COMPLETED
+Assert that "Quên mật khẩu" is visible... COMPLETED
+Run flows/sign-in.yaml...
+  Tap on "Số điện thoại", focused... COMPLETED
+  Input text ${QA_PHONE}... COMPLETED
+  Tap on "Mật khẩu", Below "Số điện thoại"... COMPLETED
+  Input text ${QA_PASSWORD}... COMPLETED
+  Tap on "Đăng nhập", Below "Mật khẩu"... COMPLETED
+  Assert that "${QA_ROLE}" is visible... COMPLETED
+Run flows/sign-in.yaml... COMPLETED
+Run flow when "Phiên khám & Tái khám · QA" is not visible...
+Run flow when "Phiên khám & Tái khám · QA" is not visible... SKIPPED
+Tap on "Phiên khám & Tái khám · QA"... COMPLETED
+Assert that "Tải phiên khám" is visible... COMPLETED
+Tap on "Tải phiên khám"... COMPLETED
+Run flow when "Mở 4 tab phiên khám" is not visible...
+Run flow when "Mở 4 tab phiên khám" is not visible... SKIPPED
+Tap on "Mở 4 tab phiên khám"... COMPLETED
+Assert that "B\. Chuyên môn" is visible... COMPLETED
+Run flow when "C\. Tái khám" is not visible...
+Run flow when "C\. Tái khám" is not visible... SKIPPED
+Tap on "C\. Tái khám"... COMPLETED
+Assert that "Dặn dò hiển thị cho bệnh nhân" is visible... COMPLETED

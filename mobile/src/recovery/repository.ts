@@ -1,6 +1,6 @@
 import { isId, isObject, phonePattern } from '../auth/contracts.ts';
 import type { Reply } from '../auth/contracts.ts';
-import { isGender } from './contracts.ts';
+import { isGender, signupPhone } from './contracts.ts';
 import type {
   ChangePasswordRequest, ForgotPasswordRequest, RecoverySource, ResetPasswordRequest, SignupReceipt, SignupRequest,
 } from './contracts.ts';
@@ -87,8 +87,8 @@ export class RecoveryRepository {
     if (!isObject(data)) throw new RecoveryError('data', true);
     const { user_id, full_name, phone, gender, role_id, created_at, is_active } = data;
     if (!isId(user_id) || typeof full_name !== 'string' || !full_name.trim() ||
-        typeof phone !== 'string' || !phonePattern.test(phone) || phone !== input.phone ||
-        (gender != null && !isGender(gender)) || role_id !== 4 || is_active !== 1 ||
+        typeof phone !== 'string' || !phonePattern.test(phone) || phone !== signupPhone(input.phone) ||
+        (gender != null && !isGender(gender)) || !isId(role_id) || is_active !== 1 ||
         typeof created_at !== 'string' || !/^\d{4}-\d\d-\d\dT.*(?:Z|[+-]\d\d:\d\d)$/.test(created_at) ||
         !Number.isFinite(Date.parse(created_at))) {
       throw new RecoveryError('data', true);

@@ -1,5 +1,6 @@
 import { isObject } from '../auth/contracts.ts';
 import type { ProfileAccess } from '../profile/contracts.ts';
+import type { EncountersScope } from '../encounters/contracts.ts';
 import type { EncountersRepository } from '../encounters/repository.ts';
 import { assignedDailyDoctor } from '../daily-scores/repository.ts';
 import type { DailyScoresRepository } from '../daily-scores/repository.ts';
@@ -83,12 +84,15 @@ export class ActivityRepository {
   readonly verify: Verify;
   private readonly encounters?: EncountersRepository;
   private readonly daily?: DailyScoresRepository;
+  private readonly scope: (access: ProfileAccess) => EncountersScope;
 
-  constructor(source: DataSource, verify: Verify, encounters?: EncountersRepository, daily?: DailyScoresRepository) {
+  constructor(source: DataSource, verify: Verify, encounters?: EncountersRepository, daily?: DailyScoresRepository,
+    scope: (access: ProfileAccess) => EncountersScope = encounterScope) {
     this.source = source;
     this.verify = verify;
     this.encounters = encounters;
     this.daily = daily;
+    this.scope = scope;
   }
 
   async read(access: ProfileAccess, target: Target, kind: 'activity', signal: AbortSignal): Promise<Activity | null>;
@@ -132,7 +136,7 @@ export class ActivityRepository {
   async history(access: ProfileAccess, proof: Proof, signal: AbortSignal) {
     const encounters = this.encounters;
     if (!encounters) return [];
-    const scope = encounterScope(access);
+    const scope = this.scope(access);
     const exams = await encounters.listExams(scope, proof.recordId, signal);
     const details = await Promise.all(exams.filter((exam) => exam.recordId === proof.recordId)
       .map((exam) => encounters.getExamDetail(scope, exam.examId, signal)));

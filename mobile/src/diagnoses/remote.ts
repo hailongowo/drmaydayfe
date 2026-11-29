@@ -47,9 +47,8 @@ export class RemoteDiagnosesSource implements DiagnosesSource {
     return this.send(access, 'PUT', '/api/v1/chronic-diagnosis', body, signal);
   }
 
-  async getDecisionSupport(): Promise<Reply> {
-    // GET /api/v1/exams/{id}/decision-support is [MISSING] on backend; never call or fall back to mock.
-    throw new DiagnosesError('unsupported');
+  getDecisionSupport(access: DiagnosesAccess, _scope: DiagnosesScope, examId: string, signal: AbortSignal): Promise<Reply> {
+    return this.send(access, 'GET', `/api/v1/exams/${encodeURIComponent(examId)}/decision-support`, undefined, signal);
   }
 
   private async send(

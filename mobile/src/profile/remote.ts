@@ -20,9 +20,17 @@ export class RemoteProfileSource implements ProfileSource {
     this.allowLocalHttp = allowLocalHttp;
   }
 
-  async request(access: ProfileAccess, { section, body }: ProfileRequest, signal: AbortSignal) {
+  request(access: ProfileAccess, { section, body }: ProfileRequest, signal: AbortSignal) {
+    return this.send(access, paths[section], signal, body);
+  }
+
+  requestHis(access: ProfileAccess, patientId: string, signal: AbortSignal) {
+    return this.send(access, `/api/v1/patients/${encodeURIComponent(patientId)}/his-profile`, signal);
+  }
+
+  private async send(access: ProfileAccess, path: string, signal: AbortSignal, body?: ProfileRequest['body']) {
     try {
-      const url = apiOrigin(this.origin, this.allowLocalHttp) + paths[section];
+      const url = apiOrigin(this.origin, this.allowLocalHttp) + path;
       return await access.authorize((token) => requestApi(this.fetch, url, 10_000, {
         method: body ? 'PUT' : 'GET', token, signal, body,
       }), signal);

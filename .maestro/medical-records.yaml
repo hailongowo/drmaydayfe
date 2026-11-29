@@ -1,0 +1,77 @@
+# Requires the dedicated DrMayDay QA APK with mock feature flags. Resets fixture state at start.
+appId: com.drmayday.mobile
+name: "F07 · medical-records"
+---
+- launchApp:
+    clearState: true
+- extendedWaitUntil:
+    visible:
+      text: "Quên mật khẩu"
+    timeout: 15000
+- runFlow:
+    file: "flows/sign-in.yaml"
+    env:
+      QA_PHONE: "0900000042"
+      QA_PASSWORD: "Demo-only-41"
+      QA_ROLE: "Bác sĩ"
+- runFlow:
+    when:
+      notVisible:
+        text: "Hồ sơ bệnh án"
+    commands:
+      - scrollUntilVisible:
+          element:
+            text: "Hồ sơ bệnh án"
+          direction: "DOWN"
+          timeout: 10000
+- tapOn:
+    text: "Hồ sơ bệnh án"
+- extendedWaitUntil:
+    visible:
+      text: "Mã bệnh nhân"
+    timeout: 12000
+- runFlow:
+    when:
+      notVisible:
+        text: "Chi tiết"
+    commands:
+      - scrollUntilVisible:
+          element:
+            text: "Chi tiết"
+          direction: "DOWN"
+          timeout: 10000
+- tapOn:
+    text: "Chi tiết"
+- extendedWaitUntil:
+    visible:
+      text: "Chi tiết hồ sơ.*|Hồ sơ #[0-9]+.*"
+    timeout: 12000
+- runFlow:
+    when:
+      notVisible:
+        text: "Lịch sử phiên khám"
+    commands:
+      - scrollUntilVisible:
+          element:
+            text: "Lịch sử phiên khám"
+          direction: "DOWN"
+          timeout: 10000
+- tapOn:
+    text: "Lịch sử phiên khám"
+- extendedWaitUntil:
+    visible:
+      text: "Lịch sử.*"
+    timeout: 12000
+- scrollUntilVisible:
+    element: "Chọn phiên"
+    direction: DOWN
+    timeout: 12000
+- tapOn: "Chọn phiên"
+- scrollUntilVisible:
+    element: "Danh sách hồ sơ"
+    direction: UP
+    timeout: 12000
+- tapOn: "Danh sách hồ sơ"
+- assertVisible: "Mã bệnh nhân"
+- tapOn: "Quay lại"
+- assertVisible: "Trang chủ"

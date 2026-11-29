@@ -84,11 +84,11 @@ function harness(scenario = 'happy', { delay = 0, source = new MockEncountersSou
   };
 }
 
-test('F08 requires explicit QA opt-in with Auth mock and stays off on remote', () => {
+test('F08 is available remotely and requires explicit QA opt-in in mock mode', () => {
   assert.equal(encountersEnabled('mock', '1'), true);
   assert.equal(encountersEnabled('mock', '0'), false);
   assert.equal(encountersEnabled('mock', undefined), false);
-  assert.equal(encountersEnabled('remote', '1'), false);
+  assert.equal(encountersEnabled('remote', '1'), true);
   assert.equal(canViewEncounters('bac_si'), true);
   assert.equal(canViewEncounters('admin'), true);
   assert.equal(canViewEncounters('benh_nhan'), true);

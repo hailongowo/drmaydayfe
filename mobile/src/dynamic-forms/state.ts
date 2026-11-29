@@ -57,8 +57,8 @@ const initial = (source: DynamicFormsSourceMode, role = '', online = true): Dyna
   role,
   view: 'templates',
   online,
-  recordId: '61',
-  selectedTemplateId: '1',
+  recordId: source === 'mock' ? '61' : '',
+  selectedTemplateId: source === 'mock' ? '1' : '',
   formAnswers: {},
   missingRequiredIds: [],
 });
@@ -111,6 +111,7 @@ export class DynamicFormsFeature {
         role: access.owner.role,
         environment: this.environment,
         source: this.sourceMode,
+        authorize: access.authorize,
       },
     };
     this.reset(initial(this.sourceMode, access.owner.role, online));
@@ -159,8 +160,8 @@ export class DynamicFormsFeature {
   }
 
   openForRecord(recordId: string, templateId?: string, label?: string, recordStatus?: string) {
-    const cleanRecord = recordId.trim() || '61';
-    const nextTemplateId = templateId?.trim() || this.state.selectedTemplateId || '1';
+    const cleanRecord = recordId.trim() || (this.state.source === 'mock' ? '61' : '');
+    const nextTemplateId = templateId?.trim() || this.state.selectedTemplateId;
     this.update({
       recordId: cleanRecord,
       recordLabel: label,
@@ -246,7 +247,8 @@ export class DynamicFormsFeature {
     this.update({ templateListReading: true, templateListIssue: undefined });
     try {
       const activeFilter = current.scope.role === 'benh_nhan' ? '1' : undefined;
-      const items = await this.repository.listTemplates(current.scope, activeFilter, request.signal);
+      const items = await this.repository.listTemplates({ ...current.scope, recordId: this.state.recordId || undefined },
+        activeFilter, request.signal);
       const fetchedAt = current.access.now();
       if (this.stale(current, request) || fetchedAt === undefined) return;
       const result: CachedTemplateList = { items, fetchedAt };
@@ -275,7 +277,8 @@ export class DynamicFormsFeature {
     const request = new AbortController();
     this.templateRequest = request;
 
-    const cleanId = templateId.trim() || '1';
+    const cleanId = templateId.trim() || (this.state.source === 'mock' ? '1' : '');
+    if (!cleanId) return;
     this.update({ selectedTemplateId: cleanId, templateIssue: undefined });
 
     const cached = await this.cache.loadTemplate(current.key, current.scope, cleanId, undefined, now).catch(() => undefined);
@@ -296,7 +299,8 @@ export class DynamicFormsFeature {
 
     this.update({ templateReading: true, templateIssue: undefined });
     try {
-      const detail = await this.repository.getTemplate(current.scope, cleanId, request.signal);
+      const detail = await this.repository.getTemplate({ ...current.scope, recordId: this.state.recordId || undefined },
+        cleanId, request.signal);
       const fetchedAt = current.access.now();
       if (this.stale(current, request) || fetchedAt === undefined) return;
       const nextCached: CachedTemplateDetail = { ...detail, fetchedAt };
@@ -332,8 +336,12 @@ export class DynamicFormsFeature {
     const request = new AbortController();
     this.answersRequest = request;
 
-    const cleanRecord = recordId.trim() || '61';
+    const cleanRecord = recordId.trim() || (this.state.source === 'mock' ? '61' : '');
     this.update({ recordId: cleanRecord, answersIssue: undefined });
+    if (!cleanRecord) {
+      this.update({ answers: undefined, answersCached: false, answersReading: false });
+      return;
+    }
 
     const cached = await this.cache.loadAnswers(current.key, current.scope, cleanRecord, now).catch(() => undefined);
     if (this.stale(current, request)) return;
@@ -393,7 +401,7 @@ export class DynamicFormsFeature {
     const now = current.access.now();
     if (now === undefined) return;
 
-    this.update({ view: 'history', recordId: recordId.trim() || '61' });
+    this.update({ view: 'history', recordId: recordId.trim() || (this.state.source === 'mock' ? '61' : '') });
     await this.loadAnswers(recordId, force);
     if (this.active !== current) return;
 
@@ -488,7 +496,7 @@ export class DynamicFormsFeature {
   async submitAnswers(): Promise<boolean> {
     const current = this.active;
     const template = this.state.template;
-    if (!current || !template || this.state.busy || this.state.unconfirmedSave) return false;
+    if (!current || !template || !this.state.recordId || this.state.busy || this.state.unconfirmedSave) return false;
     if (!this.state.online) {
       this.update({ writeIssue: 'offline', notice: undefined });
       return false;
@@ -522,7 +530,9 @@ export class DynamicFormsFeature {
     this.writeRequest = request;
     this.update({ busy: true, writeIssue: undefined, missingRequiredIds: [], notice: undefined });
     try {
-      const count = await this.repository.putAnswers(current.scope, this.state.recordId, payload, request.signal);
+      const body = this.sourceMode === 'remote'
+        ? { ...payload, template_id: template.templateId, template_version: template.version } : payload;
+      const count = await this.repository.putAnswers(current.scope, this.state.recordId, body, request.signal);
       const now = current.access.now();
       if (this.stale(current, request) || now === undefined) return false;
 
@@ -677,7 +687,7 @@ export class DynamicFormsFeature {
       }
       await this.loadTemplates(true);
       if (this.state.selectedTemplateId === templateId) {
-        this.update({ template: undefined, selectedTemplateId: this.state.templateList?.items[0]?.templateId ?? '1' });
+        this.update({ template: undefined, selectedTemplateId: this.state.templateList?.items[0]?.templateId ?? '' });
       }
       this.update({ notice: `Đã xóa mẫu #${templateId}.` });
     });

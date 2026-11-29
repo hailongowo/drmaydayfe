@@ -4,13 +4,13 @@
 
 **Vai trò:** Người dùng đọc, admin ghi. **Ưu tiên đề xuất:** P2. **Phụ thuộc:** F01.
 
-4.pdf, XLSX 39–48 trong [danh mục nguồn](../00-overview.md). Controller liên quan: BranchController, RoomController. Đối chiếu API Design - IT4788.xlsx, sheet ĐẶC TẢ API, các dòng ghi ở §4.
+4.pdf, XLSX 39–48 trong [danh mục nguồn](../00-overview.md). Controller liên quan: BranchController, DepartmentController, RoomController. Đối chiếu API Design - IT4788.xlsx, sheet ĐẶC TẢ API, các dòng ghi ở §4.
 
 Tài liệu nguồn: [API Design - IT4788.xlsx](<../../docs/API Design - IT4788.xlsx>) · [tieuchi.txt](<../../docs/tieuchi.txt>) · [4.pdf](<../../docs/4.pdf>).
 
 ## 2. Scope & User Flows
 
-Chi nhánh, khoa, phòng, lọc và chọn nơi khám, xử lý phụ thuộc khi sửa/xóa. CRUD quản trị thuộc Web Admin.
+Chi nhánh, khoa, phòng, lọc và chọn nơi khám, xử lý phụ thuộc khi sửa/xóa. CRUD quản trị thuộc Web Admin. Mobile remote đọc danh mục và chọn nơi khám. Bản QA mock giữ các thao tác quản trị để kiểm thử.
 
 Chi nhánh → khoa/phòng → chọn nơi khám; admin tạo/sửa/xóa.
 
@@ -210,7 +210,7 @@ HTTP 200 OK / 400 Bad Request / 404 Not Found
 
 ### TOPOLOGY_SET_ROOM · [MATCH]
 
-POST `/api/v1/rooms` · Excel dòng 44. Theo Excel phòng thuộc chi nhánh; body branch_id chuỗi và name. Biến thể khoa ở 4.pdf ghi riêng.
+POST `/api/v1/rooms` · Excel dòng 44. Body tương thích Excel gồm branch_id chuỗi và name. Có thể thêm department_id chuỗi để gán phòng vào khoa cùng chi nhánh.
 
 Wire: [MATCH] `CreateRoomRequest` → `RoomResponse`, 201 · ADMIN · [RoomController](../../backend/src/main/java/com/example/drmayday/features/topology/controller/RoomController.java).
 
@@ -242,7 +242,7 @@ Lỗi nghiệp vụ theo nguồn Excel (khi khác mã thực, ưu tiên ErrorCod
 
 ### TOPOLOGY_GET_LIST_ROOMS · [MATCH]
 
-GET `/api/v1/rooms` · Excel dòng 45. Có thể lọc branch_id số. DTO trả cả branch_name.
+GET `/api/v1/rooms` · Excel dòng 45. Có thể lọc bằng branch_id và department_id. Phòng chưa gán khoa vẫn xuất hiện khi không lọc department_id. DTO trả cả branch_name.
 
 Wire: [MATCH] `—` → `List<RoomResponse>`, 200 · JWT · query `branch_id` · [RoomController](../../backend/src/main/java/com/example/drmayday/features/topology/controller/RoomController.java).
 
@@ -286,7 +286,7 @@ Lỗi nghiệp vụ theo nguồn Excel (khi khác mã thực, ưu tiên ErrorCod
 
 ### TOPOLOGY_GET_ROOM_DETAIL · [MATCH]
 
-GET `/api/v1/rooms/{id}` · Excel dòng 46. Trả room_id, branch_id, branch_name, name.
+GET `/api/v1/rooms/{id}` · Excel dòng 46. Trả room_id, branch_id, branch_name, name và department_id khi phòng đã gán khoa.
 
 Wire: [MATCH] `—` → `RoomResponse`, 200 · JWT · [RoomController](../../backend/src/main/java/com/example/drmayday/features/topology/controller/RoomController.java).
 
@@ -317,7 +317,7 @@ Lỗi nghiệp vụ theo nguồn Excel (khi khác mã thực, ưu tiên ErrorCod
 
 ### TOPOLOGY_EDIT_ROOM · [MATCH]
 
-PUT `/api/v1/rooms/{id}` · Excel dòng 47. Sửa name hoặc branch_id; xử lý phòng đã có phiên khám.
+PUT `/api/v1/rooms/{id}` · Excel dòng 47. Sửa name, branch_id hoặc department_id. Gửi department_id: null để bỏ gán. Khi chuyển chi nhánh và bỏ qua department_id, phòng được bỏ gán khoa cũ. Chặn thay đổi liên kết nếu phòng đã có phiên khám.
 
 Wire: [MATCH] `EditRoomRequest` → `RoomResponse`, 200 · ADMIN · [RoomController](../../backend/src/main/java/com/example/drmayday/features/topology/controller/RoomController.java).
 
@@ -374,9 +374,9 @@ Lỗi nghiệp vụ theo nguồn Excel (khi khác mã thực, ưu tiên ErrorCod
 400/2003 · 401/3003 · 403/3102 · 404/2006 · 500/9999
 ```
 
-### [MISSING] POST `/api/v1/departments`
+### [MATCH] POST `/api/v1/departments`
 
-Hợp đồng mock đề xuất. Body `{branch_id: string, name: string, description: string}`. Kiểu data `{department_id: string, branch_id: string, name: string, description: string}`. 
+ADMIN. Body `{branch_id: string, name: string, description?: string}`. Kiểu data `{department_id: string, branch_id: string, name: string, description: string}`.
 
 ```json
 {
@@ -399,9 +399,9 @@ Hợp đồng mock đề xuất. Body `{branch_id: string, name: string, descrip
 }
 ```
 
-### [MISSING] GET `/api/v1/departments`
+### [MATCH] GET `/api/v1/departments`
 
-Hợp đồng mock đề xuất. Không gửi body. Kiểu data `array<{department_id: string, branch_id: string, name: string, description: string}>`. 
+JWT, hỗ trợ query branch_id tùy chọn. Kiểu data `array<{department_id: string, branch_id: string, name: string, description: string}>`.
 
 ```json
 {
@@ -432,9 +432,9 @@ Fixture danh sách rỗng (HTTP 200):
 ```
 
 
-### [MISSING] GET `/api/v1/departments/{id}`
+### [MATCH] GET `/api/v1/departments/{id}`
 
-Hợp đồng mock đề xuất. Không gửi body. Kiểu data `{department_id: string, branch_id: string, name: string, description: string}`. 
+JWT. Kiểu data `{department_id: string, branch_id: string, name: string, description: string}`.
 
 ```json
 {
@@ -455,9 +455,9 @@ Hợp đồng mock đề xuất. Không gửi body. Kiểu data `{department_id:
 }
 ```
 
-### [MISSING] PUT `/api/v1/departments/{id}`
+### [MATCH] PUT `/api/v1/departments/{id}`
 
-Hợp đồng mock đề xuất. Body `{branch_id: string, name: string, description: string}`. Kiểu data `{department_id: string, branch_id: string, name: string, description: string}`. 
+ADMIN. Body `{branch_id: string, name: string, description?: string}`. Kiểu data `{department_id: string, branch_id: string, name: string, description: string}`.
 
 ```json
 {
@@ -483,9 +483,9 @@ Hợp đồng mock đề xuất. Body `{branch_id: string, name: string, descrip
 }
 ```
 
-### [MISSING] DELETE `/api/v1/departments/{id}`
+### [MATCH] DELETE `/api/v1/departments/{id}`
 
-Hợp đồng mock đề xuất. Không gửi body. Kiểu data `{}`. 
+ADMIN. Trả 200/1000. Khóa ngoại bỏ gán khoa cho các phòng liên quan và giữ nguyên phòng, chi nhánh, mã ID và phiên khám.
 
 ```json
 {
@@ -495,8 +495,7 @@ Hợp đồng mock đề xuất. Không gửi body. Kiểu data `{}`.
   "http": 200,
   "response": {
     "code": "1000",
-    "message": "Thành công",
-    "data": {}
+    "message": "Thành công"
   }
 }
 ```
@@ -508,10 +507,10 @@ Hợp đồng mock đề xuất. Không gửi body. Kiểu data `{}`.
 |---|---|
 | [BranchResponse](../../backend/src/main/java/com/example/drmayday/features/topology/dto/BranchResponse.java) | `branch_id: string`, `name: string`, `address: string`, `phone: string`, `status: boolean` |
 | [CreateBranchRequest](../../backend/src/main/java/com/example/drmayday/features/topology/dto/CreateBranchRequest.java) | `name: string`, `address: string`, `phone: string` |
-| [CreateRoomRequest](../../backend/src/main/java/com/example/drmayday/features/topology/dto/CreateRoomRequest.java) | `branch_id: string`, `name: string` |
+| [CreateRoomRequest](../../backend/src/main/java/com/example/drmayday/features/topology/dto/CreateRoomRequest.java) | `branch_id: string`, `name: string`, `department_id?: string` |
 | [EditBranchRequest](../../backend/src/main/java/com/example/drmayday/features/topology/dto/EditBranchRequest.java) | `name: string`, `address: string`, `phone: string`, `status: boolean` |
-| [EditRoomRequest](../../backend/src/main/java/com/example/drmayday/features/topology/dto/EditRoomRequest.java) | `branch_id: string`, `name: string` |
-| [RoomResponse](../../backend/src/main/java/com/example/drmayday/features/topology/dto/RoomResponse.java) | `room_id: string`, `branch_id: string`, `branch_name: string`, `name: string` |
+| [EditRoomRequest](../../backend/src/main/java/com/example/drmayday/features/topology/dto/EditRoomRequest.java) | `branch_id?: string`, `name?: string`, `department_id?: string \| null` |
+| [RoomResponse](../../backend/src/main/java/com/example/drmayday/features/topology/dto/RoomResponse.java) | `room_id: string`, `branch_id: string`, `branch_name: string`, `name: string`, `department_id?: string` |
 
 **Kịch bản MockDataSource.** Chọn nguồn bằng featureSource["topology"]; cả RemoteDataSource và MockDataSource thực hiện cùng interface DataSource do repository gọi cho các thao tác trên. Không fallback sang mock khi server trả lỗi. Happy trả sau 250 ms, slow sau 2 giây; mô phỏng mất kết nối cả trước gửi và sau khi server đã ghi. Với danh sách, empty trả 200/1000 và data=[]; với Page, content=[], totalElements=0, totalPages=0. Khi có phân trang, seed hai bản khác ID, limit/size=1: trang 1 và 2 mỗi trang một bản, trang 3 rỗng. Với chi tiết không tồn tại trả 404.
 
@@ -547,7 +546,11 @@ Cache danh mục theo môi trường và filter branch_id. Dữ liệu y tế đ
 
 ## 6. Edge Cases & Security / RBAC
 
-Admin ghi chi nhánh/khoa/phòng. Tài khoản đã xác thực đọc danh mục. Room thật dùng branch_id; khi chọn mock khoa phải dùng cùng nguồn cho cả cây.
+Admin ghi chi nhánh/khoa/phòng. Tài khoản đã xác thực đọc danh mục dùng chung. Backend kiểm tra khoa thuộc chi nhánh khi gán phòng. Mỗi cây danh mục dùng cùng một nguồn. Remote dùng department_id để lọc phòng trong chi nhánh. Phòng cũ xuất hiện trong “Tất cả khoa” cho đến khi admin gán khoa.
+
+Khoa mới hoặc khoa chuyển chi nhánh cần chi nhánh đang hoạt động. Tên khoa duy nhất trong chi nhánh. API trả 2108 khi không tìm thấy khoa, 2109 khi trùng tên khoa, 2110 khi chuyển khoa còn phòng, và 2111 khi khoa thuộc chi nhánh khác. Chi nhánh có khoa, phòng hoặc nhân viên trả 2102 khi xóa. Dữ liệu nhân viên hiện gán theo chi nhánh.
+
+Áp dụng [migration F23](../../backend/sql/migrations/f23-topology.sql) trước khi khởi động backend mới với cơ sở dữ liệu hiện có. Migration trên PostgreSQL 16 giữ nguyên mã và quan hệ chi nhánh của phòng cũ. Các phòng này chưa được gán khoa. [Kiểm tra migration và khóa ngoại](../../backend/sql/tests/f23-topology.sql).
 
 Chặn xóa chi nhánh cuối, phòng có phiên khám; không suy ra khoa từ branch_id. Tách cache theo account, vai trò và nguồn. 401 trên route riêng khóa phiên; 403 chặn mở cả từ deep link. Nếu dữ liệu sai kiểu, báo lỗi đọc dữ liệu, giữ bản đã xác nhận. Disable submit khi pending, khôi phục màn hình sau foreground/rotation chỉ khi phiên còn đúng.
 

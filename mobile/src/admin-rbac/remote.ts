@@ -50,13 +50,12 @@ export class RemoteAdminRbacSource implements AdminRbacSource {
     return this.send(access, `/api/v1/admin/users/${encodeURIComponent(id)}`, 'PUT', signal, body);
   }
 
-  // 8–9: [MISSING] admin user endpoints — return unsupported with 0 HTTP calls.
-  deleteUser(_access: AdminRbacAccess, _scope: AdminRbacScope, _id: string, _signal: AbortSignal): Promise<never> {
-    return Promise.reject(new AdminRbacError('unsupported'));
+  deleteUser(access: AdminRbacAccess, _scope: AdminRbacScope, id: string, signal: AbortSignal) {
+    return this.send(access, `/api/v1/admin/users/${encodeURIComponent(id)}`, 'DELETE', signal);
   }
 
-  assignUser(_access: AdminRbacAccess, _scope: AdminRbacScope, _body: AssignUserWireBody, _signal: AbortSignal): Promise<never> {
-    return Promise.reject(new AdminRbacError('unsupported'));
+  assignUser(access: AdminRbacAccess, _scope: AdminRbacScope, body: AssignUserWireBody, signal: AbortSignal) {
+    return this.send(access, '/api/v1/admin/users/assign', 'POST', signal, body);
   }
 
   // 10–14: Real RBAC endpoints
@@ -82,6 +81,10 @@ export class RemoteAdminRbacSource implements AdminRbacSource {
     return this.send(access, `/api/v1/roles/${encodeURIComponent(roleId)}/permissions`, 'GET', signal);
   }
 
+  getOwnPermissions(access: AdminRbacAccess, _scope: AdminRbacScope, signal: AbortSignal) {
+    return this.send(access, '/api/v1/permissions/me', 'GET', signal);
+  }
+
   deleteRolePermission(
     access: AdminRbacAccess,
     _scope: AdminRbacScope,
@@ -97,26 +100,25 @@ export class RemoteAdminRbacSource implements AdminRbacSource {
     );
   }
 
-  // 15–18: [MISSING] RBAC endpoints — return unsupported with 0 HTTP calls.
-  createRole(_access: AdminRbacAccess, _scope: AdminRbacScope, _body: CreateRoleWireBody, _signal: AbortSignal): Promise<never> {
-    return Promise.reject(new AdminRbacError('unsupported'));
+  createRole(access: AdminRbacAccess, _scope: AdminRbacScope, body: CreateRoleWireBody, signal: AbortSignal) {
+    return this.send(access, '/api/v1/roles', 'POST', signal, body);
   }
 
-  listRoles(_access: AdminRbacAccess, _scope: AdminRbacScope, _signal: AbortSignal): Promise<never> {
-    return Promise.reject(new AdminRbacError('unsupported'));
+  listRoles(access: AdminRbacAccess, _scope: AdminRbacScope, signal: AbortSignal) {
+    return this.send(access, '/api/v1/roles', 'GET', signal);
   }
 
   createPermission(
-    _access: AdminRbacAccess,
+    access: AdminRbacAccess,
     _scope: AdminRbacScope,
-    _body: CreatePermissionWireBody,
-    _signal: AbortSignal,
-  ): Promise<never> {
-    return Promise.reject(new AdminRbacError('unsupported'));
+    body: CreatePermissionWireBody,
+    signal: AbortSignal,
+  ) {
+    return this.send(access, '/api/v1/permissions', 'POST', signal, body);
   }
 
-  listPermissions(_access: AdminRbacAccess, _scope: AdminRbacScope, _signal: AbortSignal): Promise<never> {
-    return Promise.reject(new AdminRbacError('unsupported'));
+  listPermissions(access: AdminRbacAccess, _scope: AdminRbacScope, signal: AbortSignal) {
+    return this.send(access, '/api/v1/permissions', 'GET', signal);
   }
 
   private async send(

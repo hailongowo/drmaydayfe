@@ -16,7 +16,13 @@ public interface ClinicRoomRepository extends JpaRepository<ClinicRoom, Long> {
     @Query("select r from ClinicRoom r join fetch r.branch where r.branchId = :branchId order by r.clinicRoomId")
     List<ClinicRoom> findAllByBranchIdWithBranch(@Param("branchId") Long branchId);
 
+    @Query("select r from ClinicRoom r join fetch r.branch where r.departmentId = :departmentId and r.branchId = :branchId order by r.clinicRoomId")
+    List<ClinicRoom> findAllByDepartmentIdAndBranchIdWithBranch(@Param("departmentId") Long departmentId,
+                                                            @Param("branchId") Long branchId);
+
     boolean existsByBranchId(Long branchId);
+
+    boolean existsByDepartmentId(Long departmentId);
 
     boolean existsByBranchIdAndName(Long branchId, String name);
 

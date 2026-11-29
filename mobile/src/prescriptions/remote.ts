@@ -75,57 +75,34 @@ export class RemotePrescriptionsSource implements PrescriptionsSource {
     );
   }
 
-  // 5 [MISSING] /api/v1/medicines endpoints: return unsupported with 0 HTTP calls on remote.
-  createMedicine(
-    _access: PrescriptionsAccess,
-    _scope: PrescriptionsScope,
-    _body: CreateMedicineWireBody,
-    _signal: AbortSignal,
-  ): Promise<never> {
-    return Promise.reject(new PrescriptionsError('unsupported'));
+  createMedicine(access: PrescriptionsAccess, _scope: PrescriptionsScope,
+    body: CreateMedicineWireBody, signal: AbortSignal) {
+    return this.send(access, '/api/v1/medicines', 'POST', signal, body);
   }
 
-  listMedicines(
-    _access: PrescriptionsAccess,
-    _scope: PrescriptionsScope,
-    _group: MedicineGroup | undefined,
-    _signal: AbortSignal,
-  ): Promise<never> {
-    return Promise.reject(new PrescriptionsError('unsupported'));
+  listMedicines(access: PrescriptionsAccess, _scope: PrescriptionsScope,
+    group: MedicineGroup | undefined, signal: AbortSignal) {
+    const query = group ? `?nhom_dieu_tri=${encodeURIComponent(group)}` : '';
+    return this.send(access, '/api/v1/medicines' + query, 'GET', signal);
   }
 
-  getMedicine(
-    _access: PrescriptionsAccess,
-    _scope: PrescriptionsScope,
-    _maThuoc: string,
-    _signal: AbortSignal,
-  ): Promise<never> {
-    return Promise.reject(new PrescriptionsError('unsupported'));
+  getMedicine(access: PrescriptionsAccess, _scope: PrescriptionsScope, code: string, signal: AbortSignal) {
+    return this.send(access, `/api/v1/medicines/${encodeURIComponent(code)}`, 'GET', signal);
   }
 
-  updateMedicine(
-    _access: PrescriptionsAccess,
-    _scope: PrescriptionsScope,
-    _maThuoc: string,
-    _body: UpdateMedicineWireBody,
-    _signal: AbortSignal,
-  ): Promise<never> {
-    return Promise.reject(new PrescriptionsError('unsupported'));
+  updateMedicine(access: PrescriptionsAccess, _scope: PrescriptionsScope,
+    code: string, body: UpdateMedicineWireBody, signal: AbortSignal) {
+    return this.send(access, `/api/v1/medicines/${encodeURIComponent(code)}`, 'PUT', signal, body);
   }
 
-  deleteMedicine(
-    _access: PrescriptionsAccess,
-    _scope: PrescriptionsScope,
-    _maThuoc: string,
-    _signal: AbortSignal,
-  ): Promise<never> {
-    return Promise.reject(new PrescriptionsError('unsupported'));
+  deleteMedicine(access: PrescriptionsAccess, _scope: PrescriptionsScope, code: string, signal: AbortSignal) {
+    return this.send(access, `/api/v1/medicines/${encodeURIComponent(code)}`, 'DELETE', signal);
   }
 
   private async send(
     access: PrescriptionsAccess,
     path: string,
-    method: 'GET' | 'POST' | 'PUT',
+    method: 'GET' | 'POST' | 'PUT' | 'DELETE',
     signal: AbortSignal,
     body?: object,
   ) {

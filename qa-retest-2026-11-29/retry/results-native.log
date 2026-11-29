@@ -1,0 +1,9 @@
+F04-mock,0,patient-triage
+F05-mock,0,patient-intake
+F23-mock,0,topology
+F02-remote,0,account-recovery-remote
+F03-remote,1,profile-remote
+F04-remote,1,patient-triage-remote
+F06-remote,1,patient-directory-remote
+F23-remote,0,topology-remote
+F24-remote,0,admin-users-rbac-remote

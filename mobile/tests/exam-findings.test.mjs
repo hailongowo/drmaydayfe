@@ -341,7 +341,10 @@ test('F11 remote HTTP puts CAP & MAN accurately and surfaces BE 403 without fall
   });
   assert.equal(manSaved?.loaiBenhAn, 'MAN');
   assert.equal(manSaved?.diemAas7, 14);
-  assert.equal(requests[2].url, 'https://api.example.test/api/v1/chronic-exam-findings');
+  assert.equal(requests[2].url, 'https://api.example.test/api/v1/exams/82');
+  assert.equal(requests[2].method, 'GET');
+  assert.equal(requests[3].url, 'https://api.example.test/api/v1/chronic-exam-findings');
+  assert.equal(requests[3].method, 'PUT');
 });
 
 test('F11 slow scenario blocks double-submit and ignores stale callbacks after stop', async () => {

@@ -23,7 +23,7 @@ public class LesionDetailsController {
     }
 
     @PostMapping("/api/v1/lesion-details")
-    @PreAuthorize("hasAnyRole('DOCTOR','ADMIN')")
+    @PreAuthorize("hasAnyRole('BAC_SI','ADMIN')")
     public ResponseEntity<BaseResponse<List<LesionDetailResponse>>> addLesionDetailsBulk(
             @Valid @RequestBody AddLesionDetailsBulkRequest req) {
         List<LesionDetailResponse> data = lesionDetailsService.addLesionDetailsBulk(req);
@@ -32,7 +32,7 @@ public class LesionDetailsController {
     }
 
     @GetMapping("/api/v1/lesion-details")
-    @PreAuthorize("hasAnyRole('PATIENT','DOCTOR','ADMIN')")
+    @PreAuthorize("hasAnyRole('BENH_NHAN','BAC_SI','ADMIN')")
     public ResponseEntity<BaseResponse<List<LesionDetailResponse>>> getListLesionDetails(
             @RequestParam(required = false) String exam_id) {
         List<LesionDetailResponse> data = lesionDetailsService.getListLesionDetails(exam_id);
@@ -40,7 +40,7 @@ public class LesionDetailsController {
     }
 
     @PutMapping("/api/v1/lesion-details/{id}")
-    @PreAuthorize("hasAnyRole('DOCTOR','ADMIN')")
+    @PreAuthorize("hasAnyRole('BAC_SI','ADMIN')")
     public ResponseEntity<BaseResponse<LesionDetailResponse>> updateLesionDetail(
             @PathVariable String id,
             @RequestParam(required = false) String loai_benh_an,
@@ -50,7 +50,7 @@ public class LesionDetailsController {
     }
 
     @DeleteMapping("/api/v1/lesion-details/{id}")
-    @PreAuthorize("hasAnyRole('DOCTOR','ADMIN')")
+    @PreAuthorize("hasAnyRole('BAC_SI','ADMIN')")
     public ResponseEntity<BaseResponse<Void>> deleteLesionDetail(
             @PathVariable String id,
             @RequestParam(required = false) String loai_benh_an) {

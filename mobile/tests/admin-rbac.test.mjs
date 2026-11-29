@@ -324,12 +324,48 @@ test('non-admin roles can read own role permissions but are blocked (403/3102) o
   }
 });
 
-test('remote mode calls all 12 real BE endpoints without mock fallback and returns unsupported with 0 HTTP calls for 6 [MISSING] endpoints', async () => {
+test('remote admin loads departments and rooms for the selected branch', async () => {
+  const branchId = '3';
+  const department = { departmentId: '12', branchId, name: 'QA department' };
+  const room = { roomId: '19', branchId, departmentId: department.departmentId, name: 'QA room' };
+  const repository = new AdminRbacRepository(new MockAdminRbacSource('happy', 0));
+  const feature = new AdminRbacFeature('remote', 'qa', repository, new AdminRbacCache(encryptedStorage()), {
+    listBranches: async () => [],
+    listDepartments: async (_access, selected) => {
+      assert.equal(selected, branchId);
+      return [department];
+    },
+    listRooms: async (_access, selected) => {
+      assert.equal(selected, branchId);
+      return [room];
+    },
+  });
+  feature.activate(makeAccess({ accountId: '44', role: 'admin' }, { now: baseTime }), keyA, true, 1);
+
+  await feature.loadTopologyForBranch(branchId);
+
+  assert.deepEqual(feature.getSnapshot().departments, [department]);
+  assert.deepEqual(feature.getSnapshot().rooms, [room]);
+});
+
+test('remote mode uses the API for all F24 endpoints and propagates server errors', async () => {
   const calls = [];
+  const assignment = { user_id: '41', branch_id: '1', department_id: '101', room_id: '11' };
+  const role = { role_id: '88', role_name: 'qa_role', description: null, parent_role_id: '2' };
+  const permission = { permission_id: '89', permission_name: 'view_medical_records', description: null };
   const fakeFetch = async (url, options) => {
     calls.push({ url, method: options.method, body: options.body ? JSON.parse(options.body) : undefined });
     const parsed = new URL(url);
     const path = parsed.pathname;
+    const { method } = options;
+    const respond = (data, status = 200) => ({
+      status, json: async () => ({ code: status === 201 ? '1001' : '1000', data }),
+    });
+    if (path === '/api/v1/admin/users/41' && method === 'DELETE') return respond({});
+    if (path === '/api/v1/admin/users/assign' && method === 'POST') return respond({ ...assignment, staff_id: '52' });
+    if (path === '/api/v1/roles') return method === 'POST' ? respond(role, 201) : respond([role]);
+    if (path === '/api/v1/permissions') return method === 'POST' ? respond(permission, 201) : respond([permission]);
+    if (path === '/api/v1/permissions/me') return respond([permission]);
     if (path === '/api/v1/admin/users' && options.method === 'GET') {
       return {
         status: 200,
@@ -428,7 +464,6 @@ test('remote mode calls all 12 real BE endpoints without mock fallback and retur
   const scope = { environment: 'https://api.example.test', source: 'remote', accountId: '44', role: 'admin', roleId: '1' };
   const signal = new AbortController().signal;
 
-  // All 12 real endpoints
   assert.equal((await repo.listUsers(access, scope, 1, 20, signal)).content.length, 1);
   assert.equal((await repo.getUserDetails(access, scope, '41', signal)).userId, '41');
   assert.equal((await repo.createPerson(access, scope, { full_name: 'Nguyễn An', phone_number: '0900000041' }, signal)).personId, '52');
@@ -444,16 +479,17 @@ test('remote mode calls all 12 real BE endpoints without mock fallback and retur
   assert.equal((await repo.getRolePermissions(access, scope, '4', signal)).length, 1);
   await repo.deleteRolePermission(access, scope, '4', '1', signal);
 
-  assert.equal(calls.length, 12);
-
-  // All 6 [MISSING] endpoints must reject with unsupported and 0 HTTP calls
-  await assert.rejects(() => repo.deleteUser(access, scope, '41', signal), (e) => e.issue === 'unsupported');
-  await assert.rejects(() => repo.assignUser(access, scope, { user_id: '41', branch_id: '1', department_id: '101', room_id: '11' }, signal), (e) => e.issue === 'unsupported');
-  await assert.rejects(() => repo.createRole(access, scope, { role_name: 'x' }, signal), (e) => e.issue === 'unsupported');
-  await assert.rejects(() => repo.listRoles(access, scope, signal), (e) => e.issue === 'unsupported');
-  await assert.rejects(() => repo.createPermission(access, scope, { permission_name: 'x' }, signal), (e) => e.issue === 'unsupported');
-  await assert.rejects(() => repo.listPermissions(access, scope, signal), (e) => e.issue === 'unsupported');
-  assert.equal(calls.length, 12);
+  await repo.deleteUser(access, scope, '41', signal);
+  assert.equal((await repo.assignUser(access, scope, assignment, signal)).staffId, '52');
+  assert.deepEqual(calls.at(-1).body, assignment);
+  assert.equal((await repo.createRole(access, scope, { role_name: role.role_name, parent_role_id: '2' }, signal)).parentRoleId, '2');
+  assert.equal((await repo.listRoles(access, scope, signal))[0].roleId, '88');
+  assert.equal((await repo.createPermission(access, scope, { permission_name: permission.permission_name }, signal)).permissionId, '89');
+  assert.equal((await repo.listPermissions(access, scope, signal))[0].permissionId, '89');
+  assert.equal((await repo.getOwnPermissions(access, scope, signal))[0].permissionName, 'view_medical_records');
+  assert.equal(calls.length, 19);
+  await assert.rejects(() => repo.deleteUser(access, scope, '99', signal), (e) => e.issue === 'server');
+  assert.equal(calls.length, 20);
 });
 
 test('BE error codes 3007/3011-3015/malformed preserve cache and 401 locks session', async () => {

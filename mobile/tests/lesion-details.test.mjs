@@ -434,10 +434,13 @@ test('F13 maps API errors (400/401/403/404-7010/500/malformed) without corruptin
   assert.deepEqual(h.invalidations, ['expired']);
 });
 
-test('F13 remote HTTP adapter sends exact contracts, never falls back to mock, and returns unsupported for wheal-characteristics', async () => {
+test('F13 remote HTTP adapter sends exact contracts, never falls back to mock, and loads wheal characteristics', async () => {
   const requests = [];
   const fakeFetch = async (url, init = {}) => {
     requests.push({ url, method: init.method ?? 'GET', body: init.body ? JSON.parse(init.body) : undefined });
+    if (url.includes('/api/v1/wheal-characteristics')) {
+      return Response.json({ code: '1000', data: [] });
+    }
     if (url.includes('/api/v1/lesion-details?exam_id=83')) {
       return new Response(JSON.stringify({
         code: '1000',
@@ -470,9 +473,10 @@ test('F13 remote HTTP adapter sends exact contracts, never falls back to mock, a
   const h = harness({ source: remote, mode: 'remote', env: 'https://api.example.invalid', owner: { accountId: '1', role: 'admin' } });
   await h.start(true);
 
+  await h.feature.openForExam('83', 'CAP');
   assert.equal(h.snap().list?.items.length, 1);
-  assert.equal(h.snap().catalogUnsupported, true);
-  assert.equal(h.snap().catalogIssue, 'unsupported');
+  assert.deepEqual(h.snap().catalog?.items, []);
+  assert.ok(requests.some((r) => r.method === 'GET' && r.url.endsWith('/api/v1/wheal-characteristics')));
 
   // 403 from BE does NOT fallback to mock
   const denied = await h.feature.addBulk('83', 'CAP', [{ viTriTonThuong: 'Tay' }]);
@@ -488,11 +492,17 @@ test('F13 remote HTTP adapter sends exact contracts, never falls back to mock, a
   assert.ok(requests.some((r) => r.method === 'PUT' && r.url.endsWith('/api/v1/lesion-details/1?loai_benh_an=CAP')));
   assert.ok(requests.some((r) => r.method === 'DELETE' && r.url.endsWith('/api/v1/lesion-details/1?loai_benh_an=CAP')));
 
-  // All 4 wheal-characteristics operations return unsupported on remote
-  await assert.rejects(() => remote.listWhealCharacteristics(), (e) => e instanceof LesionDetailsError && e.issue === 'unsupported');
-  await assert.rejects(() => remote.createWhealCharacteristic(h.access, { accountId: '1', role: 'admin', environment: '', source: 'remote' }, { ten_dac_diem: 'X' }), (e) => e instanceof LesionDetailsError && e.issue === 'unsupported');
-  await assert.rejects(() => remote.updateWhealCharacteristic(h.access, { accountId: '1', role: 'admin', environment: '', source: 'remote' }, '1', { ten_dac_diem: 'X' }), (e) => e instanceof LesionDetailsError && e.issue === 'unsupported');
-  await assert.rejects(() => remote.deleteWhealCharacteristic(), (e) => e instanceof LesionDetailsError && e.issue === 'unsupported');
+  const scope = { accountId: '1', role: 'admin', environment: 'https://api.example.invalid', source: 'remote' };
+  const signal = new AbortController().signal;
+  const body = { ten_dac_diem: 'X' };
+  await remote.createWhealCharacteristic(h.access, scope, body, signal);
+  await remote.updateWhealCharacteristic(h.access, scope, '1', body, signal);
+  await remote.deleteWhealCharacteristic(h.access, scope, '1', signal);
+  assert.deepEqual(requests.slice(-3).map(({ url, method, body }) => [new URL(url).pathname, method, body]), [
+    ['/api/v1/wheal-characteristics', 'POST', body],
+    ['/api/v1/wheal-characteristics/1', 'PUT', body],
+    ['/api/v1/wheal-characteristics/1', 'DELETE', undefined],
+  ]);
 });
 
 test('F13 admin CRUD on wheal-characteristics enforces 150-char limit and 409 when referenced', async () => {

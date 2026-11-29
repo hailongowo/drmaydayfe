@@ -74,25 +74,27 @@ export class RemoteLesionDetailsSource implements LesionDetailsSource {
     );
   }
 
-  listWhealCharacteristics() {
-    return Promise.reject(new LesionDetailsError('unsupported'));
+  listWhealCharacteristics(access: LesionDetailsAccess, _scope: LesionDetailsScope, signal: AbortSignal) {
+    return this.send(access, '/api/v1/wheal-characteristics', 'GET', signal);
   }
 
-  createWhealCharacteristic(_access: LesionDetailsAccess, _scope: LesionDetailsScope, _body: WhealCharacteristicWireBody) {
-    return Promise.reject(new LesionDetailsError('unsupported'));
+  createWhealCharacteristic(
+    access: LesionDetailsAccess, _scope: LesionDetailsScope, body: WhealCharacteristicWireBody, signal: AbortSignal,
+  ) {
+    return this.send(access, '/api/v1/wheal-characteristics', 'POST', signal, body);
   }
 
   updateWhealCharacteristic(
-    _access: LesionDetailsAccess,
-    _scope: LesionDetailsScope,
-    _id: string,
-    _body: WhealCharacteristicWireBody,
+    access: LesionDetailsAccess, _scope: LesionDetailsScope, id: string,
+    body: WhealCharacteristicWireBody, signal: AbortSignal,
   ) {
-    return Promise.reject(new LesionDetailsError('unsupported'));
+    return this.send(access, `/api/v1/wheal-characteristics/${encodeURIComponent(id)}`, 'PUT', signal, body);
   }
 
-  deleteWhealCharacteristic() {
-    return Promise.reject(new LesionDetailsError('unsupported'));
+  deleteWhealCharacteristic(
+    access: LesionDetailsAccess, _scope: LesionDetailsScope, id: string, signal: AbortSignal,
+  ) {
+    return this.send(access, `/api/v1/wheal-characteristics/${encodeURIComponent(id)}`, 'DELETE', signal);
   }
 
   private async send(

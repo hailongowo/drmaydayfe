@@ -1,0 +1,57 @@
+# Requires the dedicated DrMayDay QA APK with mock feature flags. Resets fixture state at start.
+appId: com.drmayday.mobile
+name: "F24 · admin-users-rbac"
+---
+- launchApp:
+    clearState: true
+- extendedWaitUntil:
+    visible:
+      text: "Quên mật khẩu"
+    timeout: 15000
+- runFlow:
+    file: "flows/sign-in.yaml"
+    env:
+      QA_PHONE: "0900000044"
+      QA_PASSWORD: "Demo-only-41"
+      QA_ROLE: "Quản trị viên"
+- runFlow:
+    when:
+      notVisible:
+        text: "Tài khoản và phân quyền"
+    commands:
+      - scrollUntilVisible:
+          element:
+            text: "Tài khoản và phân quyền"
+          direction: "DOWN"
+          timeout: 10000
+- tapOn:
+    text: "Tài khoản và phân quyền"
+- extendedWaitUntil:
+    visible:
+      text: "Danh sách tài khoản"
+    timeout: 12000
+- runFlow:
+    when:
+      notVisible:
+        text: "Chi tiết"
+    commands:
+      - scrollUntilVisible:
+          element:
+            text: "Chi tiết"
+          direction: "DOWN"
+          timeout: 10000
+- tapOn:
+    text: "Chi tiết"
+- extendedWaitUntil:
+    visible:
+      text: ".*(tài khoản|người dùng).*"
+    timeout: 12000
+- scrollUntilVisible:
+    element:
+      text: "Vai trò & Quyền"
+    direction: UP
+    timeout: 12000
+- tapOn:
+    text: "Vai trò & Quyền"
+- assertVisible:
+    text: "Phân quyền theo vai trò"

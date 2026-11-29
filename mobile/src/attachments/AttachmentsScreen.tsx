@@ -2,7 +2,7 @@ import { colors } from '../ui/theme';
 import { useScreenPanel } from '../ui/screenNavigation';
 import { useState, useSyncExternalStore } from 'react';
 import type { ComponentType, ReactNode } from 'react';
-import { ActivityIndicator, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Image, StyleSheet, Text, TextInput, View } from 'react-native';
 import {
   attachmentIssueMessages,
   attachmentPurposeLabels,
@@ -10,7 +10,9 @@ import {
   MAX_BATCH_FILES,
   researchAngleLabels,
   researchAngles,
+  validPositiveId,
 } from './contracts';
+import type { AttachmentPurpose } from './contracts';
 import type { AttachmentsFeature } from './state';
 
 type ActionProps = {
@@ -31,6 +33,12 @@ const batchStatusLabels = {
   uncertain: 'Chưa xác nhận',
 } as const;
 
+function attachmentDescription(description?: string) {
+  return description
+    ?.replace(/^(\[Góc chụp: [^(]+) \((?:toan_canh|trung_canh|can_canh)\)\]/u, '$1]')
+    .replace(/^(\[Góc chụp: [^\]]+\]) Ảnh (?:QA #\d+|minh họa QA)$/u, '$1');
+}
+
 export function AttachmentsScreen({
   feature,
   openLesionTracking,
@@ -48,18 +56,20 @@ export function AttachmentsScreen({
   const [optionInput, setOptionInput] = useState(state.optionValue);
 
   const busy = Boolean(state.busy);
+  const hasRecord = validPositiveId(state.recordId);
   useScreenPanel({ busy, dirty: state.batch.length > 0 && state.batch.some((item) => !item.attachmentId) });
   const writeBlocked = busy || !state.online;
   const hasQueued = state.batch.some((item) => item.status === 'queued');
   const hasFailed = state.batch.some((item) => item.status === 'failed');
+  const batchIssue = state.issue === 'validation' || state.issue === 'storage' ? state.issue : undefined;
   const linkedAttachmentIds = new Set(state.answerLinks.map((link) => link.attachmentId));
 
   return (
     <>
-      <Text accessibilityRole="header" style={styles.title}>Kho ảnh · QA</Text>
+      <Text accessibilityRole="header" style={styles.title}>Kho ảnh</Text>
 
       <View style={styles.row}>
-        <Action label="Tải lại" secondary disabled={busy || !state.online}
+        <Action label="Tải lại" secondary disabled={busy || !state.online || !hasRecord}
           onPress={() => void feature.refresh(true)} />
       </View>
 
@@ -67,7 +77,7 @@ export function AttachmentsScreen({
         <Text style={styles.sectionTitle}>Ngữ cảnh hồ sơ & câu trả lời</Text>
         {state.target?.label && <Text style={styles.meta}>{state.target.label}</Text>}
         <View style={styles.field}>
-          <Text style={styles.label}>Mã hồ sơ bệnh án (record_id)</Text>
+          <Text style={styles.label}>Mã hồ sơ bệnh án</Text>
           <TextInput
             accessibilityLabel="Mã hồ sơ bệnh án"
             keyboardType="number-pad"
@@ -78,7 +88,7 @@ export function AttachmentsScreen({
           />
         </View>
         <View style={styles.field}>
-          <Text style={styles.label}>Mã câu trả lời (answer_id, tùy chọn)</Text>
+          <Text style={styles.label}>Mã câu trả lời (tùy chọn)</Text>
           <TextInput
             accessibilityLabel="Mã câu trả lời"
             editable={!busy}
@@ -89,7 +99,7 @@ export function AttachmentsScreen({
           />
         </View>
         <View style={styles.field}>
-          <Text style={styles.label}>Giá trị lựa chọn (option_value)</Text>
+          <Text style={styles.label}>Giá trị lựa chọn</Text>
           <TextInput
             accessibilityLabel="Giá trị lựa chọn"
             editable={!busy}
@@ -100,7 +110,7 @@ export function AttachmentsScreen({
           />
         </View>
         <Action
-          label="Mở kho ảnh theo ngữ cảnh"
+          label="Mở kho ảnh của hồ sơ"
           secondary
           disabled={busy}
           onPress={() => void feature.selectRecord(recordInput.trim(), answerInput.trim(), optionInput.trim() || 'co')}
@@ -117,7 +127,7 @@ export function AttachmentsScreen({
         <Feedback>{`Tải lúc ${new Date(state.fetchedAt).toLocaleString('vi-VN')}`}</Feedback>
       )}
       {state.loading && <ActivityIndicator accessibilityLabel="Đang tải kho ảnh" color={colors.accent} />}
-      {state.issue && <Feedback error>{attachmentIssueMessages[state.issue]}</Feedback>}
+      {state.issue && !batchIssue && <Feedback error>{attachmentIssueMessages[state.issue]}</Feedback>}
       {state.notice && <Feedback>{state.notice}</Feedback>}
 
       {state.unconfirmed && (
@@ -137,22 +147,43 @@ export function AttachmentsScreen({
           {`Chọn & tải ảnh theo lô (tối đa ${MAX_BATCH_FILES} ảnh/lô)`}
         </Text>
         <Text style={styles.meta}>
-          Trục góc chụp nghiên cứu (Toàn/Trung/Cận cảnh) được tách biệt khỏi trục thời gian F20 (start/peak/normal).
-          Ảnh tạm lưu trong bộ nhớ riêng ứng dụng và tự xóa sau xác nhận hoặc khi đăng xuất.
+          Chọn góc chụp cho từng ảnh trước khi tải lên.
         </Text>
+        {!hasRecord && <Feedback>Nhập mã hồ sơ bệnh án để chọn và tải ảnh.</Feedback>}
         <View style={styles.row}>
-          <Action label="Chụp ảnh · QA" secondary disabled={busy}
+          <Action label="Chụp ảnh" secondary disabled={busy || !hasRecord}
             onPress={() => void feature.pickFiles('camera', 1)} />
-          <Action label="Chọn 3 ảnh · QA" secondary disabled={busy}
+          <Action label={feature.mode === 'mock' ? 'Chọn 3 ảnh' : 'Chọn ảnh từ thư viện'} secondary disabled={busy || !hasRecord}
             onPress={() => void feature.pickFiles('library', 3)} />
-          <Action label="Thử 11 ảnh (chặn)" secondary disabled={busy}
-            onPress={() => void feature.pickFiles('library', 11)} />
+          {feature.mode === 'mock' && <Action label="Thử 11 ảnh (chặn)" secondary disabled={busy || !hasRecord}
+            onPress={() => void feature.pickFiles('library', 11)} />}
         </View>
+        {batchIssue && <Feedback error>{attachmentIssueMessages[batchIssue]}</Feedback>}
 
+        <View style={styles.row}>
+          {hasQueued && (
+            <Action
+              label="Tải lô lên kho ảnh"
+              pending={state.busy === 'upload'}
+              disabled={writeBlocked}
+              onPress={() => void feature.uploadBatch(false)}
+            />
+          )}
+          {hasFailed && (
+            <Action
+              label="Tải lại tệp lỗi"
+              pending={state.busy === 'upload'}
+              disabled={writeBlocked}
+              onPress={() => void feature.uploadBatch(true)}
+            />
+          )}
+        </View>
         {state.batch.length > 0 && (
           <View style={styles.list}>
             {state.batch.map((item) => (
               <View key={item.localId} style={styles.item}>
+                {item.file.uri && item.tempUri && <Image source={{ uri: item.file.uri }}
+                  accessibilityLabel={item.file.fileName} style={{ width: 100, height: 100 }} />}
                 <Text style={styles.itemTitle}>{item.file.fileName}</Text>
                 <Text style={styles.meta}>
                   {`${item.file.sizeBytes} bytes · ${batchStatusLabels[item.status]}${item.attachmentId ? ` (#${item.attachmentId})` : ''}`}
@@ -199,24 +230,6 @@ export function AttachmentsScreen({
           </View>
         )}
 
-        <View style={styles.row}>
-          {hasQueued && (
-            <Action
-              label="Tải lô lên kho ảnh"
-              pending={state.busy === 'upload'}
-              disabled={writeBlocked}
-              onPress={() => void feature.uploadBatch(false)}
-            />
-          )}
-          {hasFailed && (
-            <Action
-              label="Tải lại tệp lỗi"
-              pending={state.busy === 'upload'}
-              disabled={writeBlocked}
-              onPress={() => void feature.uploadBatch(true)}
-            />
-          )}
-        </View>
       </View>
 
       {state.answerId && (
@@ -248,20 +261,20 @@ export function AttachmentsScreen({
       )}
 
       <View style={styles.card}>
-        <Text style={styles.sectionTitle}>{`Kho tệp hồ sơ #${state.recordId}`}</Text>
+        <Text style={styles.sectionTitle}>{hasRecord ? `Kho ảnh hồ sơ #${state.recordId}` : 'Kho ảnh hồ sơ'}</Text>
         {!state.loading && !state.online && !state.fetchedAt && !state.issue && (
           <Feedback>Chưa có dữ liệu trên thiết bị.</Feedback>
         )}
-        {!state.loading && state.attachments.length === 0 && (state.fetchedAt || state.online) && (
+        {hasRecord && !state.loading && state.attachments.length === 0 && (state.fetchedAt || state.online) && (
           <Feedback>Chưa có dữ liệu</Feedback>
         )}
         {state.attachments.map((item) => (
           <View key={item.attachmentId} style={styles.item}>
             <Text style={styles.itemTitle}>{`#${item.attachmentId} · ${item.tenTepGoc}`}</Text>
             <Text style={styles.meta}>
-              {`${item.dinhDangTep} · ${item.dungLuongByte} bytes · ${item.phanLoaiMucDich ?? 'Chưa phân loại'}`}
+              {`${item.dinhDangTep} · ${item.dungLuongByte} byte · ${attachmentPurposeLabels[item.phanLoaiMucDich as AttachmentPurpose] ?? item.phanLoaiMucDich ?? 'Chưa phân loại'}`}
             </Text>
-            {item.moTaTep && <Text style={styles.meta}>{item.moTaTep}</Text>}
+            {item.moTaTep && <Text style={styles.meta}>{attachmentDescription(item.moTaTep)}</Text>}
             <Text style={styles.meta}>{`Tạo lúc: ${new Date(item.thoiDiemTao).toLocaleString('vi-VN')}`}</Text>
             <View style={styles.row}>
               {state.answerId && !linkedAttachmentIds.has(item.attachmentId) && (
@@ -283,7 +296,7 @@ export function AttachmentsScreen({
               )}
               {openLesionTracking && (
                 <Action
-                  label="Dùng cho Nhật ký tổn thương (F20)"
+                  label="Dùng cho nhật ký tổn thương"
                   secondary
                   disabled={busy}
                   onPress={() => openLesionTracking(item.recordId, item.attachmentId)}

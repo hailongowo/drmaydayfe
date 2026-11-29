@@ -1,0 +1,76 @@
+# Requires the F06 remote APK, a synthetic doctor, and a synthetic patient.
+# Supply PHONE, PASSWORD, PATIENT_PHONE, FIRST_PERSON_ID, FIRST_USER_ID,
+# NEW_PATIENT_PHONE and NEW_PATIENT_NAME.
+appId: com.drmayday.mobile
+name: "F06 · Danh bạ bệnh nhân remote"
+tags:
+  - remote-qa
+---
+- launchApp:
+    clearState: true
+- extendedWaitUntil:
+    visible: "Quên mật khẩu"
+    timeout: 15000
+- runFlow:
+    file: flows/sign-in.yaml
+    env:
+      QA_PHONE: "${PHONE}"
+      QA_PASSWORD: "${PASSWORD}"
+      QA_ROLE: "Bác sĩ"
+- scrollUntilVisible:
+    element:
+      text: "Tìm bệnh nhân"
+    direction: DOWN
+- tapOn: "Tìm bệnh nhân"
+- tapOn: "Tên hoặc số điện thoại"
+- inputText: ${PATIENT_PHONE}
+- hideKeyboard
+- scrollUntilVisible:
+    element:
+      text: ".* · ${PATIENT_PHONE} · #${FIRST_USER_ID}"
+    direction: DOWN
+- tapOn: ".* · ${PATIENT_PHONE} · #${FIRST_USER_ID}"
+- extendedWaitUntil:
+    visible: "Đã xác minh để bàn giao hồ sơ · Mã người ${FIRST_PERSON_ID}"
+    timeout: 15000
+- tapOn: "Quay lại"
+- setAirplaneMode: "enabled"
+- extendedWaitUntil:
+    visible: "Đang xem bản đã lưu\\."
+    timeout: 15000
+- setAirplaneMode: "disabled"
+- scrollUntilVisible:
+    element:
+      text: "Tạo bệnh nhân"
+    direction: DOWN
+- tapOn: "Tạo bệnh nhân"
+- scrollUntilVisible:
+    element:
+      text: "Lưu bệnh nhân"
+    direction: DOWN
+- tapOn: "Lưu bệnh nhân"
+- scrollUntilVisible:
+    element:
+      text: "Kiểm tra họ tên, số điện thoại, mật khẩu và định dạng các trường tùy chọn\\."
+    direction: UP
+- scrollUntilVisible:
+    element:
+      text: "Họ và tên \\(bắt buộc\\)"
+    direction: DOWN
+- tapOn: "Họ và tên \\(bắt buộc\\)"
+- inputText: ${NEW_PATIENT_NAME}
+- tapOn: "Điện thoại \\(bắt buộc\\)"
+- inputText: ${NEW_PATIENT_PHONE}
+- tapOn: "Mật khẩu \\(bắt buộc\\)"
+- inputText: ${PASSWORD}
+- hideKeyboard
+- scrollUntilVisible:
+    element:
+      text: "Lưu bệnh nhân"
+    direction: DOWN
+- tapOn: "Lưu bệnh nhân"
+- scrollUntilVisible:
+    element:
+      text: "Đã tạo ${NEW_PATIENT_NAME} · #[0-9]+"
+    direction: UP
+- assertVisible: "Đã xác minh để bàn giao hồ sơ · Mã người [0-9]+"

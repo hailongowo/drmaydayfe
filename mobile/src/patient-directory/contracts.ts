@@ -1,5 +1,6 @@
 import { phonePattern } from '../auth/contracts.ts';
 import type { Reply } from '../auth/contracts.ts';
+import type { ProfileAccess } from '../profile/contracts.ts';
 
 export const genders = ['male', 'female', 'other'] as const;
 export type Gender = typeof genders[number];
@@ -14,21 +15,22 @@ export type Query = { keyword?: string; gender?: Gender; min_year?: number; max_
 export type Form = { full_name: string; phone: string; password: string; year: string; gender?: Gender } &
   Partial<Record<OptionalField, string>>;
 export type Create = Omit<Form, 'year'> & { year_of_birth?: number };
-export type Patient = { userId: number; name: string; phone: string; year?: number; gender?: Gender };
+export type Patient = { userId: number; personId?: number; name: string; phone: string; year?: number; gender?: Gender };
 export type Page = { rows: Patient[]; total: number };
-export type Handoff = { userId: number; personId: number; source: 'mock' };
+export type DirectoryMode = 'mock' | 'remote';
+export type Handoff = { userId: number; personId: number; source: DirectoryMode };
 export type Scope = { accountId: string; role: string; environment: string; source: string; canCreate: boolean };
 
 export interface DirectorySource {
-  list(scope: Scope, query: Query, signal: AbortSignal): Promise<Reply>;
-  create(scope: Scope, body: Create, signal: AbortSignal): Promise<Reply>;
-  verifiedPersonId(scope: Scope, userId: number): number | undefined;
+  list(scope: Scope, query: Query, signal: AbortSignal, access?: ProfileAccess): Promise<Reply>;
+  create(scope: Scope, body: Create, signal: AbortSignal, access?: ProfileAccess): Promise<Reply>;
+  verifiedPersonId?(scope: Scope, userId: number): number | undefined;
 }
 
 export const firstPage: Query = { page: 1, limit: 20 };
 export const freshness = 5 * 60 * 1000;
 export const retention = 24 * 60 * 60 * 1000;
-export const directoryEnabled = (auth: string, flag?: string) => auth === 'mock' && flag === '1';
+export const directoryEnabled = (auth: string, flag?: string) => auth === 'remote' || (auth === 'mock' && flag === '1');
 export const canSearch = (role: string) => role === 'bac_si';
 export const positive = (value: unknown): value is number =>
   typeof value === 'number' && Number.isSafeInteger(value) && value > 0;

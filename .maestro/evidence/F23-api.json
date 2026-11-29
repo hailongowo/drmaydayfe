@@ -1,0 +1,149 @@
+﻿{
+    "checks":  {
+                   "value":  [
+                                 {
+                                     "label":  "create patient fixture",
+                                     "status":  201,
+                                     "code":  "1001"
+                                 },
+                                 {
+                                     "label":  "patient login",
+                                     "status":  200,
+                                     "code":  "1000"
+                                 },
+                                 {
+                                     "label":  "anonymous department list denied",
+                                     "status":  401,
+                                     "code":  "3003"
+                                 },
+                                 {
+                                     "label":  "patient department mutation denied",
+                                     "status":  403,
+                                     "code":  "3102"
+                                 },
+                                 {
+                                     "label":  "admin login",
+                                     "status":  200,
+                                     "code":  "1000"
+                                 },
+                                 {
+                                     "label":  "create branch A",
+                                     "status":  201,
+                                     "code":  "1001"
+                                 },
+                                 {
+                                     "label":  "create branch B",
+                                     "status":  201,
+                                     "code":  "1001"
+                                 },
+                                 {
+                                     "label":  "create department A",
+                                     "status":  201,
+                                     "code":  "1001"
+                                 },
+                                 {
+                                     "label":  "duplicate department name in branch rejected",
+                                     "status":  409,
+                                     "code":  "2109"
+                                 },
+                                 {
+                                     "label":  "bad department name rejected",
+                                     "status":  400,
+                                     "code":  "2001"
+                                 },
+                                 {
+                                     "label":  "read department detail",
+                                     "status":  200,
+                                     "code":  "1000"
+                                 },
+                                 {
+                                     "label":  "department not found",
+                                     "status":  404,
+                                     "code":  "2108"
+                                 },
+                                 {
+                                     "label":  "branch-scoped department list",
+                                     "status":  200,
+                                     "code":  "1000"
+                                 },
+                                 {
+                                     "label":  "room cannot use department from another branch",
+                                     "status":  400,
+                                     "code":  "2111"
+                                 },
+                                 {
+                                     "label":  "create room under correct department",
+                                     "status":  201,
+                                     "code":  "1001"
+                                 },
+                                 {
+                                     "label":  "department-scoped room list",
+                                     "status":  200,
+                                     "code":  "1000"
+                                 },
+                                 {
+                                     "label":  "department with room cannot move branch",
+                                     "status":  400,
+                                     "code":  "2110"
+                                 },
+                                 {
+                                     "label":  "branch with departments cannot be deleted",
+                                     "status":  400,
+                                     "code":  "2102"
+                                 },
+                                 {
+                                     "label":  "lookup fixture person",
+                                     "status":  200,
+                                     "code":  "1000"
+                                 },
+                                 {
+                                     "label":  "cannot delete room with visit",
+                                     "status":  400,
+                                     "code":  "2105"
+                                 },
+                                 {
+                                     "label":  "delete department with room",
+                                     "status":  200,
+                                     "code":  "1000"
+                                 },
+                                 {
+                                     "label":  "detached room still exists",
+                                     "status":  200,
+                                     "code":  "1000"
+                                 },
+                                 {
+                                     "label":  "visit still protects detached room",
+                                     "status":  400,
+                                     "code":  "2105"
+                                 },
+                                 {
+                                     "label":  "delete detached room",
+                                     "status":  200,
+                                     "code":  "1000"
+                                 },
+                                 {
+                                     "label":  "create empty department",
+                                     "status":  201,
+                                     "code":  "1001"
+                                 },
+                                 {
+                                     "label":  "move empty department",
+                                     "status":  200,
+                                     "code":  "1000"
+                                 },
+                                 {
+                                     "label":  "delete empty department",
+                                     "status":  200,
+                                     "code":  "1000"
+                                 },
+                                 {
+                                     "label":  "delete now-empty branch",
+                                     "status":  200,
+                                     "code":  "1000"
+                                 }
+                             ],
+                   "Count":  28
+               },
+    "mode":  "Spring Boot + PostgreSQL synthetic clinic topology",
+    "feature":  "F23"
+}

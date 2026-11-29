@@ -3,6 +3,7 @@ package com.example.drmayday.features.auth.controller;
 import com.example.drmayday.common.dto.BaseResponse;
 import com.example.drmayday.features.security.JwtTokenProvider;
 
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
@@ -16,6 +17,7 @@ import java.util.Map;
  * ADMIN_CREATE_USER, and ADMIN_EDIT_USER with Postman, cURL, or an HTTP client without using the login API.
  */
 @RestController
+@ConditionalOnProperty(name = "app.auth.dev-token-enabled", havingValue = "true")
 @RequestMapping("/api/v1/auth")
 public class DevAuthController {
 

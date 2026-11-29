@@ -181,14 +181,14 @@ export function DiagnosesScreen({
   return (
     <>
       <Text accessibilityRole="header" style={styles.title}>
-        {state.source === 'mock' ? 'Chẩn đoán · QA' : 'Chẩn đoán chuyên môn'}
+        {state.source === 'mock' ? 'Chẩn đoán' : 'Chẩn đoán chuyên môn'}
       </Text>
 
       <View style={styles.card}>
         <Text style={styles.sectionTitle}>1. Chọn hồ sơ bệnh án</Text>
         {state.recordLabel && <Text style={styles.meta}>{state.recordLabel}</Text>}
         <Field
-          label="Mã hồ sơ (record_id)"
+          label="Mã hồ sơ"
           value={recordInput}
           onChange={setRecordInput}
           keyboardType="number-pad"
@@ -258,34 +258,28 @@ export function DiagnosesScreen({
 
       <View style={styles.card}>
         <Text style={styles.sectionTitle}>3. Gợi ý hỗ trợ quyết định (CDSS)</Text>
-        {state.source === 'remote' ? (
-          <Feedback>{issueMessages.unsupported}</Feedback>
-        ) : (
-          <>
-            <Field
-              label="Mã phiên khám (exam_id · QA)"
-              value={examInput}
-              onChange={setExamInput}
-              keyboardType="number-pad"
-              placeholder="Ví dụ: 82"
-              disabled={state.cdssReading}
-            />
-            <Action
-              label="Tải gợi ý CDSS · QA"
-              secondary
-              pending={state.cdssReading}
-              disabled={!state.online || state.cdssReading}
-              onPress={() => void feature.loadDecisionSupport(examInput)}
-            />
-            {state.cdssIssue && <Feedback error>{issueMessages[state.cdssIssue]}</Feedback>}
-            {state.decisionSupport && (
-              <View style={styles.summaryBox}>
-                <Text style={styles.meta}>Tham khảo CDSS · QA (không tự ghi đè kết luận bác sĩ)</Text>
-                <Text style={styles.summaryLine}>{`Phiên #${state.decisionSupport.examId} · Trạng thái: ${state.decisionSupport.status}`}</Text>
-                <Text style={styles.summaryLine}>{`Gợi ý phân nhóm CSU: ${state.decisionSupport.phanNhomCsu}`}</Text>
-              </View>
-            )}
-          </>
+        <Field
+          label="Mã phiên khám"
+          value={examInput}
+          onChange={setExamInput}
+          keyboardType="number-pad"
+          placeholder="Ví dụ: 82"
+          disabled={state.cdssReading}
+        />
+        <Action
+          label="Tải thông tin phiên"
+          secondary
+          pending={state.cdssReading}
+          disabled={!state.online || state.cdssReading}
+          onPress={() => void feature.loadDecisionSupport(examInput)}
+        />
+        {state.cdssIssue && <Feedback error>{issueMessages[state.cdssIssue]}</Feedback>}
+        {state.decisionSupport && (
+          <View style={styles.summaryBox}>
+            <Text style={styles.meta}>Phân nhóm đã ghi nhận</Text>
+            <Text style={styles.summaryLine}>{`Phiên #${state.decisionSupport.examId} · Trạng thái: ${state.decisionSupport.status}`}</Text>
+            <Text style={styles.summaryLine}>{`Phân nhóm CSU: ${state.decisionSupport.phanNhomCsu}`}</Text>
+          </View>
         )}
       </View>
 
@@ -325,6 +319,8 @@ export function DiagnosesScreen({
                 onToggle={() => setChronicForm((p) => ({ ...p, mayDayCholinergic: !p.mayDayCholinergic }))} />
               <ToggleRow label="Mày đay do lạnh" value={chronicForm.mayDayDoLanh} disabled={busy}
                 onToggle={() => setChronicForm((p) => ({ ...p, mayDayDoLanh: !p.mayDayDoLanh }))} />
+              <ToggleRow label="Mày đay do nóng" value={chronicForm.mayDayDoNong} disabled={busy}
+                onToggle={() => setChronicForm((p) => ({ ...p, mayDayDoNong: !p.mayDayDoNong }))} />
 
               <Text style={styles.label}>— Nhóm khác</Text>
               <ToggleRow label="Mày đay adrenergic" value={chronicForm.mayDayAdrenergic} disabled={busy}

@@ -1,0 +1,61 @@
+# Requires the dedicated DrMayDay QA APK with mock feature flags. Resets fixture state at start.
+appId: com.drmayday.mobile
+name: "F12 · diagnoses"
+---
+- launchApp:
+    clearState: true
+- extendedWaitUntil:
+    visible:
+      text: "Quên mật khẩu"
+    timeout: 15000
+- runFlow:
+    file: "flows/sign-in.yaml"
+    env:
+      QA_PHONE: "0900000042"
+      QA_PASSWORD: "Demo-only-41"
+      QA_ROLE: "Bác sĩ"
+- runFlow:
+    when:
+      notVisible:
+        text: "Chẩn đoán"
+    commands:
+      - scrollUntilVisible:
+          element:
+            text: "Chẩn đoán"
+          direction: "DOWN"
+          timeout: 10000
+- tapOn:
+    text: "Chẩn đoán"
+- extendedWaitUntil:
+    visible:
+      text: "Tải hồ sơ"
+    timeout: 12000
+- tapOn:
+    text: "Tải hồ sơ"
+- extendedWaitUntil:
+    visible:
+      text: ".*(Chẩn đoán|A0).*"
+    timeout: 12000
+- scrollUntilVisible:
+    element:
+      text: "Mày đay cảm ứng mạn tính \\(CIndU\\)"
+    direction: DOWN
+    timeout: 12000
+- tapOn:
+    text: "Mày đay cảm ứng mạn tính \\(CIndU\\)"
+- runFlow:
+    when:
+      notVisible:
+        text: ".*Mày đay cảm ứng khác \\(ghi rõ, gồm mày đay do nóng\\)"
+    commands:
+      - scrollUntilVisible:
+          element:
+            text: ".*Mày đay cảm ứng khác \\(ghi rõ, gồm mày đay do nóng\\)"
+          direction: "DOWN"
+          timeout: 10000
+- tapOn:
+    text: ".*Mày đay cảm ứng khác \\(ghi rõ, gồm mày đay do nóng\\)"
+- extendedWaitUntil:
+    visible:
+      text: "Mô tả mày đay cảm ứng khác \\(bắt buộc\\)"
+    timeout: 12000

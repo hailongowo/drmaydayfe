@@ -1,6 +1,6 @@
 # Hướng dẫn Cài đặt, Chạy và Kiểm thử DrMayDay (IT4788)
 
-Tài liệu này hướng dẫn chi tiết cách khởi chạy **Backend (Docker)**, cấu hình **Mobile (Expo / React Native)** ở cả hai chế độ **QA Mock (đủ 24/24 tính năng)** và **Remote (Backend thật)**, chạy trên **Android Emulator / iOS Simulator / điện thoại thật**, cũng như chạy **kiểm thử tự động (305 test)** và **kiểm thử thủ công theo 7 tiêu chí nghiệm thu**.
+Tài liệu hướng dẫn cấu hình backend và ứng dụng DrMayDay trên Android, iOS, máy ảo và điện thoại thật, cùng các bước kiểm thử.
 
 > **Lưu ý cho Windows PowerShell:** Nếu máy chặn thực thi script `.ps1`, thay `npm` bằng `npm.cmd` và `npx` bằng `npx.cmd`.
 
@@ -86,62 +86,19 @@ cd mobile
 npm.cmd install
 ```
 
-### 3.2. Chọn chế độ cấu hình trong `mobile/.env`
+### 3.2. Cấu hình backend cho ứng dụng
 
-Tạo file `mobile/.env` (copy từ [`mobile/.env.example`](mobile/.env.example)).
-
-> **Quan trọng:** Mỗi khi thay đổi nội dung `mobile/.env`, **bắt buộc** khởi động lại Metro với cờ xóa cache (`npx.cmd expo start -c`) vì Expo inline các biến `EXPO_PUBLIC_*` vào bundle.
-
-#### Phương án A · Chế độ QA Mock đầy đủ (24/24 tính năng, không cần Backend)
-
-Phù hợp để test toàn bộ luồng UI/UX, cả các tính năng backend chưa có API (`[MISSING]`), kiểm thử kịch bản lỗi (`slow`, `offline-before`, `offline-after`, ...):
+Tạo `mobile/.env` từ [mẫu cấu hình](mobile/.env.example) và đặt một địa chỉ backend cho ứng dụng.
 
 ```env
 EXPO_PUBLIC_API_ORIGIN=https://api.example.invalid
-EXPO_PUBLIC_AUTH_SOURCE=mock
-
-# Bật toàn bộ tính năng QA opt-in (F02 signup, F04–F06, F08, F14–F16, F19–F22)
-EXPO_PUBLIC_RECOVERY_QA=1
-EXPO_PUBLIC_TRIAGE_QA=1
-EXPO_PUBLIC_PATIENT_INTAKE_QA=1
-EXPO_PUBLIC_PATIENT_DIRECTORY_QA=1
-EXPO_PUBLIC_ENCOUNTERS_QA=1
-EXPO_PUBLIC_PROVOCATION_TESTS_QA=1
-EXPO_PUBLIC_DAILY_SCORES_QA=1
-EXPO_PUBLIC_ACTIVITY_PROMS_QA=1
-EXPO_PUBLIC_ATTACHMENTS_QA=1
-EXPO_PUBLIC_LESION_TRACKING_QA=1
-EXPO_PUBLIC_NOTIFICATIONS_QA=1
-EXPO_PUBLIC_DYNAMIC_FORMS_QA=1
-
-# Các tính năng kế thừa EXPO_PUBLIC_AUTH_SOURCE (F03, F07, F09–F13, F17–F18, F23–F24) tự động dùng mock.
 ```
 
-**Danh sách tài khoản QA Mock** (mật khẩu chung: **`Demo-only-41`**, mã OTP mô phỏng F02: **`012345`**):
+Thay địa chỉ ví dụ bằng địa chỉ HTTPS của môi trường triển khai. Khi phát triển với Docker cục bộ, có thể dùng `http://10.0.2.2:8080` trên Android Emulator hoặc `http://127.0.0.1:8080` khi dùng `adb reverse`. Bản phát hành yêu cầu HTTPS.
 
-| Số điện thoại | Vai trò | Mã tài khoản (`accountId`) | Ghi chú test |
-|---|---|---|---|
-| `0900000041` | Bệnh nhân (`benh_nhan`) | `41` (`personId: 1041`) | Chính chủ hồ sơ `63`, có thông báo F21 (`81`/`82`/`83`) |
-| `0900000042` | Bác sĩ (`bac_si`) | `42` (`personId: 1042`) | Bác sĩ được phân công trên hồ sơ mẫu |
-| `0900000043` | Điều dưỡng (`dieu_duong`) | `43` | Kiểm tra phân quyền chặn trên F05–F20, F22, F24 |
-| `0900000044` | Quản trị viên (`admin`) | `44` | Toàn quyền quản trị F07, F13, F14, F18, F22, F23, F24 |
-| `0900000045` | Bệnh nhân khác (`benh_nhan`) | `45` (`personId: 1045`) | Có dữ liệu HIS mô phỏng (F03), dùng test chặn IDOR `403/3106` |
+Khởi động lại Metro với `npx.cmd expo start -c` sau khi đổi biến môi trường. Tất cả tính năng dùng địa chỉ backend này.
 
-#### Phương án B · Chế độ Remote (kết nối Backend Docker thật)
-
-```env
-# Chọn ĐÚNG 1 trong các dòng EXPO_PUBLIC_API_ORIGIN dưới đây theo thiết bị bạn chạy:
-# 1) Android Emulator (AVD):
-EXPO_PUBLIC_API_ORIGIN=http://10.0.2.2:8080
-# 2) iOS Simulator (macOS) hoặc Android Emulator/máy thật đã chạy `adb reverse tcp:8080 tcp:8080`:
-# EXPO_PUBLIC_API_ORIGIN=http://127.0.0.1:8080
-# 3) Điện thoại thật (iPhone/Android) cùng Wi-Fi LAN với máy tính (thay bằng IPv4 thật từ `ipconfig`):
-# EXPO_PUBLIC_API_ORIGIN=http://192.168.1.100:8080
-
-EXPO_PUBLIC_AUTH_SOURCE=remote
-```
-
-> Ở chế độ `remote`, các tính năng phụ thuộc API `[MISSING]` sẽ tự động tắt hoặc trả `unsupported` (0 HTTP call) và **không bao giờ fallback sang mock** khi backend trả lỗi.
+Dữ liệu mẫu chỉ dành cho kiểm thử nội bộ. Đặt `EXPO_PUBLIC_INTERNAL_FIXTURES=1` nếu cần mở fixture trong Metro ở chế độ phát triển. APK release luôn dùng backend, kể cả khi biến này được đặt.
 
 ---
 
@@ -236,15 +193,9 @@ node --test --test-concurrency=2 tests/*.test.mjs
 ```powershell
 cd mobile
 
-# Export bản QA Mock
-$env:EXPO_PUBLIC_AUTH_SOURCE="mock"
+# Thay bằng địa chỉ HTTPS của môi trường triển khai
 $env:EXPO_PUBLIC_API_ORIGIN="https://api.example.invalid"
-npx.cmd expo export --clear --platform ios --platform android --output-dir dist/check-qa
-
-# Export bản Remote
-$env:EXPO_PUBLIC_AUTH_SOURCE="remote"
-$env:EXPO_PUBLIC_API_ORIGIN="http://127.0.0.1:8080"
-npx.cmd expo export --clear --platform ios --platform android --output-dir dist/check-remote
+npx.cmd expo export --clear --platform ios --platform android --output-dir dist/check-release
 ```
 
 ### 5.3. Chạy Test của Backend (nếu cần)
@@ -260,7 +211,7 @@ cd backend
 
 ### 6.1. Kích hoạt kịch bản lỗi / mạng chậm (Mock Scenarios)
 
-Trong `mobile/.env` (chế độ `mock`), bạn có thể đặt biến `EXPO_PUBLIC_<FEATURE>_MOCK_SCENARIO` để test từng kịch bản cụ thể (ví dụ `EXPO_PUBLIC_AUTH_MOCK_SCENARIO`, `EXPO_PUBLIC_LABS_MOCK_SCENARIO`, `EXPO_PUBLIC_PRESCRIPTIONS_MOCK_SCENARIO`, ...):
+Khi chạy Metro với `EXPO_PUBLIC_INTERNAL_FIXTURES=1`, bạn có thể đặt biến `EXPO_PUBLIC_<FEATURE>_MOCK_SCENARIO` để test từng kịch bản cụ thể (ví dụ `EXPO_PUBLIC_AUTH_MOCK_SCENARIO`, `EXPO_PUBLIC_LABS_MOCK_SCENARIO`, `EXPO_PUBLIC_PRESCRIPTIONS_MOCK_SCENARIO`, ...):
 
 | Giá trị scenario | Hành vi mô phỏng | Dùng để test |
 |---|---|---|
@@ -295,7 +246,7 @@ Trong `mobile/.env` (chế độ `mock`), bạn có thể đặt biến `EXPO_PU
 4. **TC5 (Logout offline):** Đang xem dữ liệu y tế (F03, F07, F17, F18, F24...) → bật **Chế độ máy bay** → vào Cài đặt bấm **Đăng xuất** → tắt hẳn app (force-quit) và mở lại, thử bấm Back / mở deep link `drmayday://...` / bấm thông báo cũ → bắt buộc chỉ vào màn đăng nhập/công khai, không lộ cache cũ.
 5. **TC6 (Cache offline):** Mở hồ sơ/đơn thuốc/xét nghiệm/chi nhánh khi có mạng → bật **Chế độ máy bay** → khởi động lại app trong phiên còn hạn → xem được đúng bản đã lưu kèm mốc giờ tải cuối và nhãn ngoại tuyến.
 6. **TC7 (Push notification):**
-   - Trong bản QA (`EXPO_PUBLIC_NOTIFICATIONS_QA=1`), mở **Hộp thư thông báo (F21)** để test mở thẳng đích phiên khám (`appointment` → `81`), xét nghiệm (`lab_result` → `82`), đơn thuốc (`prescription` → `83`) và test chặn tài khoản khác chủ.
+   - Khi bật fixture nội bộ trong Metro, mở **Hộp thư thông báo (F21)** để test mở thẳng đích phiên khám (`appointment` → `81`), xét nghiệm (`lab_result` → `82`), đơn thuốc (`prescription` → `83`) và test chặn tài khoản khác chủ.
    - Push thật qua FCM/APNs yêu cầu chứng thư và dịch vụ đẩy phía backend.
 
 ---
@@ -305,4 +256,4 @@ Trong `mobile/.env` (chế độ `mock`), bạn có thể đặt biến `EXPO_PU
 - **Đổi `.env` nhưng app vẫn chạy chế độ cũ:** Tắt Metro, chạy lại `npx.cmd expo start -c` (cờ `-c` xóa cache Metro).
 - **Android Emulator không kết nối được `127.0.0.1:8080`:** Dùng `http://10.0.2.2:8080` hoặc chạy `adb reverse tcp:8080 tcp:8080`.
 - **Docker báo lỗi trùng cổng `5433` hoặc `8080`:** Đổi `DB_HOST_PORT` / `APP_HOST_PORT` trong `backend/.env` rồi chạy lại `docker compose up -d`.
-- **Lỗi `403` khi gọi một số API Remote trên Backend thật:** Một số controller backend hiện có chênh lệch quyền/định danh đã được ghi nhận rõ trong [`CHECKPOINTS.md`](CHECKPOINTS.md) (ví dụ: `VitalSignsController`/`ExamFindingsController`/`LesionDetailsController` dùng role tiếng Anh `DOCTOR`/`PATIENT` thay vì `BAC_SI`/`BENH_NHAN`, hoặc `checkPatientAccess` so `patient_id` với `account_id` thay vì `person_id`). App không tự ý vượt quyền hay fallback sang mock; khi kiểm thử các luồng này trước khi backend sửa, dùng chế độ **QA Mock**.
+- **Lỗi `403` khi gọi một số API Remote trên Backend thật:** Một số controller backend hiện có chênh lệch quyền/định danh đã được ghi nhận rõ trong [`CHECKPOINTS.md`](CHECKPOINTS.md) (ví dụ: `VitalSignsController`/`ExamFindingsController`/`LesionDetailsController` dùng role tiếng Anh `DOCTOR`/`PATIENT` thay vì `BAC_SI`/`BENH_NHAN`, hoặc `checkPatientAccess` so `patient_id` với `account_id` thay vì `person_id`). App không tự ý vượt quyền hay fallback sang mock; khi kiểm thử các luồng này trước khi backend sửa, dùng adapter fixture trong kiểm thử nội bộ.

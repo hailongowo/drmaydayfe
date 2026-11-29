@@ -1,0 +1,132 @@
+﻿[
+  {
+    "label": "create fixture bac_si",
+    "status": 201,
+    "code": "1001"
+  },
+  {
+    "label": "authenticate bac_si",
+    "status": 200,
+    "code": "1000"
+  },
+  {
+    "label": "create fixture le_tan",
+    "status": 201,
+    "code": "1001"
+  },
+  {
+    "label": "authenticate le_tan",
+    "status": 200,
+    "code": "1000"
+  },
+  {
+    "label": "create fixture benh_nhan",
+    "status": 201,
+    "code": "1001"
+  },
+  {
+    "label": "authenticate benh_nhan",
+    "status": 200,
+    "code": "1000"
+  },
+  {
+    "label": "anonymous lookup denied",
+    "status": 401,
+    "code": "3003"
+  },
+  {
+    "label": "patient lookup denied",
+    "status": 403,
+    "code": "3102"
+  },
+  {
+    "label": "patient create denied",
+    "status": 403,
+    "code": "3102"
+  },
+  {
+    "label": "reception lookup denied",
+    "status": 403,
+    "code": "3102"
+  },
+  {
+    "label": "doctor creates complete patient",
+    "status": 201,
+    "code": "1001"
+  },
+  {
+    "label": "created patient signs in",
+    "status": 200,
+    "code": "1000"
+  },
+  {
+    "label": "reception creates patient",
+    "status": 201,
+    "code": "1001"
+  },
+  {
+    "label": "accent-insensitive page 1",
+    "status": 200,
+    "code": "1000"
+  },
+  {
+    "label": "accent-insensitive page 2",
+    "status": 200,
+    "code": "1000"
+  },
+  {
+    "label": "accent-insensitive page 3",
+    "status": 200,
+    "code": "1000"
+  },
+  {
+    "label": "one year boundary matches exactly",
+    "status": 200,
+    "code": "1000"
+  },
+  {
+    "label": "search with phone fragment and gender",
+    "status": 200,
+    "code": "1000"
+  },
+  {
+    "label": "reverse years rejected",
+    "status": 400,
+    "code": "2003"
+  },
+  {
+    "label": "invalid page rejected",
+    "status": 400,
+    "code": "2003"
+  },
+  {
+    "label": "invalid limit rejected",
+    "status": 400,
+    "code": "2003"
+  },
+  {
+    "label": "invalid gender rejected",
+    "status": 400,
+    "code": "2003"
+  },
+  {
+    "label": "required fields enforced",
+    "status": 400,
+    "code": "2001"
+  },
+  {
+    "label": "fractional year rejected",
+    "status": 400,
+    "code": "2002"
+  },
+  {
+    "label": "invalid occupation rejected before insert",
+    "status": 400,
+    "code": "2003"
+  },
+  {
+    "label": "duplicate phone rejected",
+    "status": 409,
+    "code": "3006"
+  }
+]

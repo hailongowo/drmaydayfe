@@ -272,7 +272,8 @@ export function lesionTrackingEnabled(
   attachmentsAvailable: boolean,
   qaFlag?: string,
 ): boolean {
-  return authSource === 'mock' && medicalRecordsMode === 'mock' && attachmentsAvailable && qaFlag === '1';
+  if (authSource === 'remote') return medicalRecordsMode === 'remote' && attachmentsAvailable;
+  return medicalRecordsMode === 'mock' && attachmentsAvailable && qaFlag === '1';
 }
 
 export function canViewLesionTracking(role: string): boolean {

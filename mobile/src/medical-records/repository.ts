@@ -244,7 +244,7 @@ export class MedicalRecordsRepository {
   }
 
   async classifyQuestions(access: MedicalRecordsAccess, scope: MedicalRecordsScope, signal: AbortSignal): Promise<ClassifyQuestion[]> {
-    if (!canClassifyRecord(scope.role, scope.source)) throw new MedicalRecordError(scope.source === 'remote' ? 'unsupported' : 'forbidden');
+    if (!canClassifyRecord(scope.role)) throw new MedicalRecordError('forbidden');
     const body = envelope(await this.source.classifyQuestions(access, scope, signal), 200, '1000');
     if (!Array.isArray(body.data)) throw new MedicalRecordError('data');
     return body.data.map((item) => {
@@ -268,7 +268,7 @@ export class MedicalRecordsRepository {
     answers: ClassifyAnswer[],
     signal: AbortSignal,
   ): Promise<ClassifyResult> {
-    if (!canClassifyRecord(scope.role, scope.source)) throw new MedicalRecordError(scope.source === 'remote' ? 'unsupported' : 'forbidden');
+    if (!canClassifyRecord(scope.role)) throw new MedicalRecordError('forbidden');
     if (!answers.length) throw new MedicalRecordError('validation');
     const body = envelope(await this.source.classify(access, scope, answers, signal), 200, '1000');
     if (!isObject(body.data) || typeof body.data.template_id !== 'string' || typeof body.data.template_name !== 'string') {
@@ -279,24 +279,23 @@ export class MedicalRecordsRepository {
 
   async summary(access: MedicalRecordsAccess, scope: MedicalRecordsScope, recordId: string, signal: AbortSignal): Promise<RecordSummary> {
     if (!canViewMedicalRecords(scope.role)) throw new MedicalRecordError('forbidden');
-    if (scope.source === 'remote') throw new MedicalRecordError('unsupported');
     parseSafeIntId(recordId);
     const body = envelope(await this.source.summary(access, scope, recordId.trim(), signal), 200, '1000');
     if (!isObject(body.data) || typeof body.data.status !== 'string' ||
-        typeof body.data.patient_name !== 'string' || typeof body.data.created_at !== 'string') {
+        typeof body.data.patient_name !== 'string' ||
+        (body.data.created_at != null && typeof body.data.created_at !== 'string')) {
       throw new MedicalRecordError('data');
     }
     return {
       medicalRecordId: normalizeId(body.data.medical_record_id),
       status: body.data.status,
       patientName: body.data.patient_name,
-      createdAt: body.data.created_at,
+      ...(typeof body.data.created_at === 'string' && { createdAt: body.data.created_at }),
     };
   }
 
   async accept(access: MedicalRecordsAccess, scope: MedicalRecordsScope, recordId: string, signal: AbortSignal): Promise<AcceptResult> {
-    if (scope.source === 'remote') throw new MedicalRecordError('unsupported');
-    if (!canAcceptRecord(scope.role, scope.source)) throw new MedicalRecordError('forbidden');
+    if (!canAcceptRecord(scope.role)) throw new MedicalRecordError('forbidden');
     parseSafeIntId(recordId);
     const body = envelope(await this.source.accept(access, scope, recordId.trim(), signal), 200, '1000', 'accept');
     if (!isObject(body.data) || !isRecordStatus(body.data.trang_thai)) throw new MedicalRecordError('data');
@@ -314,8 +313,7 @@ export class MedicalRecordsRepository {
     instructions: string,
     signal: AbortSignal,
   ): Promise<CompletionResult> {
-    if (scope.source === 'remote') throw new MedicalRecordError('unsupported');
-    if (!canCompleteRecord(scope.role, scope.source)) throw new MedicalRecordError('forbidden');
+    if (!canCompleteRecord(scope.role)) throw new MedicalRecordError('forbidden');
     parseSafeIntId(recordId);
     const trimmed = instructions.trim();
     if (!trimmed) throw new MedicalRecordError('validation');

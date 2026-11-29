@@ -1,0 +1,64 @@
+# Requires the dedicated DrMayDay QA APK with mock feature flags. Resets fixture state at start.
+appId: com.drmayday.mobile
+name: "F15 · daily-scores"
+---
+- launchApp:
+    clearState: true
+- extendedWaitUntil:
+    visible:
+      text: "Quên mật khẩu"
+    timeout: 15000
+- runFlow:
+    file: "flows/sign-in.yaml"
+    env:
+      QA_PHONE: "0900000041"
+      QA_PASSWORD: "Demo-only-41"
+      QA_ROLE: "Bệnh nhân"
+- runFlow:
+    when:
+      notVisible:
+        text: "Nhật ký điểm"
+    commands:
+      - scrollUntilVisible:
+          element:
+            text: "Nhật ký điểm"
+          direction: "DOWN"
+          timeout: 10000
+- tapOn:
+    text: "Nhật ký điểm"
+- extendedWaitUntil:
+    visible:
+      text: "Bắt đầu chu kỳ 7 ngày"
+    timeout: 12000
+- runFlow:
+    when:
+      notVisible:
+        text: "Bắt đầu chu kỳ 7 ngày"
+    commands:
+      - scrollUntilVisible:
+          element:
+            text: "Bắt đầu chu kỳ 7 ngày"
+          direction: "DOWN"
+          timeout: 10000
+- tapOn:
+    text: "Bắt đầu chu kỳ 7 ngày"
+- extendedWaitUntil:
+    visible:
+      text: "Chu kỳ.*"
+    timeout: 12000
+- runFlow:
+    when:
+      notVisible:
+        text: "Ghi UAS hôm nay"
+    commands:
+      - scrollUntilVisible:
+          element:
+            text: "Ghi UAS hôm nay"
+          direction: "DOWN"
+          timeout: 10000
+- tapOn:
+    text: "Ghi UAS hôm nay"
+- extendedWaitUntil:
+    visible:
+      text: ".*(ngứa|sẩn phù).*"
+    timeout: 12000

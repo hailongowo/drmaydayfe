@@ -1,0 +1,127 @@
+# Requires the remote QA APK, the F24 migration, and a disposable admin and clinic.
+# Supply PHONE, PASSWORD, STAFF_PHONE, STAFF_NAME, STAFF_ROLE_ID, BRANCH_ID,
+# BRANCH_NAME, DEPARTMENT_NAME, ROOM_NAME and NEW_ROLE.
+appId: com.drmayday.mobile
+name: "F24 · Quản trị với backend QA"
+tags:
+  - remote-qa
+---
+- launchApp:
+    clearState: true
+- extendedWaitUntil:
+    visible: "Quên mật khẩu"
+    timeout: 15000
+- runFlow:
+    file: flows/sign-in.yaml
+    env:
+      QA_PHONE: "${PHONE}"
+      QA_PASSWORD: "${PASSWORD}"
+      QA_ROLE: "Quản trị viên"
+- scrollUntilVisible:
+    element:
+      text: "Tài khoản và phân quyền"
+    direction: DOWN
+- tapOn: "Tài khoản và phân quyền"
+- extendedWaitUntil:
+    visible: "Danh sách tài khoản"
+    timeout: 15000
+- tapOn: "Tạo tài khoản"
+- scrollUntilVisible:
+    element:
+      text: "Họ tên người"
+    direction: DOWN
+- tapOn: "Họ tên người"
+- inputText: ${STAFF_NAME}
+- tapOn: "Số điện thoại người"
+- inputText: ${STAFF_PHONE}
+- hideKeyboard
+- scrollUntilVisible:
+    element:
+      text: "1\\. Tạo người"
+    direction: DOWN
+- tapOn: "1\\. Tạo người"
+- extendedWaitUntil:
+    visible: "Đã tạo người #[0-9]+"
+    timeout: 15000
+- scrollUntilVisible:
+    element:
+      text: "bac_si \\(#${STAFF_ROLE_ID}\\)"
+    direction: DOWN
+- tapOn: "bac_si \\(#${STAFF_ROLE_ID}\\)"
+- scrollUntilVisible:
+    element:
+      text: "Tên đăng nhập"
+    direction: DOWN
+- tapOn: "Tên đăng nhập"
+- inputText: ${STAFF_PHONE}
+- tapOn: "Mật khẩu tài khoản mới"
+- inputText: ${PASSWORD}
+- hideKeyboard
+- scrollUntilVisible:
+    element:
+      text: "2\\. Tạo tài khoản"
+    direction: DOWN
+- tapOn: "2\\. Tạo tài khoản"
+- extendedWaitUntil:
+    visible: "Đã tạo tài khoản #[0-9]+"
+    timeout: 15000
+- scrollUntilVisible:
+    element:
+      text: "Nhân viên"
+    direction: DOWN
+- tapOn: "Nhân viên"
+- scrollUntilVisible:
+    element:
+      text: "${BRANCH_NAME} \\(#${BRANCH_ID}\\)"
+    direction: DOWN
+- tapOn: "${BRANCH_NAME} \\(#${BRANCH_ID}\\)"
+- scrollUntilVisible:
+    element:
+      text: "3\\. Tạo hồ sơ nhân viên"
+    direction: DOWN
+- tapOn: "3\\. Tạo hồ sơ nhân viên"
+- scrollUntilVisible:
+    element:
+      text: "${BRANCH_NAME}"
+    direction: DOWN
+- tapOn: "${BRANCH_NAME}"
+- scrollUntilVisible:
+    element:
+      text: "${DEPARTMENT_NAME}"
+    direction: DOWN
+- tapOn: "${DEPARTMENT_NAME}"
+- scrollUntilVisible:
+    element:
+      text: "${ROOM_NAME}"
+    direction: DOWN
+- tapOn: "${ROOM_NAME}"
+- scrollUntilVisible:
+    element:
+      text: "4\\. Phân công nhân sự"
+    direction: DOWN
+- tapOn: "4\\. Phân công nhân sự"
+- scrollUntilVisible:
+    element:
+      text: "Đã điều chuyển/phân công tài khoản .*"
+    direction: UP
+- scrollUntilVisible:
+    element:
+      text: "Vai trò & Quyền"
+    direction: DOWN
+- tapOn: "Vai trò & Quyền"
+- scrollUntilVisible:
+    element:
+      text: "Tên vai trò"
+    direction: DOWN
+- tapOn: "Tên vai trò"
+- inputText: ${NEW_ROLE}
+- hideKeyboard
+- scrollUntilVisible:
+    element:
+      text: "Tạo vai trò"
+    direction: DOWN
+- tapOn: "Tạo vai trò"
+- scrollUntilVisible:
+    element:
+      text: "${NEW_ROLE} \\(#[0-9]+\\)"
+    direction: UP

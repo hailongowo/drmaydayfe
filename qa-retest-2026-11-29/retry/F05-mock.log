@@ -1,0 +1,25 @@
+maestro --device emulator-5554 test .maestro/patient-intake.yaml
+Running on Pixel_8
+ > Flow F05 · patient-intake
+Launch app "com.drmayday.mobile" with clear state... COMPLETED
+Assert that "Quên mật khẩu" is visible... COMPLETED
+Run flows/sign-in.yaml...
+  Tap on "Số điện thoại", focused... COMPLETED
+  Input text ${QA_PHONE}... COMPLETED
+  Tap on "Mật khẩu", Below "Số điện thoại"... COMPLETED
+  Input text ${QA_PASSWORD}... COMPLETED
+  Tap on "Đăng nhập", Below "Mật khẩu"... COMPLETED
+  Assert that "${QA_ROLE}" is visible... COMPLETED
+Run flows/sign-in.yaml... COMPLETED
+Run flow when "Khai hồ sơ bệnh án · QA" is not visible...
+Run flow when "Khai hồ sơ bệnh án · QA" is not visible... SKIPPED
+Tap on "Khai hồ sơ bệnh án · QA"... COMPLETED
+Assert that "Nhánh B · Mày đay mạn \(B\.1–B\.8 · ≥6 tuần\)" is visible... COMPLETED
+Run flow when "Nhánh B · Mày đay mạn \(B\.1–B\.8 · ≥6 tuần\)" is not visible...
+Run flow when "Nhánh B · Mày đay mạn \(B\.1–B\.8 · ≥6 tuần\)" is not visible... SKIPPED
+Tap on "Nhánh B · Mày đay mạn \(B\.1–B\.8 · ≥6 tuần\)"... COMPLETED
+Assert that "B\.1.*" is visible... COMPLETED
+Run flow when "Phần tiếp theo" is not visible...
+Run flow when "Phần tiếp theo" is not visible... SKIPPED
+Tap on "Phần tiếp theo"... COMPLETED
+Assert that "B\.[12].*" is visible... COMPLETED

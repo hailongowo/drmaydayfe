@@ -1,0 +1,48 @@
+# Requires the dedicated DrMayDay QA APK with mock feature flags. Resets fixture state at start.
+appId: com.drmayday.mobile
+name: "F21 · push-notifications"
+---
+- launchApp:
+    clearState: true
+- extendedWaitUntil:
+    visible:
+      text: "Quên mật khẩu"
+    timeout: 15000
+- runFlow:
+    file: "flows/sign-in.yaml"
+    env:
+      QA_PHONE: "0900000041"
+      QA_PASSWORD: "Demo-only-41"
+      QA_ROLE: "Bệnh nhân"
+- runFlow:
+    when:
+      notVisible:
+        text: "Thông báo.*"
+    commands:
+      - scrollUntilVisible:
+          element:
+            text: "Thông báo.*"
+          direction: "DOWN"
+          timeout: 10000
+- tapOn:
+    text: "Thông báo.*"
+- extendedWaitUntil:
+    visible:
+      text: "Làm mới"
+    timeout: 12000
+- runFlow:
+    when:
+      notVisible:
+        text: "Mở tin"
+    commands:
+      - scrollUntilVisible:
+          element:
+            text: "Mở tin"
+          direction: "DOWN"
+          timeout: 10000
+- tapOn:
+    text: "Mở tin"
+- extendedWaitUntil:
+    visible:
+      text: ".*(Thông báo|thông báo|đơn thuốc|xét nghiệm|tái khám).*"
+    timeout: 12000

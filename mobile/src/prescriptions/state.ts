@@ -308,7 +308,6 @@ export class PrescriptionsFeature {
         }
       }
 
-      // Medicine catalog: only in mock; remote explicitly returns unsupported (0 HTTP calls).
       const staleMeds = !active.data.medicines || force || (now - active.data.medicines.fetchedAt >= medicinesFreshness);
       if (staleMeds) {
         try {
@@ -830,7 +829,7 @@ export class PrescriptionsFeature {
     }
   }
 
-  // ── Admin Medicine Catalog (QA mock only; remote returns unsupported with 0 HTTP) ──
+  // ── Admin Medicine Catalog ──
 
   async filterMedicines(group?: MedicineGroup) {
     const active = this.active;
@@ -889,7 +888,7 @@ export class PrescriptionsFeature {
     const active = this.active;
     if (!active || this.state.busyAction) return;
     if (!canManageMedicines(active.scope.role, this.source)) {
-      this.update({ writeIssue: this.source === 'remote' ? 'unsupported' : 'forbidden' });
+      this.update({ writeIssue: 'forbidden' });
       return;
     }
     const isCreate = !this.state.editingMedicineCode;
@@ -946,7 +945,7 @@ export class PrescriptionsFeature {
     const active = this.active;
     if (!active || this.state.busyAction) return;
     if (!canManageMedicines(active.scope.role, this.source)) {
-      this.update({ writeIssue: this.source === 'remote' ? 'unsupported' : 'forbidden' });
+      this.update({ writeIssue: 'forbidden' });
       return;
     }
     if (!this.state.online) {

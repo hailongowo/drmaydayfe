@@ -241,7 +241,7 @@ export class LabsFeature {
         await this.persist(active);
       }
 
-      if (this.source === 'mock' && latestProof.recordId) {
+      if (latestProof.recordId) {
         const staleReq = !entry?.requests || force || (now - entry.requests.fetchedAt >= labsFreshness);
         if (staleReq) {
           const orders = await this.repo.listRequests(active.access, active.scope, latestProof.recordId, controller.signal);
@@ -419,7 +419,7 @@ export class LabsFeature {
     const proof = this.state.proof;
     if (!active || !proof || this.state.busyAction || this.state.pendingOrder) return false;
     if (!canCreateLabRequests(active.scope.role, this.source)) {
-      this.update({ writeIssue: this.source === 'remote' ? 'unsupported' : 'forbidden' });
+      this.update({ writeIssue: 'forbidden' });
       return false;
     }
     let body;

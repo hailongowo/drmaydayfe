@@ -1,5 +1,6 @@
 import type { Reply } from '../auth/contracts.ts';
 import type { SessionAccess } from '../auth/session.ts';
+import type { ProfileAccess } from '../profile/contracts.ts';
 
 export const filledByRoles = ['patient', 'doctor', 'patdoc'] as const;
 export type FilledBy = typeof filledByRoles[number];
@@ -7,7 +8,7 @@ export type FilledBy = typeof filledByRoles[number];
 export const questionTypes = ['radio', 'checkbox', 'text', 'textarea', 'number'] as const;
 export type QuestionType = typeof questionTypes[number];
 
-export type DynamicFormsSourceMode = 'mock';
+export type DynamicFormsSourceMode = 'mock' | 'remote';
 
 export const templateFreshness = 24 * 60 * 60 * 1000;
 export const templateRetention = 7 * 24 * 60 * 60 * 1000;
@@ -15,7 +16,7 @@ export const answerFreshness = 5 * 60 * 1000;
 export const answerRetention = 24 * 60 * 60 * 1000;
 
 export function dynamicFormsEnabled(authSource: 'mock' | 'remote', flag?: string): boolean {
-  return authSource === 'mock' && flag === '1';
+  return authSource === 'remote' || (authSource === 'mock' && flag === '1');
 }
 
 export const canViewDynamicForms = (role: string) =>
@@ -138,6 +139,9 @@ export type AnswerWireItem = {
 
 export type PutAnswersWireBody = {
   answers: AnswerWireItem[];
+  template_id?: string;
+  template_version?: string;
+  submit?: boolean;
 };
 
 export type TemplateWireBody = {
@@ -181,9 +185,11 @@ export type DynamicFormsScope = {
   role: string;
   environment: string;
   source: DynamicFormsSourceMode;
+  authorize?: ProfileAccess['authorize'];
+  recordId?: string;
 };
 
-export type DynamicFormsAccess = SessionAccess;
+export type DynamicFormsAccess = SessionAccess & Partial<Pick<ProfileAccess, 'authorize'>>;
 
 export interface DynamicFormsSource {
   getAnswers(scope: DynamicFormsScope, recordId: string, signal: AbortSignal): Promise<Reply>;

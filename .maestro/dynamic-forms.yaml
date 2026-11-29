@@ -1,0 +1,64 @@
+# Requires the dedicated DrMayDay QA APK with mock feature flags. Resets fixture state at start.
+appId: com.drmayday.mobile
+name: "F22 · dynamic-forms"
+---
+- launchApp:
+    clearState: true
+- extendedWaitUntil:
+    visible:
+      text: "Quên mật khẩu"
+    timeout: 15000
+- runFlow:
+    file: "flows/sign-in.yaml"
+    env:
+      QA_PHONE: "0900000041"
+      QA_PASSWORD: "Demo-only-41"
+      QA_ROLE: "Bệnh nhân"
+- runFlow:
+    when:
+      notVisible:
+        text: "Biểu mẫu động"
+    commands:
+      - scrollUntilVisible:
+          element:
+            text: "Biểu mẫu động"
+          direction: "DOWN"
+          timeout: 10000
+- tapOn:
+    text: "Biểu mẫu động"
+- extendedWaitUntil:
+    visible:
+      text: "Danh sách mẫu biểu mẫu"
+    timeout: 12000
+- runFlow:
+    when:
+      notVisible:
+        text: "Mở biểu mẫu"
+    commands:
+      - scrollUntilVisible:
+          element:
+            text: "Mở biểu mẫu"
+          direction: "DOWN"
+          timeout: 10000
+- tapOn:
+    text: "Mở biểu mẫu"
+- extendedWaitUntil:
+    visible:
+      text: "Điền biểu mẫu"
+    timeout: 12000
+- runFlow:
+    when:
+      notVisible:
+        text: "Lưu câu trả lời"
+    commands:
+      - scrollUntilVisible:
+          element:
+            text: "Lưu câu trả lời"
+          direction: "DOWN"
+          timeout: 10000
+- tapOn:
+    text: "Lưu câu trả lời"
+- extendedWaitUntil:
+    visible:
+      text: 'Đã lưu 1 câu trả lời\.'
+    timeout: 12000

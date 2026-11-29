@@ -55,12 +55,17 @@ export type SessionAccess = Pick<ProfileAccess, 'owner' | 'now' | 'invalidate'>;
 type NotificationsLifecycle = {
   supports(role: string): boolean;
   createKey(): Promise<string>;
-  activate(access: SessionAccess, key: string, online: boolean): void;
+  activate(access: SessionAccess & Partial<Pick<ProfileAccess, 'authorize'>>, key: string, online: boolean): void;
+  detach?(token: string): Promise<void>;
   setOnline(online: boolean): void;
   stop(): void;
 };
 type DirectoryLifecycle = NotificationsLifecycle & { open(): void; leave(): void; refresh(): Promise<void> };
+type AuthorizedDirectoryLifecycle = Omit<DirectoryLifecycle, 'activate'> & {
+  activate(access: ProfileAccess, key: string, online: boolean): void;
+};
 type MedicalRecordsLifecycle = ProfileLifecycle & { leave(): void };
+type MedicalRecordsNavigation = MedicalRecordsLifecycle & { canOpen?(role: string): boolean };
 type ProvocationLifecycle = Omit<MedicalRecordsLifecycle, 'open'> & { open(target?: ProvocationTarget): Promise<void> };
 type DailyScoresLifecycle = Omit<MedicalRecordsLifecycle, 'open'> & { open(recordId?: string): Promise<void> };
 type ActivityLifecycle = Omit<MedicalRecordsLifecycle, 'open'> & { open(target: ActivityTarget): Promise<void> };
@@ -72,6 +77,7 @@ type TopologyLifecycle = Omit<MedicalRecordsLifecycle, 'open'> & { open(target?:
 type AdminRbacLifecycle = Omit<MedicalRecordsLifecycle, 'activate' | 'open'> & {
   activate(access: ProfileAccess, key: string, online: boolean, roleId?: number): void;
   open(): Promise<void>;
+  canOpenAdminQa?(): boolean;
 };
 type ActiveSession = StoredSession & { claims: Claims; monotonicAt: number };
 type ProfileLifecycle = {
@@ -99,11 +105,11 @@ export class AuthSession {
   private readonly clock: Clock;
   private readonly profile?: ProfileLifecycle;
   private readonly notifications?: NotificationsLifecycle;
-  private readonly directory?: DirectoryLifecycle;
-  private readonly medicalRecords?: MedicalRecordsLifecycle;
-  private readonly encounters?: DirectoryLifecycle;
-  private readonly dynamicForms?: DirectoryLifecycle;
-  private readonly patientIntake?: DirectoryLifecycle;
+  private readonly directory?: AuthorizedDirectoryLifecycle;
+  private readonly medicalRecords?: MedicalRecordsNavigation;
+  private readonly encounters?: AuthorizedDirectoryLifecycle;
+  private readonly dynamicForms?: AuthorizedDirectoryLifecycle;
+  private readonly patientIntake?: AuthorizedDirectoryLifecycle;
   private readonly clinicalHistory?: MedicalRecordsLifecycle;
   private readonly vitalSigns?: MedicalRecordsLifecycle;
   private readonly examFindings?: MedicalRecordsLifecycle;
@@ -125,11 +131,11 @@ export class AuthSession {
     clock: Clock = { now: Date.now, monotonic: () => performance.now() },
     profile?: ProfileLifecycle,
     notifications?: NotificationsLifecycle,
-    directory?: DirectoryLifecycle,
-    medicalRecords?: MedicalRecordsLifecycle,
-    encounters?: DirectoryLifecycle,
-    dynamicForms?: DirectoryLifecycle,
-    patientIntake?: DirectoryLifecycle,
+    directory?: AuthorizedDirectoryLifecycle,
+    medicalRecords?: MedicalRecordsNavigation,
+    encounters?: AuthorizedDirectoryLifecycle,
+    dynamicForms?: AuthorizedDirectoryLifecycle,
+    patientIntake?: AuthorizedDirectoryLifecycle,
     clinicalHistory?: MedicalRecordsLifecycle,
     vitalSigns?: MedicalRecordsLifecycle,
     examFindings?: MedicalRecordsLifecycle,
@@ -213,6 +219,13 @@ export class AuthSession {
   openRoot(route: Route, prepare?: () => void) {
     if (this.state.phase === 'private' && this.state.route === route) return;
     this.openRoute(route, {}, { root: true, prepare });
+  }
+
+  enforceMedicalRecordsAccess() {
+    if (this.state.phase === 'private' && this.state.route === 'medical-records' &&
+        this.medicalRecords?.canOpen?.(this.state.account.role) === false) {
+      this.openRoute('home', {}, { root: true, skipGuard: true });
+    }
   }
 
   openContext(route: Route, prepare: () => void) {
@@ -390,21 +403,6 @@ export class AuthSession {
         if (this.active === active) void this.close(issue);
       },
     };
-    if (this.notifications?.supports(account.role) && session.notificationsKey) {
-      this.notifications.activate(access, session.notificationsKey, this.state.online);
-    }
-    if (this.directory?.supports(account.role) && session.directoryKey) {
-      this.directory.activate(access, session.directoryKey, this.state.online);
-    }
-    if (this.encounters?.supports(account.role) && session.encountersKey) {
-      this.encounters.activate(access, session.encountersKey, this.state.online);
-    }
-    if (this.dynamicForms?.supports(account.role) && session.dynamicFormsKey) {
-      this.dynamicForms.activate(access, session.dynamicFormsKey, this.state.online);
-    }
-    if (this.patientIntake?.supports(account.role) && session.patientIntakeKey) {
-      this.patientIntake.activate(access, session.patientIntakeKey, this.state.online);
-    }
     const authorize: ProfileAccess['authorize'] = async (send, signal) => {
       if (signal.aborted || now() === undefined) throw new ProfileError('scope');
       if (!this.state.online) throw new ProfileError('offline');
@@ -412,6 +410,21 @@ export class AuthSession {
       if (signal.aborted || now() === undefined) throw new ProfileError('scope');
       return reply;
     };
+    if (this.notifications?.supports(account.role) && session.notificationsKey) {
+      this.notifications.activate({ ...access, authorize }, session.notificationsKey, this.state.online);
+    }
+    if (this.directory?.supports(account.role) && session.directoryKey) {
+      this.directory.activate({ ...access, authorize }, session.directoryKey, this.state.online);
+    }
+    if (this.dynamicForms?.supports(account.role) && session.dynamicFormsKey) {
+      this.dynamicForms.activate({ ...access, authorize }, session.dynamicFormsKey, this.state.online);
+    }
+    if (this.patientIntake?.supports(account.role) && session.patientIntakeKey) {
+      this.patientIntake.activate({ ...access, authorize }, session.patientIntakeKey, this.state.online);
+    }
+    if (this.encounters?.supports(account.role) && session.encountersKey) {
+      this.encounters.activate({ ...access, authorize }, session.encountersKey, this.state.online);
+    }
     if (this.medicalRecords?.supports(account.role) && session.medicalRecordsKey) {
       this.medicalRecords.activate({ ...access, authorize }, session.medicalRecordsKey, this.state.online);
     }
@@ -521,7 +534,8 @@ export class AuthSession {
     const { provocationTarget, dailyRecordId, activityTarget, labTarget, prescriptionTarget,
       attachmentTarget, lesionTrackingTarget, topologyTarget } = target;
     if (route === 'admin-rbac' &&
-        (this.state.account.role !== 'admin' || !this.adminRbac?.supports(this.state.account.role) || !this.active?.adminRbacKey)) return false;
+        (this.state.account.role !== 'admin' || !this.adminRbac?.supports(this.state.account.role) ||
+          !this.active?.adminRbacKey || this.adminRbac.canOpenAdminQa?.() === false)) return false;
     if (route === 'topology' &&
         (!this.topology?.supports(this.state.account.role) || !this.active?.topologyKey)) return false;
     if (route === 'lesion-tracking' &&
@@ -549,7 +563,8 @@ export class AuthSession {
     if (route === 'profile' && !this.profile?.supports(this.state.account.role)) return false;
     if (route === 'patient-directory' && (!this.directory?.supports(this.state.account.role) || !this.active?.directoryKey)) return false;
     if (route === 'medical-records' &&
-        (!this.medicalRecords?.supports(this.state.account.role) || !this.active?.medicalRecordsKey)) return false;
+        (!this.medicalRecords?.supports(this.state.account.role) || !this.active?.medicalRecordsKey ||
+          this.medicalRecords.canOpen?.(this.state.account.role) === false)) return false;
     if (route === 'encounters' &&
         (!this.encounters?.supports(this.state.account.role) || !this.active?.encountersKey)) return false;
     if (route === 'dynamic-forms' &&
@@ -805,7 +820,7 @@ export class AuthSession {
       if (this.state.phase === 'private' && this.state.route === 'attachments') void this.attachments?.refresh();
       if (this.state.phase === 'private' && this.state.route === 'lesion-tracking') void this.lesionTracking?.refresh();
       if (this.state.phase === 'private' && this.state.route === 'topology') void this.topology?.refresh();
-      if (this.state.phase === 'private' && this.state.route === 'admin-rbac') void this.adminRbac?.refresh();
+      void this.adminRbac?.refresh();
       if (session.profileKey && this.profile?.supports(session.claims.role)) await this.profile.refresh();
       else await this.loadProfile();
     }
@@ -888,6 +903,7 @@ export class AuthSession {
 
   private async close(issue?: Issue, revoke = false) {
     const token = revoke && this.state.online ? this.active?.token : undefined;
+    const detached = token ? this.notifications?.detach?.(token).catch(() => undefined) : undefined;
     this.generation += 1;
     this.active = undefined;
     this.history = [];
@@ -917,7 +933,7 @@ export class AuthSession {
     this.profileRequest = undefined;
     this.update({ phase: 'public', pending: 'cleanup', issue });
     const cleanup = this.store.clear();
-    if (token) void this.repository.logout(token).catch(() => undefined);
+    if (token) void Promise.resolve(detached).then(() => this.repository.logout(token)).catch(() => undefined);
     try {
       await cleanup;
       this.update({ phase: 'public', pending: false, issue });

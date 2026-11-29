@@ -201,7 +201,7 @@ export function LesionDetailsScreen({
   useScreenPanel({ busy: Boolean(state.submitting) });
   const canView = canViewLesionDetails(state.role);
   const canEdit = canEditLesionDetails(state.role);
-  const canAdminCatalog = state.source === 'mock' && canManageWhealCatalog(state.role);
+  const canAdminCatalog = canManageWhealCatalog(state.role);
   const writeBlocked = !state.online || state.submitting || Boolean(state.unconfirmedWrite);
   const catalogItems = state.catalog?.items ?? [];
 
@@ -271,14 +271,14 @@ export function LesionDetailsScreen({
   return (
     <>
       <Text accessibilityRole="header" style={styles.title}>
-        {state.source === 'mock' ? 'Chi tiết tổn thương · QA' : 'Chi tiết tổn thương'}
+        Chi tiết tổn thương
       </Text>
 
       <View style={styles.row}>
-        {openEncounters && <Action label="Phiên khám (F08)" secondary onPress={openEncounters} />}
+        {openEncounters && <Action label="Phiên khám" secondary onPress={openEncounters} />}
         {openExamFindings && canEdit && (
           <Action
-            label="Khám thực thể (F11)"
+            label="Khám thực thể"
             secondary
             onPress={() => openExamFindings(state.examId, state.subtype, state.examLabel)}
           />
@@ -294,7 +294,7 @@ export function LesionDetailsScreen({
               {state.examLabel ?? `Phiên khám #${state.examId}`} · {state.subtype}
             </Text>
             <Field
-              label="Mã phiên khám (exam_id)"
+              label="Mã phiên khám"
               mode="numeric"
               value={examInput}
               onChange={setExamInput}
@@ -476,7 +476,7 @@ export function LesionDetailsScreen({
           {canAdminCatalog && (
             <View style={styles.card}>
               <Text accessibilityRole="header" style={styles.subtitle}>
-                Danh mục đặc điểm sẩn phù · QA (Admin)
+                Danh mục đặc điểm sẩn phù
               </Text>
               {catalogItems.length === 0 && <Feedback>Chưa có đặc điểm nào trong danh mục.</Feedback>}
               {catalogItems.map((item) => (

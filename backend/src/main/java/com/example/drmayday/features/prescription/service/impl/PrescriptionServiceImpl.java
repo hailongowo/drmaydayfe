@@ -2,7 +2,7 @@ package com.example.drmayday.features.prescription.service.impl;
 
 import com.example.drmayday.common.exception.AppException;
 import com.example.drmayday.common.exception.ErrorCode;
-import com.example.drmayday.common.security.SecurityUtils;
+import com.example.drmayday.common.security.ClinicalAccess;
 import com.example.drmayday.entity.Medication;
 import com.example.drmayday.entity.MedicationDiscontinuation;
 import com.example.drmayday.entity.MedicalRecord;
@@ -63,18 +63,21 @@ public class PrescriptionServiceImpl implements PrescriptionService {
     private final MedicalRecordRepository medicalRecordRepository;
     private final MedicalVisitRepository medicalVisitRepository;
 
+    private final ClinicalAccess clinicalAccess;
+
     public PrescriptionServiceImpl(PrescriptionRepository prescriptionRepository,
                                    PrescriptionItemRepository prescriptionItemRepository,
                                    MedicationRepository medicationRepository,
                                    MedicationDiscontinuationRepository discontinuationRepository,
                                    MedicalRecordRepository medicalRecordRepository,
-                                   MedicalVisitRepository medicalVisitRepository) {
+                                   MedicalVisitRepository medicalVisitRepository, ClinicalAccess clinicalAccess) {
         this.prescriptionRepository = prescriptionRepository;
         this.prescriptionItemRepository = prescriptionItemRepository;
         this.medicationRepository = medicationRepository;
         this.discontinuationRepository = discontinuationRepository;
         this.medicalRecordRepository = medicalRecordRepository;
         this.medicalVisitRepository = medicalVisitRepository;
+        this.clinicalAccess = clinicalAccess;
     }
 
     // ── PRESCRIPTIONS_CREATE_PRESCRIPTIONS ──
@@ -88,14 +91,7 @@ public class PrescriptionServiceImpl implements PrescriptionService {
         requireId(req.getRecordId(), "record_id");
         requireId(req.getPhienKhamId(), "phien_kham_id");
 
-        medicalRecordRepository.findById(req.getRecordId())
-                .orElseThrow(() -> new AppException(ErrorCode.MEDICAL_RECORD_NOT_FOUND,
-                        "Không tìm thấy hồ sơ bệnh án " + req.getRecordId()));
-        medicalVisitRepository.findById(req.getPhienKhamId())
-                .filter(visit -> req.getRecordId().equals(visit.getMedicalRecordId()))
-                .orElseThrow(() -> new AppException(ErrorCode.EXAM_NOT_FOUND,
-                        "Không tìm thấy phiên khám " + req.getPhienKhamId()
-                                + " thuộc hồ sơ bệnh án " + req.getRecordId()));
+        requireExam(req.getPhienKhamId(), req.getRecordId(), true);
 
         String status = req.getTrangThaiDon() == null ? STATUS_IN_TREATMENT : req.getTrangThaiDon();
         validateStatus(status);
@@ -124,11 +120,10 @@ public class PrescriptionServiceImpl implements PrescriptionService {
                     "Cần truyền ít nhất một trong hai tham số phien_kham_id hoặc record_id");
         }
 
-        if (recordId != null) {
-            checkPatientAccessToRecord(recordId);
+        if (examId != null) {
+            requireExam(examId, recordId, false);
         } else {
-            medicalVisitRepository.findById(examId)
-                    .ifPresent(visit -> checkPatientAccessToRecord(visit.getMedicalRecordId()));
+            clinicalAccess.requireRecordRead(requireRecord(recordId));
         }
 
         List<Prescription> prescriptions = prescriptionRepository.findFiltered(examId, recordId);
@@ -152,6 +147,7 @@ public class PrescriptionServiceImpl implements PrescriptionService {
     @Transactional
     public PrescriptionResponse updatePrescription(Long prescriptionId, UpdatePrescriptionRequest req) {
         Prescription prescription = findPrescription(prescriptionId);
+        requireExam(prescription.getMedicalVisitId(), prescription.getMedicalRecordId(), true);
         if (req == null) {
             req = new UpdatePrescriptionRequest();
         }
@@ -192,6 +188,7 @@ public class PrescriptionServiceImpl implements PrescriptionService {
         }
 
         Prescription prescription = findPrescription(req.getDonThuocId());
+        requireExam(prescription.getMedicalVisitId(), prescription.getMedicalRecordId(), true);
         validateStopInstructions(req.getInstructions());
 
         discontinuationRepository.deleteByPrescriptionId(prescription.getPrescriptionId());
@@ -226,7 +223,7 @@ public class PrescriptionServiceImpl implements PrescriptionService {
             throw new AppException(ErrorCode.MISSING_REQUIRED_PARAMETER, "Thiếu tham số bắt buộc: don_thuoc_id");
         }
         Prescription prescription = findPrescription(prescriptionId);
-        checkPatientAccessToRecord(prescription.getMedicalRecordId());
+        requireExam(prescription.getMedicalVisitId(), prescription.getMedicalRecordId(), false);
 
         List<MedicationDiscontinuation> rows =
                 discontinuationRepository.findByPrescriptionIdOrderByDiscontinuationIdAsc(prescriptionId);
@@ -254,18 +251,16 @@ public class PrescriptionServiceImpl implements PrescriptionService {
         }
     }
 
-    /** Patients may only read prescriptions of their own medical records. */
-    private void checkPatientAccessToRecord(Long recordId) {
-        if (!SecurityUtils.hasRole("BENH_NHAN")) {
-            return;
-        }
-        Long currentUserId = SecurityUtils.getCurrentUserId();
-        medicalRecordRepository.findById(recordId)
-                .map(MedicalRecord::getPatientId)
-                .filter(patientId -> !patientId.equals(currentUserId))
-                .ifPresent(patientId -> {
-                    throw new AppException(ErrorCode.CANNOT_ACCESS_ANOTHER_USER_DATA);
-                });
+    private void requireExam(Long examId, Long recordId, boolean write) {
+        var visit = (write ? medicalVisitRepository.findForUpdate(examId) : medicalVisitRepository.findById(examId))
+                .filter(row -> recordId == null || recordId.equals(row.getMedicalRecordId()))
+                .orElseThrow(() -> new AppException(ErrorCode.EXAM_NOT_FOUND));
+        clinicalAccess.requireExam(visit, requireRecord(visit.getMedicalRecordId()), write);
+    }
+
+    private MedicalRecord requireRecord(Long id) {
+        return medicalRecordRepository.findById(id)
+                .orElseThrow(() -> new AppException(ErrorCode.MEDICAL_RECORD_NOT_FOUND));
     }
 
     private void validateItems(List<PrescriptionItemRequest> items) {

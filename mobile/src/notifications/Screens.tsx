@@ -52,7 +52,7 @@ export function InboxScreen(props: Props & {
         <Action label="Mở chi tiết phiên khám" disabled={disabled} onPress={() => openEncounter(opened.reference_id)} />
       )}
       {destination === 'encounter' && !openEncounter && (
-        <Feedback>Bật F08 QA để mở chi tiết lịch hẹn tái khám.</Feedback>
+        <Feedback>Chi tiết lịch hẹn hiện chưa khả dụng.</Feedback>
       )}
       {destination === 'lab-result' && openLabResult && (
         <Action label="Xem kết quả xét nghiệm" disabled={disabled} onPress={() => openLabResult(opened.reference_id)} />
@@ -66,7 +66,7 @@ export function InboxScreen(props: Props & {
       {destination === 'prescription' && !openPrescription && (
         <Feedback>Chức năng đơn thuốc hiện đang tắt.</Feedback>
       )}
-      {destination === 'unavailable' && <Feedback>Bản thử nghiệm chưa có màn hình chi tiết.</Feedback>}
+      {destination === 'unavailable' && <Feedback>Chi tiết thông báo hiện chưa khả dụng.</Feedback>}
       {destination === 'unverified' && <Feedback>Chưa xác minh được quyền mở nội dung liên quan.</Feedback>}
     </View>}
     {!opened && inbox?.rows.map((row) => (
@@ -80,14 +80,14 @@ export function InboxScreen(props: Props & {
     ))}
     {!opened && online && inbox && !inbox.done && <Action label="Tải thêm" secondary disabled={disabled}
       onPress={() => void feature.more()} />}
-    {!opened && online && <Action label="Làm mới" secondary disabled={disabled}
+    {!opened && online && !state.issue && !uncertain && <Action label="Làm mới" secondary disabled={disabled}
       onPress={() => void feature.refresh()} />}
     {!opened && <Action label="Cài đặt thông báo" secondary onPress={settings} />}
   </>;
 }
 
-export function PreferencesScreen(props: Props & { simulate: () => void }) {
-  const { feature, state, Action, Feedback, simulate } = props;
+export function PreferencesScreen(props: Props & { mock: boolean; simulate: () => void }) {
+  const { feature, state, Action, Feedback, mock, simulate } = props;
   const { online, pending, uncertain, loading, permission, binding, preferences } = state;
   useScreenPanel({ busy: pending });
   const busy = pending || loading;
@@ -103,16 +103,16 @@ export function PreferencesScreen(props: Props & { simulate: () => void }) {
         onPress={() => void feature.savePreferences({ ...preferences, sound_enabled: !preferences.sound_enabled })} />
     </View>}
     <View style={styles.card}>
-      <Text style={styles.title}>Quyền và thiết bị mô phỏng</Text>
+      <Text style={styles.title}>{mock ? 'Quyền và thiết bị mô phỏng' : 'Quyền thông báo và thiết bị'}</Text>
       <Feedback>{permissionText[permission]} · {binding ? 'Đã liên kết thiết bị' : 'Chưa liên kết thiết bị'}</Feedback>
-      {permission !== 'granted' && <Action label="Cấp quyền mô phỏng" disabled={busy}
-        onPress={() => void feature.setPermission('granted')} />}
-      {permission !== 'denied' && <Action label="Từ chối quyền mô phỏng" secondary disabled={busy}
+      {permission !== 'granted' && <Action label={mock ? 'Cấp quyền mô phỏng' : 'Cho phép thông báo'} disabled={busy}
+        onPress={() => void (mock ? feature.setPermission('granted') : feature.requestNativePermission())} />}
+      {mock && permission !== 'denied' && <Action label="Từ chối quyền mô phỏng" secondary disabled={busy}
         onPress={() => void feature.setPermission('denied')} />}
       {permission === 'granted' && preferences?.push_enabled && <>
-        <Action label={binding ? 'Xoay token mô phỏng' : 'Liên kết thiết bị'} disabled={blocked}
+        <Action label={binding ? (mock ? 'Xoay token mô phỏng' : 'Cập nhật liên kết') : 'Liên kết thiết bị'} disabled={blocked}
           onPress={() => void feature.register(Boolean(binding))} />
-        {binding && <Action label="Giả lập tin đến" secondary disabled={blocked || !state.inbox?.rows.length}
+        {mock && binding && <Action label="Giả lập tin đến" secondary disabled={blocked || !state.inbox?.rows.length}
           onPress={simulate} />}
       </>}
       {binding && <Action label="Gỡ liên kết thiết bị" secondary disabled={blocked}

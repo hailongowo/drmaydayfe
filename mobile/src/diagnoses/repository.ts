@@ -147,6 +147,7 @@ export function readDiagnosis(
   const chungDaVeNoi = optionalBool(raw[cached ? 'chungDaVeNoi' : 'chung_da_ve_noi']);
   const mayDayCholinergic = optionalBool(raw[cached ? 'mayDayCholinergic' : 'may_day_cholinergic']);
   const mayDayDoLanh = optionalBool(raw[cached ? 'mayDayDoLanh' : 'may_day_do_lanh']);
+  const mayDayDoNong = optionalBool(raw[cached ? 'mayDayDoNong' : 'may_day_do_nong']);
   const mayDayAdrenergic = optionalBool(raw[cached ? 'mayDayAdrenergic' : 'may_day_adrenergic']);
   const mayDayDoNuoc = optionalBool(raw[cached ? 'mayDayDoNuoc' : 'may_day_do_nuoc']);
   const mayDayDoAnhSang = optionalBool(raw[cached ? 'mayDayDoAnhSang' : 'may_day_do_anh_sang']);
@@ -161,6 +162,7 @@ export function readDiagnosis(
   if (chungDaVeNoi !== undefined) out.chungDaVeNoi = chungDaVeNoi;
   if (mayDayCholinergic !== undefined) out.mayDayCholinergic = mayDayCholinergic;
   if (mayDayDoLanh !== undefined) out.mayDayDoLanh = mayDayDoLanh;
+  if (mayDayDoNong !== undefined) out.mayDayDoNong = mayDayDoNong;
   if (mayDayAdrenergic !== undefined) out.mayDayAdrenergic = mayDayAdrenergic;
   if (mayDayDoNuoc !== undefined) out.mayDayDoNuoc = mayDayDoNuoc;
   if (mayDayDoAnhSang !== undefined) out.mayDayDoAnhSang = mayDayDoAnhSang;

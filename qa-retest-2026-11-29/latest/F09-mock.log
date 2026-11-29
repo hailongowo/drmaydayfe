@@ -1,0 +1,23 @@
+maestro --device emulator-5554 test .maestro/clinical-history.yaml
+Running on Pixel_8
+ > Flow F09 · clinical-history
+Launch app "com.drmayday.mobile" with clear state... COMPLETED
+Assert that "Quên mật khẩu" is visible... COMPLETED
+Run flows/sign-in.yaml...
+  Tap on "Số điện thoại", focused... COMPLETED
+  Input text ${QA_PHONE}... COMPLETED
+  Tap on "Mật khẩu", Below "Số điện thoại"... COMPLETED
+  Input text ${QA_PASSWORD}... COMPLETED
+  Tap on "Đăng nhập", Below "Mật khẩu"... COMPLETED
+  Assert that "${QA_ROLE}" is visible... COMPLETED
+Run flows/sign-in.yaml... COMPLETED
+Run flow when "Bệnh sử · QA" is not visible...
+Run flow when "Bệnh sử · QA" is not visible... SKIPPED
+Tap on "Bệnh sử · QA"... COMPLETED
+Assert that "Tải bệnh sử" is visible... COMPLETED
+Tap on "Tải bệnh sử"... COMPLETED
+Assert that "Tiếp tục: Đợt trước / Nhiễm trùng" is visible... COMPLETED
+Run flow when "Tiếp tục: Đợt trước / Nhiễm trùng" is not visible...
+Run flow when "Tiếp tục: Đợt trước / Nhiễm trùng" is not visible... SKIPPED
+Tap on "Tiếp tục: Đợt trước / Nhiễm trùng"... COMPLETED
+Scrolling DOWN until "Lưu đợt bệnh trước" is visible with speed 40, visibility percentage 100%, timeout 12000 ms, with centering disabled... COMPLETED

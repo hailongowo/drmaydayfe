@@ -1,0 +1,30 @@
+maestro --device emulator-5554 test .maestro/topology.yaml
+Running on Pixel_8
+ > Flow F23 · topology
+Launch app "com.drmayday.mobile" with clear state... COMPLETED
+Assert that "Quên mật khẩu" is visible... COMPLETED
+Run flows/sign-in.yaml...
+  Tap on "Số điện thoại", focused... COMPLETED
+  Input text ${QA_PHONE}... COMPLETED
+  Tap on "Mật khẩu", Below "Số điện thoại"... COMPLETED
+  Input text ${QA_PASSWORD}... COMPLETED
+  Tap on "Đăng nhập", Below "Mật khẩu"... COMPLETED
+  Assert that "${QA_ROLE}" is visible... COMPLETED
+Run flows/sign-in.yaml... COMPLETED
+Run flow when "Chi nhánh & Phòng khám · QA" is not visible...
+  Scrolling DOWN until "Chi nhánh & Phòng khám · QA" is visible with speed 40, visibility percentage 100%, timeout 10000 ms, with centering disabled... COMPLETED
+Run flow when "Chi nhánh & Phòng khám · QA" is not visible... COMPLETED
+Tap on "Chi nhánh & Phòng khám · QA"... COMPLETED
+Assert that "1\. Chi nhánh" is visible... COMPLETED
+Tap on "Cơ sở 1 · Trung tâm Da liễu .*"... COMPLETED
+Assert that "Chi nhánh: Cơ sở 1 .*" is visible... COMPLETED
+Scrolling DOWN until "2\. Khoa" is visible with speed 40, visibility percentage 100%, timeout 15000 ms, with centering disabled... COMPLETED
+Scrolling DOWN until id: topology-department-101 is visible with speed 40, visibility percentage 100%, timeout 20000 ms, with centering disabled... COMPLETED
+Tap on id: topology-department-101... COMPLETED
+Scrolling DOWN until id: topology-room-11 is visible with speed 40, visibility percentage 100%, timeout 20000 ms, with centering disabled... COMPLETED
+Assert that id: topology-room-12 is not visible... COMPLETED
+Tap on id: topology-room-11... COMPLETED
+Scrolling UP until "Phòng khám: Phòng khám 101 .*" is visible with speed 40, visibility percentage 100%, timeout 20000 ms, with centering disabled... COMPLETED
+Enable airplane mode... COMPLETED
+Scrolling UP until ".*(ngoại tuyến|bản đã lưu|cache).*" is visible with speed 40, visibility percentage 100%, timeout 15000 ms, with centering disabled... COMPLETED
+Disable airplane mode... COMPLETED

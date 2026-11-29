@@ -62,6 +62,7 @@ function seedRecords(): StoredRecord[] {
         chung_da_ve_noi: false,
         may_day_cholinergic: false,
         may_day_do_lanh: false,
+        may_day_do_nong: false,
         may_day_adrenergic: false,
         may_day_do_nuoc: false,
         may_day_do_anh_sang: false,

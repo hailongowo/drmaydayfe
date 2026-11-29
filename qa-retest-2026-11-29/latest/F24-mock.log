@@ -1,0 +1,25 @@
+maestro --device emulator-5554 test .maestro/admin-users-rbac.yaml
+Running on Pixel_8
+ > Flow F24 · admin-users-rbac
+Launch app "com.drmayday.mobile" with clear state... COMPLETED
+Assert that "Quên mật khẩu" is visible... COMPLETED
+Run flows/sign-in.yaml...
+  Tap on "Số điện thoại", focused... COMPLETED
+  Input text ${QA_PHONE}... COMPLETED
+  Tap on "Mật khẩu", Below "Số điện thoại"... COMPLETED
+  Input text ${QA_PASSWORD}... COMPLETED
+  Tap on "Đăng nhập", Below "Mật khẩu"... COMPLETED
+  Assert that "${QA_ROLE}" is visible... COMPLETED
+Run flows/sign-in.yaml... COMPLETED
+Run flow when "Quản trị người dùng & RBAC · QA" is not visible...
+  Scrolling DOWN until "Quản trị người dùng & RBAC · QA" is visible with speed 40, visibility percentage 100%, timeout 10000 ms, with centering disabled... COMPLETED
+Run flow when "Quản trị người dùng & RBAC · QA" is not visible... COMPLETED
+Tap on "Quản trị người dùng & RBAC · QA"... COMPLETED
+Assert that "Danh sách tài khoản" is visible... COMPLETED
+Run flow when "Chi tiết" is not visible...
+Run flow when "Chi tiết" is not visible... SKIPPED
+Tap on "Chi tiết"... COMPLETED
+Assert that ".*(tài khoản|người dùng).*" is visible... COMPLETED
+Scrolling UP until "Vai trò & Quyền" is visible with speed 40, visibility percentage 100%, timeout 12000 ms, with centering disabled... COMPLETED
+Tap on "Vai trò & Quyền"... COMPLETED
+Assert that "Vai trò & Phân quyền \(RBAC\)" is visible... COMPLETED

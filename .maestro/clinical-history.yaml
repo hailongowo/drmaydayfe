@@ -1,0 +1,55 @@
+# Requires the dedicated DrMayDay QA APK with mock feature flags. Resets fixture state at start.
+appId: com.drmayday.mobile
+name: "F09 · clinical-history"
+---
+- launchApp:
+    clearState: true
+- extendedWaitUntil:
+    visible:
+      text: "Quên mật khẩu"
+    timeout: 15000
+- runFlow:
+    file: "flows/sign-in.yaml"
+    env:
+      QA_PHONE: "0900000042"
+      QA_PASSWORD: "Demo-only-41"
+      QA_ROLE: "Bác sĩ"
+- runFlow:
+    when:
+      notVisible:
+        text: "Bệnh sử"
+    commands:
+      - scrollUntilVisible:
+          element:
+            text: "Bệnh sử"
+          direction: "DOWN"
+          timeout: 10000
+- tapOn:
+    text: "Bệnh sử"
+- extendedWaitUntil:
+    visible:
+      text: "Tải bệnh sử"
+    timeout: 12000
+- tapOn:
+    text: "Tải bệnh sử"
+- extendedWaitUntil:
+    visible:
+      text: "Tiếp tục: Đợt trước / Nhiễm trùng"
+    timeout: 12000
+- runFlow:
+    when:
+      notVisible:
+        text: "Tiếp tục: Đợt trước / Nhiễm trùng"
+    commands:
+      - scrollUntilVisible:
+          element:
+            text: "Tiếp tục: Đợt trước / Nhiễm trùng"
+          direction: "DOWN"
+          timeout: 10000
+- tapOn:
+    text: "Tiếp tục: Đợt trước / Nhiễm trùng"
+- scrollUntilVisible:
+    element:
+      text: "Lưu đợt bệnh trước"
+    direction: "DOWN"
+    timeout: 12000

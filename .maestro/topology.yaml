@@ -1,0 +1,66 @@
+# Dedicated mock QA APK. Supply the synthetic patient credentials via PHONE and PASSWORD.
+appId: com.drmayday.mobile
+name: "F23 · topology"
+---
+- launchApp:
+    clearState: true
+- extendedWaitUntil:
+    visible:
+      text: "Quên mật khẩu"
+    timeout: 15000
+- runFlow:
+    file: "flows/sign-in.yaml"
+    env:
+      QA_PHONE: "${PHONE}"
+      QA_PASSWORD: "${PASSWORD}"
+      QA_ROLE: "Bệnh nhân"
+- runFlow:
+    when:
+      notVisible:
+        text: "Chi nhánh & Phòng khám"
+    commands:
+      - scrollUntilVisible:
+          element:
+            text: "Chi nhánh & Phòng khám"
+          direction: "DOWN"
+          timeout: 10000
+- tapOn:
+    text: "Chi nhánh & Phòng khám"
+- extendedWaitUntil:
+    visible:
+      text: "1\\. Chi nhánh"
+    timeout: 12000
+- tapOn:
+    text: "Cơ sở 1 · Trung tâm Da liễu .*"
+- assertVisible:
+    text: "Chi nhánh: Cơ sở 1 .*"
+- scrollUntilVisible:
+    element:
+      text: "2\\. Khoa"
+    direction: DOWN
+    timeout: 15000
+- scrollUntilVisible:
+    element:
+      id: "topology-department-101"
+    direction: DOWN
+- tapOn:
+    id: "topology-department-101"
+- scrollUntilVisible:
+    element:
+      id: "topology-room-11"
+    direction: DOWN
+- assertNotVisible:
+    id: "topology-room-12"
+- tapOn:
+    id: "topology-room-11"
+- scrollUntilVisible:
+    element:
+      text: "Phòng khám: Phòng khám 101 .*"
+    direction: UP
+- setAirplaneMode: enabled
+- scrollUntilVisible:
+    element:
+      text: ".*(ngoại tuyến|bản đã lưu|cache).*"
+    direction: UP
+    timeout: 15000
+- setAirplaneMode: disabled

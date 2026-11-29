@@ -58,7 +58,7 @@ const initial = (source: EncountersSourceMode, role = '', online = true): Encoun
   view: 'list',
   activeTab: 'A',
   online,
-  recordId: '61',
+  recordId: source === 'mock' ? '61' : '',
 });
 
 const issueFrom = (error: unknown): EncounterIssue =>
@@ -116,6 +116,7 @@ export class EncountersFeature {
         role: access.owner.role,
         environment: this.environment,
         source: this.sourceMode,
+        authorize: access.authorize,
       },
     };
     this.reset(initial(this.sourceMode, access.owner.role, online));

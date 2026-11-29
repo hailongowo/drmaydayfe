@@ -1,0 +1,60 @@
+# Requires the dedicated DrMayDay QA APK with mock feature flags. Resets fixture state at start.
+appId: com.drmayday.mobile
+name: "F03 · profile"
+---
+- launchApp:
+    clearState: true
+- extendedWaitUntil:
+    visible:
+      text: "Quên mật khẩu"
+    timeout: 15000
+- runFlow:
+    file: "flows/sign-in.yaml"
+    env:
+      QA_PHONE: "0900000045"
+      QA_PASSWORD: "Demo-only-41"
+      QA_ROLE: "Bệnh nhân"
+- runFlow:
+    when:
+      notVisible:
+        text: "Hồ sơ"
+    commands:
+      - scrollUntilVisible:
+          element:
+            text: "Hồ sơ"
+          direction: "DOWN"
+          timeout: 10000
+- tapOn:
+    text: "Hồ sơ"
+- extendedWaitUntil:
+    visible:
+      text: "Hành chính"
+    timeout: 12000
+- tapOn:
+    text: "Hành chính"
+- tapOn:
+    text: "Bệnh nhân"
+- extendedWaitUntil:
+    visible:
+      text: "Tải lúc .*"
+    timeout: 15000
+- assertVisible: "Mã tài khoản 45"
+- assertVisible: "Mã người 1045"
+- scrollUntilVisible:
+    element:
+      text: "HIS-QA-0045"
+    direction: DOWN
+- assertVisible: "HIS-QA-0045"
+- assertNotVisible: "Chỉnh sửa"
+- setAirplaneMode: "enabled"
+- extendedWaitUntil:
+    visible:
+      text: "Đang xem .*|Bạn đang ngoại tuyến\\."
+    timeout: 12000
+- stopApp
+- launchApp
+- extendedWaitUntil:
+    visible:
+      text: "Bệnh nhân"
+    timeout: 12000
+- setAirplaneMode: "disabled"

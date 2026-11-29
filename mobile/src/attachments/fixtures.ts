@@ -32,7 +32,7 @@ export function initialAttachments(): StoredAttachment[] {
       loai_phuong_tien: 'IMAGE',
       dung_luong_byte: 1200,
       phan_loai_muc_dich: 'Anh ton thuong',
-      mo_ta_tep: '[Góc chụp: Toàn cảnh (toan_canh)] Ảnh minh họa QA',
+      mo_ta_tep: '[Góc chụp: Toàn cảnh (toan_canh)] Ảnh minh họa',
       thoi_diem_tao: '2026-11-25T02:00:00Z',
     },
     {
@@ -111,16 +111,16 @@ export function createQaSampleFiles(
       contentBase64: 'L3FhLWltYWdlLw==',
       angle,
       purpose,
-      description: `Ảnh QA #${idx + 1}`,
+      description: `Ảnh minh họa #${idx + 1}`,
     };
   });
 }
 
 export const qaMediaPicker: MediaPickerPort = {
-  async pick(mode, count = 1) {
-    return createQaSampleFiles(count, {
+  pick(mode, count = 1) {
+    return Promise.resolve(createQaSampleFiles(count, {
       prefix: mode === 'camera' ? 'camera-qa' : 'library-qa',
       angle: mode === 'camera' ? 'can_canh' : 'trung_canh',
-    });
+    }));
   },
 };

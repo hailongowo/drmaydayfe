@@ -1,5 +1,5 @@
 import { profileSection, retention } from './contracts.ts';
-import type { Fields, Section, Source } from './contracts.ts';
+import type { Fields, Section } from './contracts.ts';
 
 export const occupations = {
   'Cong nhan': 'Công nhân',
@@ -25,6 +25,7 @@ export const fields: Record<Section, readonly Field[]> = {
   person: [
     { key: 'full_name', label: 'Họ và tên', limit: 150, required: true },
     { key: 'date_of_birth', label: 'Ngày sinh', day: true },
+    { key: 'year_of_birth', label: 'Năm sinh', readOnly: true },
     { key: 'gender', label: 'Giới', options: genders },
     { key: 'phone_number', label: 'Số điện thoại đăng nhập', phone: true },
     { key: 'province_city', label: 'Tỉnh/thành phố', limit: 100 },
@@ -37,6 +38,7 @@ export const fields: Record<Section, readonly Field[]> = {
     { key: 'his_code', label: 'Mã HIS', readOnly: true },
     { key: 'occupation', label: 'Nghề nghiệp', options: occupations },
     { key: 'ethnicity', label: 'Dân tộc', limit: 50 },
+    { key: 'workplace', label: 'Nơi làm việc', readOnly: true },
     { key: 'health_insurance_number', label: 'Số thẻ BHYT', limit: 30, required: true },
     { key: 'health_insurance_valid_until', label: 'BHYT có giá trị đến', day: true },
     { key: 'emergency_contact_name_address', label: 'Họ tên, địa chỉ người nhà' },
@@ -45,12 +47,11 @@ export const fields: Record<Section, readonly Field[]> = {
   employee: [{ key: 'branch_id', label: 'Mã chi nhánh', readOnly: true }],
 };
 
-export function editableFields(section: Section, source: Source, role: string, extension?: Fields): readonly Field[] {
+export function editableFields(section: Section, role: string, extension?: Fields): readonly Field[] {
   const kind = profileSection(role);
   if (!kind || (section !== 'person' && section !== kind) ||
       (kind === 'patient' && (!extension || extension.his_code))) return [];
-  return fields[section].filter((field) => !field.readOnly && field.key !== 'phone_number' &&
-    (source === 'mock' || !field.key.startsWith('health_insurance_')));
+  return fields[section].filter((field) => !field.readOnly && field.key !== 'phone_number');
 }
 
 export function calendarDate(value: string): boolean {

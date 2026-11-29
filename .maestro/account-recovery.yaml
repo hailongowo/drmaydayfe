@@ -1,0 +1,73 @@
+# Requires the dedicated DrMayDay QA APK with mock feature flags. Resets fixture state at start.
+appId: com.drmayday.mobile
+name: "F02 · account-recovery"
+---
+- launchApp:
+    clearState: true
+- extendedWaitUntil:
+    visible:
+      text: "Quên mật khẩu"
+    timeout: 15000
+- runFlow:
+    when:
+      notVisible:
+        text: "Quên mật khẩu"
+    commands:
+      - scrollUntilVisible:
+          element:
+            text: "Quên mật khẩu"
+          direction: "DOWN"
+          timeout: 10000
+- tapOn:
+    text: "Quên mật khẩu"
+- extendedWaitUntil:
+    visible:
+      text: "Gửi mã SMS"
+    timeout: 12000
+- tapOn:
+    text: "Gửi mã SMS"
+- assertVisible:
+    text: "Nhập số điện thoại\\."
+- tapOn:
+    text: "Số điện thoại"
+    below:
+      text: "Số điện thoại"
+- inputText: "0900000041"
+- tapOn:
+    text: "Gửi mã SMS"
+- extendedWaitUntil:
+    visible:
+      text: "Mã SMS mô phỏng .*012345"
+    timeout: 12000
+- tapOn:
+    text: "Mã xác thực sáu chữ số"
+    below:
+      text: "Mã xác thực sáu chữ số"
+- inputText: "012345"
+- tapOn:
+    text: "Mật khẩu mới"
+    below:
+      text: "Mật khẩu mới"
+- inputText: "QA-Reset-41"
+- tapOn:
+    text: "Xác nhận mật khẩu mới"
+    below:
+      text: "Xác nhận mật khẩu mới"
+- inputText: "QA-Reset-41"
+- runFlow:
+    when:
+      notVisible:
+        text: "Đặt lại mật khẩu"
+    commands:
+      - scrollUntilVisible:
+          element:
+            text: "Đặt lại mật khẩu"
+          direction: "DOWN"
+          timeout: 10000
+- tapOn:
+    text: "Đặt lại mật khẩu"
+    below: "Xác nhận mật khẩu mới"
+- extendedWaitUntil:
+    visible:
+      text: "Đã đặt lại mật khẩu\\. Hãy đăng nhập bằng mật khẩu mới\\."
+    timeout: 12000

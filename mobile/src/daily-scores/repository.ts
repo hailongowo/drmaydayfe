@@ -124,7 +124,7 @@ export class DailyScoresRepository {
 
   async target(access: ProfileAccess, recordId: string | undefined, signal: AbortSignal) {
     if (access.owner.role !== 'benh_nhan' && access.owner.role !== 'bac_si') throw new DailyError('forbidden');
-    const grant = await this.verify(access, signal);
+    const grant = await this.verify(access, signal, recordId);
     if (access.owner.role === 'benh_nhan') {
       if (!grant.personId || (recordId && !grant.records.some((record) => record.recordId === recordId))) throw new DailyError('forbidden');
       return { patientId: grant.personId, activeRecordId: eligibleRecord(grant)?.recordId };

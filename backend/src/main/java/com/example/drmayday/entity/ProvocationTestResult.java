@@ -12,6 +12,9 @@ import java.math.BigDecimal;
 @AllArgsConstructor
 @Builder
 public class ProvocationTestResult {
+    @Column(name = "la_can_nguyen_khac", nullable = false)
+    private boolean otherCause;
+
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     @Column(name = "ma_chi_tiet_ket_qua_nghiem_phap", nullable = false) private Long provocationTestResultId;

@@ -84,7 +84,7 @@ public class AuthServiceImpl implements AuthService {
     @Override
     @Transactional
     public void forgotPassword(ForgotPasswordRequest request) {
-        String phone = request.phone().trim();
+        String phone = recoveryPhone(request.phone());
         UserAccount account = userAccountRepository.findByPerson_PhoneNumber(phone)
                 .orElseThrow(() -> new AppException(ErrorCode.USER_ACCOUNT_NOT_FOUND));
 
@@ -101,7 +101,7 @@ public class AuthServiceImpl implements AuthService {
     @Override
     @Transactional
     public void resetPassword(ResetPasswordRequest request) {
-        String phone = request.phone().trim();
+        String phone = recoveryPhone(request.phone());
         UserAccount account = userAccountRepository.findByPerson_PhoneNumber(phone)
                 .orElseThrow(() -> new AppException(ErrorCode.USER_ACCOUNT_NOT_FOUND));
 
@@ -140,5 +140,10 @@ public class AuthServiceImpl implements AuthService {
         userAccountRepository.save(account);
         jwtTokenProvider.invalidateToken(authorizationHeader);
         jwtTokenProvider.invalidateUserTokens(userId);
+    }
+
+    private static String recoveryPhone(String rawPhone) {
+        String phone = rawPhone.trim();
+        return phone.startsWith("+84") ? "0" + phone.substring(3) : phone;
     }
 }

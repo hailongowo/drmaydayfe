@@ -15,6 +15,7 @@ public class ClinicRoom {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     @Column(name = "ma_phong_kham", nullable = false) private Long clinicRoomId;
     @Column(name = "ma_chi_nhanh", nullable = false) private Long branchId;
+    @Column(name = "ma_khoa") private Long departmentId;
     @Column(name = "ten_phong_kham", nullable = false, length = 150) private String name;
 
     @ManyToOne(fetch = FetchType.LAZY)

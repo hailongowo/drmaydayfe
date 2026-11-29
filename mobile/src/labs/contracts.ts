@@ -41,8 +41,8 @@ export function canWriteLabResults(role: string): boolean {
   return role === 'bac_si' || role === 'admin';
 }
 
-export function canCreateLabRequests(role: string, source: 'remote' | 'mock'): boolean {
-  return role === 'bac_si' && source === 'mock';
+export function canCreateLabRequests(role: string, _source: 'remote' | 'mock'): boolean {
+  return role === 'bac_si';
 }
 
 export function validPositiveId(value: unknown): value is string {

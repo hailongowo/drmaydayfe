@@ -11,7 +11,7 @@ import { editableFields, fields, validateChanges } from '../src/profile/fields.t
 import { MockProfileSource } from '../src/profile/mock.ts';
 import { RemoteProfileSource } from '../src/profile/remote.ts';
 import { ProfileRepository, readProfile } from '../src/profile/repository.ts';
-import { ProfileFeature } from '../src/profile/state.ts';
+import { hisProfileMessage, ProfileFeature } from '../src/profile/state.ts';
 
 const time = Date.parse('2026-11-27T12:00:00Z');
 const key = 'a'.repeat(64);
@@ -92,7 +92,9 @@ test('remote port covers all six routes with scoped Bearer and snake_case bodies
   });
   const repo = new ProfileRepository(remote);
   for (const [section, update] of [
-    ['person', { full_name: 'QA' }], ['patient', { occupation: 'Khac' }], ['employee', { branch_id: '2' }],
+    ['person', { full_name: 'QA' }],
+    ['patient', { occupation: 'Khac', health_insurance_number: '00042', health_insurance_valid_until: '2032-05-06' }],
+    ['employee', { branch_id: '2' }],
   ]) {
     const result = await repo.get(owner(), section, signal());
     assert.equal(result.personId, '1041');
@@ -106,11 +108,12 @@ test('remote port covers all six routes with scoped Bearer and snake_case bodies
     assert.equal(write.headers['Content-Type'], 'application/json');
     assert.equal(write.redirect, 'error');
     assert.equal(write.credentials, 'omit');
-    const expected = section === 'person' ? update : { ...update, person_id: 1041 };
+    const expected = { ...update, person_id: 1041 };
     if (section === 'employee') expected.branch_id = 2;
     assert.deepEqual(JSON.parse(write.body), expected);
   }
   await assert.rejects(repo.put(owner(), 'patient', '1041', { his_code: 'HIS-QA' }, signal()), { kind: 'data' });
+  await assert.rejects(repo.put(owner(), 'patient', '1041', { workplace: 'QA' }, signal()), { kind: 'data' });
 });
 
 test('mapper keeps nullable fields, calendar date and IDs and rejects malformed data', () => {
@@ -124,18 +127,130 @@ test('mapper keeps nullable fields, calendar date and IDs and rejects malformed 
   assert.throws(() => readProfile('employee', { person_id: 1042, branch_id: '1' }), { kind: 'data' });
 });
 
-test('edit policy follows approved remote restrictions and HIS linkage', () => {
-  const keys = (section, source, role, data) => editableFields(section, source, role, data).map((field) => field.key);
-  assert.ok(keys('person', 'remote', 'benh_nhan', { his_code: null }).includes('full_name'));
-  assert.ok(!keys('person', 'remote', 'benh_nhan', { his_code: null }).includes('phone_number'));
-  assert.deepEqual(keys('patient', 'remote', 'benh_nhan', { his_code: null }),
-    ['occupation', 'ethnicity', 'emergency_contact_name_address', 'emergency_contact_phone']);
-  assert.ok(keys('patient', 'mock', 'benh_nhan', { his_code: null }).includes('health_insurance_number'));
-  assert.deepEqual(keys('patient', 'mock', 'benh_nhan', { his_code: 'HIS-0045' }), []);
-  assert.deepEqual(keys('person', 'remote', 'benh_nhan', { his_code: 'HIS-0045' }), []);
-  assert.deepEqual(keys('employee', 'remote', 'bac_si', { branch_id: '1' }), []);
-  assert.deepEqual(keys('person', 'remote', 'admin', {}), []);
+test('remote HIS panel uses authenticated patient PK and displays only the stored snapshot', async () => {
+  const calls = [];
+  const stored = {
+    ma_benh_nhan: '000042', ho_ten: 'Synthetic F03', ngay_sinh: null,
+    gioi_tinh: null, noi_lam_viec: 'Synthetic QA workplace',
+  };
+  let reply = ok(stored);
+  const source = new RemoteProfileSource('https://qa.example.invalid', async (url, request) => {
+    const section = url.split('/').at(-1);
+    if (section === 'his-profile') calls.push({ url, ...request });
+    const result = section === 'his-profile' ? reply : ok(
+      section === 'person' ? { person_id: 1041, full_name: 'Synthetic F03' } : { person_id: 1041 },
+    );
+    return { status: result.status, json: async () => result.body };
+  });
+  const storage = memoryStorage();
+  const feature = new ProfileFeature('remote', 'qa', new ProfileRepository(source), new ProfileCache(storage),
+    new MockProfileSource('happy', allow));
+  const access = owner();
+  feature.activate(access, key, true);
+  feature.open();
+  await ready(feature);
+  assert.equal(feature.canOpenHis(), true);
+  await feature.openHis();
+  assert.equal(calls[0].url, 'https://qa.example.invalid/api/v1/patients/1041/his-profile');
+  assert.equal(calls[0].method, 'GET');
+  assert.equal(calls[0].headers.Authorization, 'Bearer qa-token');
+  assert.equal(calls[0].body, undefined);
+  assert.deepEqual(feature.getSnapshot().his, { ...stored, fetchedAt: time });
+  assert.ok(!storage.entry.value.includes('Synthetic QA workplace'));
+
+  for (const [status, code, message] of [
+    [404, '3016', 'Hồ sơ chưa liên kết HIS.'],
+    [404, '3009', 'Không có hồ sơ HIS đã lưu.'],
+    [403, '3106', 'Bạn không có quyền truy cập phần này.'],
+    [500, '9999', 'Dịch vụ tạm thời gián đoạn.'],
+  ]) {
+    reply = { status, body: { code, message: 'Synthetic QA error' } };
+    await feature.openHis();
+    assert.equal(feature.getSnapshot().his, undefined);
+    assert.equal(hisProfileMessage(feature.getSnapshot().hisIssue), message);
+  }
+  reply = ok({ ...stored, ngay_sinh: '1989' });
+  await feature.openHis();
+  assert.equal(feature.getSnapshot().hisIssue.kind, 'data');
+  reply = { status: 401, body: { code: '3002' } };
+  await feature.openHis();
+  assert.deepEqual(access.invalidations, ['expired']);
+  feature.setOnline(false);
+  assert.equal(feature.canOpenHis(), false);
+  assert.equal(calls.length, 7);
+});
+
+test('year-only signup profile round-trips the cache and old cache entries stay readable', async () => {
+  const wire = { person_id: 1041, full_name: 'Synthetic F03', gender: 'Khac', year_of_birth: 1989 };
+  const person = { ...readProfile('person', wire), fetchedAt: time };
+  const details = { ...readProfile('patient', { person_id: 1041, workplace: 'Synthetic QA workplace' }), fetchedAt: time };
+  assert.equal(person.fields.year_of_birth, '1989');
+  assert.equal(person.fields.date_of_birth, null);
+  assert.equal(person.fields.gender, 'Khac');
+  assert.throws(() => readProfile('person', { ...wire, year_of_birth: '1989' }), { kind: 'data' });
+  const cache = new ProfileCache(memoryStorage());
+  await cache.write(key, scope, { person, details }, () => true);
+  assert.deepEqual(await cache.read(key, scope, 'patient', time), { person, details });
+  const oldPerson = { ...person, fields: { full_name: 'Legacy QA', gender: 'Nam' } };
+  await cache.write(key, scope, { person: oldPerson }, () => true);
+  assert.equal((await cache.read(key, scope, 'patient', time)).person.fields.year_of_birth, null);
+});
+
+test('edit policy permits local BHYT and protects HIS fields', () => {
+  const keys = (section, role, data) => editableFields(section, role, data).map((field) => field.key);
+  assert.ok(keys('person', 'benh_nhan', { his_code: null }).includes('full_name'));
+  assert.ok(!keys('person', 'benh_nhan', { his_code: null }).includes('phone_number'));
+  assert.deepEqual(keys('patient', 'benh_nhan', { his_code: null }), [
+    'occupation', 'ethnicity', 'health_insurance_number', 'health_insurance_valid_until',
+    'emergency_contact_name_address', 'emergency_contact_phone',
+  ]);
+  assert.deepEqual(keys('patient', 'benh_nhan', { his_code: 'HIS-0045' }), []);
+  assert.deepEqual(keys('person', 'benh_nhan', { his_code: 'HIS-0045' }), []);
+  assert.deepEqual(keys('employee', 'bac_si', { branch_id: '1' }), []);
+  assert.deepEqual(keys('person', 'admin', {}), []);
   assert.ok(validateChanges({ phone_number: '090000041' }, fields.person, time).phone_number);
+});
+
+test('remote retry saves only failed BHYT and restores the confirmed profile offline', async () => {
+  const data = {
+    person: { person_id: 1041, full_name: 'Synthetic F03', year_of_birth: 1989, gender: 'Khac' },
+    patient: { person_id: 1041, his_code: null },
+  };
+  const writes = [];
+  let rejectInsurance = true;
+  const source = new RemoteProfileSource('https://qa.example.invalid', async (url, request) => {
+    const section = url.split('/').at(-1);
+    if (request.method === 'PUT') {
+      const changes = JSON.parse(request.body);
+      assert.equal(changes.person_id, 1041);
+      writes.push(section);
+      if (section === 'patient' && rejectInsurance) {
+        rejectInsurance = false;
+        return { status: 400, json: async () => ({ code: '2003', message: 'QA validation error' }) };
+      }
+      Object.assign(data[section], changes);
+    }
+    return { status: 200, json: async () => ok(data[section]).body };
+  });
+  const cache = new ProfileCache(memoryStorage());
+  const feature = new ProfileFeature('remote', 'qa', new ProfileRepository(source), cache);
+  feature.activate(owner(), key, true);
+  feature.open();
+  await ready(feature);
+  feature.setField('person', 'full_name', 'Synthetic F03 updated');
+  feature.setField('patient', 'health_insurance_number', '000042');
+  await feature.save();
+  assert.equal(feature.getSnapshot().writes.person.kind, 'saved');
+  assert.equal(feature.getSnapshot().writes.patient.kind, 'failed');
+  assert.deepEqual(Object.keys(feature.getSnapshot().draft.edits), ['patient']);
+  await feature.save();
+  assert.deepEqual(writes, ['person', 'patient', 'patient']);
+
+  feature.activate(owner(), key, false);
+  await ready(feature);
+  assert.equal(feature.getSnapshot().person.fields.year_of_birth, '1989');
+  assert.equal(feature.getSnapshot().person.fields.full_name, 'Synthetic F03 updated');
+  assert.equal(feature.getSnapshot().details.fields.health_insurance_number, '000042');
 });
 
 test('invalid draft highlights fields and sends zero mutations', async () => {

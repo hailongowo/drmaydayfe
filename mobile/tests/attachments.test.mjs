@@ -98,8 +98,9 @@ function createHarness({ scenario = 'happy', wait = instant, storage = encrypted
   };
 }
 
-test('F19 remote mode stays disabled and unsupported source makes 0 HTTP calls', async () => {
-  assert.equal(attachmentsEnabled('remote', 'remote', '1'), false);
+test('F19 availability follows the record source and an unsupported adapter makes no HTTP calls', async () => {
+  assert.equal(attachmentsEnabled('remote', 'remote'), true);
+  assert.equal(attachmentsEnabled('remote', 'off'), false);
   assert.equal(attachmentsEnabled('mock', 'remote', '1'), false);
   assert.equal(attachmentsEnabled('mock', 'mock', '0'), false);
   assert.equal(attachmentsEnabled('mock', 'mock', '1'), true);
@@ -133,6 +134,21 @@ test('F19 remote mode stays disabled and unsupported source makes 0 HTTP calls',
   } finally {
     globalThis.fetch = origFetch;
   }
+});
+
+test('F19 opens without requesting a fixture record when no record was selected in remote mode', async () => {
+  const h = createHarness();
+  const feature = new AttachmentsFeature(h.repo, h.cache, h.tempStore, qaMediaPicker, undefined, 'remote');
+  feature.activate(h.access(), secret, true);
+
+  await feature.open({ recordId: '', origin: 'home' });
+  await feature.refresh(true);
+  assert.equal(feature.getSnapshot().recordId, '');
+  assert.deepEqual(h.calls, []);
+
+  await feature.selectRecord('63');
+  assert.equal(feature.getSnapshot().recordId, '63');
+  assert.deepEqual(h.calls, [{ kind: 'list', recordId: '63' }]);
 });
 
 test('F19 batch 10/11 validation blocks >10 files or invalid input with 0 mutation', async () => {

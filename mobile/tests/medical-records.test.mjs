@@ -308,7 +308,7 @@ test('AES-256-GCM cache isolates account/role/source, supports offline read, enf
   assert.equal(await cache.loadDetail(testKey, doctorScope, '61', time.now), undefined);
 });
 
-test('RemoteMedicalRecordsSource maps all 6 real BE endpoints accurately and rejects 5 MISSING without mock fallback', async () => {
+test('RemoteMedicalRecordsSource maps record and workflow endpoints and propagates backend errors without mock fallback', async () => {
   const requests = [];
   const fakeFetch = async (url, options) => {
     requests.push({ url, method: options.method, body: options.body ? JSON.parse(options.body) : undefined, auth: options.headers.Authorization });
@@ -360,12 +360,19 @@ test('RemoteMedicalRecordsSource maps all 6 real BE endpoints accurately and rej
   await repo.remove(access, remoteAdmin, '70', signal());
   assert.equal(requests.at(-1).method, 'DELETE');
 
-  // All 5 MISSING operations reject with 'unsupported' and never fallback to mock
-  await assert.rejects(repo.classifyQuestions(access, remoteAdmin, signal()), { issue: 'unsupported' });
-  await assert.rejects(repo.classify(access, remoteAdmin, [{ question_id: 'Q', option_value: '1' }], signal()), { issue: 'unsupported' });
-  await assert.rejects(repo.summary(access, remoteAdmin, '70', signal()), { issue: 'unsupported' });
-  await assert.rejects(repo.accept(access, { ...doctorScope, source: 'remote' }, '70', signal()), { issue: 'unsupported' });
-  await assert.rejects(repo.complete(access, remoteAdmin, '70', 'Dặn dò', signal()), { issue: 'unsupported' });
+  // Backend failures reach the caller without mock fallback.
+  await assert.rejects(repo.classifyQuestions(access, remoteAdmin, signal()), { issue: 'server' });
+  await assert.rejects(repo.classify(access, remoteAdmin, [{ question_id: 'Q', option_value: '1' }], signal()), { issue: 'server' });
+  await assert.rejects(repo.summary(access, remoteAdmin, '70', signal()), { issue: 'server' });
+  await assert.rejects(repo.accept(access, { ...doctorScope, source: 'remote' }, '70', signal()), { issue: 'server' });
+  await assert.rejects(repo.complete(access, remoteAdmin, '70', 'Dặn dò', signal()), { issue: 'server' });
+  assert.deepEqual(requests.slice(-5).map(({ url, method }) => [new URL(url).pathname, method]), [
+    ['/api/v1/medical-records/classify-questions', 'GET'],
+    ['/api/v1/medical-records/classify', 'POST'],
+    ['/api/v1/medical-records/70/summary', 'GET'],
+    ['/api/v1/medical-records/70/accept', 'POST'],
+    ['/api/v1/medical-records/70/completion', 'PUT'],
+  ]);
 });
 
 test('Auth guards F07 route and deep link by role, supports F06 handoff and clears F07 cache/RAM on offline logout', async () => {

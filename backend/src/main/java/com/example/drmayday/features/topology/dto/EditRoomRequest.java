@@ -15,6 +15,23 @@ public class EditRoomRequest {
     @JsonProperty("name")
     private String name;
 
+    private String departmentId;
+    private boolean departmentSpecified;
+
+    @JsonProperty("department_id")
+    public void setDepartmentId(String departmentId) {
+        this.departmentSpecified = true;
+        this.departmentId = departmentId;
+    }
+
+    public String getDepartmentId() {
+        return departmentId;
+    }
+
+    public boolean hasDepartment() {
+        return departmentSpecified;
+    }
+
     public EditRoomRequest() {
     }
 

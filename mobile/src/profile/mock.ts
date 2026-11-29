@@ -90,7 +90,7 @@ export class MockProfileSource implements ProfileSource {
     if (!body) return ok({ ...record });
     const { person_id, ...changes } = body;
     if (section !== 'person' && person_id === undefined) return fail(400, '2001');
-    if (section !== 'person' && person_id !== record.person_id) return fail(403, '3106');
+    if (person_id !== undefined && person_id !== record.person_id) return fail(403, '3106');
     if (!Object.keys(changes).length) return fail(400, '2001');
 
     if (section === 'employee') {

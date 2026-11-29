@@ -75,6 +75,9 @@ class AdminUserServiceImplTest {
     private BranchRepository branchRepository;
 
     @Mock
+    private com.example.drmayday.repository.ClinicRoomRepository clinicRoomRepository;
+
+    @Mock
     private PasswordEncoder passwordEncoder;
 
     private AdminUserServiceImpl service;
@@ -88,6 +91,7 @@ class AdminUserServiceImplTest {
                 employeeRepository,
                 roleRepository,
                 branchRepository,
+                clinicRoomRepository,
                 passwordEncoder);
     }
 
@@ -517,7 +521,7 @@ class AdminUserServiceImplTest {
         @DisplayName("[Happy Path] Name and active status supplied — updates account and person")
         void editUser_validRequest_updatesUserAndPerson() {
             UserAccount account = userAccount();
-            when(userAccountRepository.findById(202L)).thenReturn(Optional.of(account));
+            when(userAccountRepository.findForAdminChange(202L)).thenReturn(Optional.of(account));
             when(userAccountRepository.save(any(UserAccount.class))).thenAnswer(invocation -> invocation.getArgument(0));
             EditUserRequest request = new EditUserRequest(" Updated Name ", null, "0");
 
@@ -533,7 +537,7 @@ class AdminUserServiceImplTest {
         @Test
         @DisplayName("[Unhappy Path] Account does not exist — returns not found")
         void editUser_missingAccount_returnsNotFound() {
-            when(userAccountRepository.findById(999L)).thenReturn(Optional.empty());
+            when(userAccountRepository.findForAdminChange(999L)).thenReturn(Optional.empty());
 
             assertError(ErrorCode.USER_ACCOUNT_NOT_FOUND,
                     () -> service.editUser("999", new EditUserRequest()));
@@ -547,7 +551,7 @@ class AdminUserServiceImplTest {
             assertError(ErrorCode.USER_ACCOUNT_NOT_FOUND,
                     () -> service.editUser("not-a-number", new EditUserRequest()));
 
-            verify(userAccountRepository, never()).findById(any());
+            verify(userAccountRepository, never()).findForAdminChange(any());
         }
     }
 }

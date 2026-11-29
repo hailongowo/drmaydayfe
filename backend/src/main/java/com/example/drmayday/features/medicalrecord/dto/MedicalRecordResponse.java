@@ -16,6 +16,9 @@ public class MedicalRecordResponse {
     @JsonProperty("patient_id") private Long patientId;
     @JsonProperty("loai_benh_an") private String loaiBenhAn;
     @JsonProperty("trang_thai") private String trangThai;
+    @JsonProperty("assigned_doctor_id") private Long assignedDoctorId;
+    @JsonProperty("completed_at") private String completedAt;
+    private String instructions;
     @JsonProperty("chan_doan_tuyen_truoc") private String chanDoanTuyenTruoc;
     @JsonProperty("chan_doan_ban_dau_phong_kham") private String chanDoanBanDauPhongKham;
     @JsonProperty("thoi_gian_khoi_phat_tuan") private BigDecimal thoiGianKhoiPhatTuan;
@@ -34,6 +37,9 @@ public class MedicalRecordResponse {
                 .patientId(r.getPatientId())
                 .loaiBenhAn(r.getMedicalRecordType())
                 .trangThai(r.getStatus())
+                .assignedDoctorId(r.getAssignedDoctorId())
+                .completedAt(r.getCompletedAt() != null ? r.getCompletedAt().toString() : null)
+                .instructions(r.getInstructions())
                 .chanDoanTuyenTruoc(r.getReferringFacilityDiagnosis())
                 .chanDoanBanDauPhongKham(r.getInitialClinicDiagnosis())
                 .thoiGianKhoiPhatTuan(r.getOnsetDurationWeeks())

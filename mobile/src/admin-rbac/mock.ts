@@ -421,7 +421,7 @@ export class MockAdminRbacSource implements AdminRbacSource {
     });
   }
 
-  // 8. DELETE /api/v1/admin/users/{id} [MISSING on BE]
+  // 8. DELETE /api/v1/admin/users/{id}
   deleteUser(_access: AdminRbacAccess, scope: AdminRbacScope, id: string, signal: AbortSignal) {
     return this.run(scope, 'write', true, signal, () => {
       if (!this.users.has(id)) return fail(404, '3007', 'Không tìm thấy tài khoản người dùng');
@@ -431,7 +431,7 @@ export class MockAdminRbacSource implements AdminRbacSource {
     });
   }
 
-  // 9. POST /api/v1/admin/users/assign [MISSING on BE]
+  // 9. POST /api/v1/admin/users/assign
   assignUser(_access: AdminRbacAccess, scope: AdminRbacScope, body: AssignUserWireBody, signal: AbortSignal) {
     return this.run(scope, 'write', true, signal, () => {
       const user = this.users.get(body.user_id);
@@ -523,6 +523,10 @@ export class MockAdminRbacSource implements AdminRbacSource {
     });
   }
 
+  getOwnPermissions(access: AdminRbacAccess, scope: AdminRbacScope, signal: AbortSignal) {
+    return this.getRolePermissions(access, scope, scope.roleId, signal);
+  }
+
   // 14. DELETE /api/v1/roles/{role_id}/permissions/{permission_id}
   deleteRolePermission(
     _access: AdminRbacAccess,
@@ -541,7 +545,7 @@ export class MockAdminRbacSource implements AdminRbacSource {
     });
   }
 
-  // 15. POST /api/v1/roles [MISSING on BE]
+  // 15. POST /api/v1/roles
   createRole(_access: AdminRbacAccess, scope: AdminRbacScope, body: CreateRoleWireBody, signal: AbortSignal) {
     return this.run(scope, 'write', true, signal, () => {
       const name = body.role_name?.trim();
@@ -566,7 +570,7 @@ export class MockAdminRbacSource implements AdminRbacSource {
     });
   }
 
-  // 16. GET /api/v1/roles [MISSING on BE]
+  // 16. GET /api/v1/roles
   listRoles(_access: AdminRbacAccess, scope: AdminRbacScope, signal: AbortSignal) {
     return this.run(scope, 'read', true, signal, () => {
       if (this.scenario === 'empty') return ok([]);
@@ -574,7 +578,7 @@ export class MockAdminRbacSource implements AdminRbacSource {
     });
   }
 
-  // 17. POST /api/v1/permissions [MISSING on BE]
+  // 17. POST /api/v1/permissions
   createPermission(_access: AdminRbacAccess, scope: AdminRbacScope, body: CreatePermissionWireBody, signal: AbortSignal) {
     return this.run(scope, 'write', true, signal, () => {
       const name = body.permission_name?.trim();
@@ -594,7 +598,7 @@ export class MockAdminRbacSource implements AdminRbacSource {
     });
   }
 
-  // 18. GET /api/v1/permissions [MISSING on BE]
+  // 18. GET /api/v1/permissions
   listPermissions(_access: AdminRbacAccess, scope: AdminRbacScope, signal: AbortSignal) {
     return this.run(scope, 'read', true, signal, () => {
       if (this.scenario === 'empty') return ok([]);

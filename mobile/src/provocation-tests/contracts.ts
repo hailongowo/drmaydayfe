@@ -1,7 +1,8 @@
 import { isObject } from '../auth/contracts.ts';
+import type { ProfileAccess } from '../profile/contracts.ts';
 import type { Reply } from '../auth/contracts.ts';
 
-export const enabled = (source: string, flag?: string) => source === 'mock' && flag === '1';
+export const enabled = (source: string, flag?: string) => source === 'remote' || source === 'mock' && flag === '1';
 export const canReadCatalog = (role: string) => role === 'admin' || role === 'bac_si';
 export const validationMessage = 'Kiểm tra điểm hoặc thời gian ngừng thuốc.';
 export const resultFreshness = 5 * 60_000;
@@ -10,9 +11,9 @@ export const catalogFreshness = resultRetention;
 export const catalogRetention = 7 * resultRetention;
 
 export type Target = { examId: string; recordId: string };
-export type Scope = { accountId: string; role: string };
+export type Scope = { accountId: string; role: string; authorize?: ProfileAccess['authorize'] };
 export type TypeWrite = { ten_nghiem_phap: string; phuong_phap_thuc_hien: string; thoi_gian_chuan: number };
-export type TypeDto = TypeWrite & { ma_nghiem_phap: number };
+export type TypeDto = Omit<TypeWrite, 'thoi_gian_chuan'> & { ma_nghiem_phap: number; thoi_gian_chuan: number | null };
 export type Unit = 'diem' | 'phut' | 'degC' | 'kg' | 'nm';
 export type Result = {
   loai_nghiem_phap: number;
@@ -93,7 +94,7 @@ export function readTypeWrite(raw: unknown): TypeWrite {
   const data = object(raw);
   const ten_nghiem_phap = nonblank(data.ten_nghiem_phap);
   if (ten_nghiem_phap.length > 150 || typeof data.phuong_phap_thuc_hien !== 'string' ||
-      typeof data.thoi_gian_chuan !== 'number' || !Number.isSafeInteger(data.thoi_gian_chuan)) return invalid();
+      !Number.isSafeInteger(data.thoi_gian_chuan)) return invalid();
   return {
     ten_nghiem_phap, phuong_phap_thuc_hien: data.phuong_phap_thuc_hien.trim(),
     thoi_gian_chuan: decimal(data.thoi_gian_chuan, 10, 2),
@@ -101,8 +102,16 @@ export function readTypeWrite(raw: unknown): TypeWrite {
 }
 export function readType(raw: unknown): TypeDto {
   const data = object(raw);
-  if (!positiveId(data.ma_nghiem_phap)) return invalid();
-  return { ma_nghiem_phap: data.ma_nghiem_phap, ...readTypeWrite(data) };
+  if (!positiveId(data.ma_nghiem_phap) || (data.phuong_phap_thuc_hien != null &&
+      typeof data.phuong_phap_thuc_hien !== 'string')) return invalid();
+  const name = nonblank(data.ten_nghiem_phap);
+  if (name.length > 150) return invalid();
+  return {
+    ma_nghiem_phap: data.ma_nghiem_phap,
+    ten_nghiem_phap: name,
+    phuong_phap_thuc_hien: typeof data.phuong_phap_thuc_hien === 'string' ? data.phuong_phap_thuc_hien.trim() : '',
+    thoi_gian_chuan: data.thoi_gian_chuan == null ? null : decimal(data.thoi_gian_chuan, 10, 2),
+  };
 }
 
 function isNrs(value: unknown): value is number {

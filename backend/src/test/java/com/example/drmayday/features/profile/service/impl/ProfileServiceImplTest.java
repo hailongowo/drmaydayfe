@@ -5,6 +5,7 @@ import com.example.drmayday.common.exception.ErrorCode;
 import com.example.drmayday.entity.Employee;
 import com.example.drmayday.entity.Patient;
 import com.example.drmayday.entity.Person;
+import com.example.drmayday.entity.Role;
 import com.example.drmayday.entity.UserAccount;
 import com.example.drmayday.features.profile.dto.EmployeeProfileResponse;
 import com.example.drmayday.features.profile.dto.PatientProfileResponse;
@@ -14,6 +15,7 @@ import com.example.drmayday.features.profile.dto.UpdatePatientProfileRequest;
 import com.example.drmayday.features.profile.dto.UpdatePersonProfileRequest;
 import com.example.drmayday.repository.BranchRepository;
 import com.example.drmayday.repository.EmployeeRepository;
+import com.example.drmayday.repository.MedicalVisitRepository;
 import com.example.drmayday.repository.PatientRepository;
 import com.example.drmayday.repository.PersonRepository;
 import com.example.drmayday.repository.UserAccountRepository;
@@ -60,6 +62,9 @@ class ProfileServiceImplTest {
     @Mock
     private BranchRepository branchRepository;
 
+    @Mock
+    private MedicalVisitRepository medicalVisitRepository;
+
     private ProfileServiceImpl service;
 
     @BeforeEach
@@ -69,12 +74,17 @@ class ProfileServiceImplTest {
                 personRepository,
                 patientRepository,
                 employeeRepository,
-                branchRepository);
+                branchRepository,
+                medicalVisitRepository);
     }
 
     private void givenAccount(Person person) {
-        when(userAccountRepository.findById(ACCOUNT_ID))
-                .thenReturn(Optional.of(UserAccount.builder().accountId(ACCOUNT_ID).person(person).build()));
+        givenAccount(person, "benh_nhan");
+    }
+
+    private void givenAccount(Person person, String role) {
+        when(userAccountRepository.findById(ACCOUNT_ID)).thenReturn(Optional.of(UserAccount.builder()
+                .accountId(ACCOUNT_ID).person(person).role(Role.builder().name(role).build()).build()));
     }
 
     private static Person person() {
@@ -100,6 +110,7 @@ class ProfileServiceImplTest {
                 .occupation("Nong dan")
                 .ethnicity("Kinh")
                 .healthInsuranceNumber("BHYT-1")
+                .workplace("Synthetic QA workplace")
                 .healthInsuranceValidUntil(LocalDate.of(2030, 1, 1))
                 .emergencyContactNameAndAddress("Contact, Address")
                 .emergencyContactPhone("0987654321")
@@ -118,6 +129,144 @@ class ProfileServiceImplTest {
         assertThatThrownBy(action)
                 .isInstanceOfSatisfying(AppException.class,
                         exception -> assertThat(exception.getErrorCode()).isEqualTo(expected));
+    }
+
+    @Test
+    void patientAndEmployeeEndpointsCheckCurrentRoleBeforeLookingUpExtensions() {
+        givenAccount(person(), "bac_si");
+        assertAppException(ErrorCode.CANNOT_ACCESS_ANOTHER_USER_DATA, () -> service.getPatientProfile(ACCOUNT_ID));
+        verify(patientRepository, never()).findById(any());
+
+        givenAccount(person());
+        assertAppException(ErrorCode.CANNOT_ACCESS_ANOTHER_USER_DATA, () -> service.getEmployeeProfile(ACCOUNT_ID));
+        verify(employeeRepository, never()).findById(any());
+    }
+
+    @Test
+    void inactiveAccountCannotReadProfileWithExistingSession() {
+        when(userAccountRepository.findById(ACCOUNT_ID)).thenReturn(Optional.of(UserAccount.builder()
+                .accountId(ACCOUNT_ID).person(person()).active(false).build()));
+        assertAppException(ErrorCode.CANNOT_ACCESS_ANOTHER_USER_DATA, () -> service.getPersonProfile(ACCOUNT_ID));
+    }
+
+    @Test
+    void yearOnlyProfileKeepsNullDateAndCanSaveAnExactDateLater() {
+        Person person = person();
+        person.setBirthDate(null);
+        person.setBirthYear(1989);
+        person.setGender("Khac");
+        givenAccount(person);
+        when(personRepository.save(person)).thenReturn(person);
+
+        PersonProfileResponse signupProfile = service.getPersonProfile(ACCOUNT_ID);
+        assertThat(signupProfile.dateOfBirth()).isNull();
+        assertThat(signupProfile.yearOfBirth()).isEqualTo(1989);
+        assertThat(signupProfile.gender()).isEqualTo("Khac");
+
+        UpdatePersonProfileRequest request = new UpdatePersonProfileRequest();
+        request.setDateOfBirth(LocalDate.of(1990, 2, 28));
+        PersonProfileResponse edited = service.updatePersonProfile(ACCOUNT_ID, request);
+        assertThat(edited.dateOfBirth()).isEqualTo(LocalDate.of(1990, 2, 28));
+        assertThat(edited.yearOfBirth()).isEqualTo(1990);
+        assertThat(edited.gender()).isEqualTo("Khac");
+    }
+
+    @Test
+    void profileCannotChangeLoginPhone() {
+        givenAccount(person());
+        UpdatePersonProfileRequest request = new UpdatePersonProfileRequest();
+        request.setPhoneNumber("0900000000");
+        assertAppException(ErrorCode.CANNOT_ACCESS_ANOTHER_USER_DATA,
+                () -> service.updatePersonProfile(ACCOUNT_ID, request));
+        verify(personRepository, never()).save(any());
+    }
+
+    @Test
+    void linkedPatientCanReadButCannotEditAdministrativeFields() {
+        Person person = person();
+        givenAccount(person);
+        when(patientRepository.findById(PERSON_ID)).thenReturn(Optional.of(patient(person)));
+        assertThat(service.getPatientProfile(ACCOUNT_ID).workplace()).isEqualTo("Synthetic QA workplace");
+        UpdatePatientProfileRequest insurance = new UpdatePatientProfileRequest();
+        insurance.setPersonId(PERSON_ID);
+        insurance.setHealthInsuranceNumber("000123");
+        UpdatePersonProfileRequest address = new UpdatePersonProfileRequest();
+        address.setAddressLine("Synthetic QA address");
+        assertAppException(ErrorCode.CANNOT_ACCESS_ANOTHER_USER_DATA,
+                () -> service.updatePatientProfile(ACCOUNT_ID, insurance));
+        assertAppException(ErrorCode.CANNOT_ACCESS_ANOTHER_USER_DATA,
+                () -> service.updatePersonProfile(ACCOUNT_ID, address));
+        verify(patientRepository, never()).save(any());
+        verify(personRepository, never()).save(any());
+    }
+
+    @Test
+    void unlinkedPatientCannotClaimHisCodeOrSaveBlankInsuranceNumber() {
+        givenAccount(person());
+        when(patientRepository.findById(PERSON_ID)).thenReturn(Optional.of(Patient.builder().patientId(PERSON_ID).build()));
+        UpdatePatientProfileRequest request = new UpdatePatientProfileRequest();
+        request.setPersonId(PERSON_ID);
+        request.setHisCode("0000042");
+        assertAppException(ErrorCode.CANNOT_ACCESS_ANOTHER_USER_DATA,
+                () -> service.updatePatientProfile(ACCOUNT_ID, request));
+
+        request.setHisCode(null);
+        request.setHealthInsuranceNumber("   ");
+        assertAppException(ErrorCode.INVALID_PARAMETER_VALUE, () -> service.updatePatientProfile(ACCOUNT_ID, request));
+        verify(patientRepository, never()).save(any());
+    }
+
+    @Test
+    void hisSnapshotUsesPatientPersonAndPreservesMissingDateAndOpaqueHisCode() {
+        Person person = person();
+        person.setBirthDate(null);
+        person.setBirthYear(1989);
+        Patient patient = patient(person);
+        patient.setHisCode("000042");
+        givenAccount(person);
+        when(patientRepository.findById(PERSON_ID)).thenReturn(Optional.of(patient));
+
+        var response = service.getStoredHisProfile(ACCOUNT_ID, PERSON_ID);
+        assertThat(response.hisCode()).isEqualTo("000042");
+        assertThat(response.fullName()).isEqualTo(person.getFullName());
+        assertThat(response.birthDate()).isNull();
+        assertThat(response.workplace()).isEqualTo("Synthetic QA workplace");
+        verify(medicalVisitRepository, never()).existsByPatientAndPhysician(any(), any());
+    }
+
+    @Test
+    void hisSnapshotChecksExactVisitAssignmentUsingDoctorPersonId() {
+        givenAccount(person(), "bac_si");
+        Person assignedPatient = person();
+        assignedPatient.setPersonId(OTHER_PERSON_ID);
+        when(medicalVisitRepository.existsByPatientAndPhysician(OTHER_PERSON_ID, PERSON_ID)).thenReturn(true);
+        when(patientRepository.findById(OTHER_PERSON_ID)).thenReturn(Optional.of(patient(assignedPatient)));
+
+        assertThat(service.getStoredHisProfile(ACCOUNT_ID, OTHER_PERSON_ID).hisCode()).isEqualTo("HIS-1");
+        assertAppException(ErrorCode.CANNOT_ACCESS_ANOTHER_USER_DATA,
+                () -> service.getStoredHisProfile(ACCOUNT_ID, 52L));
+        verify(patientRepository, never()).findById(52L);
+    }
+
+    @Test
+    void hisSnapshotDeniesForeignPatientAndRolesWithoutDocumentedAssignment() {
+        for (String role : new String[] {"benh_nhan", "dieu_duong", "admin"}) {
+            givenAccount(person(), role);
+            assertAppException(ErrorCode.CANNOT_ACCESS_ANOTHER_USER_DATA,
+                    () -> service.getStoredHisProfile(ACCOUNT_ID, OTHER_PERSON_ID));
+        }
+        verify(patientRepository, never()).findById(any());
+        verify(medicalVisitRepository, never()).existsByPatientAndPhysician(any(), any());
+    }
+
+    @Test
+    void hisSnapshotDistinguishesMissingPatientAndUnlinkedPatient() {
+        Person person = person();
+        givenAccount(person);
+        when(patientRepository.findById(PERSON_ID)).thenReturn(Optional.empty())
+                .thenReturn(Optional.of(Patient.builder().patientId(PERSON_ID).person(person).build()));
+        assertAppException(ErrorCode.PATIENT_PROFILE_NOT_FOUND, () -> service.getStoredHisProfile(ACCOUNT_ID, PERSON_ID));
+        assertAppException(ErrorCode.HIS_PROFILE_UNLINKED, () -> service.getStoredHisProfile(ACCOUNT_ID, PERSON_ID));
     }
 
     @Nested
@@ -184,7 +333,6 @@ class ProfileServiceImplTest {
             request.setFullName("  Updated Name ");
             request.setDateOfBirth(LocalDate.of(2000, 4, 5));
             request.setGender("Nu");
-            request.setPhoneNumber("0999999999");
             request.setProvinceCity("  Đà Nẵng ");
             request.setWardCommune("Phường B");
             request.setAddressLine("  Đường C ");
@@ -194,7 +342,7 @@ class ProfileServiceImplTest {
             assertThat(response.fullName()).isEqualTo("Updated Name");
             assertThat(response.dateOfBirth()).isEqualTo(LocalDate.of(2000, 4, 5));
             assertThat(response.gender()).isEqualTo("Nu");
-            assertThat(response.phoneNumber()).isEqualTo("0999999999");
+            assertThat(response.phoneNumber()).isEqualTo("0912345678");
             assertThat(response.provinceCity()).isEqualTo("Đà Nẵng");
             assertThat(response.wardCommune()).isEqualTo("Phường B");
             assertThat(response.addressLine()).isEqualTo("Đường C");
@@ -307,12 +455,12 @@ class ProfileServiceImplTest {
         void updatePatientProfile_matchingPerson_updatesPatient() {
             Person person = person();
             Patient patient = patient(person);
+            patient.setHisCode(null);
             givenAccount(person);
             when(patientRepository.findById(PERSON_ID)).thenReturn(Optional.of(patient));
             when(patientRepository.save(patient)).thenReturn(patient);
             UpdatePatientProfileRequest request = new UpdatePatientProfileRequest();
             request.setPersonId(PERSON_ID);
-            request.setHisCode(" HIS-NEW ");
             request.setOccupation("Khac");
             request.setEthnicity("  Tày ");
             request.setHealthInsuranceNumber(" BHYT-NEW ");
@@ -322,7 +470,7 @@ class ProfileServiceImplTest {
 
             PatientProfileResponse response = service.updatePatientProfile(ACCOUNT_ID, request);
 
-            assertThat(response.hisCode()).isEqualTo("HIS-NEW");
+            assertThat(response.hisCode()).isNull();
             assertThat(response.occupation()).isEqualTo("Khac");
             assertThat(response.ethnicity()).isEqualTo("Tày");
             assertThat(response.healthInsuranceNumber()).isEqualTo("BHYT-NEW");
@@ -337,6 +485,7 @@ class ProfileServiceImplTest {
         void updatePatientProfile_partialRequest_preservesOmittedFields() {
             Person person = person();
             Patient patient = patient(person);
+            patient.setHisCode(null);
             givenAccount(person);
             when(patientRepository.findById(PERSON_ID)).thenReturn(Optional.of(patient));
             when(patientRepository.save(patient)).thenReturn(patient);
@@ -347,7 +496,7 @@ class ProfileServiceImplTest {
             PatientProfileResponse response = service.updatePatientProfile(ACCOUNT_ID, request);
 
             assertThat(response.ethnicity()).isEqualTo("Tày");
-            assertThat(response.hisCode()).isEqualTo("HIS-1");
+            assertThat(response.hisCode()).isNull();
             assertThat(response.occupation()).isEqualTo("Nong dan");
             assertThat(response.healthInsuranceNumber()).isEqualTo("BHYT-1");
         }
@@ -411,6 +560,7 @@ class ProfileServiceImplTest {
         void updatePatientProfile_repositoryThrows_propagatesException() {
             Person person = person();
             Patient patient = patient(person);
+            patient.setHisCode(null);
             givenAccount(person);
             when(patientRepository.findById(PERSON_ID)).thenReturn(Optional.of(patient));
             IllegalStateException failure = new IllegalStateException("database unavailable");
@@ -431,7 +581,7 @@ class ProfileServiceImplTest {
         @DisplayName("[Happy Path] Linked employee exists — returns employee fields")
         void getEmployeeProfile_employeeExists_returnsProfile() {
             Person person = person();
-            givenAccount(person);
+            givenAccount(person, "bac_si");
             when(employeeRepository.findById(PERSON_ID)).thenReturn(Optional.of(employee(person)));
 
             EmployeeProfileResponse response = service.getEmployeeProfile(ACCOUNT_ID);
@@ -443,7 +593,7 @@ class ProfileServiceImplTest {
         @Test
         @DisplayName("[Unhappy Path] Linked employee does not exist — returns employee profile not found")
         void getEmployeeProfile_missingEmployee_returnsNotFound() {
-            givenAccount(person());
+            givenAccount(person(), "dieu_duong");
             when(employeeRepository.findById(PERSON_ID)).thenReturn(Optional.empty());
 
             assertAppException(ErrorCode.EMPLOYEE_PROFILE_NOT_FOUND,
@@ -453,7 +603,7 @@ class ProfileServiceImplTest {
         @Test
         @DisplayName("[Exception Path] Employee repository fails — propagates original exception")
         void getEmployeeProfile_repositoryThrows_propagatesException() {
-            givenAccount(person());
+            givenAccount(person(), "dieu_duong");
             IllegalStateException failure = new IllegalStateException("database unavailable");
             when(employeeRepository.findById(PERSON_ID)).thenThrow(failure);
 
@@ -470,7 +620,7 @@ class ProfileServiceImplTest {
         void updateEmployeeProfile_validRequest_updatesBranch() {
             Person person = person();
             Employee employee = employee(person);
-            givenAccount(person);
+            givenAccount(person, "bac_si");
             when(employeeRepository.findById(PERSON_ID)).thenReturn(Optional.of(employee));
             when(branchRepository.existsById(NEW_BRANCH_ID)).thenReturn(true);
             when(employeeRepository.save(employee)).thenReturn(employee);
@@ -500,7 +650,7 @@ class ProfileServiceImplTest {
         @Test
         @DisplayName("[Unhappy Path] Request person ID differs from authenticated person — returns forbidden")
         void updateEmployeeProfile_personMismatch_returnsForbidden() {
-            givenAccount(person());
+            givenAccount(person(), "dieu_duong");
             UpdateEmployeeProfileRequest request = new UpdateEmployeeProfileRequest();
             request.setPersonId(OTHER_PERSON_ID);
             request.setBranchId(NEW_BRANCH_ID);
@@ -514,7 +664,7 @@ class ProfileServiceImplTest {
         @Test
         @DisplayName("[Unhappy Path] Matching person has no employee record — returns employee profile not found")
         void updateEmployeeProfile_missingEmployee_returnsNotFound() {
-            givenAccount(person());
+            givenAccount(person(), "dieu_duong");
             when(employeeRepository.findById(PERSON_ID)).thenReturn(Optional.empty());
             UpdateEmployeeProfileRequest request = new UpdateEmployeeProfileRequest();
             request.setPersonId(PERSON_ID);
@@ -530,7 +680,7 @@ class ProfileServiceImplTest {
         @DisplayName("[Unhappy Path] Branch does not exist — returns invalid parameter value")
         void updateEmployeeProfile_missingBranch_returnsBadRequest() {
             Person person = person();
-            givenAccount(person);
+            givenAccount(person, "bac_si");
             when(employeeRepository.findById(PERSON_ID)).thenReturn(Optional.of(employee(person)));
             when(branchRepository.existsById(NEW_BRANCH_ID)).thenReturn(false);
             UpdateEmployeeProfileRequest request = new UpdateEmployeeProfileRequest();
@@ -548,7 +698,7 @@ class ProfileServiceImplTest {
         void updateEmployeeProfile_repositoryThrows_propagatesException() {
             Person person = person();
             Employee employee = employee(person);
-            givenAccount(person);
+            givenAccount(person, "bac_si");
             when(employeeRepository.findById(PERSON_ID)).thenReturn(Optional.of(employee));
             when(branchRepository.existsById(NEW_BRANCH_ID)).thenReturn(true);
             IllegalStateException failure = new IllegalStateException("database unavailable");

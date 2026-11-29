@@ -27,7 +27,7 @@ const issueMessages: Record<LabIssue, string> = {
   timeout: 'Yêu cầu quá thời gian chờ. Hãy đối soát trước khi gửi lại.',
   server: 'Dịch vụ tạm thời gián đoạn.',
   data: 'Không đọc được dữ liệu cận lâm sàng từ dịch vụ.',
-  unsupported: 'Chỉ định nhiều hạng mục chỉ khả dụng ở chế độ QA mock.',
+  unsupported: 'Chưa thể gửi chỉ định nhiều hạng mục.',
   storage: 'Không thể cập nhật bộ nhớ đệm trên thiết bị.',
   scope: 'Phiên làm việc đã thay đổi.',
 };
@@ -131,7 +131,7 @@ export function LabsScreen({
   return (
     <>
       <Text accessibilityRole="header" style={styles.title}>
-        {state.source === 'mock' ? 'Cận lâm sàng · QA' : 'Cận lâm sàng'}
+        Cận lâm sàng
       </Text>
 
       <View style={styles.row}>
@@ -169,13 +169,9 @@ export function LabsScreen({
 
       {state.proof && (
         <>
-          {/* Section 1: Multi-item lab order (QA mock only) */}
+          {/* Section 1: Multi-item lab order */}
           <View style={styles.card}>
             <Text accessibilityRole="header" style={styles.subtitle}>Chỉ định xét nghiệm</Text>
-            {state.source === 'remote' ? (
-              <Feedback>Chỉ định nhiều hạng mục chỉ khả dụng ở chế độ QA mock (API POST /api/v1/lab-requests chưa có trên backend).</Feedback>
-            ) : (
-              <>
                 {state.requests.length === 0 ? (
                   <Feedback>Chưa có chỉ định xét nghiệm nào cho hồ sơ này.</Feedback>
                 ) : (
@@ -194,7 +190,7 @@ export function LabsScreen({
 
                 {canOrder && recordId && (
                   <View style={styles.item}>
-                    <Text style={styles.itemTitle}>Tạo chỉ định nhiều hạng mục · QA</Text>
+                    <Text style={styles.itemTitle}>Tạo chỉ định nhiều hạng mục</Text>
                     <Field label="Ghi chú chỉ định (tùy chọn)" value={orderNote} disabled={writeBlocked}
                       onChange={setOrderNote} />
                     {orderItems.map((item, idx) => (
@@ -224,14 +220,12 @@ export function LabsScreen({
                         <Action label="Đối soát chỉ định" pending={state.busyAction === 'order'} disabled={writeBlocked}
                           onPress={() => void feature.reconcileOrder()} />
                       ) : (
-                        <Action label="Gửi chỉ định · QA" pending={state.busyAction === 'order'} disabled={writeBlocked}
+                        <Action label="Gửi chỉ định" pending={state.busyAction === 'order'} disabled={writeBlocked}
                           onPress={() => void submitOrder()} />
                       )}
                     </View>
                   </View>
                 )}
-              </>
-            )}
           </View>
 
           {/* Section 2: HIS & Computed Read-only results */}
@@ -273,7 +267,7 @@ export function LabsScreen({
                 ))
               )
             ) : !recordId || !subtype ? (
-              <Feedback>Mở phiên khám từ Lịch sử phiên (F07) để xác định mã hồ sơ và loại CAP/MAN trước khi lưu kết quả.</Feedback>
+              <Feedback>Mở phiên khám từ Lịch sử phiên để xác định hồ sơ trước khi lưu kết quả.</Feedback>
             ) : (
               <>
                 {subtype === 'MAN' && (

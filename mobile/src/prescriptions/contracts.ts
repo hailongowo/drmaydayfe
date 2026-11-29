@@ -101,8 +101,8 @@ export function canWritePrescriptions(role: string): boolean {
   return role === 'bac_si' || role === 'admin';
 }
 
-export function canManageMedicines(role: string, source: 'remote' | 'mock'): boolean {
-  return role === 'admin' && source === 'mock';
+export function canManageMedicines(role: string, _source: 'remote' | 'mock'): boolean {
+  return role === 'admin';
 }
 
 export function validPositiveId(value: unknown): value is string {

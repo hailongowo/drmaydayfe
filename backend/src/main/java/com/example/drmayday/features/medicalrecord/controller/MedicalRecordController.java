@@ -50,6 +50,25 @@ public class MedicalRecordController {
         return ResponseEntity.ok(BaseResponse.ok(service.getMedicalRecord(id)));
     }
 
+    @GetMapping("/{id}/summary")
+    @PreAuthorize("hasAnyRole('ADMIN','BAC_SI','BENH_NHAN')")
+    public BaseResponse<MedicalRecordWorkflow.Summary> summary(@PathVariable String id) {
+        return BaseResponse.ok(service.summarize(id));
+    }
+
+    @PostMapping("/{id}/accept")
+    @PreAuthorize("hasRole('BAC_SI')")
+    public BaseResponse<MedicalRecordWorkflow.Assignment> accept(@PathVariable String id) {
+        return BaseResponse.ok(service.accept(id));
+    }
+
+    @PutMapping("/{id}/completion")
+    @PreAuthorize("hasAnyRole('ADMIN','BAC_SI')")
+    public BaseResponse<MedicalRecordWorkflow.Completion> complete(
+            @PathVariable String id, @Valid @RequestBody MedicalRecordWorkflow.CompleteRequest request) {
+        return BaseResponse.ok(service.complete(id, request));
+    }
+
     @PutMapping("/{id}")
     @PreAuthorize("hasAnyRole('ADMIN','BAC_SI')")
     public ResponseEntity<BaseResponse<MedicalRecordResponse>> updateMedicalRecord(

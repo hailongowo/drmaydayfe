@@ -111,7 +111,7 @@ export type ClassifyOption = { id: number; optionText: string; optionValue: stri
 export type ClassifyQuestion = { questionId: string; questionText: string; typeQuestion: string; options: ClassifyOption[] };
 export type ClassifyAnswer = { question_id: string; option_value: string };
 export type ClassifyResult = { templateId: string; templateName: string };
-export type RecordSummary = { medicalRecordId: string; status: string; patientName: string; createdAt: string };
+export type RecordSummary = { medicalRecordId: string; status: string; patientName: string; createdAt?: string };
 export type AcceptResult = { recordId: string; assignedDoctorId: string; trangThai: RecordStatus };
 export type CompletionResult = { recordId: string; trangThai: RecordStatus; completedAt: string; instructions: string };
 
@@ -161,12 +161,9 @@ export const canViewMedicalRecords = (role: string) =>
 export const canListRecords = (role: string) => role === 'bac_si' || role === 'admin';
 export const canCreateOrEditRecord = (role: string) => role === 'bac_si' || role === 'admin';
 export const canDeleteRecord = (role: string) => role === 'admin';
-export const canAcceptRecord = (role: string, source: MedicalRecordsSourceMode) =>
-  source === 'mock' && role === 'bac_si';
-export const canCompleteRecord = (role: string, source: MedicalRecordsSourceMode) =>
-  source === 'mock' && (role === 'bac_si' || role === 'admin');
-export const canClassifyRecord = (role: string, source: MedicalRecordsSourceMode) =>
-  source === 'mock' && canViewMedicalRecords(role);
+export const canAcceptRecord = (role: string) => role === 'bac_si';
+export const canCompleteRecord = canCreateOrEditRecord;
+export const canClassifyRecord = canViewMedicalRecords;
 
 export const isRecordType = (value: unknown): value is RecordType =>
   recordTypes.some((item) => item === value);

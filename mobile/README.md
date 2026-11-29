@@ -14,37 +14,39 @@ npm run check
 
 On Windows PowerShell, use `npm.cmd` if script execution is disabled. `npm test` runs the auth tests with Node and can run before dependency installation.
 
-## QA fixtures
+## Application builds
 
-Set `EXPO_PUBLIC_AUTH_SOURCE=mock` to start a labeled QA build. Use `remote` for real backend calls. The mock password for every fixture is `Demo-only-41`.
+DrMayDay uses one backend origin for sign-in and all features. Set the origin before bundling. The same application ID is used across environments.
 
-| Phone | Role |
-| --- | --- |
-| `0900000041` | Bệnh nhân |
-| `0900000042` | Bác sĩ |
-| `0900000043` | Điều dưỡng |
-| `0900000044` | Quản trị viên |
-| `0900000045` | Bệnh nhân có dữ liệu liên kết HIS (F03 QA) |
+Local fixture tests can still use the mock adapters. For interactive debugging, set `EXPO_PUBLIC_INTERNAL_FIXTURES=1` when starting Metro in development mode, then restart Metro with a clear cache. This setting has no effect in a release bundle. Existing per-feature source and QA flags have no effect on the app.
 
-`EXPO_PUBLIC_AUTH_MOCK_SCENARIO` supports `happy` (250 ms), `slow` (2 s), `offline-before`, `offline-after`, `bad-request`, `unauthorized`, `forbidden`, `not-found`, `server-error`, and `malformed`. The proposed email contract is available as a mock fixture only. To test the real credential-error flow with mock data, use the happy scenario with a wrong password or a valid unseeded phone.
+## F02 patient signup and account recovery
 
-On a physical iPhone and Android device, test sign-in for each role, rotate or background during a slow sign-in, then enable airplane mode and relaunch during the session. Sign out from settings, force-quit, relaunch, and open `drmayday://home` or `drmayday://settings` to confirm the sign-in screen remains visible. Use separate builds to exercise the remote API and mock scenarios.
+The sign-in screen offers public patient signup. Use the number shown on the confirmation to sign in. It starts with `0` even when signup used `+84`. Forgot password and reset use SMS from the configured backend provider.
 
-## F02 account recovery QA
 
-Use `EXPO_PUBLIC_AUTH_SOURCE=mock` for simulated SMS, password reset, and password change. Set `EXPO_PUBLIC_RECOVERY_QA=1` to add patient signup to Login. Mock account changes are kept in memory for the current app process. Use an unused QA phone for signup and sign in with the password entered during signup.
 
-The first simulated SMS code is `012345`. It expires after five minutes in mock, and requesting a new code replaces the old code. Set `EXPO_PUBLIC_RECOVERY_MOCK_SCENARIO` to `slow`, `offline-before`, `offline-after`, `bad-request`, `unauthorized`, `forbidden`, `not-found`, `server-error`, or `malformed` as needed. After an unconfirmed password write, return to Login to check the result.
+## F03 profile
 
-## F03 profile QA
+From **Trang chủ → Hồ sơ → Hành chính**, open **Bệnh nhân** or **Nhân viên**.
 
-From **Trang chủ → Hồ sơ → Hành chính**, open **Bệnh nhân** or **Nhân viên**. `EXPO_PUBLIC_PROFILE_SOURCE` inherits the F01 source. If set explicitly, it must match `EXPO_PUBLIC_AUTH_SOURCE`.
 
-Use `expo export --clear --platform android --platform ios` when switching sources for a QA export so Metro rebuilds inlined environment values.
-
-- Use the QA patient ending in `0041` to edit app-managed profile fields and BHYT. Select `EXPO_PUBLIC_PROFILE_MOCK_SCENARIO=partial-bhyt` to reject the first patient write after saving person. Retry only the remaining patient section.
 - `offline-after-person` and `offline-after` lose the response after committing person or patient, respectively. `uncertain-no-write` loses the patient response without committing. **Kiểm tra lần lưu** reads back the current data. When the earlier request outcome is still unclear, the screen keeps saving disabled.
-- The QA patient ending in `0045` and assigned doctor ending in `0042` can view read-only **HIS mô phỏng**. For missing profiles and read failures, use `missing-extension`, `bad-request`, `unauthorized`, `forbidden`, `not-found`, `server-error` or `malformed`. Use `slow` for rotation, backgrounding and duplicate taps. Mock writes are kept in memory during that process.
-- Remote keeps the login phone, BHYT, HIS-linked data and employee branch read-only. The employee PUT contract is covered in the QA repository tests.
+- Remote saves local administrative and BHYT entries for an unlinked patient through the profile API. The login phone, workplace, HIS-linked patient fields, and employee branch are read-only in the form. The employee PUT contract is covered by the backend and mobile repository tests.
+- [Remote F03 Maestro flow](../.maestro/profile-remote.yaml) uses a disposable synthetic signup to check a year-only profile, separate Person and BHYT writes, and a cold offline read. Apply the [F03 workplace migration](../backend/sql/migrations/f03-patient-workplace.sql) before running a QA backend against an existing database.
+- **Xem Hồ sơ HIS đã lưu** opens the linked local snapshot through `GET /api/v1/patients/{id}/his-profile`. The patient ID is the internal Person/Patient key. The panel loads online and holds its result in memory. Use [the linked-patient Maestro smoke](../.maestro/profile-his-remote.yaml) with a synthetic linked account and the fixture workplace named in the flow.
 
 SecureStore saves the JWT, its scope, the clock checkpoint and the F03 cache key together. F03 uses Expo native AES-256-GCM and ciphertext in the app cache directory. A cache restore requires the original valid session. Offline sign-out removes private access immediately, invalidates the key, and clears the ciphertext. Repeat the airplane-mode cold-start and logout checks on both physical devices.
+
+## F24 admin and permissions
+
+Sign in with an administrator account to manage users, their assignments, and roles. Existing QA databases need the [F24 migration](../backend/sql/migrations/f24-admin-users-rbac.sql) after F23. The normal remote build loads the signed-in account’s permissions through `GET /api/v1/permissions/me` for mobile navigation.
+
+Run [the F24 remote Maestro flow](../.maestro/admin-users-rbac-remote.yaml) with the fixture values listed in its header.
+
+## F04 public screening
+
+The remote build opens **Sàng lọc** from sign-in and sends only the questionnaire version, screen UUID, and four answers to `POST /api/v1/screenings/red-flags`. Apply the [F04 migration](../backend/sql/migrations/f04-anonymous-screening.sql) to an existing database. The warning and negative continuation work offline. When dialogue confirmation is wired to a QA test number, supply that number in `EXPO_PUBLIC_TRIAGE_EMERGENCY_NUMBER` at bundle time. Use the clinical team's approved number for a release.
+
+
+[The F04 Maestro flow](../.maestro/patient-triage-remote.yaml) exercises the alert, cancellation, and six-week branch with a disposable patient.

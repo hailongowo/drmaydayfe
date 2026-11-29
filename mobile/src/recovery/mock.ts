@@ -2,7 +2,7 @@ import { phonePattern } from '../auth/contracts.ts';
 import { AuthError } from '../auth/issues.ts';
 import { mockFailure, mockOk, mockReply } from '../auth/mock.ts';
 import type { MockDataSource } from '../auth/mock.ts';
-import { isGender, otpPattern } from './contracts.ts';
+import { isGender, otpPattern, signupPhone, utf8Length } from './contracts.ts';
 import type {
   ChangePasswordRequest, ForgotPasswordRequest, RecoverySource, ResetPasswordRequest, SignupRequest,
 } from './contracts.ts';
@@ -94,12 +94,13 @@ export class MockRecoverySource implements RecoverySource {
         return mockFailure(400, '2001');
       }
       if (!phonePattern.test(input.phone)) return mockFailure(400, '2004');
-      if (input.password.length < 6 || (input.gender !== undefined && !isGender(input.gender)) ||
+      if (input.full_name.trim().length > 150 || input.password.length < 6 || utf8Length(input.password) > 72 ||
+          (input.gender !== undefined && !isGender(input.gender)) ||
           (input.year_of_birth !== undefined && (!Number.isInteger(input.year_of_birth) ||
             input.year_of_birth < 1 || input.year_of_birth > new Date(this.now()).getFullYear()))) {
         return mockFailure(400, '2003');
       }
-      const account = await this.auth.createPatient(input.phone, input.full_name, input.password, signal);
+      const account = await this.auth.createPatient(signupPhone(input.phone), input.full_name.trim(), input.password, signal);
       if (!account) return mockFailure(409, '3006');
       return {
         status: 201,

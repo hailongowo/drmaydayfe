@@ -16,21 +16,24 @@ import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { knownRole, phonePattern, roles } from './auth/contracts';
 import { messages } from './auth/issues';
 import type { Issue } from './auth/issues';
-import { auth, adminRbac, adminRbacAvailable, attachments, attachmentsAvailable, clinicalHistory, clinicalHistoryAvailable, diagnoses, diagnosesAvailable, directory, directoryAvailable, dynamicForms, dynamicFormsAvailable, encounters,
+import { auth, adminRbac, adminRbacAvailable, canOpenAdminRbac, canOpenMedicalRecords, canShowOwnPermissions, attachments, attachmentsAvailable, clinicalHistory, clinicalHistoryAvailable, diagnoses, diagnosesAvailable, directory, directoryAvailable, dynamicForms, dynamicFormsAvailable, encounters,
   encountersAvailable, examFindings, examFindingsAvailable, featureSource, lesionDetails, lesionDetailsAvailable, lesionTracking, lesionTrackingAvailable, medicalRecords, medicalRecordsAvailable, notifications,
-  notificationsAvailable, patientIntake, patientIntakeAvailable, profile, profileEnabled, recovery, triage, triageAvailable,
+  notificationsAvailable, patientIntake, patientIntakeAvailable, profile, profileEnabled, recovery, triage, triageAvailable, triageEmergencyNumber,
   activityProms, activityPromsAvailable, dailyScores, dailyScoresAvailable, labs, labsAvailable,
   prescriptions, prescriptionsAvailable, provocationEmployeeId, provocationTests, provocationTestsAvailable, topology, topologyAvailable, vitalSigns, vitalSignsAvailable } from './nativeSession';
 import { profileSection } from './profile/contracts';
 import { ProfileScreen } from './profile/ProfileScreen';
 import { profileMessage } from './profile/state';
 import { TriageScreen } from './triage/TriageScreen';
+import { readPush } from './notifications/contracts';
+import type { Push } from './notifications/contracts';
+import { subscribeToPush } from './notifications/native';
 import { InboxScreen, PreferencesScreen } from './notifications/Screens';
 import { RecoveryScreen, recoveryNotice } from './recovery/Screens';
 import { DirectoryScreen } from './patient-directory/DirectoryScreen';
 import { canSearch } from './patient-directory/contracts';
 import { MedicalRecordsScreen } from './medical-records/MedicalRecordsScreen';
-import { canListRecords, canViewMedicalRecords } from './medical-records/contracts';
+import { canListRecords } from './medical-records/contracts';
 import { EncountersScreen } from './encounters/EncountersScreen';
 import { canViewEncounters } from './encounters/contracts';
 import { DynamicFormsScreen } from './dynamic-forms/DynamicFormsScreen';
@@ -62,7 +65,6 @@ import { canViewLesionTracking } from './lesion-tracking/contracts';
 import { TopologyScreen } from './topology/TopologyScreen';
 import { canReadTopology } from './topology/contracts';
 import { AdminRbacScreen } from './admin-rbac/AdminRbacScreen';
-import { canAccessAdminRbac, canReadOwnPermissions } from './admin-rbac/contracts';
 
 const titles: Record<Route, string> = {
   home: 'Trang chủ', settings: 'Cài đặt', profile: 'Hồ sơ cá nhân',
@@ -173,11 +175,11 @@ function mainTabs(role: string, showNotifications: boolean, unread: number): Tab
   const tabs: Tab[] = [{ route: 'home', label: 'Trang chủ' }];
   if (role === 'bac_si' && directoryAvailable && canSearch(role)) {
     tabs.push({ route: 'patient-directory', label: 'Bệnh nhân' });
-  } else if ((role === 'benh_nhan' || role === 'bac_si') && medicalRecordsAvailable && canViewMedicalRecords(role)) {
+  } else if ((role === 'benh_nhan' || role === 'bac_si') && canOpenMedicalRecords(role)) {
     tabs.push({ route: 'medical-records', label: role === 'benh_nhan' ? 'Lịch sử' : 'Bệnh án' });
   } else if (role === 'dieu_duong' && profileEnabled && profileSection(role)) {
     tabs.push({ route: 'profile', label: 'Hồ sơ' });
-  } else if (adminRbacAvailable && canAccessAdminRbac(role)) {
+  } else if (canOpenAdminRbac(role)) {
     tabs.push({ route: 'admin-rbac', label: 'Quản trị' });
   }
   if (showNotifications) tabs.push({ route: 'notifications', label: 'Thông báo', unread });
@@ -202,6 +204,7 @@ function useSession() {
     const foreground = AppState.addEventListener('change', (next) => {
       if (next === 'active') {
         void auth.foreground();
+        void notifications.refreshDevicePermission();
         void notifications.refresh(false);
       }
     });
@@ -412,9 +415,35 @@ export default function App() {
   const unread = notificationState.inbox?.rows.filter((row) => !row.is_read).length ?? 0;
   const banner = showNotifications && !inTriage && !recoveryOpen ? notificationState.banner : undefined;
 
+  const [pendingPush, setPendingPush] = useState<Push>();
+  useEffect(() => {
+    if (featureSource['push-notifications'] !== 'remote') return;
+    return subscribeToPush(
+      (data) => { void notifications.receive(data); },
+      (data) => {
+        if (auth.getSnapshot().phase !== 'public') setPendingPush(readPush(data));
+      },
+      (token) => notifications.nativeTokenRotated(token),
+    );
+  }, []);
+  useEffect(() => {
+    if (!pendingPush) return;
+    if (state.phase === 'public') { setPendingPush(undefined); return; }
+    if (!showNotifications || !notificationState.online || notificationState.loading ||
+        notificationState.pending || !notificationState.preferences) return;
+    const open = () => { setPendingPush(undefined); void notifications.openNativePush(pendingPush); };
+    if (state.phase === 'private' && state.route === 'notifications') open();
+    else auth.openContext('notifications', open);
+  }, [pendingPush, showNotifications, notificationState.online, notificationState.loading,
+    notificationState.pending, notificationState.preferences, state.phase, state.phase === 'private' ? state.route : undefined]);
+
   const [panel, setPanel] = useState<Panel>({});
   const navigationKey = state.phase === 'private' ? state.navigationKey : undefined;
   const route = state.phase === 'private' ? state.route : undefined;
+  const recordsAllowed = state.phase === 'private' && canOpenMedicalRecords(state.account.role);
+  useEffect(() => {
+    if (route === 'medical-records' && !recordsAllowed) auth.enforceMedicalRecordsAccess();
+  }, [route, recordsAllowed]);
   const registerPanel = useCallback((next: Panel) => {
     setPanel(next);
     return () => setPanel((current) => current === next ? {} : current);
@@ -511,6 +540,7 @@ export default function App() {
       triageState.step === 'handoff',
     );
     content = <TriageScreen flow={triage} state={triageState} online={state.online} profile={scopedProfile}
+      emergencyNumber={triageEmergencyNumber}
       canOpenHis={Boolean(scopedProfile && profile.canOpenHis())} openHis={() => void profile.openHis()}
       retryProfile={() => void profile.refresh(true)}
       continueIntake={canContinueIntake ? () => {
@@ -532,17 +562,17 @@ export default function App() {
   } else if (state.phase === 'public') {
     content = (
       <>
-        {inTriage && <Feedback>Đăng nhập tài khoản bệnh nhân để tiếp tục sàng lọc QA.</Feedback>}
+        {inTriage && <Feedback>Đăng nhập tài khoản bệnh nhân để tiếp tục sàng lọc.</Feedback>}
         {recoveryState.notice && <Feedback>{recoveryNotice(recoveryState.notice)}</Feedback>}
         <Login {...state} pending={state.pending === 'login'} />
         <Action label="Quên mật khẩu" secondary disabled={Boolean(state.pending || state.cleanupFailed)}
           onPress={() => recovery.open('forgot')} />
         {recovery.signupAvailable && (
-          <Action label="Đăng ký bệnh nhân · QA" secondary disabled={Boolean(state.pending || state.cleanupFailed)}
+          <Action label={recovery.signupTitle} secondary disabled={Boolean(state.pending || state.cleanupFailed)}
             onPress={() => recovery.open('signup')} />
         )}
         {inTriage ? <Action label="Thoát sàng lọc" secondary onPress={triage.close} /> : (
-          triageAvailable && <Action label="Sàng lọc · QA/Demo" secondary disabled={Boolean(state.pending || state.cleanupFailed)}
+          triageAvailable && <Action label="Sàng lọc" secondary disabled={Boolean(state.pending || state.cleanupFailed)}
             onPress={() => triage.start()} />
         )}
       </>
@@ -561,21 +591,22 @@ export default function App() {
       </>
     );
   } else if (state.route === 'profile') {
-    content = <ProfileScreen feature={profile} state={profileState} role={state.account.role}
+    content = <ProfileScreen feature={profile} state={profileState}
+      accountId={state.account.accountId} role={state.account.role} source={featureSource.profile}
       openTopology={topologyAvailable && canReadTopology(state.account.role)
         ? (branchId) => auth.openTopology({ ...(branchId ? { branchId } : {}), origin: 'profile' }) : undefined}
       Action={Action} Feedback={Feedback} />;
   } else if (state.route === 'topology') {
     content = <TopologyScreen feature={topology} Action={Action} Feedback={Feedback} />;
-  } else if (state.route === 'admin-rbac') {
+  } else if (state.route === 'admin-rbac' && canOpenAdminRbac(state.account.role)) {
     content = <AdminRbacScreen feature={adminRbac} Action={Action} Feedback={Feedback} />;
   } else if (state.route === 'patient-directory') {
     content = <DirectoryScreen feature={directory}
-      openRecords={medicalRecordsAvailable ? (personId, name) => {
+      openRecords={canOpenMedicalRecords(state.account.role) ? (personId, name) => {
         auth.openContext('medical-records', () => { medicalRecords.openForPatient(String(personId), name); });
       } : undefined}
       Action={Action} Feedback={Feedback} />;
-  } else if (state.route === 'medical-records') {
+  } else if (state.route === 'medical-records' && canOpenMedicalRecords(state.account.role)) {
     content = <MedicalRecordsScreen feature={medicalRecords}
       openDailyScores={dailyScoresAvailable && state.account.role === 'bac_si' ? (recordId) => auth.openDailyScores(recordId) : undefined}
       openEncounters={encountersAvailable ? (recordId, label) => {
@@ -611,7 +642,7 @@ export default function App() {
         ? (recordId, attachmentId) => auth.openLesionTracking({
             hoSoManId: recordId,
             attachmentId,
-            label: `Từ Kho ảnh F19 · Tệp #${attachmentId}`,
+            label: `Từ Kho ảnh · Tệp #${attachmentId}`,
             origin: 'attachments',
           }) : undefined}
       Action={Action} Feedback={Feedback} />;
@@ -621,7 +652,7 @@ export default function App() {
         ? (recordId) => auth.openAttachments({
             recordId,
             purposeHint: 'Anh ton thuong',
-            label: `Chọn ảnh cho Nhật ký tổn thương (F20)`,
+            label: `Chọn ảnh cho nhật ký tổn thương`,
             origin: 'lesion-tracking',
           }) : undefined}
       Action={Action} Feedback={Feedback} />;
@@ -636,7 +667,7 @@ export default function App() {
     content = <PrescriptionsScreen feature={prescriptions} Action={Action} Feedback={Feedback} />;
   } else if (state.route === 'encounters') {
     content = <EncountersScreen feature={encounters}
-      openRecords={medicalRecordsAvailable && canViewMedicalRecords(state.account.role)
+      openRecords={canOpenMedicalRecords(state.account.role)
         ? () => auth.open('medical-records') : undefined}
       openClinicalHistory={clinicalHistoryAvailable && canViewClinicalHistory(state.account.role)
         ? (recordId, label) => {
@@ -690,7 +721,7 @@ export default function App() {
           } : undefined}
       openAttachments={attachmentsAvailable && canUseAttachments(state.account.role)
         ? (purposeHint, label) => auth.openAttachments({
-            recordId: encounters.getSnapshot().detail?.recordId ?? '63',
+            recordId: encounters.getSnapshot().detail?.recordId ?? '',
             purposeHint,
             label,
             origin: 'exam-findings',
@@ -707,32 +738,35 @@ export default function App() {
       Action={Action} Feedback={Feedback} />;
   } else if (state.route === 'diagnoses') {
     content = <DiagnosesScreen feature={diagnoses}
-      openRecords={medicalRecordsAvailable && canViewMedicalRecords(state.account.role)
+      openRecords={canOpenMedicalRecords(state.account.role)
         ? () => auth.open('medical-records') : undefined}
       openEncounters={encountersAvailable && canViewEncounters(state.account.role)
         ? () => auth.open('encounters') : undefined}
       Action={Action} Feedback={Feedback} />;
   } else if (state.route === 'clinical-history') {
     content = <ClinicalHistoryScreen feature={clinicalHistory}
-      openRecords={medicalRecordsAvailable && canViewMedicalRecords(state.account.role)
+      openRecords={canOpenMedicalRecords(state.account.role)
         ? () => auth.open('medical-records') : undefined}
       Action={Action} Feedback={Feedback} />;
   } else if (state.route === 'dynamic-forms') {
-    content = <DynamicFormsScreen feature={dynamicForms}
-      openRecords={medicalRecordsAvailable && canViewMedicalRecords(state.account.role)
+    content = <DynamicFormsScreen feature={dynamicForms} scrollToField={scrollToField}
+      openRecords={canOpenMedicalRecords(state.account.role)
         ? () => auth.open('medical-records') : undefined}
       openAttachments={attachmentsAvailable && canUseAttachments(state.account.role)
-        ? (recordId, answerId, optionValue) => auth.openAttachments({
-            recordId, answerId, optionValue, origin: 'dynamic-forms',
+        ? (recordId, questionKey, optionValue) => auth.openAttachments({
+            recordId, questionKey, optionValue, origin: 'dynamic-forms',
+            answerId: attachments.mode === 'mock' ? questionKey
+              : dynamicForms.getSnapshot().answers?.items.find(answer => answer.questionId === questionKey)?.id,
           }) : undefined}
       Action={Action} Feedback={Feedback} />;
   } else if (state.route === 'patient-intake') {
     content = <PatientIntakeScreen feature={patientIntake} scrollToField={scrollToField}
-      openHistory={medicalRecordsAvailable && canViewMedicalRecords(state.account.role)
+      openHistory={canOpenMedicalRecords(state.account.role)
         ? () => auth.open('medical-records') : undefined}
       openAttachments={attachmentsAvailable && canUseAttachments(state.account.role)
-        ? (recordId, answerId, optionValue) => auth.openAttachments({
-            recordId, answerId, optionValue, origin: 'patient-intake',
+        ? (recordId, questionKey, optionValue) => auth.openAttachments({
+            recordId, questionKey, optionValue, origin: 'patient-intake',
+            answerId: attachments.mode === 'mock' ? questionKey : undefined,
           }) : undefined}
       Action={Action} Feedback={Feedback} />;
   } else if (state.route === 'notifications') {
@@ -748,7 +782,7 @@ export default function App() {
         auth.openPrescriptions({ examId, origin: 'notifications' });
       } : undefined} />;
   } else if (state.route === 'notification-settings') {
-    content = <PreferencesScreen feature={notifications} state={notificationState} Action={Action} Feedback={Feedback}
+    content = <PreferencesScreen mock={featureSource['push-notifications'] === 'mock'} feature={notifications} state={notificationState} Action={Action} Feedback={Feedback}
       simulate={() => {
         const row = notificationState.inbox?.rows[0];
         if (row) void notifications.receive({ notification_id: row.id, type: row.type, reference_id: row.reference_id });
@@ -784,76 +818,78 @@ export default function App() {
           )}
         </View>
         <HomeGroup title={role === 'benh_nhan' ? 'Hồ sơ và tái khám' : 'Bệnh án và phiên khám'}>
-          {triageAvailable && role === 'benh_nhan' && <HomeLink label="Sàng lọc · QA/Demo" onPress={() => triage.start()} />}
+          {triageAvailable && role === 'benh_nhan' && <HomeLink label="Sàng lọc" onPress={() => triage.start()} />}
           {patientIntakeAvailable && canUsePatientIntake(role) && (
-            <HomeLink label="Khai hồ sơ bệnh án · QA" onPress={() => auth.openContext('patient-intake', () => patientIntake.backToSelect())} />
+            <HomeLink label="Khai hồ sơ bệnh án" onPress={() => auth.openContext('patient-intake', () => patientIntake.backToSelect())} />
           )}
-          {directoryAvailable && canSearch(role) && <HomeLink label="Tìm bệnh nhân · QA"
+          {directoryAvailable && canSearch(role) && <HomeLink label="Tìm bệnh nhân"
             onPress={() => auth.open('patient-directory')} />}
-          {medicalRecordsAvailable && canViewMedicalRecords(role) && (
+          {canOpenMedicalRecords(role) && (
             <HomeLink label={canListRecords(role) ? 'Hồ sơ bệnh án' : 'Lịch sử hồ sơ'}
               onPress={() => auth.open('medical-records')} />
           )}
           {encountersAvailable && canViewEncounters(role) && (
-            <HomeLink label={canListRecords(role) ? 'Phiên khám & Tái khám · QA' : 'Dặn dò & Tái khám · QA'}
+            <HomeLink label={canListRecords(role) ? 'Phiên khám & Tái khám' : 'Dặn dò & Tái khám'}
               onPress={() => auth.open('encounters')} />
           )}
         </HomeGroup>
         <HomeGroup title={role === 'benh_nhan' ? 'Theo dõi và hình ảnh' : 'Công cụ chuyên môn'}>
           {dailyScoresAvailable && role === 'benh_nhan' && (
-            <HomeLink label="Nhật ký điểm · QA" onPress={() => auth.openDailyScores()} />
+            <HomeLink label="Nhật ký điểm" onPress={() => auth.openDailyScores()} />
           )}
           {clinicalHistoryAvailable && canViewClinicalHistory(role) && (
-            <HomeLink label={featureSource['clinical-history'] === 'mock' ? 'Bệnh sử · QA' : 'Bệnh sử'}
+            <HomeLink label="Bệnh sử"
               onPress={() => auth.open('clinical-history')} />
           )}
           {vitalSignsAvailable && canViewVitalSigns(role) && (
-            <HomeLink label={featureSource['vital-signs'] === 'mock' ? 'Dấu hiệu sinh tồn · QA' : 'Dấu hiệu sinh tồn'}
+            <HomeLink label="Dấu hiệu sinh tồn"
               onPress={() => auth.open('vital-signs')} />
           )}
           {examFindingsAvailable && canManageExamFindings(role) && (
-            <HomeLink label={featureSource['exam-findings'] === 'mock' ? 'Khám thực thể · QA' : 'Khám thực thể'}
+            <HomeLink label="Khám thực thể"
               onPress={() => auth.open('exam-findings')} />
           )}
           {diagnosesAvailable && canManageDiagnoses(role) && (
-            <HomeLink label={featureSource.diagnoses === 'mock' ? 'Chẩn đoán · QA' : 'Chẩn đoán'}
+            <HomeLink label="Chẩn đoán"
               onPress={() => auth.open('diagnoses')} />
           )}
           {lesionDetailsAvailable && canViewLesionDetails(role) && (
-            <HomeLink label={featureSource['lesion-details'] === 'mock' ? 'Chi tiết tổn thương · QA' : 'Chi tiết tổn thương'}
+            <HomeLink label="Chi tiết tổn thương"
               onPress={() => auth.open('lesion-details')} />
           )}
           {provocationTestsAvailable && role === 'admin' && (
-            <HomeLink label="Danh mục nghiệm pháp · QA" onPress={() => auth.open('provocation-tests')} />
+            <HomeLink label="Danh mục nghiệm pháp" onPress={() => auth.open('provocation-tests')} />
           )}
           {attachmentsAvailable && canUseAttachments(role) && (
-            <HomeLink label="Kho ảnh · QA" onPress={() => auth.openAttachments({ recordId: '63', origin: 'home' })} />
+            <HomeLink label="Kho ảnh" onPress={() => auth.openAttachments({ recordId: '', origin: 'home' })} />
           )}
           {lesionTrackingAvailable && canViewLesionTracking(role) && (
-            <HomeLink label="Nhật ký đợt tổn thương · QA" onPress={() => auth.openLesionTracking({ origin: 'home' })} />
+            <HomeLink label="Nhật ký đợt tổn thương" onPress={() => auth.openLesionTracking({ origin: 'home' })} />
           )}
           {dynamicFormsAvailable && canViewDynamicForms(role) && (
-            <HomeLink label="Biểu mẫu động · QA" onPress={() => auth.open('dynamic-forms')} />
+            <HomeLink label="Biểu mẫu động" onPress={() => auth.open('dynamic-forms')} />
           )}
         </HomeGroup>
         <HomeGroup title={role === 'admin' ? 'Quản lý hệ thống' : 'Thông tin cá nhân và cơ sở khám'}>
           {hasProfile && <HomeLink label="Hồ sơ" onPress={() => auth.open('profile')} />}
           {topologyAvailable && canReadTopology(role) && (
             <HomeLink
-              label={featureSource.topology === 'mock' ? 'Chi nhánh & Phòng khám · QA' : 'Chi nhánh & Phòng khám'}
+              label="Chi nhánh & Phòng khám"
               onPress={() => auth.openTopology({ origin: 'home' })}
             />
           )}
-          {adminRbacAvailable && canAccessAdminRbac(role) && (
+          {canOpenAdminRbac(role) && (
             <HomeLink
-              label={featureSource['admin-users-rbac'] === 'mock' ? 'Quản trị người dùng & RBAC · QA' : 'Quản trị người dùng & RBAC'}
+              label="Tài khoản và phân quyền"
               onPress={() => auth.open('admin-rbac')}
             />
           )}
-          {adminRbacAvailable && !canAccessAdminRbac(role) && canReadOwnPermissions(role) && (
+          {!canOpenAdminRbac(role) && canShowOwnPermissions(role) && (
             <View style={{ gap: 6, padding: 14 }}>
               <Text style={styles.label}>Quyền vai trò của tôi (chỉ đọc)</Text>
-              {adminRbacState.loadingMyPermissions ? (
+              {adminRbacState.ownPermissionsError ? (
+                <Feedback error>{adminRbacState.ownPermissionsError}</Feedback>
+              ) : adminRbacState.loadingMyPermissions ? (
                 <Feedback>Đang tải quyền vai trò...</Feedback>
               ) : adminRbacState.myPermissions && adminRbacState.myPermissions.length > 0 ? (
                 <Feedback>
@@ -884,7 +920,7 @@ export default function App() {
         <StatusBar style="dark" />
         <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={styles.safeArea}>
           <AppHeader title={recoveryOpen || inTriage ? 'DrMayDay' : route ? titles[route] : 'DrMayDay'}
-            demo={featureSource['auth-login'] === 'mock'} back={hasBack ? goBack : undefined} busy={busy} />
+            back={hasBack ? goBack : undefined} busy={busy} />
           <ScrollView ref={scroll} contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled"
             scrollEventThrottle={32}
             onScrollBeginDrag={() => { restoreOffset.current = undefined; }}

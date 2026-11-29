@@ -459,6 +459,9 @@ test('F10 RemoteVitalSignsSource calls real endpoints and never falls back to mo
   const remote = new RemoteVitalSignsSource('https://api.example.invalid', fakeFetch, false);
   const h = harness({ source: remote, mode: 'remote', env: 'https://api.example.invalid' });
   await h.start(true);
+  assert.equal(h.snap().examId, '');
+  assert.deepEqual(requests, []);
+  await h.feature.loadExam('83', true);
   assert.equal(h.snap().list?.items.length, 1);
   assert.equal(h.snap().list?.items[0].spo2PhanTram, 98.5);
   assert.equal(requests[0].url, 'https://api.example.invalid/api/v1/vital-signs?exam_id=83');

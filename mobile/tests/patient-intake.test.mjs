@@ -100,9 +100,9 @@ function createHarness(scenario = 'happy', existingStorage = null, existingSessi
   };
 }
 
-test('F05 is completely disabled on remote and requires explicit QA opt-in on mock', () => {
-  assert.equal(patientIntakeEnabled('remote', '1'), false);
-  assert.equal(patientIntakeEnabled('remote', undefined), false);
+test('F05 is available remotely and requires explicit QA opt-in in mock mode', () => {
+  assert.equal(patientIntakeEnabled('remote', '1'), true);
+  assert.equal(patientIntakeEnabled('remote', undefined), true);
   assert.equal(patientIntakeEnabled('mock', undefined), false);
   assert.equal(patientIntakeEnabled('mock', '0'), false);
   assert.equal(patientIntakeEnabled('mock', '1'), true);

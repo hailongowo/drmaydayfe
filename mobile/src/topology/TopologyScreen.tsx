@@ -19,7 +19,7 @@ export function TopologyScreen({
   Feedback: ComponentType<{ children: ReactNode; error?: boolean }>;
 }) {
   const state = useSyncExternalStore(feature.subscribe, feature.getSnapshot);
-  const isAdmin = canManageTopology(state.role);
+  const isAdmin = state.source === 'mock' && canManageTopology(state.role);
   const busy = Boolean(state.busyAction);
   useScreenPanel({ busy });
   const loading = state.restoring || state.loadingBranches || state.loadingRooms || state.loadingDepartments;
@@ -45,7 +45,7 @@ export function TopologyScreen({
   const branches = state.branches ?? [];
   const departments = state.departments ?? [];
   const rooms = (state.rooms ?? []).filter((room) =>
-    state.source === 'mock' && state.selection.departmentId
+    state.selection.departmentId
       ? room.departmentId === state.selection.departmentId
       : true,
   );
@@ -153,7 +153,6 @@ export function TopologyScreen({
     <>
       <Text accessibilityRole="header" style={styles.title}>Chi nhánh & Phòng khám</Text>
       <View style={styles.metaRow}>
-        <Text style={styles.badge}>{state.source === 'mock' ? 'Nguồn QA / Mock' : 'Nguồn Remote'}</Text>
         <Text style={styles.badge}>{isAdmin ? 'Quyền quản trị (Admin)' : 'Chế độ đọc & chọn nơi khám'}</Text>
       </View>
 
@@ -166,6 +165,9 @@ export function TopologyScreen({
       {state.storageIssue && <Feedback error>Không thể đọc hoặc cập nhật bản lưu trên thiết bị.</Feedback>}
       {loading && <ActivityIndicator accessibilityLabel="Đang tải danh mục cơ sở" color={colors.accent} />}
       {state.error && <Feedback error>{state.error}</Feedback>}
+      {state.error && !isAdmin && state.online && (
+        <Action label="Thử lại" secondary disabled={loading} onPress={() => void feature.refresh()} />
+      )}
       {state.notice && <Feedback>{state.notice}</Feedback>}
 
       {state.pendingMutation && (
@@ -186,11 +188,7 @@ export function TopologyScreen({
         <Text style={styles.value}>
           {`Chi nhánh: ${selectedBranch ? selectedBranch.name : 'Chưa chọn (đang xem tất cả)'}`}
         </Text>
-        {state.source === 'mock' && (
-          <Text style={styles.value}>
-            {`Khoa: ${selectedDepartment ? selectedDepartment.name : 'Chưa chọn'}`}
-          </Text>
-        )}
+        <Text style={styles.value}>{`Khoa: ${selectedDepartment?.name ?? 'Chưa chọn'}`}</Text>
         <Text style={styles.value}>
           {`Phòng khám: ${selectedRoom ? `${selectedRoom.name} (${selectedRoom.branchName})` : 'Chưa chọn'}`}
         </Text>
@@ -199,7 +197,7 @@ export function TopologyScreen({
       {/* Branches list & filter */}
       <View style={styles.card}>
         <Text accessibilityRole="header" style={styles.heading}>1. Chi nhánh</Text>
-        {branches.length === 0 && !loading ? (
+        {state.branches?.length === 0 && !loading ? (
           <Feedback>Chưa có dữ liệu</Feedback>
         ) : (
           <View style={styles.list}>
@@ -216,6 +214,7 @@ export function TopologyScreen({
                 <View key={branch.branchId} style={[styles.itemCard, selected && styles.itemSelected]}>
                   <Pressable
                     accessibilityRole="button"
+                    testID={`topology-branch-${branch.branchId}`}
                     onPress={() => void feature.selectBranch(branch.branchId)}
                     style={styles.itemBody}
                   >
@@ -247,11 +246,7 @@ export function TopologyScreen({
       {/* Departments section */}
       <View style={styles.card}>
         <Text accessibilityRole="header" style={styles.heading}>2. Khoa</Text>
-        {state.departmentsUnsupported ? (
-          <Feedback>
-            Danh mục khoa chưa có trên máy chủ (chỉ khả dụng ở bản QA/mock). Phòng khám được lọc trực tiếp theo chi nhánh; không suy ra khoa từ chi nhánh.
-          </Feedback>
-        ) : departments.length === 0 && !loading ? (
+        {state.departments?.length === 0 && !loading ? (
           <Feedback>Chưa có dữ liệu</Feedback>
         ) : (
           <View style={styles.list}>
@@ -268,6 +263,7 @@ export function TopologyScreen({
                 <View key={dept.departmentId} style={[styles.itemCard, selected && styles.itemSelected]}>
                   <Pressable
                     accessibilityRole="button"
+                    testID={`topology-department-${dept.departmentId}`}
                     onPress={() => feature.selectDepartment(dept.departmentId)}
                     style={styles.itemBody}
                   >
@@ -296,9 +292,10 @@ export function TopologyScreen({
       {/* Rooms list */}
       <View style={styles.card}>
         <Text accessibilityRole="header" style={styles.heading}>
-          {state.selection.branchId ? '3. Phòng khám theo chi nhánh đã chọn' : '3. Tất cả phòng khám'}
+          {selectedDepartment ? '3. Phòng khám theo khoa đã chọn' :
+            state.selection.branchId ? '3. Phòng khám theo chi nhánh đã chọn' : '3. Tất cả phòng khám'}
         </Text>
-        {rooms.length === 0 && !loading ? (
+        {state.rooms && rooms.length === 0 && !loading ? (
           <Feedback>Chưa có dữ liệu</Feedback>
         ) : (
           <View style={styles.list}>
@@ -308,6 +305,7 @@ export function TopologyScreen({
                 <View key={room.roomId} style={[styles.itemCard, selected && styles.itemSelected]}>
                   <Pressable
                     accessibilityRole="button"
+                    testID={`topology-room-${room.roomId}`}
                     onPress={() => feature.selectRoom(room.roomId)}
                     style={styles.itemBody}
                   >
@@ -346,7 +344,7 @@ export function TopologyScreen({
             </Pressable>
             {state.source === 'mock' && (
               <Pressable onPress={() => setAdminTab('department')} style={[styles.chip, adminTab === 'department' && styles.chipSelected]}>
-                <Text style={styles.chipText}>Khoa · QA</Text>
+                <Text style={styles.chipText}>Khoa</Text>
               </Pressable>
             )}
           </View>
@@ -441,7 +439,7 @@ export function TopologyScreen({
 
           {adminTab === 'department' && state.source === 'mock' && (
             <View style={styles.form}>
-              <Text style={styles.label}>{editingDeptId ? `Sửa khoa #${editingDeptId}` : 'Tạo khoa mới (QA)'}</Text>
+              <Text style={styles.label}>{editingDeptId ? `Sửa khoa #${editingDeptId}` : 'Tạo khoa mới'}</Text>
               <TextInput
                 accessibilityLabel="Tên khoa"
                 placeholder="Tên khoa *"

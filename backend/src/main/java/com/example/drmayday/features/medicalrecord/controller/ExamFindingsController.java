@@ -23,7 +23,7 @@ public class ExamFindingsController {
     }
 
     @PutMapping("/api/v1/acute-exam-findings")
-    @PreAuthorize("hasAnyRole('DOCTOR','ADMIN')")
+    @PreAuthorize("hasAnyRole('BAC_SI','ADMIN')")
     public ResponseEntity<BaseResponse<AcuteExamFindingsResponse>> upsertAcuteExamFindings(
             @Valid @RequestBody UpsertAcuteExamFindingsRequest req) {
         AcuteExamFindingsResponse data = examFindingsService.upsertAcuteExamFindings(req);
@@ -31,7 +31,7 @@ public class ExamFindingsController {
     }
 
     @PutMapping("/api/v1/chronic-exam-findings")
-    @PreAuthorize("hasAnyRole('DOCTOR','ADMIN')")
+    @PreAuthorize("hasAnyRole('BAC_SI','ADMIN')")
     public ResponseEntity<BaseResponse<ChronicExamFindingsResponse>> upsertChronicExamFindings(
             @Valid @RequestBody UpsertChronicExamFindingsRequest req) {
         ChronicExamFindingsResponse data = examFindingsService.upsertChronicExamFindings(req);

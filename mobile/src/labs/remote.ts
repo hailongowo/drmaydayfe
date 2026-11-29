@@ -26,18 +26,18 @@ export class RemoteLabsSource implements LabsSource {
     return this.send(access, '/api/v1/lab-results', 'PUT', signal, body);
   }
 
-  createLabRequest(_access: LabsAccess, _scope: LabsScope, _body: CreateLabRequestWireBody, _signal: AbortSignal): Promise<never> {
-    return Promise.reject(new LabsError('unsupported'));
+  createLabRequest(access: LabsAccess, _scope: LabsScope, body: CreateLabRequestWireBody, signal: AbortSignal) {
+    return this.send(access, '/api/v1/lab-requests', 'POST', signal, body);
   }
 
-  listLabRequests(_access: LabsAccess, _scope: LabsScope, _recordId: string, _signal: AbortSignal): Promise<never> {
-    return Promise.reject(new LabsError('unsupported'));
+  listLabRequests(access: LabsAccess, _scope: LabsScope, recordId: string, signal: AbortSignal) {
+    return this.send(access, `/api/v1/lab-requests?medical_record_id=${encodeURIComponent(recordId)}`, 'GET', signal);
   }
 
   private async send(
     access: LabsAccess,
     path: string,
-    method: 'GET' | 'PUT',
+    method: 'GET' | 'PUT' | 'POST',
     signal: AbortSignal,
     body?: object,
   ) {

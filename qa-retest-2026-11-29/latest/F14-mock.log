@@ -1,0 +1,27 @@
+maestro --device emulator-5554 test .maestro/provocation-tests.yaml
+Running on Pixel_8
+ > Flow F14 · provocation-tests
+Launch app "com.drmayday.mobile" with clear state... COMPLETED
+Assert that "Quên mật khẩu" is visible... COMPLETED
+Run flows/sign-in.yaml...
+  Tap on "Số điện thoại", focused... COMPLETED
+  Input text ${QA_PHONE}... COMPLETED
+  Tap on "Mật khẩu", Below "Số điện thoại"... COMPLETED
+  Input text ${QA_PASSWORD}... COMPLETED
+  Tap on "Đăng nhập", Below "Mật khẩu"... COMPLETED
+  Assert that "${QA_ROLE}" is visible... COMPLETED
+Run flows/sign-in.yaml... COMPLETED
+Run flow when "Danh mục nghiệm pháp · QA" is not visible...
+Run flow when "Danh mục nghiệm pháp · QA" is not visible... SKIPPED
+Tap on "Danh mục nghiệm pháp · QA"... COMPLETED
+Assert that "Da vẽ nổi" is visible... COMPLETED
+Run flow when "Thêm loại" is not visible...
+  Scrolling DOWN until "Thêm loại" is visible with speed 40, visibility percentage 100%, timeout 10000 ms, with centering disabled... COMPLETED
+Run flow when "Thêm loại" is not visible... COMPLETED
+Tap on "Thêm loại"... COMPLETED
+Assert that "Tên nghiệm pháp" is visible... COMPLETED
+Run flow when "Lưu loại" is not visible...
+  Scrolling DOWN until "Lưu loại" is visible with speed 40, visibility percentage 100%, timeout 10000 ms, with centering disabled... COMPLETED
+Run flow when "Lưu loại" is not visible... COMPLETED
+Tap on "Lưu loại"... COMPLETED
+Scrolling UP until "Kiểm tra tên hoặc thời gian danh mục\." is visible with speed 40, visibility percentage 100%, timeout 15000 ms, with centering disabled... COMPLETED

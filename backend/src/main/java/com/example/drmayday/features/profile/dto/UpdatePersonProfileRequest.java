@@ -9,6 +9,9 @@ import java.time.LocalDate;
 
 public class UpdatePersonProfileRequest {
 
+    @JsonProperty("person_id")
+    private Long personId;
+
     @JsonProperty("full_name")
     @Pattern(regexp = ".*\\S.*", message = "2003")
     @Size(max = 150, message = "2003")
@@ -37,6 +40,10 @@ public class UpdatePersonProfileRequest {
     @JsonProperty("address_line")
     @Size(max = 255, message = "2003")
     private String addressLine;
+
+    public Long getPersonId() {
+        return personId;
+    }
 
     public String getFullName() {
         return fullName;

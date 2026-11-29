@@ -2,6 +2,7 @@ package com.example.drmayday.features.medicalrecord.service.impl;
 
 import com.example.drmayday.common.exception.AppException;
 import com.example.drmayday.common.exception.ErrorCode;
+import com.example.drmayday.common.security.ClinicalAccess;
 import com.example.drmayday.entity.AcuteVisit;
 import com.example.drmayday.entity.ChronicVisit;
 import com.example.drmayday.entity.MedicalVisit;
@@ -22,13 +23,16 @@ public class ExamFindingsServiceImpl implements ExamFindingsService {
     private final MedicalVisitRepository medicalVisitRepository;
     private final AcuteVisitRepository acuteVisitRepository;
     private final ChronicVisitRepository chronicVisitRepository;
+    private final ClinicalAccess clinicalAccess;
 
     public ExamFindingsServiceImpl(MedicalVisitRepository medicalVisitRepository,
                                   AcuteVisitRepository acuteVisitRepository,
-                                  ChronicVisitRepository chronicVisitRepository) {
+                                  ChronicVisitRepository chronicVisitRepository,
+                                  ClinicalAccess clinicalAccess) {
         this.medicalVisitRepository = medicalVisitRepository;
         this.acuteVisitRepository = acuteVisitRepository;
         this.chronicVisitRepository = chronicVisitRepository;
+        this.clinicalAccess = clinicalAccess;
     }
 
     @Override
@@ -45,8 +49,9 @@ public class ExamFindingsServiceImpl implements ExamFindingsService {
             throw new AppException(ErrorCode.INVALID_PARAMETER_VALUE, "Tham số exam_id phải là giá trị số");
         }
 
-        MedicalVisit visit = medicalVisitRepository.findById(examIdLong)
+        MedicalVisit visit = medicalVisitRepository.findForUpdate(examIdLong)
                 .orElseThrow(() -> new AppException(ErrorCode.EXAM_NOT_FOUND, "Không tìm thấy phiên khám: " + examIdLong));
+        clinicalAccess.requireExam(visit, visit.getMedicalRecord(), true);
 
         if (!"CAP".equalsIgnoreCase(visit.getMedicalRecordType())) {
             throw new AppException(ErrorCode.RECORD_TYPE_MISMATCH, "Phiên khám không phải là phiên khám cấp tính");
@@ -94,6 +99,15 @@ public class ExamFindingsServiceImpl implements ExamFindingsService {
             acuteVisit.setGastrointestinalSymptoms("Có triệu chứng tiêu hóa");
         }
 
+        if (req.getTrieuChungDaNiemMac() != null) acuteVisit.setSkinSymptomsPresent(req.getTrieuChungDaNiemMac());
+        if (req.getTrieuChungHoHap() != null) acuteVisit.setRespiratorySymptomsPresent(req.getTrieuChungHoHap());
+        if (req.getTrieuChungTuanHoan() != null) acuteVisit.setCardiovascularSymptomsPresent(req.getTrieuChungTuanHoan());
+        if (req.getTrieuChungTieuHoa() != null) acuteVisit.setGastrointestinalSymptomsPresent(req.getTrieuChungTieuHoa());
+        if (req.getTrieuChungKhac() != null) acuteVisit.setOtherSymptoms(req.getTrieuChungKhac());
+        if (Boolean.FALSE.equals(acuteVisit.getSkinSymptomsPresent())) acuteVisit.setSkinSymptoms(null);
+        if (Boolean.FALSE.equals(acuteVisit.getRespiratorySymptomsPresent())) acuteVisit.setRespiratorySymptoms(null);
+        if (Boolean.FALSE.equals(acuteVisit.getCardiovascularSymptomsPresent())) acuteVisit.setCardiovascularSymptoms(null);
+        if (Boolean.FALSE.equals(acuteVisit.getGastrointestinalSymptomsPresent())) acuteVisit.setGastrointestinalSymptoms(null);
         acuteVisitRepository.save(acuteVisit);
 
         return AcuteExamFindingsResponse.builder()
@@ -101,16 +115,16 @@ public class ExamFindingsServiceImpl implements ExamFindingsService {
                 .loaiBenhAn("CAP")
                 .coSanPhu(req.getCoSanPhu() != null ? req.getCoSanPhu() : acuteVisit.getHasWheals())
                 .coAnhSanPhu(req.getCoAnhSanPhu() != null ? req.getCoAnhSanPhu() : acuteVisit.getHasWhealPhotos())
-                .trieuChungDaNiemMac(req.getTrieuChungDaNiemMac())
+                .trieuChungDaNiemMac(acuteVisit.getSkinSymptomsPresent())
                 .trieuChungDaGhiRo(req.getTrieuChungDaGhiRo() != null ? req.getTrieuChungDaGhiRo() : acuteVisit.getSkinSymptoms())
-                .trieuChungHoHap(req.getTrieuChungHoHap())
+                .trieuChungHoHap(acuteVisit.getRespiratorySymptomsPresent())
                 .trieuChungHoHapGhiRo(req.getTrieuChungHoHapGhiRo() != null ? req.getTrieuChungHoHapGhiRo() : acuteVisit.getRespiratorySymptoms())
-                .trieuChungTuanHoan(req.getTrieuChungTuanHoan())
+                .trieuChungTuanHoan(acuteVisit.getCardiovascularSymptomsPresent())
                 .trieuChungTuanHoanGhiRo(req.getTrieuChungTuanHoanGhiRo() != null ? req.getTrieuChungTuanHoanGhiRo() : acuteVisit.getCardiovascularSymptoms())
-                .trieuChungTieuHoa(req.getTrieuChungTieuHoa())
+                .trieuChungTieuHoa(acuteVisit.getGastrointestinalSymptomsPresent())
                 .trieuChungTieuHoaGhiRo(req.getTrieuChungTieuHoaGhiRo() != null ? req.getTrieuChungTieuHoaGhiRo() : acuteVisit.getGastrointestinalSymptoms())
                 .soLanNon(req.getSoLanNon() != null ? req.getSoLanNon() : acuteVisit.getVomitingEpisodes())
-                .trieuChungKhac(req.getTrieuChungKhac())
+                .trieuChungKhac(acuteVisit.getOtherSymptoms())
                 .build();
     }
 
@@ -128,8 +142,9 @@ public class ExamFindingsServiceImpl implements ExamFindingsService {
             throw new AppException(ErrorCode.INVALID_PARAMETER_VALUE, "Tham số exam_id phải là giá trị số");
         }
 
-        MedicalVisit visit = medicalVisitRepository.findById(examIdLong)
+        MedicalVisit visit = medicalVisitRepository.findForUpdate(examIdLong)
                 .orElseThrow(() -> new AppException(ErrorCode.EXAM_NOT_FOUND, "Không tìm thấy phiên khám: " + examIdLong));
+        clinicalAccess.requireExam(visit, visit.getMedicalRecord(), true);
 
         if (!"MAN".equalsIgnoreCase(visit.getMedicalRecordType())) {
             throw new AppException(ErrorCode.RECORD_TYPE_MISMATCH, "Phiên khám không phải là phiên khám mạn tính");
@@ -198,18 +213,22 @@ public class ExamFindingsServiceImpl implements ExamFindingsService {
             chronicVisit.setAngioedemaDurationWithoutMedication(req.getThoiGianTonTaiPhuMach());
         }
 
+        if (req.getCoAnhSanPhu() != null) chronicVisit.setWhealPhotos(req.getCoAnhSanPhu());
+        if (req.getCoAnhPhuMach() != null) chronicVisit.setEdemaPhotos(req.getCoAnhPhuMach());
+        if (req.getThoiGianTonTaiSanPhu() != null) chronicVisit.setWhealDuration(req.getThoiGianTonTaiSanPhu());
+        if (Boolean.FALSE.equals(chronicVisit.getEdemaAtOtherLocation())) chronicVisit.setOtherEdemaLocationDescription(null);
         chronicVisitRepository.save(chronicVisit);
 
         return ChronicExamFindingsResponse.builder()
                 .examId(String.valueOf(examIdLong))
                 .loaiBenhAn("MAN")
                 .hienTaiCoSanPhu(req.getHienTaiCoSanPhu() != null ? req.getHienTaiCoSanPhu() : chronicVisit.getCurrentlyHasWheals())
-                .coAnhSanPhu(req.getCoAnhSanPhu())
+                .coAnhSanPhu(chronicVisit.getWhealPhotos())
                 .uuTheNgauNhien(req.getUuTheNgauNhien() != null ? req.getUuTheNgauNhien() : chronicVisit.getSpontaneousPredominance())
-                .thoiGianTonTaiSanPhu(req.getThoiGianTonTaiSanPhu())
+                .thoiGianTonTaiSanPhu(chronicVisit.getWhealDuration())
                 .trongDotCoPhuMach(req.getTrongDotCoPhuMach() != null ? req.getTrongDotCoPhuMach() : chronicVisit.getAngioedemaDuringEpisode())
                 .hienTaiCoPhuMach(req.getHienTaiCoPhuMach() != null ? req.getHienTaiCoPhuMach() : chronicVisit.getCurrentlyHasAngioedema())
-                .coAnhPhuMach(req.getCoAnhPhuMach())
+                .coAnhPhuMach(chronicVisit.getEdemaPhotos())
                 .phuViTriMat(req.getPhuViTriMat() != null ? req.getPhuViTriMat() : chronicVisit.getEyelidEdema())
                 .phuViTriMoi(req.getPhuViTriMoi() != null ? req.getPhuViTriMoi() : chronicVisit.getLipEdema())
                 .phuViTriLuoi(req.getPhuViTriLuoi() != null ? req.getPhuViTriLuoi() : chronicVisit.getTongueEdema())

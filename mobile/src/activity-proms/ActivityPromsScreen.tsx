@@ -78,7 +78,7 @@ export function ActivityPromsScreen({ feature, Action, Feedback }: {
   const complete = entry?.drafts.activity?.value.du_du_lieu_7_ngay ?? assessment?.complete;
 
   return <>
-    <Text accessibilityRole="header" style={styles.title}>Hoạt động bệnh và PROMs · QA</Text>
+    <Text accessibilityRole="header" style={styles.title}>Hoạt động bệnh và PROMs</Text>
     {state.target && <Text>{`Hồ sơ #${state.target.recordId} · Phiên #${state.target.examId}`}</Text>}
     <View style={styles.actions}>
       <Action label="Tải lại" onPress={() => void feature.refresh(true)} disabled={saveDisabled} secondary />

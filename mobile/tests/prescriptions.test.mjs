@@ -91,7 +91,7 @@ test('F18 source resolution, RBAC helpers, leading-zero ma_thuoc, STT 179 defaul
   assert.equal(canWritePrescriptions('admin'), true);
   assert.equal(canWritePrescriptions('benh_nhan'), false);
   assert.equal(canManageMedicines('admin', 'mock'), true);
-  assert.equal(canManageMedicines('admin', 'remote'), false);
+  assert.equal(canManageMedicines('admin', 'remote'), true);
   assert.equal(canManageMedicines('bac_si', 'mock'), false);
 
   assert.equal(normalizeMedicineCode(' 00123 '), '00123');
@@ -333,7 +333,7 @@ test('F18 QA medicine catalog CRUD preserves leading zeros, blocks 409 when refe
   );
 });
 
-test('F18 remote adapter calls 5 real endpoints with Long IDs, returns unsupported with 0 HTTP for 5 /medicines, never falls back to mock', async () => {
+test('F18 remote adapter calls 5 real endpoints with Long IDs, covers 5 /medicines operations, never falls back to mock', async () => {
   const clock = { now: baseTime };
   const calls = [];
   const fakeFetch = async (url, init = {}) => {
@@ -394,13 +394,18 @@ test('F18 remote adapter calls 5 real endpoints with Long IDs, returns unsupport
   const scope = { accountId: '42', role: 'bac_si', source: 'remote', environment: 'https://api.example.test' };
   const signal = new AbortController().signal;
 
-  // All 5 /medicines endpoints reject with unsupported and 0 HTTP calls
-  await assert.rejects(remote.listMedicines(access, scope, undefined, signal), { issue: 'unsupported' });
-  await assert.rejects(remote.getMedicine(access, scope, '001', signal), { issue: 'unsupported' });
-  await assert.rejects(remote.createMedicine(access, scope, { ma_thuoc: '001', ten_thuoc: 'A' }, signal), { issue: 'unsupported' });
-  await assert.rejects(remote.updateMedicine(access, scope, '001', { ten_thuoc: 'B' }, signal), { issue: 'unsupported' });
-  await assert.rejects(remote.deleteMedicine(access, scope, '001', signal), { issue: 'unsupported' });
-  assert.equal(calls.length, 0);
+  await remote.listMedicines(access, scope, undefined, signal);
+  await remote.getMedicine(access, scope, '001', signal);
+  await remote.createMedicine(access, scope, { ma_thuoc: '001', ten_thuoc: 'A' }, signal);
+  await remote.updateMedicine(access, scope, '001', { ten_thuoc: 'B' }, signal);
+  await remote.deleteMedicine(access, scope, '001', signal);
+  assert.deepEqual(calls.splice(0).map(({ url, method }) => [new URL(url).pathname, method]), [
+    ['/api/v1/medicines', 'GET'],
+    ['/api/v1/medicines/001', 'GET'],
+    ['/api/v1/medicines', 'POST'],
+    ['/api/v1/medicines/001', 'PUT'],
+    ['/api/v1/medicines/001', 'DELETE'],
+  ]);
 
   // 5 real endpoints serialize Long IDs and correct /prescriptions/stop-instructions path
   const medRepo = new MedicalRecordsRepository(new RemoteMedicalRecordsSource('https://api.example.test', fakeFetch, false));

@@ -3,7 +3,8 @@ import { apiOrigin, requestApi } from '../auth/remote.ts';
 import { ClinicalHistoryError } from './contracts.ts';
 import type {
   ClinicalHistoryAccess, ClinicalHistoryScope, ClinicalHistorySource,
-  UpdateFamilyHistoryWireBody, UpsertSelfHistoryWireBody,
+  UpdateFamilyHistoryWireBody, UpsertSelfHistoryWireBody, UpsertAllergyContextWireBody,
+  UpsertPreviousEpisodesWireBody, UpsertInfectionStatusWireBody,
 } from './contracts.ts';
 
 type FetchFn = Parameters<typeof requestApi>[0];
@@ -60,16 +61,16 @@ export class RemoteClinicalHistorySource implements ClinicalHistorySource {
     );
   }
 
-  upsertAllergyContext(): Promise<never> {
-    return Promise.reject(new ClinicalHistoryError('unsupported'));
+  upsertAllergyContext(access: ClinicalHistoryAccess, _scope: ClinicalHistoryScope, body: UpsertAllergyContextWireBody, signal: AbortSignal) {
+    return this.send(access, '/api/v1/allergy-context', 'PUT', signal, body);
   }
 
-  upsertPreviousEpisodes(): Promise<never> {
-    return Promise.reject(new ClinicalHistoryError('unsupported'));
+  upsertPreviousEpisodes(access: ClinicalHistoryAccess, _scope: ClinicalHistoryScope, body: UpsertPreviousEpisodesWireBody, signal: AbortSignal) {
+    return this.send(access, '/api/v1/previous-episodes', 'PUT', signal, body);
   }
 
-  upsertInfectionStatus(): Promise<never> {
-    return Promise.reject(new ClinicalHistoryError('unsupported'));
+  upsertInfectionStatus(access: ClinicalHistoryAccess, _scope: ClinicalHistoryScope, body: UpsertInfectionStatusWireBody, signal: AbortSignal) {
+    return this.send(access, '/api/v1/infection-status', 'PUT', signal, body);
   }
 
   private async send(

@@ -135,14 +135,14 @@ export function ExamFindingsScreen({
   return (
     <>
       <Text accessibilityRole="header" style={styles.title}>
-        {state.source === 'mock' ? 'Khám thực thể · QA' : 'Khám thực thể'}
+        Khám thực thể
       </Text>
 
       <View style={styles.row}>
-        {openEncounters && <Action label="Phiên khám (F08)" secondary onPress={openEncounters} />}
+        {openEncounters && <Action label="Phiên khám" secondary onPress={openEncounters} />}
         {openLesionDetails && state.subtype && (
           <Action
-            label="Mở bảng tổn thương (F13)"
+            label="Mở bảng tổn thương"
             secondary
             onPress={() => openLesionDetails(state.examId, state.subtype!, state.examLabel)}
           />
@@ -159,7 +159,7 @@ export function ExamFindingsScreen({
               {state.subtype ? ` · ${state.subtype}` : ''}
             </Text>
             <Field
-              label="Mã phiên khám (exam_id)"
+              label="Mã phiên khám"
               mode="numeric"
               value={examInput}
               onChange={setExamInput}
@@ -228,10 +228,10 @@ export function ExamFindingsScreen({
                 onToggle={() => updateAcute((f) => ({ ...f, coSanPhu: !f.coSanPhu }))} />
               {acuteForm.coSanPhu && (
                 <>
-                  <Toggle label="Có ảnh sẩn phù (liên kết F19)" value={acuteForm.coAnhSanPhu} disabled={state.submitting}
+                  <Toggle label="Có ảnh sẩn phù (đã đính kèm)" value={acuteForm.coAnhSanPhu} disabled={state.submitting}
                     Action={Action} onToggle={() => updateAcute((f) => ({ ...f, coAnhSanPhu: !f.coAnhSanPhu }))} />
                   {openAttachments && (
-                    <Action label="Mở kho ảnh sẩn phù (F19)" secondary disabled={state.submitting}
+                    <Action label="Mở kho ảnh sẩn phù" secondary disabled={state.submitting}
                       onPress={() => openAttachments('Anh san phu', `Khám CAP · Phiên #${state.examId}`)} />
                   )}
                 </>
@@ -290,10 +290,10 @@ export function ExamFindingsScreen({
                 Action={Action} onToggle={() => updateChronic((f) => ({ ...f, hienTaiCoSanPhu: !f.hienTaiCoSanPhu }))} />
               {chronicForm.hienTaiCoSanPhu && (
                 <>
-                  <Toggle label="Có ảnh sẩn phù (liên kết F19)" value={chronicForm.coAnhSanPhu} disabled={state.submitting}
+                  <Toggle label="Có ảnh sẩn phù (đã đính kèm)" value={chronicForm.coAnhSanPhu} disabled={state.submitting}
                     Action={Action} onToggle={() => updateChronic((f) => ({ ...f, coAnhSanPhu: !f.coAnhSanPhu }))} />
                   {openAttachments && (
-                    <Action label="Mở kho ảnh sẩn phù (F19)" secondary disabled={state.submitting}
+                    <Action label="Mở kho ảnh sẩn phù" secondary disabled={state.submitting}
                       onPress={() => openAttachments('Anh san phu', `Khám MAN · Phiên #${state.examId}`)} />
                   )}
                 </>
@@ -310,10 +310,10 @@ export function ExamFindingsScreen({
                 <>
                   <Toggle label="Hiện tại có phù mạch" value={chronicForm.hienTaiCoPhuMach} disabled={state.submitting}
                     Action={Action} onToggle={() => updateChronic((f) => ({ ...f, hienTaiCoPhuMach: !f.hienTaiCoPhuMach }))} />
-                  <Toggle label="Có ảnh phù mạch (liên kết F19)" value={chronicForm.coAnhPhuMach} disabled={state.submitting}
+                  <Toggle label="Có ảnh phù mạch (đã đính kèm)" value={chronicForm.coAnhPhuMach} disabled={state.submitting}
                     Action={Action} onToggle={() => updateChronic((f) => ({ ...f, coAnhPhuMach: !f.coAnhPhuMach }))} />
                   {openAttachments && (
-                    <Action label="Mở kho ảnh phù mạch (F19)" secondary disabled={state.submitting}
+                    <Action label="Mở kho ảnh phù mạch" secondary disabled={state.submitting}
                       onPress={() => openAttachments('Anh phu mach', `Khám MAN · Phiên #${state.examId}`)} />
                   )}
                   <Text style={styles.label}>Vị trí phù mạch</Text>

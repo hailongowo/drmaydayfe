@@ -22,6 +22,10 @@ export class NativeTempMediaStore implements TempMediaStore {
     }
     const safeName = file.fileName.replace(/[^a-zA-Z0-9._-]/g, '_');
     const target = new File(dir, `${Date.now()}-${++this.seq}-${safeName}`);
+    if (file.uri) {
+      new File(file.uri).copy(target);
+      return target.uri;
+    }
     target.create({ overwrite: true });
     target.write(
       JSON.stringify({

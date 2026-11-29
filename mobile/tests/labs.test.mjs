@@ -88,7 +88,7 @@ test('F17 source resolution, RBAC helpers, STT 137-156 metadata and 0 vs empty f
   assert.equal(canWriteLabResults('admin'), true);
   assert.equal(canWriteLabResults('benh_nhan'), false);
   assert.equal(canCreateLabRequests('bac_si', 'mock'), true);
-  assert.equal(canCreateLabRequests('bac_si', 'remote'), false);
+  assert.equal(canCreateLabRequests('bac_si', 'remote'), true);
   assert.equal(canCreateLabRequests('admin', 'mock'), false);
 
   const stts = labFields.map((f) => f.stt).filter((n) => n !== undefined).sort((a, b) => a - b);
@@ -181,7 +181,7 @@ test('QA mock handles 404/8104 empty -> 201/1001 first upsert -> 200/1000 update
   assert.equal(feature.getSnapshot().result.plr, null);
 });
 
-test('multi-item lab requests work for assigned doctor in QA mock and return unsupported with 0 HTTP in remote', async () => {
+test('multi-item lab requests work for assigned doctor in QA mock and send create and list requests remotely', async () => {
   const { feature, clock } = qaHarness();
   feature.activate(makeAccess({ accountId: '42', role: 'bac_si', expiresAt: clock.now + 3_600_000 }, clock), keyA, true);
   await feature.open({ examId: '82', recordId: '61', subtype: 'MAN', origin: 'encounters' });
@@ -203,21 +203,22 @@ test('multi-item lab requests work for assigned doctor in QA mock and return uns
   assert.equal(feature.getSnapshot().requests.length, 1);
   assert.equal(feature.getSnapshot().requests[0].items.length, 2);
 
-  // Remote source: 0 HTTP requests for createLabRequest/listLabRequests
-  let fetchCalls = 0;
-  const fakeFetch = async () => { fetchCalls += 1; throw new Error('unexpected HTTP'); };
+  const calls = [];
+  const fakeFetch = async (url, init) => {
+    calls.push([new URL(url).pathname + new URL(url).search, init.method, init.body && JSON.parse(init.body)]);
+    return Response.json({ code: '1000', data: [] });
+  };
   const remote = new RemoteLabsSource('https://api.example.invalid', fakeFetch, false);
   const access = makeAccess({ accountId: '42', role: 'bac_si', expiresAt: clock.now + 3_600_000 }, clock);
   const scope = { accountId: '42', role: 'bac_si', source: 'remote', environment: 'https://api.example.invalid' };
-  await assert.rejects(
-    remote.createLabRequest(access, scope, { medical_record_id: '61', items: [{ test_name: 'IgE' }] }, new AbortController().signal),
-    { issue: 'unsupported' },
-  );
-  await assert.rejects(
-    remote.listLabRequests(access, scope, '61', new AbortController().signal),
-    { issue: 'unsupported' },
-  );
-  assert.equal(fetchCalls, 0);
+  const signal = new AbortController().signal;
+  const body = { medical_record_id: '61', items: [{ test_name: 'IgE' }] };
+  await remote.createLabRequest(access, scope, body, signal);
+  await remote.listLabRequests(access, scope, '61', signal);
+  assert.deepEqual(calls, [
+    ['/api/v1/lab-requests', 'POST', body],
+    ['/api/v1/lab-requests?medical_record_id=61', 'GET', undefined],
+  ]);
 });
 
 test('remote HTTP adapter sends Long IDs, verifies patient via F07 history with personId !== accountId, and never falls back to mock', async () => {

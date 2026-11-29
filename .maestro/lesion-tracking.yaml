@@ -1,0 +1,48 @@
+# Requires the dedicated DrMayDay QA APK with mock feature flags. Resets fixture state at start.
+appId: com.drmayday.mobile
+name: "F20 · lesion-tracking"
+---
+- launchApp:
+    clearState: true
+- extendedWaitUntil:
+    visible:
+      text: "Quên mật khẩu"
+    timeout: 15000
+- runFlow:
+    file: "flows/sign-in.yaml"
+    env:
+      QA_PHONE: "0900000041"
+      QA_PASSWORD: "Demo-only-41"
+      QA_ROLE: "Bệnh nhân"
+- runFlow:
+    when:
+      notVisible:
+        text: "Nhật ký đợt tổn thương"
+    commands:
+      - scrollUntilVisible:
+          element:
+            text: "Nhật ký đợt tổn thương"
+          direction: "DOWN"
+          timeout: 10000
+- tapOn:
+    text: "Nhật ký đợt tổn thương"
+- extendedWaitUntil:
+    visible:
+      text: "Tạo đợt tổn thương"
+    timeout: 12000
+- runFlow:
+    when:
+      notVisible:
+        text: "Tạo đợt tổn thương"
+    commands:
+      - scrollUntilVisible:
+          element:
+            text: "Tạo đợt tổn thương"
+          direction: "DOWN"
+          timeout: 10000
+- tapOn:
+    text: "Tạo đợt tổn thương"
+- extendedWaitUntil:
+    visible:
+      text: ".*(Đợt|đợt).*"
+    timeout: 12000

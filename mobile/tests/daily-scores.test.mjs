@@ -11,7 +11,7 @@ import { ProfileRepository } from '../src/profile/repository.ts';
 import { DailyScoresCache } from '../src/daily-scores/cache.ts';
 import { DailyError, enabled, localDate, plusDays, retention, timeline } from '../src/daily-scores/contracts.ts';
 import { MockDailyScoresSource } from '../src/daily-scores/mock.ts';
-import { unsupportedSource } from '../src/daily-scores/remote.ts';
+import { remoteDailyScores } from '../src/daily-scores/remote.ts';
 import { DailyScoresRepository, recordVerifier } from '../src/daily-scores/repository.ts';
 import { DailyScoresFeature } from '../src/daily-scores/state.ts';
 
@@ -86,14 +86,20 @@ async function prepare(h) {
   await h.feature.answer('iss', 2);
 }
 
-test('F15 opt-in is source-specific and the remote adapter issues no HTTP', async () => {
+test('F15 opt-in is source-specific and remote history is scoped to the selected record', async () => {
   assert.equal(enabled('mock', 'mock', '1'), true);
+  assert.equal(enabled('remote', 'remote'), true);
   for (const config of [['remote', 'mock', '1'], ['mock', 'remote', '1'], ['mock', 'mock']]) {
     assert.equal(enabled(...config), false);
   }
-  for (const kind of ['eligibility', 'score', 'history', 'start', 'cycles', 'detail', 'status', 'aasCreate', 'aasUpdate', 'aasFixture']) {
-    await assert.rejects(unsupportedSource.request(harness().access(), { kind }, signal), { issue: 'unsupported' });
-  }
+  const calls = [];
+  const remote = remoteDailyScores('https://qa.example.test', async (url, options) => {
+    calls.push([url, options.method]);
+    return Response.json({ code: '1000', data: [] });
+  });
+  const access = { authorize: (send) => send('qa-token') };
+  await remote.request(access, { kind: 'history', patientId: '1041', query: {} }, signal, '63');
+  assert.deepEqual(calls, [['https://qa.example.test/api/v1/uas7-scores/patient/1041?record_id=63', 'GET']]);
 });
 
 test('eligibility uses F03 identity, exact F07 status and unique active MAN', async () => {

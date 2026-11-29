@@ -166,6 +166,7 @@ export class PatientIntakeFeature {
       role: access.owner.role,
       environment: this.environment,
       source: this.sourceMode,
+      authorize: access.authorize,
     };
     this.active = { access, key, scope };
     const known = this.repository.listKnownRecords(scope);
@@ -563,6 +564,35 @@ export class PatientIntakeFeature {
     this.update({ ...this.state, view: 'fill', errorMessage: undefined, writeIssue: undefined });
   }
 
+  async ensureDraftForPhoto() {
+    const ctx = this.currentContext();
+    if (!ctx || !this.state.online || this.state.busy) return;
+    if (this.state.recordId) return this.state.recordId;
+    const gen = this.generation;
+    const controller = new AbortController();
+    this.writeRequest = controller;
+    this.update({ ...this.state, busy: true, writeIssue: undefined });
+    try {
+      const records = await this.repository.listRecords(ctx.scope, controller.signal);
+      const branch = this.state.branch;
+      const found = records.find(row => row.branch === branch && row.status === 'draft');
+      const result = found ?? await this.repository.createMyRecord(ctx.scope, {
+        template_id: this.state.template.templateId,
+        answers: buildCreateRecordAnswers(branch, this.state.formAnswers),
+      }, controller.signal);
+      if (!this.isCurrent(gen) || this.writeRequest !== controller) return;
+      this.update({ ...this.state, recordId: result.recordId, recordStatus: result.status });
+      return result.recordId;
+    } catch (error) {
+      if (this.isCurrent(gen)) this.update({ ...this.state, writeIssue: issueFrom(error) });
+    } finally {
+      if (this.writeRequest === controller) {
+        this.writeRequest = undefined;
+        this.update({ ...this.state, busy: false });
+      }
+    }
+  }
+
   async submit(): Promise<boolean> {
     const ctx = this.currentContext();
     if (!ctx || this.writeRequest || this.state.busy) return false;
@@ -653,7 +683,8 @@ export class PatientIntakeFeature {
       const now = ctx.access.now();
       if (now === undefined) return false;
 
-      const updatedRecords = this.repository.listKnownRecords(ctx.scope);
+      const updatedRecords = await this.repository.listRecords(ctx.scope, controller.signal).catch(() => this.state.records);
+      if (!this.isCurrent(gen) || this.writeRequest !== controller) return false;
       const cachedAnswers: CachedIntakeAnswers | undefined = confirmedItems
         ? {
             recordId: targetRecordId,
@@ -751,7 +782,8 @@ export class PatientIntakeFeature {
 
     try {
       let targetRecordId = this.state.recordId;
-      const latestRecords = this.repository.listKnownRecords(ctx.scope);
+      const latestRecords = await this.repository.listRecords(ctx.scope, controller.signal);
+      if (!this.isCurrent(gen) || this.writeRequest !== controller) return false;
       if (!targetRecordId) {
         const matched = latestRecords.find((r) => r.branch === this.state.branch && r.status === 'draft');
         targetRecordId = matched?.recordId;
@@ -881,6 +913,13 @@ export class PatientIntakeFeature {
     if (!this.isCurrent(gen)) return;
     if (cached && this.state.records.length === 0) {
       this.update({ ...this.state, records: cached.items, recordsFetchedAt: cached.fetchedAt });
+    }
+    if (this.sourceMode === 'remote' && this.state.online) {
+      const records = await this.repository.listRecords(ctx.scope, new AbortController().signal).catch(() => undefined);
+      if (records && this.isCurrent(gen)) {
+        this.update({ ...this.state, records, recordsFetchedAt: now });
+        await this.cache.saveRecords(ctx.key, ctx.scope, records, now, () => this.isCurrent(gen)).catch(() => undefined);
+      }
     }
   }
 

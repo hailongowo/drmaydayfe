@@ -1,0 +1,14 @@
+maestro --device emulator-5554 test .maestro/patient-triage.yaml
+Running on Pixel_8
+ > Flow F04 · patient-triage
+Launch app "com.drmayday.mobile" with clear state... COMPLETED
+Assert that "Quên mật khẩu" is visible... COMPLETED
+Run flow when "Sàng lọc · QA/Demo" is not visible...
+Run flow when "Sàng lọc · QA/Demo" is not visible... SKIPPED
+Tap on "Sàng lọc · QA/Demo"... COMPLETED
+Tap on "Khó thở, thở khò khè hoặc cảm giác nghẹn họng\."... COMPLETED
+Assert that "Mô phỏng gọi cấp cứu" is visible... COMPLETED
+Assert that "Xác nhận không có dấu hiệu" is not visible... COMPLETED
+Tap on "Mô phỏng gọi cấp cứu"... COMPLETED
+Tap on "Không"... COMPLETED
+Assert that "Mô phỏng gọi cấp cứu" is visible... COMPLETED

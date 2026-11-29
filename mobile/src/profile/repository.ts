@@ -34,9 +34,18 @@ export function readProfile(section: Section, data: unknown, saved = false): Pro
       values[field.key] = null;
       continue;
     }
+    if (field.key === 'year_of_birth') {
+      const year = saved && typeof value === 'string' && /^[1-9][0-9]{0,3}$/.test(value) ? Number(value) : value;
+      if (!(saved ? typeof value === 'string' : typeof value === 'number') ||
+          typeof year !== 'number' || !Number.isInteger(year) || year < 1 || year > 9999) {
+        throw new ProfileError('data');
+      }
+      values[field.key] = String(year);
+      continue;
+    }
     if (typeof value !== 'string' ||
         (field.key === 'full_name' && !value.trim()) ||
-        (field.options && !Object.hasOwn(field.options, value)) ||
+        (field.options && !Object.hasOwn(field.options, value) && !(field.key === 'gender' && value === 'Khac')) ||
         (field.day && !calendarDate(value)) ||
         (field.key.endsWith('_at') && (!/T.*(?:Z|[+-]\d{2}:\d{2})$/.test(value) || !Number.isFinite(Date.parse(value))))) {
       throw new ProfileError('data');
@@ -49,9 +58,10 @@ export function readProfile(section: Section, data: unknown, saved = false): Pro
 export function readHis(data: unknown): HisProfile {
   if (!isObject(data)) throw new ProfileError('data');
   const { ma_benh_nhan, ho_ten, ngay_sinh, gioi_tinh, noi_lam_viec } = data;
-  if (typeof ma_benh_nhan !== 'string' || typeof ho_ten !== 'string' ||
-      typeof ngay_sinh !== 'string' || !calendarDate(ngay_sinh) ||
-      typeof gioi_tinh !== 'string' || typeof noi_lam_viec !== 'string') throw new ProfileError('data');
+  if (typeof ma_benh_nhan !== 'string' || !ma_benh_nhan.trim() || typeof ho_ten !== 'string' || !ho_ten.trim() ||
+      (ngay_sinh !== null && (typeof ngay_sinh !== 'string' || !calendarDate(ngay_sinh))) ||
+      (gioi_tinh !== null && typeof gioi_tinh !== 'string') ||
+      (noi_lam_viec !== null && typeof noi_lam_viec !== 'string')) throw new ProfileError('data');
   return { ma_benh_nhan, ho_ten, ngay_sinh, gioi_tinh, noi_lam_viec };
 }
 
@@ -66,18 +76,25 @@ export class ProfileRepository {
     return readProfile(section, readData(await this.source.request(access, { section }, signal)));
   }
 
+  async getStoredHis(access: ProfileAccess, patientId: string, signal: AbortSignal) {
+    if (!idString(patientId)) throw new ProfileError('data');
+    if (!this.source.requestHis) throw new ProfileError('scope');
+    return readHis(readData(await this.source.requestHis(access, patientId, signal)));
+  }
+
   async put(access: ProfileAccess, section: Section, personId: string,
             changes: Readonly<Record<string, string>>, signal: AbortSignal) {
     if (!idString(personId) || !Object.keys(changes).length) throw new ProfileError('data');
     const body: Record<string, string | number> = {};
     for (const [key, value] of Object.entries(changes)) {
-      if (!fields[section].some((field) => field.key === key) || key === 'his_code' || key.endsWith('_at')) {
+      const field = fields[section].find((item) => item.key === key);
+      if (!field || (field.readOnly && key !== 'branch_id')) {
         throw new ProfileError('data');
       }
       if (key === 'branch_id' && !idString(value)) throw new ProfileError('data');
       body[key] = key === 'branch_id' ? Number(value) : value;
     }
-    if (section !== 'person') body.person_id = Number(personId);
+    body.person_id = Number(personId);
     const result = readProfile(section, readData(await this.source.request(access, { section, body }, signal)));
     if (result.personId !== personId) throw new ProfileError('data');
     return result;

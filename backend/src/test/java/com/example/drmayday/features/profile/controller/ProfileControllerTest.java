@@ -5,6 +5,7 @@ import com.example.drmayday.common.exception.ErrorCode;
 import com.example.drmayday.common.exception.GlobalExceptionHandler;
 import com.example.drmayday.common.security.UserPrincipal;
 import com.example.drmayday.features.profile.dto.EmployeeProfileResponse;
+import com.example.drmayday.features.profile.dto.HisProfileResponse;
 import com.example.drmayday.features.profile.dto.PatientProfileResponse;
 import com.example.drmayday.features.profile.dto.PersonProfileResponse;
 import com.example.drmayday.features.profile.dto.UpdateEmployeeProfileRequest;
@@ -42,6 +43,7 @@ import static org.springframework.security.test.web.servlet.request.SecurityMock
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -72,6 +74,33 @@ class ProfileControllerTest {
 
     @MockitoBean
     private ProfileService profileService;
+
+    @Test
+    void hisSnapshotReturnsStoredWireFieldsAndDisablesHttpCaching() throws Exception {
+        when(profileService.getStoredHisProfile(ACCOUNT_ID, PERSON_ID)).thenReturn(
+                new HisProfileResponse("000042", "Synthetic F03", LocalDate.of(1989, 4, 5), "Nam", null));
+
+        mockMvc.perform(get("/api/v1/patients/{id}/his-profile", PERSON_ID).with(user(testUser())))
+                .andExpect(status().isOk())
+                .andExpect(header().string("Cache-Control", "no-store"))
+                .andExpect(jsonPath("$.code").value("1000"))
+                .andExpect(jsonPath("$.data.ma_benh_nhan").value("000042"))
+                .andExpect(jsonPath("$.data.ho_ten").value("Synthetic F03"))
+                .andExpect(jsonPath("$.data.ngay_sinh").value("1989-04-05"))
+                .andExpect(jsonPath("$.data.gioi_tinh").value("Nam"))
+                .andExpect(jsonPath("$.data.noi_lam_viec").hasJsonPath());
+    }
+
+    @Test
+    void hisSnapshotReturnsExplicitUnlinkedStateWithoutData() throws Exception {
+        when(profileService.getStoredHisProfile(ACCOUNT_ID, PERSON_ID))
+                .thenThrow(new AppException(ErrorCode.HIS_PROFILE_UNLINKED));
+
+        mockMvc.perform(get("/api/v1/patients/{id}/his-profile", PERSON_ID).with(user(testUser())))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("3016"))
+                .andExpect(jsonPath("$.data").doesNotExist());
+    }
 
     @Nested
     @DisplayName("GET /api/v1/profile/person")
@@ -137,6 +166,7 @@ class ProfileControllerTest {
                             .content("""
                                     {
                                       "full_name":"Updated Person",
+                                      "person_id":9,
                                       "date_of_birth":"1995-01-02",
                                       "gender":"Nu",
                                       "phone_number":"0999999999",
@@ -153,6 +183,7 @@ class ProfileControllerTest {
                     ArgumentCaptor.forClass(UpdatePersonProfileRequest.class);
             verify(profileService).updatePersonProfile(eq(ACCOUNT_ID), requestCaptor.capture());
             assertThat(requestCaptor.getValue().getFullName()).isEqualTo("Updated Person");
+            assertThat(requestCaptor.getValue().getPersonId()).isEqualTo(PERSON_ID);
             assertThat(requestCaptor.getValue().getGender()).isEqualTo("Nu");
             assertThat(requestCaptor.getValue().getDateOfBirth()).isEqualTo(LocalDate.of(1995, 1, 2));
             assertThat(requestCaptor.getValue().getPhoneNumber()).isEqualTo("0999999999");

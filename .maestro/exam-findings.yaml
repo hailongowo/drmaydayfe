@@ -1,0 +1,68 @@
+# Requires the dedicated DrMayDay QA APK with mock feature flags. Resets fixture state at start.
+appId: com.drmayday.mobile
+name: "F11 · exam-findings"
+---
+- launchApp:
+    clearState: true
+- extendedWaitUntil:
+    visible:
+      text: "Quên mật khẩu"
+    timeout: 15000
+- runFlow:
+    file: "flows/sign-in.yaml"
+    env:
+      QA_PHONE: "0900000042"
+      QA_PASSWORD: "Demo-only-41"
+      QA_ROLE: "Bác sĩ"
+- runFlow:
+    when:
+      notVisible:
+        text: "Khám thực thể"
+    commands:
+      - scrollUntilVisible:
+          element:
+            text: "Khám thực thể"
+          direction: "DOWN"
+          timeout: 10000
+- tapOn:
+    text: "Khám thực thể"
+- extendedWaitUntil:
+    visible:
+      text: "Phiên #82 \\(MAN\\)"
+    timeout: 12000
+- assertVisible: "Mã phiên khám"
+- tapOn:
+    text: "Phiên #82 \\(MAN\\)"
+- extendedWaitUntil:
+    visible:
+      text: "Biểu hiện khám mạn tính \\(MAN\\)"
+    timeout: 12000
+- runFlow:
+    when:
+      notVisible:
+        text: "Trong đợt có phù mạch: .*"
+    commands:
+      - scrollUntilVisible:
+          element:
+            text: "Trong đợt có phù mạch: .*"
+          direction: "DOWN"
+          timeout: 12000
+- tapOn:
+    text: "Trong đợt có phù mạch: .*"
+- runFlow:
+    when:
+      notVisible:
+        text: "Vị trí khác: .*"
+    commands:
+      - scrollUntilVisible:
+          element:
+            text: "Vị trí khác: .*"
+          direction: "DOWN"
+          timeout: 10000
+- tapOn:
+    text: "Vị trí khác: .*"
+- scrollUntilVisible:
+    element:
+      text: "Ghi rõ vị trí phù khác \\(bắt buộc\\)"
+    direction: DOWN
+    timeout: 12000

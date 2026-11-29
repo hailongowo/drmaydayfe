@@ -1,0 +1,60 @@
+maestro --device emulator-5554 test .maestro/account-recovery-remote.yaml
+Running on Pixel_8
+ > Flow F02 · remote signup, password change, offline logout
+Launch app "com.drmayday.mobile" with clear state... COMPLETED
+Scrolling DOWN until "Đăng ký bệnh nhân" is visible with speed 40, visibility percentage 100%, timeout 20000 ms, with centering disabled... COMPLETED
+Tap on "Đăng ký bệnh nhân"... COMPLETED
+Tap on id: signup-name... COMPLETED
+Input text Synthetic F02... COMPLETED
+Tap on id: signup-phone... COMPLETED
+Input text ${PHONE}... COMPLETED
+Tap on id: signup-password... COMPLETED
+Input text ${INITIAL_PASSWORD}... COMPLETED
+Hide Keyboard... COMPLETED
+Tap on (Optional) "(?iu)Tiếp tục chỉnh sửa"... WARNED
+
+
+ Warning: Element not found: Text matching regex: (?iu)Tiếp tục chỉnh sửa
+Scrolling DOWN until "Tạo tài khoản" is visible with speed 40, visibility percentage 100%, timeout 20000 ms, with centering disabled... COMPLETED
+Tap on "Tạo tài khoản"... COMPLETED
+Assert that "Đã tạo tài khoản bệnh nhân.*" is visible... COMPLETED
+Run flows/sign-in.yaml...
+  Tap on "Số điện thoại", focused... COMPLETED
+  Input text ${QA_PHONE}... COMPLETED
+  Tap on "Mật khẩu", Below "Số điện thoại"... COMPLETED
+  Input text ${QA_PASSWORD}... COMPLETED
+  Tap on "Đăng nhập", Below "Mật khẩu"... COMPLETED
+  Assert that "${QA_ROLE}" is visible... COMPLETED
+Run flows/sign-in.yaml... COMPLETED
+Tap on "Cài đặt"... COMPLETED
+Tap on "Đổi mật khẩu"... COMPLETED
+Tap on id: change-current... COMPLETED
+Input text ${INITIAL_PASSWORD}... COMPLETED
+Tap on id: change-password... COMPLETED
+Input text ${NEXT_PASSWORD}... COMPLETED
+Tap on id: change-confirm... COMPLETED
+Input text ${NEXT_PASSWORD}... COMPLETED
+Hide Keyboard... COMPLETED
+Tap on (Optional) "(?iu)Tiếp tục chỉnh sửa"... WARNED
+
+
+ Warning: Element not found: Text matching regex: (?iu)Tiếp tục chỉnh sửa
+Scrolling DOWN until "Đổi mật khẩu", Below "Xác nhận mật khẩu mới" is visible with speed 40, visibility percentage 100%, timeout 20000 ms, with centering disabled... COMPLETED
+Tap on "Đổi mật khẩu", Below "Xác nhận mật khẩu mới"... COMPLETED
+Assert that "Đã đổi mật khẩu.*" is visible... COMPLETED
+Run flows/sign-in.yaml...
+  Tap on "Số điện thoại", focused... COMPLETED
+  Input text ${QA_PHONE}... COMPLETED
+  Tap on "Mật khẩu", Below "Số điện thoại"... COMPLETED
+  Input text ${QA_PASSWORD}... COMPLETED
+  Tap on "Đăng nhập", Below "Mật khẩu"... COMPLETED
+  Assert that "${QA_ROLE}" is visible... COMPLETED
+Run flows/sign-in.yaml... COMPLETED
+Tap on "Cài đặt"... COMPLETED
+Enable airplane mode... COMPLETED
+Tap on "Đăng xuất"... COMPLETED
+Stop com.drmayday.mobile... COMPLETED
+Launch app "com.drmayday.mobile"... COMPLETED
+Assert that "Đăng nhập" is visible... COMPLETED
+Assert that "Đăng xuất" is not visible... COMPLETED
+Disable airplane mode... COMPLETED

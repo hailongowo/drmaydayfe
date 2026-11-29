@@ -1,0 +1,26 @@
+maestro --device emulator-5554 test .maestro/topology-remote.yaml
+Running on Pixel_8
+ > Flow F23 · remote topology
+Launch app "com.drmayday.mobile" with clear state... COMPLETED
+Assert that "Quên mật khẩu" is visible... COMPLETED
+Run flows/sign-in.yaml...
+  Tap on "Số điện thoại", focused... COMPLETED
+  Input text ${QA_PHONE}... COMPLETED
+  Tap on "Mật khẩu", Below "Số điện thoại"... COMPLETED
+  Input text ${QA_PASSWORD}... COMPLETED
+  Tap on "Đăng nhập", Below "Mật khẩu"... COMPLETED
+  Assert that "${QA_ROLE}" is visible... FAILED
+Run flows/sign-in.yaml... FAILED
+
+Assertion is false: "Bệnh nhân" is visible
+
+Assertion '"Bệnh nhân" is visible' failed. Check the UI hierarchy in debug artifacts to verify the element state and properties.
+
+Possible causes:
+- Element selector may be incorrect - check if there are similar elements with slightly different names/properties.
+- Element may be temporarily unavailable due to loading state
+- This could be a real regression that needs to be addressed
+
+==== Debug output (logs & screenshots) ====
+
+C:\Users\ADMIN\AppData\Local\Temp\drmayday-retest-bafc9a95-1ab3-41ce-98f8-b9a2e4d1f9a6\runs\F23-remote\artifacts\2026-11-29_171234

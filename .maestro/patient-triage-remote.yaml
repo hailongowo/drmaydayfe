@@ -1,0 +1,99 @@
+# Requires the F04 remote APK and a synthetic QA patient.
+# Supply PHONE, PASSWORD and DIAL_NUMBER. The flow cancels the dial confirmation.
+appId: com.drmayday.mobile
+name: "F04 · Sàng lọc remote và ngoại tuyến"
+tags:
+  - remote-qa
+---
+- setAirplaneMode: "enabled"
+- launchApp:
+    clearState: true
+- scrollUntilVisible:
+    element:
+      text: "Sàng lọc"
+    direction: DOWN
+- tapOn: "Sàng lọc"
+- extendedWaitUntil:
+    visible: "Bạn đang ngoại tuyến\\."
+    timeout: 15000
+- tapOn: "Khó thở, thở khò khè hoặc cảm giác nghẹn họng\\."
+- assertVisible: "Cảnh báo đỏ · Nguy cơ phản vệ"
+- assertNotVisible: "Xác nhận không có dấu hiệu"
+- tapOn: "Gọi cấp cứu ${DIAL_NUMBER}"
+- tapOn: "Không"
+- assertVisible: "Cảnh báo đỏ · Nguy cơ phản vệ"
+- tapOn: "Thoát sàng lọc"
+- scrollUntilVisible:
+    element:
+      text: "Sàng lọc"
+    direction: DOWN
+- tapOn: "Sàng lọc"
+- scrollUntilVisible:
+    element:
+      text: "Xác nhận không có dấu hiệu"
+    direction: DOWN
+- tapOn: "Xác nhận không có dấu hiệu"
+- tapOn: "Tiếp tục"
+- assertVisible: "Đăng nhập tài khoản bệnh nhân để tiếp tục sàng lọc\\."
+- tapOn: "Thoát sàng lọc"
+- setAirplaneMode: "disabled"
+- scrollUntilVisible:
+    element:
+      text: "Sàng lọc"
+    direction: DOWN
+- tapOn: "Sàng lọc"
+- tapOn: "Khó thở, thở khò khè hoặc cảm giác nghẹn họng\\."
+- extendedWaitUntil:
+    visible: "Đã lưu sàng lọc\\."
+    timeout: 20000
+- tapOn: "Thoát sàng lọc"
+- scrollUntilVisible:
+    element:
+      text: "Sàng lọc"
+    direction: DOWN
+- tapOn: "Sàng lọc"
+- scrollUntilVisible:
+    element:
+      text: "Xác nhận không có dấu hiệu"
+    direction: DOWN
+- tapOn: "Xác nhận không có dấu hiệu"
+- tapOn: "Tiếp tục"
+- extendedWaitUntil:
+    visible: "Đăng nhập tài khoản bệnh nhân để tiếp tục sàng lọc\\."
+    timeout: 20000
+- runFlow:
+    file: flows/sign-in.yaml
+    env:
+      QA_PHONE: "${PHONE}"
+      QA_PASSWORD: "${PASSWORD}"
+      QA_ROLE: "Bước 1 · Định danh"
+- scrollUntilVisible:
+    element:
+      text: "Tiếp tục"
+    direction: DOWN
+- tapOn: "Tiếp tục"
+- scrollUntilVisible:
+    element:
+      text: "Thời gian từ khi khởi phát bệnh \\(tuần\\)"
+    direction: DOWN
+- tapOn: "Thời gian từ khi khởi phát bệnh \\(tuần\\)"
+- inputText: "6"
+- hideKeyboard
+- scrollUntilVisible:
+    element:
+      text: "Tiếp tục"
+    direction: DOWN
+- tapOn: "Tiếp tục"
+- scrollUntilVisible:
+    element:
+      text: "Bước 3 · Yếu tố nguy cơ"
+    direction: UP
+- scrollUntilVisible:
+    element:
+      text: "Xem điểm bàn giao"
+    direction: DOWN
+- tapOn: "Xem điểm bàn giao"
+- scrollUntilVisible:
+    element:
+      text: "Điểm bàn giao nhánh B · mạn"
+    direction: UP

@@ -26,7 +26,14 @@ const targets: readonly Target[] = [
 ];
 
 // F08 appointment notifications open EncountersScreen; F17 lab_result opens LabsScreen; F18 prescription opens PrescriptionsScreen.
-export function resolveDestination(scope: Scope, row: Notice) {
+export function resolveDestination(scope: Scope, row: Notice, remote = false) {
+  if (remote) {
+    if (row.user_id !== scope.accountId || scope.role !== 'benh_nhan' || !/^[1-9][0-9]*$/.test(row.reference_id)) return 'unverified';
+    if (row.type === 'appointment') return 'encounter';
+    if (row.type === 'lab_result') return 'lab-result';
+    if (row.type === 'prescription') return 'prescription';
+    return 'unavailable';
+  }
   const target = verifiedTarget(scope, row,
     targets.find((item) => item.type === row.type && item.referenceId === row.reference_id));
   if (!target) return 'unverified';

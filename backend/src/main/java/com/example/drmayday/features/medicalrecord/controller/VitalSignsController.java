@@ -22,7 +22,7 @@ public class VitalSignsController {
     }
 
     @PostMapping("/api/v1/vital-signs")
-    @PreAuthorize("hasAnyRole('DOCTOR','ADMIN')")
+    @PreAuthorize("hasAnyRole('BAC_SI','ADMIN')")
     public ResponseEntity<BaseResponse<VitalSignsResponse>> addVitalSigns(
             @Valid @RequestBody AddVitalSignsRequest req) {
         VitalSignsResponse data = vitalSignsService.addVitalSigns(req);
@@ -31,7 +31,7 @@ public class VitalSignsController {
     }
 
     @GetMapping("/api/v1/vital-signs")
-    @PreAuthorize("hasAnyRole('PATIENT','DOCTOR','ADMIN')")
+    @PreAuthorize("hasAnyRole('BENH_NHAN','BAC_SI','ADMIN')")
     public ResponseEntity<BaseResponse<List<VitalSignsResponse>>> getListVitalSigns(
             @RequestParam(required = false) String exam_id) {
         List<VitalSignsResponse> data = vitalSignsService.getListVitalSigns(exam_id);

@@ -55,12 +55,11 @@ public class SpeedSmsClient implements PasswordResetSmsSender {
                     .body(SpeedSmsResponse.class);
 
             if (response == null || !"success".equalsIgnoreCase(response.status())) {
-                String providerCode = response != null ? response.code() : "empty response";
-                log.error("SpeedSMS rejected password reset SMS (code={})", providerCode);
+                log.error("SpeedSMS rejected password reset SMS");
                 throw new AppException(ErrorCode.INTERNAL_SERVER_ERROR, "Không thể gửi tin nhắn đặt lại mật khẩu");
             }
         } catch (RestClientException ex) {
-            log.error("SpeedSMS request failed: {}", ex.getMessage());
+            log.error("SpeedSMS request failed ({})", ex.getClass().getSimpleName());
             throw new AppException(ErrorCode.INTERNAL_SERVER_ERROR, "Không thể gửi tin nhắn đặt lại mật khẩu");
         }
     }

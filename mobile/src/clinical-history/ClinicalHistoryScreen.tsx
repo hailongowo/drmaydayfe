@@ -4,7 +4,7 @@ import { useEffect, useState, useSyncExternalStore } from 'react';
 import type { ComponentType, ReactNode } from 'react';
 import { ActivityIndicator, StyleSheet, Text, TextInput, View } from 'react-native';
 import {
-  allergyHistoryTypes, canEditClinicalHistory, canEditMockOnlyGroup, clinicalHistorySteps,
+  allergyHistoryTypes, canEditClinicalHistory, clinicalHistorySteps,
   episodeCourseTypes, episodeManifestationTypes, familyHistoryValues, medicationAdherenceValues,
   medicationResponseValues, triStateValues, validationMessage,
 } from './contracts';
@@ -62,7 +62,7 @@ const issueMessages: Record<ClinicalHistoryIssue, string> = {
   'type-mismatch': 'Thao tác không phù hợp loại bệnh án CAP/MAN (4008).',
   server: 'Dịch vụ tạm thời gián đoạn.',
   uncertain: 'Chưa xác nhận kết quả. Hãy đối soát trước khi gửi lại.',
-  unsupported: 'Nhóm dữ liệu này chưa có API backend (chỉ khả dụng ở chế độ QA mock).',
+  unsupported: 'Nhóm dữ liệu này hiện chưa khả dụng.',
   storage: 'Không thể cập nhật bộ nhớ đệm trên thiết bị.',
   timeout: 'Yêu cầu quá thời gian chờ. Vui lòng thử lại.',
 };
@@ -116,7 +116,6 @@ export function ClinicalHistoryScreen({
 }) {
   const state = useSyncExternalStore(feature.subscribe, feature.getSnapshot);
   const canEdit = canEditClinicalHistory(state.role);
-  const canEditMock = canEditMockOnlyGroup(state.role, state.source);
   const writeBlocked = !state.online || Boolean(state.busyGroup);
   useScreenPanel({ busy: Boolean(state.busyGroup) });
   const recordType = state.history?.loaiBenhAn;
@@ -268,7 +267,7 @@ export function ClinicalHistoryScreen({
   return (
     <>
       <Text accessibilityRole="header" style={styles.title}>
-        {state.source === 'mock' ? 'Bệnh sử · QA' : 'Bệnh sử'}
+        Bệnh sử
       </Text>
 
       <View style={styles.row}>
@@ -277,7 +276,7 @@ export function ClinicalHistoryScreen({
 
       <View style={styles.card}>
         {state.recordLabel && <Text style={styles.label}>{`Hồ sơ đang chọn: ${state.recordLabel}`}</Text>}
-        <Field label="Mã hồ sơ bệnh án (record_id)" mode="numeric" value={recordInput} onChange={setRecordInput} />
+        <Field label="Mã hồ sơ bệnh án" mode="numeric" value={recordInput} onChange={setRecordInput} />
         <View style={styles.row}>
           <Action label="Tải bệnh sử" onPress={() => void feature.openForRecord(recordInput)} />
           {state.online && (
@@ -348,14 +347,11 @@ export function ClinicalHistoryScreen({
           {state.step === 'subtype' && recordType === 'MAN' && (
             <View style={styles.card}>
               <Text style={styles.subtitle}>Đợt bệnh trước (Hồ sơ MAN)</Text>
-              {!canEditMock && state.source === 'remote' && (
-                <Feedback>API PUT /previous-episodes chưa có trên backend (chỉ lưu trong chế độ QA mock).</Feedback>
-              )}
               <Text style={styles.label}>Trước đợt hiện tại đã từng có đợt tương tự?</Text>
               <View style={styles.row}>
-                <Action label="Có" secondary={prevForm.tungCoDotTuongTu !== true} disabled={!canEditMock || writeBlocked}
+                <Action label="Có" secondary={prevForm.tungCoDotTuongTu !== true} disabled={!canEdit || writeBlocked}
                   onPress={() => setPrevForm((f) => ({ ...f, tungCoDotTuongTu: true }))} />
-                <Action label="Không" secondary={prevForm.tungCoDotTuongTu !== false} disabled={!canEditMock || writeBlocked}
+                <Action label="Không" secondary={prevForm.tungCoDotTuongTu !== false} disabled={!canEdit || writeBlocked}
                   onPress={() => setPrevForm((f) => ({
                     ...f,
                     tungCoDotTuongTu: false,
@@ -370,16 +366,16 @@ export function ClinicalHistoryScreen({
               {prevForm.tungCoDotTuongTu !== false && (
                 <>
                   <Field label="Tuổi khởi phát (≥ 0)" mode="numeric" value={prevForm.tuoiKhoiPhat ?? ''}
-                    disabled={!canEditMock || writeBlocked}
+                    disabled={!canEdit || writeBlocked}
                     onChange={(tuoiKhoiPhat) => setPrevForm((f) => ({ ...f, tuoiKhoiPhat }))} />
                   <Field label="Số đợt trước (≥ 0)" mode="numeric" value={prevForm.soDotTruoc ?? ''}
-                    disabled={!canEditMock || writeBlocked}
+                    disabled={!canEdit || writeBlocked}
                     onChange={(soDotTruoc) => setPrevForm((f) => ({ ...f, soDotTruoc }))} />
                   <Text style={styles.label}>Kiểu diễn biến</Text>
                   <View style={styles.row}>
                     {episodeCourseTypes.map((opt) => (
                       <Action key={opt} label={opt} secondary={prevForm.kieuDienBien !== opt}
-                        disabled={!canEditMock || writeBlocked}
+                        disabled={!canEdit || writeBlocked}
                         onPress={() => setPrevForm((f) => ({ ...f, kieuDienBien: opt }))} />
                     ))}
                   </View>
@@ -387,28 +383,28 @@ export function ClinicalHistoryScreen({
                   <View style={styles.row}>
                     {episodeManifestationTypes.map((opt) => (
                       <Action key={opt} label={opt} secondary={prevForm.bieuHienDotTruoc !== opt}
-                        disabled={!canEditMock || writeBlocked}
+                        disabled={!canEdit || writeBlocked}
                         onPress={() => setPrevForm((f) => ({ ...f, bieuHienDotTruoc: opt }))} />
                     ))}
                   </View>
                   <Field label="Thời gian từ đợt gần nhất (tháng, ≥ 0)" mode="numeric"
-                    value={prevForm.thoiGianTuDotGanNhat ?? ''} disabled={!canEditMock || writeBlocked}
+                    value={prevForm.thoiGianTuDotGanNhat ?? ''} disabled={!canEdit || writeBlocked}
                     onChange={(thoiGianTuDotGanNhat) => setPrevForm((f) => ({ ...f, thoiGianTuDotGanNhat }))} />
                   <Field label="Diễn biến các đợt trước" multiline value={prevForm.dienBienCacDotTruoc ?? ''}
-                    disabled={!canEditMock || writeBlocked}
+                    disabled={!canEdit || writeBlocked}
                     onChange={(dienBienCacDotTruoc) => setPrevForm((f) => ({ ...f, dienBienCacDotTruoc }))} />
                 </>
               )}
               <Text style={styles.label}>Đã từng khám cấp cứu hoặc nhập viện?</Text>
               <View style={styles.row}>
-                <Action label="Có" secondary={prevForm.daTungNhapVien !== true} disabled={!canEditMock || writeBlocked}
+                <Action label="Có" secondary={prevForm.daTungNhapVien !== true} disabled={!canEdit || writeBlocked}
                   onPress={() => setPrevForm((f) => ({ ...f, daTungNhapVien: true }))} />
-                <Action label="Không" secondary={prevForm.daTungNhapVien !== false} disabled={!canEditMock || writeBlocked}
+                <Action label="Không" secondary={prevForm.daTungNhapVien !== false} disabled={!canEdit || writeBlocked}
                   onPress={() => setPrevForm((f) => ({ ...f, daTungNhapVien: false, soLanNhapVien: '' }))} />
               </View>
               {prevForm.daTungNhapVien === true && (
                 <Field label="Số lần nhập viện (≥ 0)" mode="numeric" value={prevForm.soLanNhapVien ?? ''}
-                  disabled={!canEditMock || writeBlocked}
+                  disabled={!canEdit || writeBlocked}
                   onChange={(soLanNhapVien) => setPrevForm((f) => ({ ...f, soLanNhapVien }))} />
               )}
               <View style={styles.row}>
@@ -424,44 +420,41 @@ export function ClinicalHistoryScreen({
           {state.step === 'subtype' && recordType === 'CAP' && (
             <View style={styles.card}>
               <Text style={styles.subtitle}>Tình trạng nhiễm trùng (Hồ sơ CAP)</Text>
-              {!canEditMock && state.source === 'remote' && (
-                <Feedback>API PUT /infection-status chưa có trên backend (chỉ lưu trong chế độ QA mock).</Feedback>
-              )}
               <Text style={styles.itemTitle}>Hô hấp</Text>
               <View style={styles.row}>
-                <Action label="Ho" secondary={!infectionForm.hoHapHo} disabled={!canEditMock || writeBlocked}
+                <Action label="Ho" secondary={!infectionForm.hoHapHo} disabled={!canEdit || writeBlocked}
                   onPress={() => setInfectionForm((f) => ({ ...f, hoHapHo: !f.hoHapHo }))} />
-                <Action label="Đau họng" secondary={!infectionForm.hoHapDauHong} disabled={!canEditMock || writeBlocked}
+                <Action label="Đau họng" secondary={!infectionForm.hoHapDauHong} disabled={!canEdit || writeBlocked}
                   onPress={() => setInfectionForm((f) => ({ ...f, hoHapDauHong: !f.hoHapDauHong }))} />
-                <Action label="Hắt hơi" secondary={!infectionForm.hoHapHatHoi} disabled={!canEditMock || writeBlocked}
+                <Action label="Hắt hơi" secondary={!infectionForm.hoHapHatHoi} disabled={!canEdit || writeBlocked}
                   onPress={() => setInfectionForm((f) => ({ ...f, hoHapHatHoi: !f.hoHapHatHoi }))} />
-                <Action label="Sổ mũi" secondary={!infectionForm.hoHapSoMui} disabled={!canEditMock || writeBlocked}
+                <Action label="Sổ mũi" secondary={!infectionForm.hoHapSoMui} disabled={!canEdit || writeBlocked}
                   onPress={() => setInfectionForm((f) => ({ ...f, hoHapSoMui: !f.hoHapSoMui }))} />
               </View>
               <Field label="Hô hấp — thời gian (ngày, ≥ 0)" mode="numeric" value={infectionForm.hoHapThoiGian ?? ''}
-                disabled={!canEditMock || writeBlocked}
+                disabled={!canEdit || writeBlocked}
                 onChange={(hoHapThoiGian) => setInfectionForm((f) => ({ ...f, hoHapThoiGian }))} />
               <Field label="Hô hấp — khoảng cách (ngày, ≥ 0)" mode="numeric" value={infectionForm.hoHapKhoangCach ?? ''}
-                disabled={!canEditMock || writeBlocked}
+                disabled={!canEdit || writeBlocked}
                 onChange={(hoHapKhoangCach) => setInfectionForm((f) => ({ ...f, hoHapKhoangCach }))} />
 
               <Text style={styles.itemTitle}>Tiết niệu & Da</Text>
               <View style={styles.row}>
-                <Action label="Tiểu rắt" secondary={!infectionForm.tietNieuTieuRat} disabled={!canEditMock || writeBlocked}
+                <Action label="Tiểu rắt" secondary={!infectionForm.tietNieuTieuRat} disabled={!canEdit || writeBlocked}
                   onPress={() => setInfectionForm((f) => ({ ...f, tietNieuTieuRat: !f.tietNieuTieuRat }))} />
-                <Action label="Tiểu buốt" secondary={!infectionForm.tietNieuTieuBuot} disabled={!canEditMock || writeBlocked}
+                <Action label="Tiểu buốt" secondary={!infectionForm.tietNieuTieuBuot} disabled={!canEdit || writeBlocked}
                   onPress={() => setInfectionForm((f) => ({ ...f, tietNieuTieuBuot: !f.tietNieuTieuBuot }))} />
-                <Action label="Mụn da" secondary={!infectionForm.daMun} disabled={!canEditMock || writeBlocked}
+                <Action label="Mụn da" secondary={!infectionForm.daMun} disabled={!canEdit || writeBlocked}
                   onPress={() => setInfectionForm((f) => ({ ...f, daMun: !f.daMun }))} />
-                <Action label="Nhọt da" secondary={!infectionForm.daNhot} disabled={!canEditMock || writeBlocked}
+                <Action label="Nhọt da" secondary={!infectionForm.daNhot} disabled={!canEdit || writeBlocked}
                   onPress={() => setInfectionForm((f) => ({ ...f, daNhot: !f.daNhot }))} />
               </View>
 
               <Text style={styles.itemTitle}>Nhiễm trùng khác</Text>
               <View style={styles.row}>
-                <Action label="Có" secondary={!infectionForm.hasKhac} disabled={!canEditMock || writeBlocked}
+                <Action label="Có" secondary={!infectionForm.hasKhac} disabled={!canEdit || writeBlocked}
                   onPress={() => setInfectionForm((f) => ({ ...f, hasKhac: true }))} />
-                <Action label="Không" secondary={Boolean(infectionForm.hasKhac)} disabled={!canEditMock || writeBlocked}
+                <Action label="Không" secondary={Boolean(infectionForm.hasKhac)} disabled={!canEdit || writeBlocked}
                   onPress={() => setInfectionForm((f) => ({
                     ...f, hasKhac: false, khacGhiRo: '', khacThoiGian: '', khacKhoangCach: '',
                   }))} />
@@ -469,10 +462,10 @@ export function ClinicalHistoryScreen({
               {infectionForm.hasKhac && (
                 <>
                   <Field label="Ghi rõ nhiễm trùng khác" value={infectionForm.khacGhiRo ?? ''}
-                    disabled={!canEditMock || writeBlocked}
+                    disabled={!canEdit || writeBlocked}
                     onChange={(khacGhiRo) => setInfectionForm((f) => ({ ...f, khacGhiRo }))} />
                   <Field label="Thời gian (ngày, ≥ 0)" mode="numeric" value={infectionForm.khacThoiGian ?? ''}
-                    disabled={!canEditMock || writeBlocked}
+                    disabled={!canEdit || writeBlocked}
                     onChange={(khacThoiGian) => setInfectionForm((f) => ({ ...f, khacThoiGian }))} />
                 </>
               )}
@@ -490,23 +483,20 @@ export function ClinicalHistoryScreen({
           {state.step === 'allergy-meds' && (
             <View style={styles.card}>
               <Text style={styles.subtitle}>Hoàn cảnh dị ứng & Thuốc đã dùng trước khám</Text>
-              {!canEditMock && state.source === 'remote' && (
-                <Feedback>API PUT /allergy-context chưa có trên backend (chỉ lưu trong chế độ QA mock).</Feedback>
-              )}
 
               <View style={styles.item}>
                 <Text style={styles.itemTitle}>Thức ăn nghi ngờ</Text>
                 <Field label="Tên thức ăn nghi ngờ" value={allergyForm.thucAnNghiNgo ?? ''}
-                  disabled={!canEditMock || writeBlocked}
+                  disabled={!canEdit || writeBlocked}
                   onChange={(thucAnNghiNgo) => setAllergyForm((f) => ({ ...f, thucAnNghiNgo }))} />
                 <Field label="Thời gian sau ăn (giờ, ≥ 0)" mode="numeric" value={allergyForm.thucAnThoiGian ?? ''}
-                  disabled={!canEditMock || writeBlocked}
+                  disabled={!canEdit || writeBlocked}
                   onChange={(thucAnThoiGian) => setAllergyForm((f) => ({ ...f, thucAnThoiGian }))} />
                 <Text style={styles.label}>Từng bị dị ứng thức ăn này?</Text>
                 <View style={styles.row}>
-                  <Action label="Có" secondary={allergyForm.thucAnTungBi !== true} disabled={!canEditMock || writeBlocked}
+                  <Action label="Có" secondary={allergyForm.thucAnTungBi !== true} disabled={!canEdit || writeBlocked}
                     onPress={() => setAllergyForm((f) => ({ ...f, thucAnTungBi: true }))} />
-                  <Action label="Không" secondary={allergyForm.thucAnTungBi !== false} disabled={!canEditMock || writeBlocked}
+                  <Action label="Không" secondary={allergyForm.thucAnTungBi !== false} disabled={!canEdit || writeBlocked}
                     onPress={() => setAllergyForm((f) => ({
                       ...f, thucAnTungBi: false, thucAnLoaiTienSu: '', thucAnTienSuGhiRo: '',
                     }))} />
@@ -516,12 +506,12 @@ export function ClinicalHistoryScreen({
                     <View style={styles.row}>
                       {allergyHistoryTypes.map((opt) => (
                         <Action key={opt} label={opt} secondary={allergyForm.thucAnLoaiTienSu !== opt}
-                          disabled={!canEditMock || writeBlocked}
+                          disabled={!canEdit || writeBlocked}
                           onPress={() => setAllergyForm((f) => ({ ...f, thucAnLoaiTienSu: opt }))} />
                       ))}
                     </View>
                     <Field label="Ghi rõ tiền sử dị ứng thức ăn" value={allergyForm.thucAnTienSuGhiRo ?? ''}
-                      disabled={!canEditMock || writeBlocked}
+                      disabled={!canEdit || writeBlocked}
                       onChange={(thucAnTienSuGhiRo) => setAllergyForm((f) => ({ ...f, thucAnTienSuGhiRo }))} />
                   </>
                 )}
@@ -530,22 +520,22 @@ export function ClinicalHistoryScreen({
               <View style={styles.item}>
                 <Text style={styles.itemTitle}>Thuốc nghi ngờ</Text>
                 <Field label="Tên thuốc nghi ngờ" value={allergyForm.thuocNghiNgo ?? ''}
-                  disabled={!canEditMock || writeBlocked}
+                  disabled={!canEdit || writeBlocked}
                   onChange={(thuocNghiNgo) => setAllergyForm((f) => ({ ...f, thuocNghiNgo }))} />
                 <Field label="Thời gian sau dùng thuốc (giờ, ≥ 0)" mode="numeric" value={allergyForm.thuocThoiGian ?? ''}
-                  disabled={!canEditMock || writeBlocked}
+                  disabled={!canEdit || writeBlocked}
                   onChange={(thuocThoiGian) => setAllergyForm((f) => ({ ...f, thuocThoiGian }))} />
                 <View style={styles.row}>
-                  <Action label="Từng bị: Có" secondary={allergyForm.thuocTungBi !== true} disabled={!canEditMock || writeBlocked}
+                  <Action label="Từng bị: Có" secondary={allergyForm.thuocTungBi !== true} disabled={!canEdit || writeBlocked}
                     onPress={() => setAllergyForm((f) => ({ ...f, thuocTungBi: true }))} />
-                  <Action label="Từng bị: Không" secondary={allergyForm.thuocTungBi !== false} disabled={!canEditMock || writeBlocked}
+                  <Action label="Từng bị: Không" secondary={allergyForm.thuocTungBi !== false} disabled={!canEdit || writeBlocked}
                     onPress={() => setAllergyForm((f) => ({
                       ...f, thuocTungBi: false, thuocLoaiTienSu: '', thuocTienSuGhiRo: '',
                     }))} />
                 </View>
                 {allergyForm.thuocTungBi === true && (
                   <Field label="Ghi rõ tiền sử dị ứng thuốc" value={allergyForm.thuocTienSuGhiRo ?? ''}
-                    disabled={!canEditMock || writeBlocked}
+                    disabled={!canEdit || writeBlocked}
                     onChange={(thuocTienSuGhiRo) => setAllergyForm((f) => ({ ...f, thuocTienSuGhiRo }))} />
                 )}
               </View>
@@ -557,34 +547,34 @@ export function ClinicalHistoryScreen({
 
               {recordType === 'MAN' && (
                 <View style={styles.item}>
-                  <Text style={styles.badge}>Mở rộng mock QA (STT 113 — chờ BE bổ sung vào DTO previous-episodes)</Text>
+                  <Text style={styles.badge}>Thông tin bổ sung về đợt trước</Text>
                   <Text style={styles.itemTitle}>Bảng thuốc đã dùng trước khám</Text>
                   {(prevForm.dieuTriTruocDo ?? []).map((row, idx) => (
                     <View key={idx} style={styles.subCard}>
                       <Text style={styles.label}>{`Dòng thuốc #${idx + 1}`}</Text>
-                      <Field label="Tên thuốc" value={row.tenThuoc} disabled={!canEditMock || writeBlocked}
+                      <Field label="Tên thuốc" value={row.tenThuoc} disabled={!canEdit || writeBlocked}
                         onChange={(tenThuoc) => updateMedRow(idx, { tenThuoc })} />
-                      <Field label="Liều dùng" value={row.lieuDung} disabled={!canEditMock || writeBlocked}
+                      <Field label="Liều dùng" value={row.lieuDung} disabled={!canEdit || writeBlocked}
                         onChange={(lieuDung) => updateMedRow(idx, { lieuDung })} />
-                      <Field label="Thời gian dùng" value={row.thoiGianDung} disabled={!canEditMock || writeBlocked}
+                      <Field label="Thời gian dùng" value={row.thoiGianDung} disabled={!canEdit || writeBlocked}
                         onChange={(thoiGianDung) => updateMedRow(idx, { thoiGianDung })} />
                       <View style={styles.row}>
                         {medicationAdherenceValues.map((opt) => (
                           <Action key={opt} label={`Tuân thủ: ${adherenceLabels[opt]}`} secondary={row.tuanThu !== opt}
-                            disabled={!canEditMock || writeBlocked}
+                            disabled={!canEdit || writeBlocked}
                             onPress={() => updateMedRow(idx, { tuanThu: opt })} />
                         ))}
                       </View>
                       <View style={styles.row}>
                         {medicationResponseValues.map((opt) => (
                           <Action key={opt} label={`Đáp ứng: ${responseLabels[opt]}`} secondary={row.dapUng !== opt}
-                            disabled={!canEditMock || writeBlocked}
+                            disabled={!canEdit || writeBlocked}
                             onPress={() => updateMedRow(idx, { dapUng: opt })} />
                         ))}
                       </View>
                     </View>
                   ))}
-                  {canEditMock && (
+                  {canEdit && (
                     <View style={styles.row}>
                       <Action label="+ Thêm dòng" secondary disabled={writeBlocked}
                         onPress={() => setPrevForm((f) => ({

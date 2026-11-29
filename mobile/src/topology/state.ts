@@ -29,7 +29,6 @@ export type TopologyState = {
   roomsFilterBranchId?: string;
   departments?: Department[];
   departmentsFetchedAt?: number;
-  departmentsUnsupported: boolean;
   selection: TopologySelection;
   detailBranch?: Branch;
   detailRoom?: Room;
@@ -50,7 +49,6 @@ function initialState(source: 'remote' | 'mock'): TopologyState {
     loadingBranches: false,
     loadingRooms: false,
     loadingDepartments: false,
-    departmentsUnsupported: source === 'remote',
     selection: {},
     fieldErrors: {},
     storageIssue: false,
@@ -85,6 +83,8 @@ export class TopologyFeature {
   private cacheData: TopologyCacheData = {};
   private generation = 0;
   private opened = false;
+  private departmentsRequest = 0;
+  private roomsRequest = 0;
   private controllers = new Set<AbortController>();
 
   constructor(
@@ -245,9 +245,12 @@ export class TopologyFeature {
     const now = this.access?.now();
     if (now === undefined) return;
     const beforeBranches = this.cacheData.branches;
-    const beforeRooms = this.cacheData.roomsByFilter;
+    const fKey = filterKey(this.state.selection.branchId);
+    const beforeRooms = this.cacheData.roomsByFilter?.[fKey];
+    const beforeDepartments = this.cacheData.departmentsByFilter?.[fKey];
     this.cacheData = pruneTopologyCache(this.cacheData, now);
-    if (beforeBranches !== this.cacheData.branches || beforeRooms !== this.cacheData.roomsByFilter) {
+    if (beforeBranches !== this.cacheData.branches || beforeRooms !== this.cacheData.roomsByFilter?.[fKey] ||
+        beforeDepartments !== this.cacheData.departmentsByFilter?.[fKey]) {
       this.applyCachedView(this.state.selection.branchId);
     }
   }
@@ -276,13 +279,32 @@ export class TopologyFeature {
     const cachedRooms = this.cacheData.roomsByFilter?.[fKey];
     const needRooms = force || !cachedRooms || now - cachedRooms.fetchedAt >= topologyFreshness;
     const cachedDepts = this.cacheData.departmentsByFilter?.[fKey];
-    const needDepts = this.source === 'mock' && (force || !cachedDepts || now - cachedDepts.fetchedAt >= topologyFreshness);
+    const needDepts = force || !cachedDepts || now - cachedDepts.fetchedAt >= topologyFreshness;
 
     const tasks: Promise<void>[] = [];
     if (needBranches) tasks.push(this.fetchBranches(gen));
     if (needRooms) tasks.push(this.fetchRooms(gen, branchId));
     if (needDepts) tasks.push(this.fetchDepartments(gen, branchId));
     await Promise.all(tasks);
+  }
+
+  private handleCatalogDenial(gen: number, error: TopologyError): boolean {
+    if (this.source !== 'remote' || error.issue !== 'forbidden') return false;
+    this.abortAll();
+    this.cacheData = {};
+    this.applyCachedView(undefined);
+    this.emit({
+      selection: {},
+      detailBranch: undefined,
+      detailRoom: undefined,
+      detailDepartment: undefined,
+      loadingBranches: false,
+      loadingRooms: false,
+      loadingDepartments: false,
+      error: topologyErrorMessage(error.issue, error.code),
+    });
+    this.persistCache(gen);
+    return true;
   }
 
   private async fetchBranches(gen: number): Promise<void> {
@@ -293,7 +315,7 @@ export class TopologyFeature {
     this.emit({ loadingBranches: true, error: undefined });
     try {
       const branches = await this.repository.listBranches(access, scope, controller.signal);
-      if (!this.isActive(gen)) return;
+      if (!this.isActive(gen) || controller.signal.aborted) return;
       const fetchedAt = access.now() ?? Date.now();
       this.cacheData = { ...this.cacheData, branches: { value: branches, fetchedAt } };
       this.emit({
@@ -303,8 +325,9 @@ export class TopologyFeature {
       });
       this.persistCache(gen);
     } catch (error) {
-      if (!this.isActive(gen)) return;
+      if (!this.isActive(gen) || controller.signal.aborted) return;
       const mapped = toTopologyError(error, this.state.online);
+      if (this.handleCatalogDenial(gen, mapped)) return;
       if (mapped.issue === 'scope' || mapped.issue === 'expired') {
         this.emit({ loadingBranches: false });
         return;
@@ -322,11 +345,12 @@ export class TopologyFeature {
     const access = this.access;
     const scope = this.scope();
     if (!access || !scope) return;
+    const request = ++this.roomsRequest;
     const controller = this.trackController();
     this.emit({ loadingRooms: true, error: undefined });
     try {
       const rooms = await this.repository.listRooms(access, scope, branchId, controller.signal);
-      if (!this.isActive(gen)) return;
+      if (!this.isActive(gen) || controller.signal.aborted || request !== this.roomsRequest) return;
       const fetchedAt = access.now() ?? Date.now();
       const fKey = filterKey(branchId);
       this.cacheData = {
@@ -334,7 +358,14 @@ export class TopologyFeature {
         roomsByFilter: { ...this.cacheData.roomsByFilter, [fKey]: { value: rooms, fetchedAt } },
       };
       if (this.state.selection.branchId === branchId) {
+        const selection = { ...this.state.selection };
+        if (selection.roomId && !rooms.some((room) => room.roomId === selection.roomId &&
+          (!selection.departmentId || room.departmentId === selection.departmentId))) {
+          delete selection.roomId;
+          this.cacheData.selection = selection;
+        }
         this.emit({
+          selection,
           rooms,
           roomsFetchedAt: fetchedAt,
           roomsFilterBranchId: branchId,
@@ -345,8 +376,9 @@ export class TopologyFeature {
       }
       this.persistCache(gen);
     } catch (error) {
-      if (!this.isActive(gen)) return;
+      if (!this.isActive(gen) || controller.signal.aborted || request !== this.roomsRequest) return;
       const mapped = toTopologyError(error, this.state.online);
+      if (this.handleCatalogDenial(gen, mapped)) return;
       if (mapped.issue === 'scope' || mapped.issue === 'expired') {
         this.emit({ loadingRooms: false });
         return;
@@ -364,11 +396,12 @@ export class TopologyFeature {
     const access = this.access;
     const scope = this.scope();
     if (!access || !scope) return;
+    const request = ++this.departmentsRequest;
     const controller = this.trackController();
     this.emit({ loadingDepartments: true });
     try {
       const departments = await this.repository.listDepartments(access, scope, branchId, controller.signal);
-      if (!this.isActive(gen)) return;
+      if (!this.isActive(gen) || controller.signal.aborted || request !== this.departmentsRequest) return;
       const fetchedAt = access.now() ?? Date.now();
       const fKey = filterKey(branchId);
       this.cacheData = {
@@ -376,10 +409,16 @@ export class TopologyFeature {
         departmentsByFilter: { ...this.cacheData.departmentsByFilter, [fKey]: { value: departments, fetchedAt } },
       };
       if (this.state.selection.branchId === branchId) {
+        const selection = { ...this.state.selection };
+        if (selection.departmentId && !departments.some((dept) => dept.departmentId === selection.departmentId)) {
+          delete selection.departmentId;
+          delete selection.roomId;
+          this.cacheData.selection = selection;
+        }
         this.emit({
+          selection,
           departments,
           departmentsFetchedAt: fetchedAt,
-          departmentsUnsupported: false,
           loadingDepartments: false,
         });
       } else {
@@ -387,12 +426,9 @@ export class TopologyFeature {
       }
       this.persistCache(gen);
     } catch (error) {
-      if (!this.isActive(gen)) return;
+      if (!this.isActive(gen) || controller.signal.aborted || request !== this.departmentsRequest) return;
       const mapped = toTopologyError(error, this.state.online);
-      if (mapped.issue === 'unsupported') {
-        this.emit({ loadingDepartments: false, departmentsUnsupported: true, departments: undefined });
-        return;
-      }
+      if (this.handleCatalogDenial(gen, mapped)) return;
       if (mapped.issue === 'scope' || mapped.issue === 'expired') {
         this.emit({ loadingDepartments: false });
         return;
@@ -420,17 +456,17 @@ export class TopologyFeature {
     this.persistCache(gen);
 
     if (this.state.online && this.access) {
-      const tasks: Promise<void>[] = [this.fetchRooms(gen, nextSelection.branchId)];
-      if (this.source === 'mock') {
-        tasks.push(this.fetchDepartments(gen, nextSelection.branchId));
-      }
-      await Promise.all(tasks);
+      await Promise.all([
+        this.fetchRooms(gen, nextSelection.branchId),
+        this.fetchDepartments(gen, nextSelection.branchId),
+      ]);
     }
   }
 
   selectDepartment(departmentId: string | undefined) {
     const gen = this.generation;
     const normalized = departmentId?.trim() || undefined;
+    if (normalized && !this.state.departments?.some((dept) => dept.departmentId === normalized)) return;
     const currentRoom = this.state.rooms?.find((room) => room.roomId === this.state.selection.roomId);
     const keepRoom = Boolean(
       currentRoom && (!normalized || currentRoom.departmentId === normalized),
@@ -448,7 +484,9 @@ export class TopologyFeature {
   selectRoom(roomId: string | undefined) {
     const gen = this.generation;
     const normalized = roomId?.trim() || undefined;
-    const room = normalized ? this.state.rooms?.find((item) => item.roomId === normalized) : undefined;
+    const departmentId = this.state.selection.departmentId;
+    const room = this.state.rooms?.find((item) => item.roomId === normalized &&
+      (!departmentId || item.departmentId === departmentId));
     const nextSelection: TopologySelection = {
       ...(this.state.selection.branchId ? { branchId: this.state.selection.branchId } : {}),
       ...(this.state.selection.departmentId ? { departmentId: this.state.selection.departmentId } : {}),
@@ -519,10 +557,6 @@ export class TopologyFeature {
     } catch (error) {
       if (!this.isActive(gen)) return undefined;
       const mapped = toTopologyError(error, this.state.online);
-      if (mapped.issue === 'unsupported') {
-        this.emit({ departmentsUnsupported: true, error: topologyErrorMessage('unsupported') });
-        return undefined;
-      }
       if (mapped.issue !== 'scope' && mapped.issue !== 'expired') {
         this.emit({ error: topologyErrorMessage(mapped.issue, mapped.code) });
       }
@@ -537,7 +571,7 @@ export class TopologyFeature {
     if (!this.access) return undefined;
     const scope = this.scope();
     if (!scope) return undefined;
-    if (!canManageTopology(this.access.owner.role)) {
+    if (this.source !== 'mock' || !canManageTopology(this.access.owner.role)) {
       this.emit({ error: topologyErrorMessage('forbidden'), fieldErrors: {}, notice: undefined });
       return undefined;
     }
@@ -569,14 +603,6 @@ export class TopologyFeature {
       });
       this.persistCache(gen);
       return { ok: false, issue: 'offline-after' };
-    }
-    if (mapped.issue === 'unsupported') {
-      this.emit({
-        busyAction: undefined,
-        departmentsUnsupported: true,
-        error: topologyErrorMessage('unsupported'),
-      });
-      return { ok: false, issue: 'unsupported' };
     }
     this.emit({
       busyAction: undefined,
@@ -868,10 +894,6 @@ export class TopologyFeature {
   async createDepartment(
     input: { branchId: string; name: string; description: string },
   ): Promise<{ ok: boolean; department?: Department; issue?: TopologyIssue }> {
-    if (this.source === 'remote') {
-      this.emit({ departmentsUnsupported: true, error: topologyErrorMessage('unsupported') });
-      return { ok: false, issue: 'unsupported' };
-    }
     const check = validateDepartmentInput(input, this.state.branches ?? []);
     if (!check.ok) {
       this.emit({ error: check.message, fieldErrors: check.fieldErrors, notice: undefined });
@@ -924,10 +946,6 @@ export class TopologyFeature {
     id: string,
     input: { branchId: string; name: string; description: string },
   ): Promise<{ ok: boolean; department?: Department; issue?: TopologyIssue }> {
-    if (this.source === 'remote') {
-      this.emit({ departmentsUnsupported: true, error: topologyErrorMessage('unsupported') });
-      return { ok: false, issue: 'unsupported' };
-    }
     const check = validateDepartmentInput(input, this.state.branches ?? []);
     if (!check.ok) {
       this.emit({ error: check.message, fieldErrors: check.fieldErrors, notice: undefined });
@@ -978,10 +996,6 @@ export class TopologyFeature {
   }
 
   async deleteDepartment(id: string): Promise<{ ok: boolean; issue?: TopologyIssue }> {
-    if (this.source === 'remote') {
-      this.emit({ departmentsUnsupported: true, error: topologyErrorMessage('unsupported') });
-      return { ok: false, issue: 'unsupported' };
-    }
     const ctx = this.guardAdminWrite('delete-department');
     if (!ctx) return { ok: false, issue: this.state.busyAction ? 'scope' : 'forbidden' };
     const controller = this.trackController();

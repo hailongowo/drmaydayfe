@@ -166,6 +166,7 @@ export type ChronicDiagnosis = {
   chungDaVeNoi?: boolean;
   mayDayCholinergic?: boolean;
   mayDayDoLanh?: boolean;
+  mayDayDoNong?: boolean;
   mayDayAdrenergic?: boolean;
   mayDayDoNuoc?: boolean;
   mayDayDoAnhSang?: boolean;
@@ -218,6 +219,7 @@ export type ChronicDiagnosisInput = {
   chungDaVeNoi: boolean;
   mayDayCholinergic: boolean;
   mayDayDoLanh: boolean;
+  mayDayDoNong: boolean;
   mayDayAdrenergic: boolean;
   mayDayDoNuoc: boolean;
   mayDayDoAnhSang: boolean;
@@ -266,6 +268,7 @@ export type UpsertChronicDiagnosisWireBody = {
   chung_da_ve_noi?: boolean;
   may_day_cholinergic?: boolean;
   may_day_do_lanh?: boolean;
+  may_day_do_nong?: boolean;
   may_day_adrenergic?: boolean;
   may_day_do_nuoc?: boolean;
   may_day_do_anh_sang?: boolean;
@@ -354,6 +357,7 @@ export function emptyChronicInput(recordId = ''): ChronicDiagnosisInput {
     chungDaVeNoi: false,
     mayDayCholinergic: false,
     mayDayDoLanh: false,
+    mayDayDoNong: false,
     mayDayAdrenergic: false,
     mayDayDoNuoc: false,
     mayDayDoAnhSang: false,
@@ -402,6 +406,7 @@ export function chronicInputFromRecord(record: ChronicDiagnosis): ChronicDiagnos
     chungDaVeNoi: Boolean(record.chungDaVeNoi),
     mayDayCholinergic: Boolean(record.mayDayCholinergic),
     mayDayDoLanh: Boolean(record.mayDayDoLanh),
+    mayDayDoNong: Boolean(record.mayDayDoNong),
     mayDayAdrenergic: Boolean(record.mayDayAdrenergic),
     mayDayDoNuoc: Boolean(record.mayDayDoNuoc),
     mayDayDoAnhSang: Boolean(record.mayDayDoAnhSang),
@@ -437,6 +442,7 @@ export function sanitizeChronicInput(input: ChronicDiagnosisInput): ChronicDiagn
     chungDaVeNoi: showCindu ? input.chungDaVeNoi : false,
     mayDayCholinergic: showCindu ? input.mayDayCholinergic : false,
     mayDayDoLanh: showCindu ? input.mayDayDoLanh : false,
+    mayDayDoNong: showCindu ? input.mayDayDoNong : false,
     mayDayAdrenergic: showCindu ? input.mayDayAdrenergic : false,
     mayDayDoNuoc: showCindu ? input.mayDayDoNuoc : false,
     mayDayDoAnhSang: showCindu ? input.mayDayDoAnhSang : false,
@@ -616,6 +622,7 @@ export function buildChronicDiagnosisBody(
     chung_da_ve_noi: showCindu ? input.chungDaVeNoi : false,
     may_day_cholinergic: showCindu ? input.mayDayCholinergic : false,
     may_day_do_lanh: showCindu ? input.mayDayDoLanh : false,
+    may_day_do_nong: showCindu ? input.mayDayDoNong : false,
     may_day_adrenergic: showCindu ? input.mayDayAdrenergic : false,
     may_day_do_nuoc: showCindu ? input.mayDayDoNuoc : false,
     may_day_do_anh_sang: showCindu ? input.mayDayDoAnhSang : false,
@@ -674,6 +681,7 @@ export function toWireDiagnosis(record: DiagnosisRecord): Record<string, unknown
   if (record.chungDaVeNoi !== undefined) out.chung_da_ve_noi = record.chungDaVeNoi;
   if (record.mayDayCholinergic !== undefined) out.may_day_cholinergic = record.mayDayCholinergic;
   if (record.mayDayDoLanh !== undefined) out.may_day_do_lanh = record.mayDayDoLanh;
+  if (record.mayDayDoNong !== undefined) out.may_day_do_nong = record.mayDayDoNong;
   if (record.mayDayAdrenergic !== undefined) out.may_day_adrenergic = record.mayDayAdrenergic;
   if (record.mayDayDoNuoc !== undefined) out.may_day_do_nuoc = record.mayDayDoNuoc;
   if (record.mayDayDoAnhSang !== undefined) out.may_day_do_anh_sang = record.mayDayDoAnhSang;
@@ -727,6 +735,7 @@ export function formatDiagnosisSummary(
   if (raw.chung_da_ve_noi === true) cindu.push('Chứng da vẽ nổi');
   if (raw.may_day_cholinergic === true) cindu.push('Mày đay cholinergic');
   if (raw.may_day_do_lanh === true) cindu.push('Mày đay do lạnh');
+  if (raw.may_day_do_nong === true) cindu.push('Mày đay do nóng');
   if (raw.may_day_adrenergic === true) cindu.push('Mày đay adrenergic');
   if (raw.may_day_do_nuoc === true) cindu.push('Mày đay do nước');
   if (raw.may_day_do_anh_sang === true) cindu.push('Mày đay do ánh sáng');

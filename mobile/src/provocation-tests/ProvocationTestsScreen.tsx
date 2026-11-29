@@ -41,7 +41,7 @@ function Field({ label, value, change, locked, numeric = false, invalid = false 
 }
 
 function Diagnosis({ data, issue }: { data?: ChronicDiagnosis; issue?: Issue }) {
-  if (!data) return <Text style={styles.label}>{issue ? 'Chưa đọc được chẩn đoán F12.' : 'Chưa có chẩn đoán F12 đã xác nhận.'}</Text>;
+  if (!data) return <Text style={styles.label}>{issue ? 'Chưa đọc được chẩn đoán.' : 'Chưa có chẩn đoán đã xác nhận.'}</Text>;
   const flags = [
     data.chungDaVeNoi && 'Da vẽ nổi',
     data.mayDayCholinergic && 'Cholinergic',
@@ -129,13 +129,13 @@ function Catalog({ feature, items, locked, Action }: {
     {items?.map((item) => <View key={item.ma_nghiem_phap} style={styles.card}>
       <Text style={styles.subtitle}>{item.ten_nghiem_phap}</Text>
       {item.phuong_phap_thuc_hien !== '' && <Text style={styles.label}>{item.phuong_phap_thuc_hien}</Text>}
-      <Text style={styles.label}>{`Thời gian danh mục (phút) · ${item.thoi_gian_chuan}`}</Text>
+      <Text style={styles.label}>{`Thời gian danh mục (phút) · ${item.thoi_gian_chuan ?? 'Chưa xác định'}`}</Text>
       <View style={styles.choices}>
         <Action label="Sửa loại" secondary disabled={locked} onPress={() => {
           const id = String(item.ma_nghiem_phap);
           void feature.readType(id).then((value) => {
             if (value) setEditor({ id, name: value.ten_nghiem_phap, method: value.phuong_phap_thuc_hien,
-              duration: String(value.thoi_gian_chuan) });
+              duration: String(value.thoi_gian_chuan ?? '') });
           });
         }} />
         <Action label="Xóa loại" secondary disabled={locked} onPress={() => Alert.alert('Xóa loại nghiệm pháp?', item.ten_nghiem_phap, [
@@ -178,7 +178,7 @@ export function ProvocationTestsScreen({ feature, Action, Feedback }: Controls &
   const locked = !online || uncertain || loading || writing;
   const fetchedAt = target ? verified && resultAt : catalogAt;
   return <View style={styles.screen}>
-    <Text style={styles.title}>{target ? 'Nghiệm pháp kích thích · QA' : 'Danh mục nghiệm pháp · QA'}</Text>
+    <Text style={styles.title}>{target ? 'Nghiệm pháp kích thích' : 'Danh mục nghiệm pháp'}</Text>
     {target && verified && <Text style={styles.label}>{`Phiên mạn #${target.examId} · Hồ sơ #${target.recordId}`}</Text>}
     {fetchedAt ? <Feedback>{`${online ? 'Tải lần cuối' : 'Đang xem bản đã lưu'} · ${new Date(fetchedAt).toLocaleString('vi-VN')}`}</Feedback> : null}
     {!online && !fetchedAt && <Feedback>Chưa có dữ liệu trên thiết bị.</Feedback>}

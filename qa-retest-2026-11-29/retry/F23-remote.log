@@ -1,0 +1,32 @@
+maestro --device emulator-5554 test .maestro/topology-remote.yaml
+Running on Pixel_8
+ > Flow F23 · remote topology
+Launch app "com.drmayday.mobile" with clear state... COMPLETED
+Assert that "Quên mật khẩu" is visible... COMPLETED
+Run flows/sign-in.yaml...
+  Tap on "Số điện thoại", focused... COMPLETED
+  Input text ${QA_PHONE}... COMPLETED
+  Tap on "Mật khẩu", Below "Số điện thoại"... COMPLETED
+  Input text ${QA_PASSWORD}... COMPLETED
+  Tap on "Đăng nhập", Below "Mật khẩu"... COMPLETED
+  Assert that "${QA_ROLE}" is visible... COMPLETED
+Run flows/sign-in.yaml... COMPLETED
+Scrolling DOWN until "Chi nhánh & Phòng khám" is visible with speed 40, visibility percentage 100%, timeout 20000 ms, with centering disabled... COMPLETED
+Tap on "Chi nhánh & Phòng khám"... COMPLETED
+Assert that "Nguồn Remote" is visible... COMPLETED
+Scrolling DOWN until id: topology-branch-${BRANCH_ID} is visible with speed 40, visibility percentage 100%, timeout 20000 ms, with centering disabled... COMPLETED
+Tap on id: topology-branch-${BRANCH_ID}... COMPLETED
+Scrolling DOWN until id: topology-department-${DEPARTMENT_ID} is visible with speed 40, visibility percentage 100%, timeout 20000 ms, with centering disabled... COMPLETED
+Tap on id: topology-department-${DEPARTMENT_ID}... COMPLETED
+Scrolling DOWN until id: topology-room-${ROOM_ID} is visible with speed 40, visibility percentage 100%, timeout 20000 ms, with centering disabled... COMPLETED
+Assert that "3\. Phòng khám theo khoa đã chọn" is visible... COMPLETED
+Assert that id: topology-room-${OTHER_ROOM_ID} is not visible... COMPLETED
+Tap on id: topology-room-${ROOM_ID}... COMPLETED
+Scrolling UP until "Phòng khám: .+ \(.*\)" is visible with speed 40, visibility percentage 100%, timeout 20000 ms, with centering disabled... COMPLETED
+Enable airplane mode... COMPLETED
+Scrolling UP until "Đang xem bản đã lưu.*" is visible with speed 40, visibility percentage 100%, timeout 20000 ms, with centering disabled... COMPLETED
+Disable airplane mode... COMPLETED
+Scrolling DOWN until id: topology-branch-${OTHER_BRANCH_ID} is visible with speed 40, visibility percentage 100%, timeout 20000 ms, with centering disabled... COMPLETED
+Tap on id: topology-branch-${OTHER_BRANCH_ID}... COMPLETED
+Scrolling UP until "Khoa: Chưa chọn" is visible with speed 40, visibility percentage 100%, timeout 20000 ms, with centering disabled... COMPLETED
+Assert that "Phòng khám: Chưa chọn" is visible... COMPLETED

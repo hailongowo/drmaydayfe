@@ -90,10 +90,10 @@ function harness({ storage = encryptedStorage(), runtime = 'runtime-one', reques
   };
 }
 
-test('F14 needs explicit QA opt-in and remote rejects each operation locally', async () => {
+test('F14 enables remote access and the unsupported adapter rejects each operation locally', async () => {
   assert.equal(enabled('mock', '1'), true);
   assert.equal(enabled('mock'), false);
-  assert.equal(enabled('remote', '1'), false);
+  assert.equal(enabled('remote', '1'), true);
   const repo = new ProvocationRepository(unsupportedSource);
   const operations = [
     repo.listTypes(doctor, signal), repo.getType(admin, '1', signal),

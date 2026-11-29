@@ -341,7 +341,7 @@ export class MedicalRecordsFeature {
       };
       this.update({ detail, detailCached: false });
       await this.cache.saveDetail(active.key, active.scope, id, detail, current).catch(() => undefined);
-      if (active.scope.source === 'mock' && current()) {
+      if (current()) {
         const summary = await this.repository.summary(active.access, active.scope, id, request.signal).catch(() => undefined);
         if (current() && summary) this.update({ summary });
       }
@@ -565,8 +565,8 @@ export class MedicalRecordsFeature {
   async loadClassifyQuestions() {
     const active = this.scope();
     if (!active || !this.visible || this.denied) return;
-    if (!canClassifyRecord(active.scope.role, active.scope.source)) {
-      this.update({ classifyIssue: active.scope.source === 'remote' ? 'unsupported' : 'forbidden' });
+    if (!canClassifyRecord(active.scope.role)) {
+      this.update({ classifyIssue: 'forbidden' });
       return;
     }
     if (!this.state.online) {
@@ -588,7 +588,7 @@ export class MedicalRecordsFeature {
   }
 
   async classify(answers: ClassifyAnswer[]): Promise<ClassifyResult | undefined> {
-    const active = this.writable((role) => canClassifyRecord(role, this.sourceMode));
+    const active = this.writable(canClassifyRecord);
     if (!active) return undefined;
     if (!answers.length) {
       this.update({ classifyIssue: 'validation' });
@@ -609,7 +609,7 @@ export class MedicalRecordsFeature {
   }
 
   async accept(recordId: string): Promise<boolean> {
-    const active = this.writable((role) => canAcceptRecord(role, this.sourceMode));
+    const active = this.writable(canAcceptRecord);
     if (!active) return false;
     const request = this.beginWrite();
     try {
@@ -635,7 +635,7 @@ export class MedicalRecordsFeature {
   }
 
   async complete(recordId: string, instructions: string): Promise<boolean> {
-    const active = this.writable((role) => canCompleteRecord(role, this.sourceMode));
+    const active = this.writable(canCompleteRecord);
     if (!active) return false;
     if (!instructions.trim()) {
       this.update({ writeIssue: 'validation' });

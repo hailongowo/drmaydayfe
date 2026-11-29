@@ -1,0 +1,64 @@
+# Requires the dedicated DrMayDay QA APK with mock feature flags. Resets fixture state at start.
+appId: com.drmayday.mobile
+name: "F05 · patient-intake"
+---
+- launchApp:
+    clearState: true
+- extendedWaitUntil:
+    visible:
+      text: "Quên mật khẩu"
+    timeout: 15000
+- runFlow:
+    file: "flows/sign-in.yaml"
+    env:
+      QA_PHONE: "0900000041"
+      QA_PASSWORD: "Demo-only-41"
+      QA_ROLE: "Bệnh nhân"
+- runFlow:
+    when:
+      notVisible:
+        text: "Khai hồ sơ bệnh án"
+    commands:
+      - scrollUntilVisible:
+          element:
+            text: "Khai hồ sơ bệnh án"
+          direction: "DOWN"
+          timeout: 10000
+- tapOn:
+    text: "Khai hồ sơ bệnh án"
+- extendedWaitUntil:
+    visible:
+      text: "Nhánh B · Mày đay mạn \\(B\\.1–B\\.8 · ≥6 tuần\\)"
+    timeout: 12000
+- runFlow:
+    when:
+      notVisible:
+        text: "Nhánh B · Mày đay mạn \\(B\\.1–B\\.8 · ≥6 tuần\\)"
+    commands:
+      - scrollUntilVisible:
+          element:
+            text: "Nhánh B · Mày đay mạn \\(B\\.1–B\\.8 · ≥6 tuần\\)"
+          direction: "DOWN"
+          timeout: 10000
+- tapOn:
+    text: "Nhánh B · Mày đay mạn \\(B\\.1–B\\.8 · ≥6 tuần\\)"
+- extendedWaitUntil:
+    visible:
+      text: "B\\.1.*"
+    timeout: 12000
+- runFlow:
+    when:
+      notVisible:
+        text: "Phần tiếp theo"
+    commands:
+      - scrollUntilVisible:
+          element:
+            text: "Phần tiếp theo"
+          direction: "DOWN"
+          timeout: 10000
+- tapOn:
+    text: "Phần tiếp theo"
+- extendedWaitUntil:
+    visible:
+      text: "B\\.[12].*"
+    timeout: 12000

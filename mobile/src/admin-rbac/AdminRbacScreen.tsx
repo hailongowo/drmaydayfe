@@ -2,7 +2,7 @@ import { colors } from '../ui/theme';
 import { useScreenPanel } from '../ui/screenNavigation';
 import { useState, useSyncExternalStore } from 'react';
 import type { ComponentType, ReactNode } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Alert, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { selectBranchClean } from '../topology/contracts';
 import type { TopologySelection } from '../topology/contracts';
 import { allowedOccupations, canAccessAdminRbac } from './contracts';
@@ -53,7 +53,6 @@ export function AdminRbacScreen({
   const state = useSyncExternalStore(feature.subscribe, feature.getSnapshot);
   const isAdmin = canAccessAdminRbac(state.role);
   const busy = Boolean(state.busyAction);
-  useScreenPanel({ busy });
   const loading = state.restoring || state.loadingUsers || state.loadingRoles ||
     state.loadingPermissions || state.loadingRolePermissions;
 
@@ -82,8 +81,20 @@ export function AdminRbacScreen({
   const [patientOccupation, setPatientOccupation] = useState('Khac');
   const [staffBranchId, setStaffBranchId] = useState('');
 
-  // Wizard Step 4: Assign (mock)
+  // Wizard Step 4: Assign
   const [assignSelection, setAssignSelection] = useState<TopologySelection>({});
+  const [transferUserId, setTransferUserId] = useState<string>();
+  const closeTransfer = () => {
+    setTransferUserId(undefined);
+    setAssignSelection({});
+    setTab('users');
+  };
+  useScreenPanel({
+    busy,
+    id: transferUserId ? `transfer/${transferUserId}` : undefined,
+    detail: Boolean(transferUserId),
+    back: transferUserId ? closeTransfer : undefined,
+  });
 
   // RBAC forms
   const [roleName, setRoleName] = useState('');
@@ -93,27 +104,30 @@ export function AdminRbacScreen({
   const [permName, setPermName] = useState('');
   const [permDesc, setPermDesc] = useState('');
   const [permGroup, setPermGroup] = useState('');
-  const [manualPermissionIds, setManualPermissionIds] = useState('1');
-  const [selectedPermIds, setSelectedPermIds] = useState<string[]>([]);
+  const [manualPermissionIds, setManualPermissionIds] = useState('');
+  const [permissionDraft, setPermissionDraft] = useState<{ roleId: string; ids: string[] }>();
 
   if (!isAdmin) {
     return (
       <>
-        <Text accessibilityRole="header" style={styles.title}>Quản trị người dùng & RBAC</Text>
-        <Feedback error>Bạn không có quyền truy cập khu vực quản trị (403/3102).</Feedback>
+        <Text accessibilityRole="header" style={styles.title}>Tài khoản và phân quyền</Text>
+        <Feedback error>Bạn không có quyền truy cập khu vực quản trị.</Feedback>
       </>
     );
   }
 
   const users = state.usersPage?.content ?? [];
   const activeBranches = state.branches.filter((b) => b.status);
-  const filteredDepts = state.departments.filter((d) => !assignSelection.branchId || d.branchId === assignSelection.branchId);
+  const filteredDepts = state.departments.filter((d) => d.branchId === assignSelection.branchId);
   const filteredRooms = state.rooms.filter((r) =>
-    (!assignSelection.branchId || r.branchId === assignSelection.branchId) &&
-    (!assignSelection.departmentId || r.departmentId === assignSelection.departmentId),
+    r.branchId === assignSelection.branchId && r.departmentId === assignSelection.departmentId,
   );
+  const assigneeId = transferUserId ?? state.onboarding.createdUser?.userId;
   const roleChoices = state.roles && state.roles.length > 0 ? state.roles : fallbackRoles;
   const fetchedAt = state.usersFetchedAt ?? state.rolePermissionsFetchedAt;
+  const selectedPermIds = permissionDraft?.roleId === state.selectedRoleId
+    ? permissionDraft.ids
+    : (state.rolePermissions ?? []).map(({ permissionId }) => permissionId);
 
   function startEditUser(user: AdminUser) {
     setEditingUserId(user.userId);
@@ -130,28 +144,28 @@ export function AdminRbacScreen({
   }
 
   function togglePermId(id: string) {
-    setSelectedPermIds((prev) => (prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]));
+    setPermissionDraft({
+      roleId: state.selectedRoleId,
+      ids: selectedPermIds.includes(id) ? selectedPermIds.filter((item) => item !== id) : [...selectedPermIds, id],
+    });
   }
 
   async function submitSetRolePermissions() {
-    const ids = state.permissions && state.permissions.length > 0
-      ? selectedPermIds
-      : manualPermissionIds.split(',').map((s) => s.trim()).filter(Boolean);
-    await feature.setRolePermissions(state.selectedRoleId, ids);
+    const ids = state.permissionsUnsupported
+      ? manualPermissionIds.split(',').map((s) => s.trim()).filter(Boolean)
+      : selectedPermIds;
+    const result = await feature.setRolePermissions(state.selectedRoleId, ids);
+    if (result.ok) setPermissionDraft(undefined);
   }
 
   return (
     <>
-      <Text accessibilityRole="header" style={styles.title}>Quản trị người dùng & RBAC</Text>
-      <View style={styles.metaRow}>
-        <Text style={styles.badge}>{state.source === 'mock' ? 'Nguồn QA / Mock' : 'Nguồn Remote'}</Text>
-        <Text style={styles.badge}>Admin · tham chiếu Web Admin</Text>
-      </View>
+      <Text accessibilityRole="header" style={styles.title}>Tài khoản và phân quyền</Text>
 
       {!state.online && (
         <Feedback>
           {fetchedAt
-            ? 'Đang xem bản đã lưu (ngoại tuyến). Thay quyền và điều chuyển chỉ thực hiện online.'
+            ? 'Đang xem bản đã lưu. Cần kết nối mạng để thay đổi quyền hoặc điều chuyển nhân sự.'
             : 'Bạn đang ngoại tuyến · Chưa có dữ liệu trên thiết bị.'}
         </Feedback>
       )}
@@ -164,9 +178,9 @@ export function AdminRbacScreen({
       {state.pendingMutation && (
         <View style={styles.card}>
           <Text style={styles.heading}>Chưa xác nhận thay đổi gần nhất</Text>
-          <Feedback error>Mất phản hồi sau khi gửi. Hãy đối soát bằng GET trước khi thử lại.</Feedback>
+          <Feedback error>Kiểm tra xem thay đổi đã được lưu trước khi gửi lại.</Feedback>
           <Action
-            label="Kiểm tra lại (GET)"
+            label="Kiểm tra thay đổi"
             onPress={() => void feature.reconcilePending()}
             disabled={!state.online || loading || busy}
           />
@@ -174,17 +188,20 @@ export function AdminRbacScreen({
       )}
 
       {/* Main tabs */}
-      <View style={styles.metaRow}>
-        <Pressable onPress={() => setTab('users')} style={[styles.chip, tab === 'users' && styles.chipSelected]}>
+      {!transferUserId && <View style={styles.metaRow}>
+        <Pressable accessibilityRole="tab" accessibilityState={{ selected: tab === 'users' }}
+          onPress={() => setTab('users')} style={[styles.chip, tab === 'users' && styles.chipSelected]}>
           <Text style={styles.chipText}>Người dùng</Text>
         </Pressable>
-        <Pressable onPress={() => setTab('wizard')} style={[styles.chip, tab === 'wizard' && styles.chipSelected]}>
-          <Text style={styles.chipText}>Tạo mới (5 bước)</Text>
+        <Pressable accessibilityRole="tab" accessibilityState={{ selected: tab === 'wizard' }}
+          onPress={() => setTab('wizard')} style={[styles.chip, tab === 'wizard' && styles.chipSelected]}>
+          <Text style={styles.chipText}>Tạo tài khoản</Text>
         </Pressable>
-        <Pressable onPress={() => setTab('rbac')} style={[styles.chip, tab === 'rbac' && styles.chipSelected]}>
+        <Pressable accessibilityRole="tab" accessibilityState={{ selected: tab === 'rbac' }}
+          onPress={() => setTab('rbac')} style={[styles.chip, tab === 'rbac' && styles.chipSelected]}>
           <Text style={styles.chipText}>Vai trò & Quyền</Text>
         </Pressable>
-      </View>
+      </View>}
 
       {/* TAB 1: USERS */}
       {tab === 'users' && (
@@ -218,20 +235,28 @@ export function AdminRbacScreen({
                 <View key={user.userId} style={styles.itemCard}>
                   <Text style={styles.itemTitle}>{`${user.fullName} (#${user.userId})`}</Text>
                   <Text style={styles.muted}>
-                    {`SĐT/User: ${user.phone} · Role #${user.roleId} · ${user.isActive ? 'Hoạt động' : 'Tạm khóa'}`}
+                    {`Số điện thoại: ${user.phone} · Vai trò: ${roleChoices.find((role) => role.roleId === user.roleId)?.description || user.roleId} · ${user.isActive ? 'Hoạt động' : 'Tạm khóa'}`}
                   </Text>
                   <View style={styles.rowActions}>
                     <Action label="Chi tiết" secondary disabled={busy} onPress={() => void feature.inspectUser(user.userId)} />
                     <Action label="Sửa" secondary disabled={busy} onPress={() => startEditUser(user)} />
-                    {state.source === 'mock' && (
-                      <Action
-                        label="Xóa"
-                        secondary
-                        disabled={busy || !state.online}
-                        pending={state.busyAction === 'delete-user'}
-                        onPress={() => void feature.deleteUser(user.userId)}
-                      />
+                    {user.isActive && user.roleId !== roleChoices.find(({ roleName }) => roleName === 'benh_nhan')?.roleId && (
+                      <Action label="Điều chuyển" secondary disabled={busy || !state.online} onPress={() => {
+                        setTransferUserId(user.userId);
+                        setAssignSelection({});
+                        setTab('wizard');
+                      }} />
                     )}
+                    <Action
+                      label="Xóa"
+                      secondary
+                      disabled={busy || !state.online}
+                      pending={state.busyAction === 'delete-user'}
+                      onPress={() => Alert.alert('Xóa tài khoản', user.fullName, [
+                        { text: 'Hủy', style: 'cancel' },
+                        { text: 'Xóa', style: 'destructive', onPress: () => void feature.deleteUser(user.userId) },
+                      ])}
+                    />
                   </View>
                 </View>
               ))}
@@ -261,7 +286,7 @@ export function AdminRbacScreen({
               />
               <TextInput
                 accessibilityLabel="Mã vai trò"
-                placeholder="Mã vai trò (role_id)"
+                placeholder="Mã vai trò"
                 keyboardType="number-pad"
                 editable={!busy}
                 value={editRoleId}
@@ -297,14 +322,19 @@ export function AdminRbacScreen({
       {/* TAB 2: SEQUENTIAL 5-STEP WIZARD */}
       {tab === 'wizard' && (
         <View style={styles.card}>
-          <Text accessibilityRole="header" style={styles.heading}>Luồng tạo tuần tự (5 bước)</Text>
+          <Text accessibilityRole="header" style={styles.heading}>
+            {transferUserId
+              ? `Điều chuyển · ${users.find((user) => user.userId === transferUserId)?.fullName ?? `Tài khoản #${transferUserId}`}`
+              : 'Tạo tài khoản mới'}
+          </Text>
+          {!transferUserId && <>
           <Text style={styles.muted}>
-            {`person_id đã cấp: ${state.onboarding.person?.personId ?? 'Chưa tạo'} · user_id: ${state.onboarding.createdUser?.userId ?? 'Chưa tạo'}`}
+            {`Mã hồ sơ cá nhân: ${state.onboarding.person?.personId ?? 'Chưa tạo'} · Mã tài khoản: ${state.onboarding.createdUser?.userId ?? 'Chưa tạo'}`}
           </Text>
 
           {/* Step 1: Person */}
           <View style={styles.form}>
-            <Text style={styles.label}>Bước 1 · Tạo hồ sơ người (POST /admin/persons)</Text>
+            <Text style={styles.label}>Bước 1 · Tạo hồ sơ cá nhân</Text>
             <TextInput
               accessibilityLabel="Họ tên người"
               placeholder="Họ tên *"
@@ -340,7 +370,7 @@ export function AdminRbacScreen({
                   onPress={() => setPersonGender(g)}
                   style={[styles.chip, personGender === g && styles.chipSelected]}
                 >
-                  <Text style={styles.chipText}>{g}</Text>
+                  <Text style={styles.chipText}>{g === 'Nu' ? 'Nữ' : g}</Text>
                 </Pressable>
               ))}
             </View>
@@ -359,9 +389,9 @@ export function AdminRbacScreen({
 
           {/* Step 2: User Account (keeps person_id on retry) */}
           <View style={styles.form}>
-            <Text style={styles.label}>Bước 2 · Tạo tài khoản (POST /admin/users)</Text>
+            <Text style={styles.label}>Bước 2 · Tạo tài khoản</Text>
             <Text style={styles.muted}>
-              {`Dùng person_id: ${state.onboarding.person?.personId ?? '(cần hoàn tất Bước 1)'}`}
+              {state.onboarding.person ? `Dùng hồ sơ cá nhân #${state.onboarding.person.personId}` : 'Tạo hồ sơ cá nhân ở bước 1 trước.'}
             </Text>
             <View style={styles.metaRow}>
               {roleChoices.map((r) => (
@@ -376,7 +406,7 @@ export function AdminRbacScreen({
             </View>
             <TextInput
               accessibilityLabel="Tên đăng nhập"
-              placeholder="Tên đăng nhập (username) *"
+              placeholder="Tên đăng nhập *"
               autoCapitalize="none"
               editable={!busy}
               value={userUsername}
@@ -393,9 +423,9 @@ export function AdminRbacScreen({
               style={[styles.input, state.fieldErrors.password && styles.invalid]}
             />
             <Action
-              label={state.onboarding.createdUser ? `Đã tạo user #${state.onboarding.createdUser.userId}` : '2. Tạo tài khoản'}
+              label={state.onboarding.createdUser ? `Đã tạo tài khoản #${state.onboarding.createdUser.userId}` : '2. Tạo tài khoản'}
               pending={state.busyAction === 'create-user'}
-              disabled={busy || !state.online || Boolean(state.onboarding.createdUser)}
+              disabled={busy || !state.online || !state.onboarding.person || Boolean(state.onboarding.createdUser)}
               onPress={() => void feature.createUser({
                 personId: state.onboarding.person?.personId ?? '',
                 roleId: userRoleId,
@@ -407,13 +437,13 @@ export function AdminRbacScreen({
 
           {/* Step 3: Patient or Staff */}
           <View style={styles.form}>
-            <Text style={styles.label}>Bước 3 · Hồ sơ con (Bệnh nhân / Nhân viên)</Text>
+            <Text style={styles.label}>Bước 3 · Tạo hồ sơ bệnh nhân hoặc nhân viên</Text>
             <View style={styles.metaRow}>
               <Pressable onPress={() => setSubKind('patient')} style={[styles.chip, subKind === 'patient' && styles.chipSelected]}>
                 <Text style={styles.chipText}>Bệnh nhân</Text>
               </Pressable>
               <Pressable onPress={() => setSubKind('staff')} style={[styles.chip, subKind === 'staff' && styles.chipSelected]}>
-                <Text style={styles.chipText}>Nhân viên (chọn F23)</Text>
+                <Text style={styles.chipText}>Nhân viên</Text>
               </Pressable>
             </View>
             {subKind === 'patient' ? (
@@ -450,7 +480,7 @@ export function AdminRbacScreen({
               </>
             ) : (
               <>
-                <Text style={styles.muted}>Chọn chi nhánh đang hoạt động (F23):</Text>
+                <Text style={styles.muted}>Chọn chi nhánh đang hoạt động</Text>
                 <View style={styles.metaRow}>
                   {activeBranches.map((b) => (
                     <Pressable
@@ -474,32 +504,40 @@ export function AdminRbacScreen({
               </>
             )}
           </View>
+          </>}
 
-          {/* Step 4: Assign (QA mock only) */}
+          {/* Step 4: Assign */}
           <View style={styles.form}>
-            <Text style={styles.label}>Bước 4 · Phân công Chi nhánh/Khoa/Phòng (QA)</Text>
-            {state.source === 'remote' ? (
-              <Feedback>Phân công khoa/phòng chưa có trên máy chủ (chỉ khả dụng ở bản QA/mock).</Feedback>
-            ) : (
-              <>
-                <View style={styles.metaRow}>
-                  {activeBranches.map((b) => (
-                    <Pressable
-                      key={b.branchId}
-                      onPress={() => {
-                        setAssignSelection((prev) => selectBranchClean(prev, b.branchId));
-                        void feature.loadTopologyForBranch(b.branchId);
-                      }}
-                      style={[styles.chip, assignSelection.branchId === b.branchId && styles.chipSelected]}
-                    >
-                      <Text style={styles.chipText}>{b.name}</Text>
-                    </Pressable>
-                  ))}
-                </View>
+            <Text style={styles.label}>{transferUserId ? 'Chọn nơi công tác mới' : 'Bước 4 · Phân công nơi công tác'}</Text>
+            <Text style={styles.muted}>Chọn lần lượt chi nhánh, khoa và phòng khám.</Text>
+            <Text style={styles.label}>Chi nhánh</Text>
+            <View style={styles.metaRow}>
+              {activeBranches.map((b) => (
+                <Pressable
+                  key={b.branchId}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected: assignSelection.branchId === b.branchId }}
+                  onPress={() => {
+                    setAssignSelection((prev) => selectBranchClean(prev, b.branchId));
+                    void feature.loadTopologyForBranch(b.branchId);
+                  }}
+                  style={[styles.chip, assignSelection.branchId === b.branchId && styles.chipSelected]}
+                >
+                  <Text style={styles.chipText}>{b.name}</Text>
+                </Pressable>
+              ))}
+            </View>
+            {state.loadingTopology && <Feedback>Đang tải danh sách nơi công tác…</Feedback>}
+            {assignSelection.branchId && (
+              <View style={styles.list}>
+                <Text style={styles.label}>Khoa</Text>
+                {!state.loadingTopology && !filteredDepts.length && <Feedback>Chi nhánh này chưa có khoa.</Feedback>}
                 <View style={styles.metaRow}>
                   {filteredDepts.map((d) => (
                     <Pressable
                       key={d.departmentId}
+                      accessibilityRole="button"
+                      accessibilityState={{ selected: assignSelection.departmentId === d.departmentId }}
                       onPress={() => setAssignSelection((prev) => ({ branchId: prev.branchId, departmentId: d.departmentId }))}
                       style={[styles.chip, assignSelection.departmentId === d.departmentId && styles.chipSelected]}
                     >
@@ -507,10 +545,18 @@ export function AdminRbacScreen({
                     </Pressable>
                   ))}
                 </View>
+              </View>
+            )}
+            {assignSelection.departmentId && (
+              <View style={styles.list}>
+                <Text style={styles.label}>Phòng khám</Text>
+                {!state.loadingTopology && !filteredRooms.length && <Feedback>Khoa này chưa có phòng khám.</Feedback>}
                 <View style={styles.metaRow}>
                   {filteredRooms.map((r) => (
                     <Pressable
                       key={r.roomId}
+                      accessibilityRole="button"
+                      accessibilityState={{ selected: assignSelection.roomId === r.roomId }}
                       onPress={() => setAssignSelection((prev) => ({ ...prev, roomId: r.roomId }))}
                       style={[styles.chip, assignSelection.roomId === r.roomId && styles.chipSelected]}
                     >
@@ -518,29 +564,34 @@ export function AdminRbacScreen({
                     </Pressable>
                   ))}
                 </View>
-                <Action
-                  label="4. Phân công nhân sự"
-                  pending={state.busyAction === 'assign-user'}
-                  disabled={busy || !state.online}
-                  onPress={() => void feature.assignUser({
-                    userId: state.onboarding.createdUser?.userId ?? '',
-                    branchId: assignSelection.branchId ?? '',
-                    departmentId: assignSelection.departmentId ?? '',
-                    roomId: assignSelection.roomId ?? '',
-                  })}
-                />
-              </>
+              </View>
             )}
+            <Action
+              label={transferUserId ? 'Lưu điều chuyển' : '4. Phân công nhân sự'}
+              pending={state.busyAction === 'assign-user'}
+              disabled={busy || !state.online || !assigneeId || !assignSelection.branchId ||
+                !assignSelection.departmentId || !assignSelection.roomId}
+              onPress={() => void feature.assignUser({
+                userId: assigneeId ?? '',
+                branchId: assignSelection.branchId ?? '',
+                departmentId: assignSelection.departmentId ?? '',
+                roomId: assignSelection.roomId ?? '',
+              })}
+            />
           </View>
 
-          <Action label="Bắt đầu tạo người mới" secondary disabled={busy} onPress={() => feature.resetOnboarding()} />
+          {transferUserId ? <Action label="Quay về danh sách tài khoản" secondary disabled={busy} onPress={closeTransfer} />
+            : <Action label="Bắt đầu tạo người mới" secondary disabled={busy} onPress={() => {
+            setAssignSelection({});
+            feature.resetOnboarding();
+          }} />}
         </View>
       )}
 
       {/* TAB 3: RBAC ROLES & PERMISSIONS */}
       {tab === 'rbac' && (
         <View style={styles.card}>
-          <Text accessibilityRole="header" style={styles.heading}>Vai trò & Phân quyền (RBAC)</Text>
+          <Text accessibilityRole="header" style={styles.heading}>Phân quyền theo vai trò</Text>
 
           {state.rolesUnsupported ? (
             <>
@@ -559,7 +610,7 @@ export function AdminRbacScreen({
             </>
           ) : (
             <View style={styles.list}>
-              <Text style={styles.label}>Cây vai trò (parent_role_id)</Text>
+              <Text style={styles.label}>Phân cấp vai trò</Text>
               {state.roleTree.length === 0 ? (
                 <Feedback>Chưa có dữ liệu</Feedback>
               ) : (
@@ -592,12 +643,14 @@ export function AdminRbacScreen({
 
           {/* Replace entire permission set */}
           <View style={styles.form}>
-            <Text style={styles.label}>Thay toàn bộ tập quyền (POST /roles/{'{role_id}'}/permissions)</Text>
-            {state.permissions && state.permissions.length > 0 ? (
+            <Text style={styles.label}>Chỉnh quyền của vai trò</Text>
+            <Text style={styles.muted}>Khi lưu, danh sách đã chọn sẽ thay thế toàn bộ quyền hiện tại.</Text>
+            {state.permissions ? (
               <View style={styles.metaRow}>
                 {state.permissions.map((perm) => (
                   <Pressable
                     key={perm.permissionId}
+                    disabled={busy || state.loadingRolePermissions || !state.rolePermissions}
                     onPress={() => togglePermId(perm.permissionId)}
                     style={[styles.chip, selectedPermIds.includes(perm.permissionId) && styles.chipSelected]}
                   >
@@ -605,7 +658,7 @@ export function AdminRbacScreen({
                   </Pressable>
                 ))}
               </View>
-            ) : (
+            ) : state.permissionsUnsupported ? (
               <TextInput
                 accessibilityLabel="Danh sách mã quyền"
                 placeholder="Nhập mã quyền cách nhau dấu phẩy, vd: 1,2"
@@ -614,60 +667,59 @@ export function AdminRbacScreen({
                 onChangeText={setManualPermissionIds}
                 style={[styles.input, state.fieldErrors.permissionIds && styles.invalid]}
               />
-            )}
+            ) : null}
             <Action
-              label="Áp dụng toàn bộ tập quyền"
+              label="Lưu danh sách quyền"
               pending={state.busyAction === 'set-role-permissions'}
-              disabled={busy || !state.online}
+              disabled={busy || !state.online || state.loadingRolePermissions || !state.rolePermissions ||
+                (!state.permissions && !state.permissionsUnsupported)}
               onPress={() => void submitSetRolePermissions()}
             />
           </View>
 
-          {/* Create Role (mock only) */}
-          {state.source === 'mock' && (
-            <View style={styles.form}>
-              <Text style={styles.label}>Tạo vai trò mới (QA)</Text>
-              <TextInput
-                accessibilityLabel="Tên vai trò"
-                placeholder="Tên vai trò *"
-                editable={!busy}
-                value={roleName}
-                onChangeText={setRoleName}
-                style={styles.input}
-              />
-              <TextInput
-                accessibilityLabel="Mô tả vai trò"
-                placeholder="Mô tả"
-                editable={!busy}
-                value={roleDesc}
-                onChangeText={setRoleDesc}
-                style={styles.input}
-              />
-              <TextInput
-                accessibilityLabel="Mã vai trò cha"
-                placeholder="parent_role_id (tùy chọn)"
-                keyboardType="number-pad"
-                editable={!busy}
-                value={parentRoleId}
-                onChangeText={setParentRoleId}
-                style={styles.input}
-              />
-              <Action
-                label="Tạo vai trò"
-                pending={state.busyAction === 'create-role'}
-                disabled={busy || !state.online}
-                onPress={async () => {
-                  const res = await feature.createRole({ roleName, description: roleDesc, parentRoleId });
-                  if (res.ok) { setRoleName(''); setRoleDesc(''); setParentRoleId(''); }
-                }}
-              />
-            </View>
-          )}
+          {/* Create Role */}
+          <View style={styles.form}>
+            <Text style={styles.label}>Tạo vai trò mới</Text>
+            <TextInput
+              accessibilityLabel="Tên vai trò"
+              placeholder="Tên vai trò *"
+              editable={!busy}
+              value={roleName}
+              onChangeText={setRoleName}
+              style={styles.input}
+            />
+            <TextInput
+              accessibilityLabel="Mô tả vai trò"
+              placeholder="Mô tả"
+              editable={!busy}
+              value={roleDesc}
+              onChangeText={setRoleDesc}
+              style={styles.input}
+            />
+            <TextInput
+              accessibilityLabel="Mã vai trò cha"
+              placeholder="Mã vai trò cha (không bắt buộc)"
+              keyboardType="number-pad"
+              editable={!busy}
+              value={parentRoleId}
+              onChangeText={setParentRoleId}
+              style={styles.input}
+            />
+            <Action
+              label="Tạo vai trò"
+              pending={state.busyAction === 'create-role'}
+              disabled={busy || !state.online}
+              onPress={async () => {
+                const res = await feature.createRole({ roleName, description: roleDesc, parentRoleId });
+                if (res.ok) { setRoleName(''); setRoleDesc(''); setParentRoleId(''); }
+              }}
+            />
+          </View>
 
           {/* Permissions CRUD */}
           <View style={styles.form}>
             <Text style={styles.label}>
-              {editingPermId ? `Sửa quyền #${editingPermId}` : state.source === 'mock' ? 'Quản lý quyền (QA)' : 'Sửa / Xóa quyền'}
+              {editingPermId ? `Sửa quyền #${editingPermId}` : 'Quản lý quyền'}
             </Text>
             {state.permissions && state.permissions.map((p) => (
               <View key={p.permissionId} style={styles.itemCard}>
@@ -725,7 +777,7 @@ export function AdminRbacScreen({
                 />
                 <Action label="Hủy sửa" secondary disabled={busy} onPress={() => setEditingPermId(undefined)} />
               </>
-            ) : state.source === 'mock' ? (
+            ) : (
               <Action
                 label="Tạo quyền mới"
                 pending={state.busyAction === 'create-permission'}
@@ -739,7 +791,7 @@ export function AdminRbacScreen({
                   if (res.ok) { setPermName(''); setPermDesc(''); setPermGroup(''); }
                 }}
               />
-            ) : null}
+            )}
           </View>
         </View>
       )}
@@ -755,10 +807,6 @@ const styles = StyleSheet.create({
   title: { color: colors.ink, fontSize: 28, fontWeight: '800' },
   heading: { color: colors.ink, fontSize: 19, fontWeight: '700' },
   metaRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  badge: {
-    color: colors.accent, backgroundColor: colors.accentTint, paddingVertical: 4, paddingHorizontal: 10,
-    borderRadius: 8, fontSize: 13, fontWeight: '600',
-  },
   card: {
     backgroundColor: colors.surface, borderRadius: 20, padding: 18, gap: 12,
     borderWidth: 1, borderColor: colors.divider,

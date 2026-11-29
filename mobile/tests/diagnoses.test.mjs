@@ -449,7 +449,7 @@ test('F12 error codes 400/401/403/404/500 and malformed JSON preserve valid cach
   assert.equal(h.snap().confirmed?.data?.phanNhomCsu, 'Khong xac dinh');
 });
 
-test('F12 remote HTTP adapter uses integer record_id, Bearer auth, unsupported CDSS, and no mock fallback', async () => {
+test('F12 remote HTTP adapter uses integer record_id, Bearer auth, remote decision support, and no mock fallback', async () => {
   const calls = [];
   let nextResponse = {
     status: 200,
@@ -473,6 +473,8 @@ test('F12 remote HTTP adapter uses integer record_id, Bearer auth, unsupported C
   const remote = new RemoteDiagnosesSource('https://api.drmayday.test', fakeFetch, false);
   const h = harness({ source: remote, mode: 'remote', env: 'https://api.drmayday.test' });
   await h.start();
+  calls.length = 0;
+  await h.feature.openForRecord('61', 'MAN');
 
   assert.equal(calls.length, 1);
   assert.equal(calls[0].method, 'GET');
@@ -480,11 +482,15 @@ test('F12 remote HTTP adapter uses integer record_id, Bearer auth, unsupported C
   assert.equal(calls[0].headers.Authorization, 'Bearer qa-token');
   assert.equal(h.snap().confirmed?.data?.chanDoanChinh, 'CSU');
 
-  // CDSS in remote mode returns unsupported with 0 network calls
+  nextResponse = {
+    status: 200,
+    body: { code: '1000', message: 'OK', data: { exam_id: '82', status: 'completed', phan_nhom_csu: 'CSU Type I' } },
+  };
   await h.feature.loadDecisionSupport('82');
-  assert.equal(calls.length, 1);
-  assert.equal(h.snap().cdssIssue, 'unsupported');
-  assert.equal(h.snap().decisionSupport, undefined);
+  assert.equal(calls[1].method, 'GET');
+  assert.equal(calls[1].url, 'https://api.drmayday.test/api/v1/exams/82/decision-support');
+  assert.equal(h.snap().cdssIssue, undefined);
+  assert.equal(h.snap().decisionSupport?.examId, '82');
 
   // PUT /api/v1/chronic-diagnosis serializes record_id as integer
   nextResponse = {
@@ -496,11 +502,11 @@ test('F12 remote HTTP adapter uses integer record_id, Bearer auth, unsupported C
     },
   };
   await h.feature.submitChronic({ ...emptyChronicInput('61'), chanDoanChinh: 'CSU', phanNhomCsu: 'CSU Type IIb' });
-  assert.equal(calls.length, 2);
-  assert.equal(calls[1].method, 'PUT');
-  assert.equal(calls[1].url, 'https://api.drmayday.test/api/v1/chronic-diagnosis');
-  assert.equal(calls[1].body.record_id, 61);
-  assert.equal(typeof calls[1].body.record_id, 'number');
+  assert.equal(calls.length, 3);
+  assert.equal(calls[2].method, 'PUT');
+  assert.equal(calls[2].url, 'https://api.drmayday.test/api/v1/chronic-diagnosis');
+  assert.equal(calls[2].body.record_id, 61);
+  assert.equal(typeof calls[2].body.record_id, 'number');
   assert.equal(h.snap().confirmed?.data?.phanNhomCsu, 'CSU Type IIb');
 
   // Remote 500 error does NOT fall back to mock

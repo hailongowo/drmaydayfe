@@ -1,0 +1,67 @@
+# Current remote APK, migrated local QA backend, and a synthetic patient.
+# Supply PHONE, PASSWORD, BRANCH_ID, DEPARTMENT_ID, ROOM_ID, OTHER_ROOM_ID, OTHER_BRANCH_ID.
+# OTHER_ROOM_ID is in BRANCH_ID but outside DEPARTMENT_ID (an unassigned legacy room is valid).
+appId: com.drmayday.mobile
+name: "F23 · remote topology"
+tags:
+  - remote-qa
+---
+- launchApp:
+    clearState: true
+- extendedWaitUntil:
+    visible: "Quên mật khẩu"
+    timeout: 15000
+- runFlow:
+    file: flows/sign-in.yaml
+    env:
+      QA_PHONE: "${PHONE}"
+      QA_PASSWORD: "${PASSWORD}"
+      QA_ROLE: "Bệnh nhân"
+- scrollUntilVisible:
+    element:
+      text: "Chi nhánh & Phòng khám"
+    direction: DOWN
+- tapOn: "Chi nhánh & Phòng khám"
+- assertVisible: "Chi nhánh & Phòng khám"
+- scrollUntilVisible:
+    element:
+      id: "topology-branch-${BRANCH_ID}"
+    direction: DOWN
+- tapOn:
+    id: "topology-branch-${BRANCH_ID}"
+- scrollUntilVisible:
+    element:
+      id: "topology-department-${DEPARTMENT_ID}"
+    direction: DOWN
+- tapOn:
+    id: "topology-department-${DEPARTMENT_ID}"
+- scrollUntilVisible:
+    element:
+      id: "topology-room-${ROOM_ID}"
+    direction: DOWN
+- assertVisible: '3\. Phòng khám theo khoa đã chọn'
+- assertNotVisible:
+    id: "topology-room-${OTHER_ROOM_ID}"
+- tapOn:
+    id: "topology-room-${ROOM_ID}"
+- scrollUntilVisible:
+    element:
+      text: 'Phòng khám: .+ \(.*\)'
+    direction: UP
+- setAirplaneMode: enabled
+- scrollUntilVisible:
+    element:
+      text: "Đang xem bản đã lưu.*"
+    direction: UP
+- setAirplaneMode: disabled
+- scrollUntilVisible:
+    element:
+      id: "topology-branch-${OTHER_BRANCH_ID}"
+    direction: DOWN
+- tapOn:
+    id: "topology-branch-${OTHER_BRANCH_ID}"
+- scrollUntilVisible:
+    element:
+      text: "Khoa: Chưa chọn"
+    direction: UP
+- assertVisible: "Phòng khám: Chưa chọn"

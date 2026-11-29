@@ -1,4 +1,5 @@
 import { AuthError } from '../auth/issues.ts';
+import { ProfileError } from '../profile/contracts.ts';
 import { apiOrigin, requestApi } from '../auth/remote.ts';
 import { TopologyError } from './contracts.ts';
 import type {
@@ -40,10 +41,9 @@ export class RemoteTopologySource implements TopologySource {
     return this.send(access, `/api/v1/branches/${encodeURIComponent(id)}`, 'DELETE', signal);
   }
 
-  // 6–10: Real /api/v1/rooms endpoints (strip mock-only department_id before sending)
+  // Rooms
   createRoom(access: TopologyAccess, _scope: TopologyScope, body: CreateRoomWireBody, signal: AbortSignal) {
-    const wireBody = { branch_id: body.branch_id, name: body.name };
-    return this.send(access, '/api/v1/rooms', 'POST', signal, wireBody);
+    return this.send(access, '/api/v1/rooms', 'POST', signal, body);
   }
 
   listRooms(access: TopologyAccess, _scope: TopologyScope, branchId: string | undefined, signal: AbortSignal) {
@@ -56,9 +56,7 @@ export class RemoteTopologySource implements TopologySource {
   }
 
   editRoom(access: TopologyAccess, _scope: TopologyScope, id: string, body: EditRoomWireBody, signal: AbortSignal) {
-    const wireBody: { branch_id?: string; name?: string } = {};
-    if (body.branch_id !== undefined) wireBody.branch_id = body.branch_id;
-    if (body.name !== undefined) wireBody.name = body.name;
+    const wireBody = body.department_id === '' ? { ...body, department_id: null } : body;
     return this.send(access, `/api/v1/rooms/${encodeURIComponent(id)}`, 'PUT', signal, wireBody);
   }
 
@@ -66,51 +64,27 @@ export class RemoteTopologySource implements TopologySource {
     return this.send(access, `/api/v1/rooms/${encodeURIComponent(id)}`, 'DELETE', signal);
   }
 
-  // 11–15: [MISSING] /api/v1/departments endpoints — return unsupported with 0 HTTP calls.
-  createDepartment(
-    _access: TopologyAccess,
-    _scope: TopologyScope,
-    _body: DepartmentWireBody,
-    _signal: AbortSignal,
-  ): Promise<never> {
-    return Promise.reject(new TopologyError('unsupported'));
+  createDepartment(access: TopologyAccess, _scope: TopologyScope, body: DepartmentWireBody, signal: AbortSignal) {
+    return this.send(access, '/api/v1/departments', 'POST', signal, body);
   }
 
-  listDepartments(
-    _access: TopologyAccess,
-    _scope: TopologyScope,
-    _branchId: string | undefined,
-    _signal: AbortSignal,
-  ): Promise<never> {
-    return Promise.reject(new TopologyError('unsupported'));
+  listDepartments(access: TopologyAccess, _scope: TopologyScope, branchId: string | undefined, signal: AbortSignal) {
+    const suffix = branchId ? `?branch_id=${encodeURIComponent(branchId)}` : '';
+    return this.send(access, `/api/v1/departments${suffix}`, 'GET', signal);
   }
 
-  getDepartmentDetail(
-    _access: TopologyAccess,
-    _scope: TopologyScope,
-    _id: string,
-    _signal: AbortSignal,
-  ): Promise<never> {
-    return Promise.reject(new TopologyError('unsupported'));
+  getDepartmentDetail(access: TopologyAccess, _scope: TopologyScope, id: string, signal: AbortSignal) {
+    return this.send(access, `/api/v1/departments/${encodeURIComponent(id)}`, 'GET', signal);
   }
 
   editDepartment(
-    _access: TopologyAccess,
-    _scope: TopologyScope,
-    _id: string,
-    _body: DepartmentWireBody,
-    _signal: AbortSignal,
-  ): Promise<never> {
-    return Promise.reject(new TopologyError('unsupported'));
+    access: TopologyAccess, _scope: TopologyScope, id: string, body: DepartmentWireBody, signal: AbortSignal,
+  ) {
+    return this.send(access, `/api/v1/departments/${encodeURIComponent(id)}`, 'PUT', signal, body);
   }
 
-  deleteDepartment(
-    _access: TopologyAccess,
-    _scope: TopologyScope,
-    _id: string,
-    _signal: AbortSignal,
-  ): Promise<never> {
-    return Promise.reject(new TopologyError('unsupported'));
+  deleteDepartment(access: TopologyAccess, _scope: TopologyScope, id: string, signal: AbortSignal) {
+    return this.send(access, `/api/v1/departments/${encodeURIComponent(id)}`, 'DELETE', signal);
   }
 
   private async send(
@@ -126,7 +100,7 @@ export class RemoteTopologySource implements TopologySource {
         method, token, signal, body,
       }), signal);
     } catch (error) {
-      if (error instanceof TopologyError) throw error;
+      if (error instanceof TopologyError || error instanceof ProfileError) throw error;
       if (error instanceof AuthError) {
         if (error.issue === 'timeout') throw new TopologyError('timeout');
         if (error.issue === 'offline') throw new TopologyError('offline');

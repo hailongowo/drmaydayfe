@@ -1,0 +1,70 @@
+# Requires the dedicated DrMayDay QA APK with mock feature flags. Resets fixture state at start.
+appId: com.drmayday.mobile
+name: "F19 · attachments"
+---
+- launchApp:
+    clearState: true
+- extendedWaitUntil:
+    visible:
+      text: "Quên mật khẩu"
+    timeout: 15000
+- runFlow:
+    file: "flows/sign-in.yaml"
+    env:
+      QA_PHONE: "0900000041"
+      QA_PASSWORD: "Demo-only-41"
+      QA_ROLE: "Bệnh nhân"
+- runFlow:
+    when:
+      notVisible:
+        text: "Kho ảnh"
+    commands:
+      - scrollUntilVisible:
+          element:
+            text: "Kho ảnh"
+          direction: "DOWN"
+          timeout: 10000
+- tapOn:
+    text: "Kho ảnh"
+- extendedWaitUntil:
+    visible:
+      text: "Chọn 3 ảnh"
+    timeout: 12000
+- scrollUntilVisible:
+    element:
+      text: "Thử 11 ảnh \\(chặn\\)"
+    direction: DOWN
+    centerElement: true
+    timeout: 12000
+- tapOn:
+    text: "Thử 11 ảnh \\(chặn\\)"
+- scrollUntilVisible:
+    element:
+      text: 'Chọn tệp hợp lệ và đúng bệnh án\.'
+    direction: DOWN
+    timeout: 12000
+- scrollUntilVisible:
+    element:
+      text: "Chọn 3 ảnh"
+    direction: UP
+    centerElement: true
+    timeout: 12000
+- tapOn:
+    text: "Chọn 3 ảnh"
+- runFlow:
+    when:
+      notVisible:
+        text: "Tải lô lên kho ảnh"
+    commands:
+      - scrollUntilVisible:
+          element:
+            text: "Tải lô lên kho ảnh"
+          direction: "DOWN"
+          timeout: 22000
+- tapOn:
+    text: "Tải lô lên kho ảnh"
+- scrollUntilVisible:
+    element:
+      text: 'Đã tải lên thành công 3 ảnh và xóa ảnh tạm\.'
+    direction: UP
+    timeout: 12000

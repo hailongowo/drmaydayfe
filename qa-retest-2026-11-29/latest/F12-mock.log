@@ -1,0 +1,26 @@
+maestro --device emulator-5554 test .maestro/diagnoses.yaml
+Running on Pixel_8
+ > Flow F12 · diagnoses
+Launch app "com.drmayday.mobile" with clear state... COMPLETED
+Assert that "Quên mật khẩu" is visible... COMPLETED
+Run flows/sign-in.yaml...
+  Tap on "Số điện thoại", focused... COMPLETED
+  Input text ${QA_PHONE}... COMPLETED
+  Tap on "Mật khẩu", Below "Số điện thoại"... COMPLETED
+  Input text ${QA_PASSWORD}... COMPLETED
+  Tap on "Đăng nhập", Below "Mật khẩu"... COMPLETED
+  Assert that "${QA_ROLE}" is visible... COMPLETED
+Run flows/sign-in.yaml... COMPLETED
+Run flow when "Chẩn đoán · QA" is not visible...
+Run flow when "Chẩn đoán · QA" is not visible... SKIPPED
+Tap on "Chẩn đoán · QA"... COMPLETED
+Assert that "Tải hồ sơ" is visible... COMPLETED
+Tap on "Tải hồ sơ"... COMPLETED
+Assert that ".*(Chẩn đoán|A0).*" is visible... COMPLETED
+Scrolling DOWN until "Mày đay cảm ứng mạn tính \(CIndU\)" is visible with speed 40, visibility percentage 100%, timeout 12000 ms, with centering disabled... COMPLETED
+Tap on "Mày đay cảm ứng mạn tính \(CIndU\)"... COMPLETED
+Run flow when ".*Mày đay cảm ứng khác \(ghi rõ, gồm mày đay do nóng\)" is not visible...
+  Scrolling DOWN until ".*Mày đay cảm ứng khác \(ghi rõ, gồm mày đay do nóng\)" is visible with speed 40, visibility percentage 100%, timeout 10000 ms, with centering disabled... COMPLETED
+Run flow when ".*Mày đay cảm ứng khác \(ghi rõ, gồm mày đay do nóng\)" is not visible... COMPLETED
+Tap on ".*Mày đay cảm ứng khác \(ghi rõ, gồm mày đay do nóng\)"... COMPLETED
+Assert that "Mô tả mày đay cảm ứng khác \(bắt buộc\)" is visible... COMPLETED

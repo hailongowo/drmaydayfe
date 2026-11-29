@@ -6,7 +6,7 @@ import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from 
 import type { Confirmed, Section } from './contracts';
 import { hisKeys, profileSection } from './contracts';
 import { fields } from './fields';
-import { profileMessage } from './state';
+import { hisProfileMessage, profileMessage } from './state';
 import type { ProfileFeature, ProfileState } from './state';
 
 type Step = 'profile' | 'administrative' | 'detail' | 'edit';
@@ -20,10 +20,12 @@ const hisLabels = {
 };
 const inputDateHint = 'YYYY-MM-DD';
 
-export function ProfileScreen({ feature, state, role, openTopology, Action, Feedback }: {
+export function ProfileScreen({ feature, state, accountId, role, source, openTopology, Action, Feedback }: {
   feature: ProfileFeature;
   state: ProfileState;
+  accountId: string;
   role: string;
+  source: 'mock' | 'remote';
   openTopology?: (branchId?: string) => void;
   Action: ComponentType<{ label: string; onPress: () => void; secondary?: boolean; pending?: boolean; disabled?: boolean }>;
   Feedback: ComponentType<{ children: ReactNode; error?: boolean }>;
@@ -31,6 +33,7 @@ export function ProfileScreen({ feature, state, role, openTopology, Action, Feed
   const [step, setStep] = useRememberedState<Step>('profile-step', 'profile');
   const inputs = useRef<Record<string, TextInput | null>>({});
   const extension = profileSection(role);
+  const hisTitle = source === 'mock' ? 'HIS mô phỏng' : 'Hồ sơ HIS đã lưu';
   const sections = extension ? ['person', extension] as const : ['person'] as const;
 
   useEffect(() => () => feature.closeHis(), [feature]);
@@ -80,16 +83,24 @@ export function ProfileScreen({ feature, state, role, openTopology, Action, Feed
           <>
             <Feedback>{(!state.online ? 'Đang xem bản đã lưu. ' : '') +
               'Tải lúc ' + new Date(record.fetchedAt).toLocaleString('vi-VN')}</Feedback>
-            {section === 'person' && <Text style={styles.value}>{'Mã người ' + record.personId}</Text>}
+            {section === 'person' && (
+              <>
+                <Text style={styles.value}>{'Mã tài khoản ' + accountId}</Text>
+                <Text style={styles.value}>{'Mã người ' + record.personId}</Text>
+              </>
+            )}
             {fields[section].map((field) => {
               const saved = record.fields[field.key];
+              if (field.key === 'year_of_birth' && (record.fields.date_of_birth || !saved)) return null;
+              const display = field.key === 'gender' && saved === 'Khac' ? 'Khác'
+                : (saved && field.options?.[saved]) ?? (saved || 'Chưa nhập');
               const value = state.draft?.edits[section]?.values[field.key] ?? saved ?? '';
               const editable = allowed.includes(field);
               const error = state.errors[field.key];
               return (
                 <View key={field.key} style={styles.field}>
                   <Text style={styles.label}>{field.label}</Text>
-                  {!editable && <Text style={styles.value}>{(saved && field.options?.[saved]) ?? (saved || 'Chưa nhập')}</Text>}
+                  {!editable && <Text style={styles.value}>{display}</Text>}
                   {editable && field.options && (
                     <View accessibilityRole="radiogroup" style={styles.options}>
                       {Object.entries(field.options).map(([code, label]) => (
@@ -104,6 +115,7 @@ export function ProfileScreen({ feature, state, role, openTopology, Action, Feed
                   )}
                   {editable && !field.options && (
                     <TextInput ref={(input) => { inputs.current[field.key] = input; }}
+                      testID={`profile-${field.key}`}
                       accessibilityLabel={field.label} placeholder={field.day ? inputDateHint : undefined}
                       accessibilityHint={field.day ? 'Nhập năm, tháng, ngày' : undefined}
                       editable={!locked} keyboardType={field.phone ? 'phone-pad' : 'default'}
@@ -113,7 +125,7 @@ export function ProfileScreen({ feature, state, role, openTopology, Action, Feed
                   {error && <Feedback error>{error}</Feedback>}
                   {editable && state.pending?.section === section &&
                     Object.hasOwn(state.pending.edit.values, field.key) && (
-                    <Feedback>{'Giá trị xác nhận gần nhất · ' + ((saved && field.options?.[saved]) ?? (saved || 'Chưa nhập'))}</Feedback>
+                    <Feedback>{'Giá trị xác nhận gần nhất · ' + display}</Feedback>
                   )}
                 </View>
               );
@@ -168,13 +180,15 @@ export function ProfileScreen({ feature, state, role, openTopology, Action, Feed
             </>
           )}
           {step === 'detail' && feature.canOpenHis() && (
-            <Action label={state.his ? 'Đóng HIS mô phỏng' : 'Xem HIS mô phỏng'} secondary
+            <Action label={state.his ? `Đóng ${hisTitle}` : `Xem ${hisTitle}`} secondary
               pending={state.hisPending} onPress={() => state.his ? feature.closeHis() : void feature.openHis()} />
           )}
-          {step === 'detail' && state.hisIssue && <Feedback error>{profileMessage(state.hisIssue)}</Feedback>}
+          {step === 'detail' && state.hisIssue && <Feedback error={state.hisIssue.code !== '3016'}>
+            {hisProfileMessage(state.hisIssue)}
+          </Feedback>}
           {step === 'detail' && state.his && feature.canOpenHis() && (
             <View style={styles.card}>
-              <Text accessibilityRole="header" style={styles.heading}>HIS mô phỏng</Text>
+              <Text accessibilityRole="header" style={styles.heading}>{hisTitle}</Text>
               {hisKeys.map((key) => (
                 <Text key={key} style={styles.value}>{hisLabels[key] + ' · ' + (state.his?.[key] ?? 'Chưa nhập')}</Text>
               ))}

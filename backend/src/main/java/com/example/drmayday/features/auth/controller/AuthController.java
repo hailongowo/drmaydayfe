@@ -6,10 +6,14 @@ import com.example.drmayday.features.auth.dto.ForgotPasswordRequest;
 import com.example.drmayday.features.auth.dto.LoginRequest;
 import com.example.drmayday.features.auth.dto.LoginResponse;
 import com.example.drmayday.features.auth.dto.ResetPasswordRequest;
+import com.example.drmayday.features.auth.dto.SignupRequest;
+import com.example.drmayday.features.auth.dto.SignupResponse;
 import com.example.drmayday.features.auth.service.AuthService;
+import com.example.drmayday.features.auth.service.PatientSignupService;
 
 import jakarta.validation.Valid;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -23,16 +27,22 @@ import java.util.Map;
 
 /**
  * Controller for authentication and password management.
- * Handles AUTH_LOGIN, AUTH_LOGOUT, AUTH_FORGOT_PASSWORD, AUTH_RESET_PASSWORD, and AUTH_CHANGE_PASSWORD.
  */
 @RestController
 @RequestMapping("/api/v1/auth")
 public class AuthController {
 
     private final AuthService authService;
+    private final PatientSignupService patientSignupService;
 
-    public AuthController(AuthService authService) {
+    public AuthController(AuthService authService, PatientSignupService patientSignupService) {
         this.authService = authService;
+        this.patientSignupService = patientSignupService;
+    }
+
+    @PostMapping("/signup")
+    public ResponseEntity<BaseResponse<SignupResponse>> signup(@Valid @RequestBody SignupRequest request) {
+        return ResponseEntity.status(HttpStatus.CREATED).body(BaseResponse.created(patientSignupService.signup(request)));
     }
 
     /**

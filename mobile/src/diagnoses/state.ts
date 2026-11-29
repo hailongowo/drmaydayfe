@@ -45,7 +45,7 @@ const initial = (source: DiagnosesSourceMode): DiagnosesSnapshot => ({
   source,
   role: '',
   online: true,
-  recordId: '61',
+  recordId: source === 'mock' ? '61' : '',
   emptyConfirmed: false,
   cached: false,
   reading: false,
@@ -333,16 +333,6 @@ export class DiagnosesFeature {
     if (!access || !scope) return;
     const examId = (rawExamId ?? this.state.examId ?? '').trim();
     if (!examId) return;
-
-    if (this.mode === 'remote') {
-      this.update({
-        examId,
-        decisionSupport: undefined,
-        cdssReading: false,
-        cdssIssue: 'unsupported',
-      });
-      return;
-    }
 
     if (!this.state.online) {
       this.update({ examId, cdssReading: false, cdssIssue: 'offline' });

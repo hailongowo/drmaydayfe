@@ -1,0 +1,109 @@
+﻿{
+    "checks":  {
+                   "value":  [
+                                 {
+                                     "label":  "blank signup phone",
+                                     "status":  400,
+                                     "code":  "2001"
+                                 },
+                                 {
+                                     "label":  "invalid year type",
+                                     "status":  400,
+                                     "code":  "2003"
+                                 },
+                                 {
+                                     "label":  "short password",
+                                     "status":  400,
+                                     "code":  "2003"
+                                 },
+                                 {
+                                     "label":  "signup request B",
+                                     "status":  201,
+                                     "code":  "1001"
+                                 },
+                                 {
+                                     "label":  "signup request A",
+                                     "status":  409,
+                                     "code":  "3006"
+                                 },
+                                 {
+                                     "label":  "incorrect login",
+                                     "status":  401,
+                                     "code":  "3008"
+                                 },
+                                 {
+                                     "label":  "signup then login",
+                                     "status":  200,
+                                     "code":  "1000"
+                                 },
+                                 {
+                                     "label":  "patient admin access blocked",
+                                     "status":  403,
+                                     "code":  "3102"
+                                 },
+                                 {
+                                     "label":  "patient profile access",
+                                     "status":  200,
+                                     "code":  "1000"
+                                 },
+                                 {
+                                     "label":  "anonymous change blocked",
+                                     "status":  401,
+                                     "code":  "3003"
+                                 },
+                                 {
+                                     "label":  "forgot sends to QA SMS adapter",
+                                     "status":  200,
+                                     "code":  "1000"
+                                 },
+                                 {
+                                     "label":  "incorrect OTP blocked",
+                                     "status":  400,
+                                     "code":  "2003"
+                                 },
+                                 {
+                                     "label":  "reset with delivered OTP",
+                                     "status":  200,
+                                     "code":  "1000"
+                                 },
+                                 {
+                                     "label":  "OTP replay blocked",
+                                     "status":  400,
+                                     "code":  "2003"
+                                 },
+                                 {
+                                     "label":  "reset revokes old access token",
+                                     "status":  401,
+                                     "code":  "3001"
+                                 },
+                                 {
+                                     "label":  "login with reset password",
+                                     "status":  200,
+                                     "code":  "1000"
+                                 },
+                                 {
+                                     "label":  "change rejects incorrect password",
+                                     "status":  401,
+                                     "code":  "3008"
+                                 },
+                                 {
+                                     "label":  "change password",
+                                     "status":  200,
+                                     "code":  "1000"
+                                 },
+                                 {
+                                     "label":  "change revokes old access token",
+                                     "status":  401,
+                                     "code":  "3001"
+                                 },
+                                 {
+                                     "label":  "login with changed password",
+                                     "status":  200,
+                                     "code":  "1000"
+                                 }
+                             ],
+                   "Count":  20
+               },
+    "mode":  "Spring Boot + PostgreSQL + Redis, QA SMS adapter",
+    "feature":  "F02"
+}

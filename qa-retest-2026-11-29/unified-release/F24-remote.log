@@ -1,0 +1,62 @@
+maestro --device emulator-5554 test .maestro/admin-users-rbac-remote.yaml
+Running on Pixel_8
+ > Flow F24 · Quản trị với backend QA
+Launch app "com.drmayday.mobile" with clear state... COMPLETED
+Assert that "Quên mật khẩu" is visible... COMPLETED
+Run flows/sign-in.yaml...
+  Tap on "Số điện thoại", focused... COMPLETED
+  Input text ${QA_PHONE}... COMPLETED
+  Tap on "Mật khẩu", Below "Số điện thoại"... COMPLETED
+  Input text ${QA_PASSWORD}... COMPLETED
+  Tap on "Đăng nhập", Below "Mật khẩu"... COMPLETED
+  Assert that "${QA_ROLE}" is visible... COMPLETED
+Run flows/sign-in.yaml... COMPLETED
+Scrolling DOWN until "Quản trị người dùng & RBAC" is visible with speed 40, visibility percentage 100%, timeout 20000 ms, with centering disabled... COMPLETED
+Tap on "Quản trị người dùng & RBAC"... COMPLETED
+Assert that "Danh sách tài khoản" is visible... COMPLETED
+Assert that "Danh sách tài khoản" is visible... COMPLETED
+Tap on "Tạo mới \(5 bước\)"... COMPLETED
+Scrolling DOWN until "Họ tên người" is visible with speed 40, visibility percentage 100%, timeout 20000 ms, with centering disabled... COMPLETED
+Tap on "Họ tên người"... COMPLETED
+Input text ${STAFF_NAME}... COMPLETED
+Tap on "Số điện thoại người"... COMPLETED
+Input text ${STAFF_PHONE}... COMPLETED
+Hide Keyboard... COMPLETED
+Scrolling DOWN until "1\. Tạo người" is visible with speed 40, visibility percentage 100%, timeout 20000 ms, with centering disabled... COMPLETED
+Tap on "1\. Tạo người"... COMPLETED
+Assert that "Đã tạo người #[0-9]+" is visible... COMPLETED
+Scrolling DOWN until "bac_si \(#${STAFF_ROLE_ID}\)" is visible with speed 40, visibility percentage 100%, timeout 20000 ms, with centering disabled... COMPLETED
+Tap on "bac_si \(#${STAFF_ROLE_ID}\)"... COMPLETED
+Scrolling DOWN until "Tên đăng nhập" is visible with speed 40, visibility percentage 100%, timeout 20000 ms, with centering disabled... COMPLETED
+Tap on "Tên đăng nhập"... COMPLETED
+Input text ${STAFF_PHONE}... COMPLETED
+Tap on "Mật khẩu tài khoản mới"... COMPLETED
+Input text ${PASSWORD}... COMPLETED
+Hide Keyboard... COMPLETED
+Scrolling DOWN until "2\. Tạo tài khoản" is visible with speed 40, visibility percentage 100%, timeout 20000 ms, with centering disabled... COMPLETED
+Tap on "2\. Tạo tài khoản"... COMPLETED
+Assert that "Đã tạo user #[0-9]+" is visible... COMPLETED
+Scrolling DOWN until "Nhân viên" is visible with speed 40, visibility percentage 100%, timeout 20000 ms, with centering disabled... COMPLETED
+Tap on "Nhân viên"... COMPLETED
+Scrolling DOWN until "${BRANCH_NAME} \(#${BRANCH_ID}\)" is visible with speed 40, visibility percentage 100%, timeout 20000 ms, with centering disabled... COMPLETED
+Tap on "${BRANCH_NAME} \(#${BRANCH_ID}\)"... COMPLETED
+Scrolling DOWN until "3\. Tạo hồ sơ nhân viên" is visible with speed 40, visibility percentage 100%, timeout 20000 ms, with centering disabled... COMPLETED
+Tap on "3\. Tạo hồ sơ nhân viên"... COMPLETED
+Scrolling DOWN until "${BRANCH_NAME}" is visible with speed 40, visibility percentage 100%, timeout 20000 ms, with centering disabled... COMPLETED
+Tap on "${BRANCH_NAME}"... COMPLETED
+Scrolling DOWN until "${DEPARTMENT_NAME}" is visible with speed 40, visibility percentage 100%, timeout 20000 ms, with centering disabled... COMPLETED
+Tap on "${DEPARTMENT_NAME}"... COMPLETED
+Scrolling DOWN until "${ROOM_NAME}" is visible with speed 40, visibility percentage 100%, timeout 20000 ms, with centering disabled... COMPLETED
+Tap on "${ROOM_NAME}"... COMPLETED
+Scrolling DOWN until "4\. Phân công nhân sự" is visible with speed 40, visibility percentage 100%, timeout 20000 ms, with centering disabled... COMPLETED
+Tap on "4\. Phân công nhân sự"... COMPLETED
+Scrolling UP until "Đã điều chuyển/phân công tài khoản .*" is visible with speed 40, visibility percentage 100%, timeout 20000 ms, with centering disabled... COMPLETED
+Scrolling DOWN until "Vai trò & Quyền" is visible with speed 40, visibility percentage 100%, timeout 20000 ms, with centering disabled... COMPLETED
+Tap on "Vai trò & Quyền"... COMPLETED
+Scrolling DOWN until "Tên vai trò" is visible with speed 40, visibility percentage 100%, timeout 20000 ms, with centering disabled... COMPLETED
+Tap on "Tên vai trò"... COMPLETED
+Input text ${NEW_ROLE}... COMPLETED
+Hide Keyboard... COMPLETED
+Scrolling DOWN until "Tạo vai trò" is visible with speed 40, visibility percentage 100%, timeout 20000 ms, with centering disabled... COMPLETED
+Tap on "Tạo vai trò"... COMPLETED
+Scrolling UP until "${NEW_ROLE} \(#[0-9]+\)" is visible with speed 40, visibility percentage 100%, timeout 20000 ms, with centering disabled... COMPLETED

@@ -65,11 +65,11 @@ type Active = {
 
 const defaultRecordId = '63';
 
-function initialSnapshot(role = '', online = true): AttachmentsSnapshot {
+function initialSnapshot(role = '', online = true, recordId = ''): AttachmentsSnapshot {
   return {
     online,
     role,
-    recordId: defaultRecordId,
+    recordId,
     optionValue: 'co',
     attachments: [],
     answerLinks: [],
@@ -98,13 +98,17 @@ export class AttachmentsFeature {
     tempStore: TempMediaStore,
     picker: MediaPickerPort,
     onSelectForCaller?: (target: AttachmentTarget, attachmentId: string) => void,
+    mode: 'mock' | 'remote' = 'mock',
   ) {
     this.repo = repo;
     this.cache = cache;
     this.tempStore = tempStore;
     this.picker = picker;
     this.onSelectForCaller = onSelectForCaller;
+    this.mode = mode;
   }
+
+  readonly mode: 'mock' | 'remote';
 
   getSnapshot = () => this.state;
 
@@ -147,7 +151,7 @@ export class AttachmentsFeature {
         if (this.isCurrent(active)) active.data = data;
       })
       .catch(() => undefined);
-    this.replace(initialSnapshot(access.owner.role, online));
+    this.replace(initialSnapshot(access.owner.role, online, this.mode === 'mock' ? defaultRecordId : ''));
   }
 
   stop() {
@@ -161,7 +165,7 @@ export class AttachmentsFeature {
   leave() {
     this.opening += 1;
     this.cancel();
-    this.replace(initialSnapshot(this.state.role, this.state.online));
+    this.replace(initialSnapshot(this.state.role, this.state.online, this.mode === 'mock' ? defaultRecordId : ''));
   }
 
   setOnline(online: boolean) {
@@ -189,7 +193,7 @@ export class AttachmentsFeature {
   async open(target?: AttachmentTarget) {
     const active = this.active;
     if (!this.isCurrent(active)) return;
-    const recordId = target?.recordId && validPositiveId(target.recordId) ? target.recordId : defaultRecordId;
+    const recordId = validPositiveId(target?.recordId) ? target.recordId : this.mode === 'mock' ? defaultRecordId : '';
     const answerId = target?.answerId && validAnswerId(target.answerId) ? target.answerId.trim() : undefined;
     const optionValue = target?.optionValue?.trim() || 'co';
     const nextTarget: AttachmentTarget = {
@@ -225,7 +229,7 @@ export class AttachmentsFeature {
       batch: [],
     });
 
-    await this.refresh(false);
+    if (recordId) await this.refresh(false);
   }
 
   async selectRecord(recordId: string, answerId?: string, optionValue?: string) {
@@ -260,7 +264,7 @@ export class AttachmentsFeature {
 
   async refresh(force = false) {
     const active = this.active;
-    if (!this.isCurrent(active) || this.state.busy) return;
+    if (!this.isCurrent(active) || this.state.busy || !this.state.recordId) return;
     await active.ready;
     if (!this.isCurrent(active)) return;
 
@@ -343,8 +347,14 @@ export class AttachmentsFeature {
   async pickFiles(mode: 'camera' | 'library', count = 1) {
     const active = this.active;
     if (!this.isCurrent(active) || this.state.busy) return false;
-    const files = await this.picker.pick(mode, count);
-    return this.stageFiles(files);
+    let files: LocalMediaFile[];
+    try {
+      files = await this.picker.pick(mode, count);
+    } catch (error) {
+      if (this.isCurrent(active)) this.update({ issue: issueFromError(error).issue });
+      return false;
+    }
+    return files.length > 0 && this.stageFiles(files);
   }
 
   async stageFiles(files: readonly LocalMediaFile[]): Promise<boolean> {
@@ -380,7 +390,7 @@ export class AttachmentsFeature {
         }
         staged.push({
           localId: normalized.localId,
-          file: normalized,
+          file: normalized.uri ? { ...normalized, uri: tempUri } : normalized,
           tempUri,
           status: 'queued',
         });

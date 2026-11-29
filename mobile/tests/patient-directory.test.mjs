@@ -72,7 +72,7 @@ function until(feature, predicate) {
 test('F06 opts in only with mock Auth and separately checks search and create rights', async () => {
   assert.equal(directoryEnabled('mock', '1'), true);
   assert.equal(directoryEnabled('mock'), false);
-  assert.equal(directoryEnabled('remote', '1'), false);
+  assert.equal(directoryEnabled('remote'), true);
   const { repository, feature, snap, start } = harness();
   for (const role of ['admin', 'dieu_duong', 'le_tan', 'benh_nhan']) {
     await assert.rejects(repository.list({ ...doctor, role }, firstPage, signal()), { issue: 'forbidden' });

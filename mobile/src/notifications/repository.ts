@@ -116,7 +116,11 @@ export class NotificationRepository {
     const reply = await this.source.inspectBinding(scope, signal);
     if (signal.aborted) throw new AuthError('offline');
     const current = data(reply);
-    return current === null ? undefined : binding(current, scope);
+    return current == null ? undefined : binding(current, scope);
+  }
+
+  detach(installation: string, token: string) {
+    return this.source.detach?.(installation, token) ?? Promise.resolve();
   }
 
   endSession(scope: Scope) {

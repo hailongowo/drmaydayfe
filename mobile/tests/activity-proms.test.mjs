@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import { ActivityCache } from '../src/activity-proms/cache.ts';
 import { ActivityError } from '../src/activity-proms/contracts.ts';
 import { MockActivitySource } from '../src/activity-proms/mock.ts';
-import { unsupportedActivitySource } from '../src/activity-proms/remote.ts';
+import { remoteActivity } from '../src/activity-proms/remote.ts';
 import { ActivityRepository, verifyActivityScope } from '../src/activity-proms/repository.ts';
 import { ActivityFeature } from '../src/activity-proms/state.ts';
 import { summarize } from '../src/activity-proms/summary.ts';
@@ -87,7 +87,7 @@ function harness({ scenario, intercept, storage = encryptedStorage(), runtime = 
     invalidated: () => invalidated };
 }
 
-test('F16 fixture is additive in F07, F08 and F15; unsupported source issues no HTTP', async () => {
+test('F16 fixture is additive in F07, F08 and F15; remote requests are scoped to the exam', async () => {
   for (const qa of [false, true]) {
     const h = harness({ qa });
     const scope = { ...patient, personId: '1041', source: 'mock', environment: 'qa' };
@@ -101,10 +101,19 @@ test('F16 fixture is additive in F07, F08 and F15; unsupported source issues no 
     assert.deepEqual((await h.daily.cycles(h.access(), '1041', signal, '63')).map(({ id }) => id),
       qa ? ['71', '72'] : ['71']);
   }
-  for (const kind of ['activity', 'proms']) {
+  const calls = [];
+  const remote = remoteActivity('https://qa.example.test', async (url, options) => {
+    calls.push({ url, method: options.method, body: options.body });
+    return Response.json({ code: '1000', data: {} });
+  });
+  const access = { authorize: (send) => send('qa-token') };
+  for (const [kind, path] of [['activity', 'activity-assessments'], ['proms', 'proms']]) {
     for (const put of [undefined, {}]) {
-      await assert.rejects(unsupportedActivitySource.request(harness().access(), { kind, examId: '901', put }, signal),
-        { issue: 'unsupported' });
+      await remote.request(access, { kind, examId: '901', put }, signal);
+      const call = calls.pop();
+      assert.equal(call.url, `https://qa.example.test/api/v1/${path}${put ? '' : '?phien_kham_id=901'}`);
+      assert.equal(call.method, put ? 'PUT' : 'GET');
+      if (put) assert.deepEqual(JSON.parse(call.body), { phien_kham_id: '901' });
     }
   }
 });

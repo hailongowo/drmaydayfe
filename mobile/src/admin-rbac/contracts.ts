@@ -37,6 +37,10 @@ export function canAccessAdminRbac(role: string): boolean {
   return role === 'admin';
 }
 
+export function hasMedicalRecordsPermission(permissions?: readonly PermissionItem[]): boolean {
+  return permissions?.some(({ permissionName }) => permissionName === 'view_medical_records') ?? false;
+}
+
 export function canReadOwnPermissions(role: string): boolean {
   return knownRole(role);
 }
@@ -255,7 +259,7 @@ export interface AdminRbacSource {
   createPatient(access: AdminRbacAccess, scope: AdminRbacScope, body: CreatePatientWireBody, signal: AbortSignal): Promise<Reply>;
   createStaff(access: AdminRbacAccess, scope: AdminRbacScope, body: CreateStaffWireBody, signal: AbortSignal): Promise<Reply>;
   editUser(access: AdminRbacAccess, scope: AdminRbacScope, id: string, body: EditUserWireBody, signal: AbortSignal): Promise<Reply>;
-  // Admin Users [MISSING] (2)
+  // Admin Users (2)
   deleteUser(access: AdminRbacAccess, scope: AdminRbacScope, id: string, signal: AbortSignal): Promise<Reply>;
   assignUser(access: AdminRbacAccess, scope: AdminRbacScope, body: AssignUserWireBody, signal: AbortSignal): Promise<Reply>;
   // RBAC on BE (5)
@@ -263,8 +267,9 @@ export interface AdminRbacSource {
   deletePermission(access: AdminRbacAccess, scope: AdminRbacScope, id: string, signal: AbortSignal): Promise<Reply>;
   setRolePermissions(access: AdminRbacAccess, scope: AdminRbacScope, roleId: string, body: SetRolePermissionsWireBody, signal: AbortSignal): Promise<Reply>;
   getRolePermissions(access: AdminRbacAccess, scope: AdminRbacScope, roleId: string, signal: AbortSignal): Promise<Reply>;
+  getOwnPermissions(access: AdminRbacAccess, scope: AdminRbacScope, signal: AbortSignal): Promise<Reply>;
   deleteRolePermission(access: AdminRbacAccess, scope: AdminRbacScope, roleId: string, permissionId: string, signal: AbortSignal): Promise<Reply>;
-  // RBAC [MISSING] (4)
+  // RBAC (4)
   createRole(access: AdminRbacAccess, scope: AdminRbacScope, body: CreateRoleWireBody, signal: AbortSignal): Promise<Reply>;
   listRoles(access: AdminRbacAccess, scope: AdminRbacScope, signal: AbortSignal): Promise<Reply>;
   createPermission(access: AdminRbacAccess, scope: AdminRbacScope, body: CreatePermissionWireBody, signal: AbortSignal): Promise<Reply>;

@@ -1,0 +1,85 @@
+﻿
+D:\Downloads\code_D_disk\dr_mayday_app\drmaydayfe>if "Windows_NT" == "Windows_NT" setlocal
+
+D:\Downloads\code_D_disk\dr_mayday_app\drmaydayfe>set DIRNAME=D:\tools\maestro\bin\ 
+
+D:\Downloads\code_D_disk\dr_mayday_app\drmaydayfe>if "D:\tools\maestro\bin\" == "" set DIRNAME=. 
+
+D:\Downloads\code_D_disk\dr_mayday_app\drmaydayfe>set APP_BASE_NAME=maestro 
+
+D:\Downloads\code_D_disk\dr_mayday_app\drmaydayfe>set APP_HOME=D:\tools\maestro\bin\.. 
+
+D:\Downloads\code_D_disk\dr_mayday_app\drmaydayfe>for %i in ("D:\tools\maestro\bin\..") do set APP_HOME=%~fi 
+
+D:\Downloads\code_D_disk\dr_mayday_app\drmaydayfe>set APP_HOME=D:\tools\maestro 
+
+D:\Downloads\code_D_disk\dr_mayday_app\drmaydayfe>set DEFAULT_JVM_OPTS="--enable-native-access=ALL-UNNAMED" 
+
+D:\Downloads\code_D_disk\dr_mayday_app\drmaydayfe>if defined JAVA_HOME goto findJavaFromJavaHome 
+
+D:\Downloads\code_D_disk\dr_mayday_app\drmaydayfe>set JAVA_EXE=java.exe 
+
+D:\Downloads\code_D_disk\dr_mayday_app\drmaydayfe>java.exe -version  1>NUL 2>&1 
+
+D:\Downloads\code_D_disk\dr_mayday_app\drmaydayfe>if 0 EQU 0 goto execute 
+
+D:\Downloads\code_D_disk\dr_mayday_app\drmaydayfe>set CLASSPATH=D:\tools\maestro\lib\* 
+
+D:\Downloads\code_D_disk\dr_mayday_app\drmaydayfe>set JAVA_VERSION=0 
+
+D:\Downloads\code_D_disk\dr_mayday_app\drmaydayfe>for /F "tokens=*" %g in ('cmd /c ""java.exe" -classpath "D:\tools\maestro\bin\*" JvmVersion"') do (set JAVA_VERSION=%g ) 
+
+D:\Downloads\code_D_disk\dr_mayday_app\drmaydayfe>(set JAVA_VERSION=23 ) 
+
+D:\Downloads\code_D_disk\dr_mayday_app\drmaydayfe>if 23 LSS 17 (
+echo. 
+ echo ERROR: Java 17 or higher is required.  
+ echo. 
+ echo Please update Java, then try again.  
+ echo To check your Java version, run: java -version  
+ echo. 
+ echo See https://maestro.dev/blog/introducing-maestro-2-0-0 for more details.  
+ goto fail 
+) 
+
+D:\Downloads\code_D_disk\dr_mayday_app\drmaydayfe>"java.exe" "--enable-native-access=ALL-UNNAMED"    -classpath "D:\tools\maestro\lib\*" maestro.cli.AppKt --device emulator-5554 test --no-ansi --debug-output backend/target/f24-maestro -e PHONE=0998739672 -e PASSWORD=[QA password] -e STAFF_PHONE=0998662671 -e "STAFF_NAME=QA F24 Staff 72c14360" -e STAFF_ROLE_ID=2 -e BRANCH_ID=10 -e "BRANCH_NAME=QA F24 Branch 72c14360" -e "DEPARTMENT_NAME=QA F24 Dept 72c14360" -e "ROOM_NAME=QA F24 Room 72c14360" -e NEW_ROLE=qa_f24_pixel_72c14360 .maestro/admin-users-rbac-remote.yaml 
+Running on Pixel_8
+ > Flow F24 � Qu?n tr? v?i backend QA
+Launch app "com.drmayday.mobile" with clear state... COMPLETED
+Assert that "Qu�n m?t kh?u" is visible... COMPLETED
+Run flows/sign-in.yaml...
+  Tap on "S? ?i?n tho?i", focused... COMPLETED
+  Input text ${QA_PHONE}... COMPLETED
+  Tap on "M?t kh?u", Below "S? ?i?n tho?i"... COMPLETED
+  Input text ${QA_PASSWORD}... COMPLETED
+  Tap on "??ng nh?p", Below "M?t kh?u"... COMPLETED
+  Assert that "${QA_ROLE}" is visible... FAILED
+Run flows/sign-in.yaml... FAILED
+
+Assertion is false: "Qu?n tr? vi�n" is visible
+
+Assertion '"Qu?n tr? vi�n" is visible' failed. Check the UI hierarchy in debug artifacts to verify the element state and properties.
+
+Possible causes:
+- Element selector may be incorrect - check if there are similar elements with slightly different names/properties.
+- Element may be temporarily unavailable due to loading state
+- This could be a real regression that needs to be addressed
+
+==== Debug output (logs & screenshots) ====
+
+D:\Downloads\code_D_disk\dr_mayday_app\drmaydayfe\backend\target\f24-maestro\.maestro\tests\2026-11-29_122128
+
+D:\Downloads\code_D_disk\dr_mayday_app\drmaydayfe>if 1 EQU 0 goto mainEnd 
+
+D:\Downloads\code_D_disk\dr_mayday_app\drmaydayfe>rem Set variable MAESTRO_EXIT_CONSOLE if you need the _script_ return code instead of 
+
+D:\Downloads\code_D_disk\dr_mayday_app\drmaydayfe>rem the _cmd.exe /c_ return code! 
+
+D:\Downloads\code_D_disk\dr_mayday_app\drmaydayfe>set EXIT_CODE=1 
+
+D:\Downloads\code_D_disk\dr_mayday_app\drmaydayfe>if 1 EQU 0 set EXIT_CODE=1 
+
+D:\Downloads\code_D_disk\dr_mayday_app\drmaydayfe>if not "" == "" exit 1 
+
+D:\Downloads\code_D_disk\dr_mayday_app\drmaydayfe>exit /b 1 
+

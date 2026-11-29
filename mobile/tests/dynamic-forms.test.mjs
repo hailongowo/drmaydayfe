@@ -94,9 +94,9 @@ function createHarness(scenario = 'happy') {
   return { auth, feature, source, repo, cache, storage, sessionStore, clock, advance };
 }
 
-test('F22 is disabled on remote and requires explicit QA opt-in on mock', () => {
-  assert.equal(dynamicFormsEnabled('remote', '1'), false);
-  assert.equal(dynamicFormsEnabled('remote', undefined), false);
+test('F22 is available remotely and requires explicit QA opt-in in mock mode', () => {
+  assert.equal(dynamicFormsEnabled('remote', '1'), true);
+  assert.equal(dynamicFormsEnabled('remote', undefined), true);
   assert.equal(dynamicFormsEnabled('mock', undefined), false);
   assert.equal(dynamicFormsEnabled('mock', '0'), false);
   assert.equal(dynamicFormsEnabled('mock', '1'), true);

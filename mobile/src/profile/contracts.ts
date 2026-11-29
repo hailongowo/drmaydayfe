@@ -8,7 +8,13 @@ export type Confirmed = ProfileData & { fetchedAt: number };
 export type Owner = { accountId: string; role: string };
 export type ProfileRequest = { section: Section; body?: Record<string, string | number> };
 export const hisKeys = ['ma_benh_nhan', 'ho_ten', 'ngay_sinh', 'gioi_tinh', 'noi_lam_viec'] as const;
-export type HisProfile = Record<typeof hisKeys[number], string>;
+export type HisProfile = {
+  ma_benh_nhan: string;
+  ho_ten: string;
+  ngay_sinh: string | null;
+  gioi_tinh: string | null;
+  noi_lam_viec: string | null;
+};
 
 export interface ProfileAccess {
   owner: Owner;
@@ -19,6 +25,7 @@ export interface ProfileAccess {
 
 export interface ProfileSource {
   request(access: ProfileAccess, request: ProfileRequest, signal: AbortSignal): Promise<Reply>;
+  requestHis?(access: ProfileAccess, patientId: string, signal: AbortSignal): Promise<Reply>;
 }
 
 export class ProfileError extends Error {

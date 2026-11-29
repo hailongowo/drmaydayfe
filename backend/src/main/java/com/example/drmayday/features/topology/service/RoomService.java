@@ -16,6 +16,8 @@ public interface RoomService {
 
     List<RoomResponse> getListRooms(Long branchId);
 
+    List<RoomResponse> getListRooms(Long branchId, Long departmentId);
+
     RoomResponse getRoomDetails(String id);
 
     RoomResponse editRoom(String id, EditRoomRequest req);

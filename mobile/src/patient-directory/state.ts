@@ -1,10 +1,10 @@
-import type { SessionAccess } from '../auth/session.ts';
+import type { ProfileAccess } from '../profile/contracts.ts';
 import type { CachedPage, DirectoryCache } from './cache.ts';
 import { canSearch, createBody, DirectoryError, firstPage, fold, freshness, normalizeQuery, retention } from './contracts.ts';
-import type { DirectoryIssue, Form, Handoff, Patient, Query, Scope } from './contracts.ts';
+import type { DirectoryIssue, DirectoryMode, Form, Handoff, Patient, Query, Scope } from './contracts.ts';
 import type { DirectoryRepository } from './repository.ts';
 
-type Active = { access: SessionAccess; key: string; scope: Scope };
+type Active = { access: ProfileAccess; key: string; scope: Scope };
 type Unconfirmed = { phone: string; name: string };
 type State = {
   query: Query; page?: CachedPage; cached?: boolean; online: boolean; reading?: boolean; issue?: DirectoryIssue;
@@ -18,6 +18,8 @@ const issueFrom = (error: unknown): DirectoryIssue => error instanceof Directory
 export class DirectoryFeature {
   private readonly repository: DirectoryRepository;
   private readonly cache: DirectoryCache;
+  readonly mode: DirectoryMode;
+  private readonly environment: string;
   private readonly listeners = new Set<() => void>();
   private state = initial();
   private active?: Active;
@@ -29,9 +31,11 @@ export class DirectoryFeature {
   private pending?: Unconfirmed;
   private invalidFilter = false;
 
-  constructor(repository: DirectoryRepository, cache: DirectoryCache) {
+  constructor(repository: DirectoryRepository, cache: DirectoryCache, mode: DirectoryMode = 'mock', environment = 'qa') {
     this.repository = repository;
     this.cache = cache;
+    this.mode = mode;
+    this.environment = environment;
   }
 
   getSnapshot = () => this.state;
@@ -41,11 +45,11 @@ export class DirectoryFeature {
     return () => { this.listeners.delete(listener); };
   };
 
-  activate(access: SessionAccess, key: string, online: boolean, canCreate = canSearch(access.owner.role)) {
+  activate(access: ProfileAccess, key: string, online: boolean, canCreate = canSearch(access.owner.role)) {
     this.stop();
     if (!canSearch(access.owner.role)) return;
     this.active = { access, key, scope: { accountId: access.owner.accountId, role: access.owner.role,
-      environment: 'qa', source: 'mock', canCreate } };
+      environment: this.environment, source: this.mode, canCreate } };
     this.reset(initial(online, canCreate));
   }
 
@@ -134,7 +138,7 @@ export class DirectoryFeature {
       if (!current()) return;
       if (cached) this.update({ page: cached, cached: true });
       if (!online || (!force && cached && now - cached.fetchedAt < freshness)) return;
-      const result = await this.repository.list(active.scope, query, request.signal);
+      const result = await this.repository.list(active.scope, query, request.signal, active.access);
       const fetchedAt = active.access.now();
       if (!current() || fetchedAt === undefined) return;
       const page = { ...result, fetchedAt };
@@ -166,12 +170,12 @@ export class DirectoryFeature {
     const request = this.beginWrite();
     let posted = false;
     try {
-      const matches = await this.repository.exactPhone(active.scope, body.phone, request.signal);
+      const matches = await this.repository.exactPhone(active.scope, body.phone, request.signal, active.access);
       if (!this.current(active, request)) return false;
       if (matches.length) { this.update({ matches, writeIssue: 'duplicate' }); return false; }
       if (!this.state.online || this.denied) throw new DirectoryError('unsent');
       posted = true;
-      const row = await this.repository.create(active.scope, body, request.signal);
+      const row = await this.repository.create(active.scope, body, request.signal, active.access);
       if (!this.current(active, request) || this.denied) return false;
       await this.accept(active, row);
       return true;
@@ -195,7 +199,7 @@ export class DirectoryFeature {
     if (!active || !pending) return;
     const request = this.beginWrite();
     try {
-      const matches = await this.repository.exactPhone(active.scope, pending.phone, request.signal);
+      const matches = await this.repository.exactPhone(active.scope, pending.phone, request.signal, active.access);
       if (!this.current(active, request) || this.denied) return;
       if (matches.length === 0) {
         this.pending = undefined;
@@ -203,7 +207,8 @@ export class DirectoryFeature {
         return;
       }
       const [row] = matches;
-      if (matches.length !== 1 || fold(row.name) !== fold(pending.name) || !this.repository.handoff(active.scope, row.userId)) {
+      if (matches.length !== 1 || fold(row.name) !== fold(pending.name) ||
+          !this.repository.handoff(active.scope, row.userId, row.personId)) {
         this.update({ writeIssue: 'uncertain' });
         return;
       }
@@ -239,7 +244,7 @@ export class DirectoryFeature {
   }
 
   private selectRow(active: Active, row: Patient, created = false) {
-    const handoff = this.repository.handoff(active.scope, row.userId);
+    const handoff = this.repository.handoff(active.scope, row.userId, row.personId);
     this.update({ selected: row, handoff, created, writeIssue: handoff ? undefined : 'mapping' });
     return handoff;
   }

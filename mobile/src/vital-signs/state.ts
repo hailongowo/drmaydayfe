@@ -37,7 +37,7 @@ const initial = (source: VitalSignsSourceMode): VitalSignsSnapshot => ({
   source,
   role: '',
   online: true,
-  examId: '83',
+  examId: source === 'mock' ? '83' : '',
   cached: false,
   reading: false,
   submitting: false,

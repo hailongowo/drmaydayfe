@@ -1,0 +1,125 @@
+# Requires a current remote APK and a controller-managed QA backend with F02/F03 migrations.
+# Supply an unused synthetic patient PHONE and a disposable PASSWORD via Maestro env.
+appId: com.drmayday.mobile
+name: "F03 · remote profile, BHYT and offline cache"
+---
+- launchApp:
+    clearState: true
+- scrollUntilVisible:
+    element:
+      text: "Đăng ký bệnh nhân"
+    direction: DOWN
+- tapOn: "Đăng ký bệnh nhân"
+- tapOn:
+    id: "signup-name"
+- inputText: "Synthetic F03"
+- tapOn:
+    id: "signup-phone"
+- inputText: "${PHONE}"
+- tapOn:
+    id: "signup-password"
+- inputText: "${PASSWORD}"
+- hideKeyboard
+- scrollUntilVisible:
+    element:
+      id: "signup-year"
+    direction: DOWN
+- tapOn:
+    id: "signup-year"
+- inputText: "1989"
+- assertVisible:
+    id: "signup-year"
+    text: "1989"
+- hideKeyboard
+- tapOn:
+    text: "(?iu)Tiếp tục chỉnh sửa"
+    optional: true
+- scrollUntilVisible:
+    element:
+      text: "Khác"
+    direction: DOWN
+- tapOn: "Khác"
+- scrollUntilVisible:
+    element:
+      text: "Tạo tài khoản"
+    direction: DOWN
+- tapOn: "Tạo tài khoản"
+- extendedWaitUntil:
+    visible:
+      text: "Đã tạo tài khoản bệnh nhân.*"
+    timeout: 15000
+- runFlow:
+    file: flows/sign-in.yaml
+    env:
+      QA_PHONE: "${PHONE}"
+      QA_PASSWORD: "${PASSWORD}"
+      QA_ROLE: "Bệnh nhân"
+- runFlow: flows/profile-patient-detail.yaml
+- assertVisible: "Mã tài khoản [1-9][0-9]*"
+- assertVisible: "Mã người [1-9][0-9]*"
+- scrollUntilVisible:
+    element:
+      text: "1989"
+    direction: DOWN
+- assertVisible: "1989"
+- scrollUntilVisible:
+    element:
+      text: "Chỉnh sửa"
+    direction: DOWN
+- tapOn: "Chỉnh sửa"
+- scrollUntilVisible:
+    element:
+      id: "profile-full_name"
+    direction: UP
+- tapOn:
+    id: "profile-full_name"
+- eraseText
+- inputText: "Synthetic F03 updated"
+- scrollUntilVisible:
+    element:
+      id: "profile-health_insurance_number"
+    direction: DOWN
+- tapOn:
+    id: "profile-health_insurance_number"
+- inputText: "000042"
+- scrollUntilVisible:
+    element:
+      text: "Lưu"
+    direction: DOWN
+- tapOn: "Lưu"
+- scrollUntilVisible:
+    element:
+      text: "Chi tiết bệnh nhân"
+    direction: UP
+    timeout: 15000
+- scrollUntilVisible:
+    element:
+      text: "Synthetic F03 updated"
+    direction: DOWN
+- assertVisible: "Synthetic F03 updated"
+- scrollUntilVisible:
+    element:
+      text: "000042"
+    direction: DOWN
+- assertVisible: "000042"
+- scrollUntilVisible:
+    element:
+      text: "Tải lại"
+    direction: DOWN
+- tapOn: "Tải lại"
+- scrollUntilVisible:
+    element:
+      text: "000042"
+    direction: UP
+- assertVisible: "000042"
+- setAirplaneMode: "enabled"
+- stopApp
+- launchApp
+- runFlow: flows/profile-patient-detail.yaml
+- assertVisible: "Đang xem bản đã lưu.*"
+- scrollUntilVisible:
+    element:
+      text: "000042"
+    direction: DOWN
+- assertVisible: "000042"
+- setAirplaneMode: "disabled"

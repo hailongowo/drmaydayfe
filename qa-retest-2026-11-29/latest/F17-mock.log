@@ -1,0 +1,39 @@
+maestro --device emulator-5554 test .maestro/labs.yaml
+Running on Pixel_8
+ > Flow F17 · labs
+Launch app "com.drmayday.mobile" with clear state... COMPLETED
+Assert that "Quên mật khẩu" is visible... COMPLETED
+Run flows/sign-in.yaml...
+  Tap on "Số điện thoại", focused... COMPLETED
+  Input text ${QA_PHONE}... COMPLETED
+  Tap on "Mật khẩu", Below "Số điện thoại"... COMPLETED
+  Input text ${QA_PASSWORD}... COMPLETED
+  Tap on "Đăng nhập", Below "Mật khẩu"... COMPLETED
+  Assert that "${QA_ROLE}" is visible... COMPLETED
+Run flows/sign-in.yaml... COMPLETED
+Run flow when "Phiên khám & Tái khám · QA" is not visible...
+Run flow when "Phiên khám & Tái khám · QA" is not visible... SKIPPED
+Tap on "Phiên khám & Tái khám · QA"... COMPLETED
+Run flow when "Tải phiên khám" is not visible...
+Run flow when "Tải phiên khám" is not visible... SKIPPED
+Tap on "Tải phiên khám"... COMPLETED
+Run flow when "Mở 4 tab phiên khám" is not visible...
+Run flow when "Mở 4 tab phiên khám" is not visible... SKIPPED
+Tap on "Mở 4 tab phiên khám"... COMPLETED
+Run flow when "B\. Chuyên môn" is not visible...
+Run flow when "B\. Chuyên môn" is not visible... SKIPPED
+Tap on "B\. Chuyên môn"... COMPLETED
+Run flow when "Mở xét nghiệm \(F17\)" is not visible...
+  Scrolling DOWN until "Mở xét nghiệm \(F17\)" is visible with speed 40, visibility percentage 100%, timeout 10000 ms, with centering disabled... COMPLETED
+Run flow when "Mở xét nghiệm \(F17\)" is not visible... COMPLETED
+Tap on "Mở xét nghiệm \(F17\)"... COMPLETED
+Assert that "Kết quả HIS & giá trị tính sẵn \(chỉ đọc\)" is visible... COMPLETED
+Run flow when "\+ Thêm hạng mục" is not visible...
+Run flow when "\+ Thêm hạng mục" is not visible... SKIPPED
+Tap on "\+ Thêm hạng mục"... COMPLETED
+Assert that "Xóa hạng mục" is visible... COMPLETED
+Run flow when "Gửi chỉ định · QA" is not visible...
+  Scrolling DOWN until "Gửi chỉ định · QA" is visible with speed 40, visibility percentage 100%, timeout 10000 ms, with centering disabled... COMPLETED
+Run flow when "Gửi chỉ định · QA" is not visible... COMPLETED
+Tap on "Gửi chỉ định · QA"... COMPLETED
+Assert that ".*(Kiểm tra|Chọn|hạng mục).*" is visible... COMPLETED

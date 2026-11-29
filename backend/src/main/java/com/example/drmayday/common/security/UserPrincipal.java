@@ -6,6 +6,7 @@ import org.springframework.security.core.userdetails.UserDetails;
 
 import java.util.Collection;
 import java.util.Collections;
+import java.util.Locale;
 
 /**
  * Stores the identity information of an authenticated user in the Spring Security context.
@@ -15,12 +16,19 @@ public class UserPrincipal implements UserDetails {
     private final Long userId;
     private final String phone;
     private final String roleName;
+    private final Long roleId;
     private final Collection<? extends GrantedAuthority> authorities;
 
     public UserPrincipal(Long userId, String phone, String roleName, Collection<? extends GrantedAuthority> authorities) {
+        this(userId, phone, roleName, null, authorities);
+    }
+
+    private UserPrincipal(Long userId, String phone, String roleName, Long roleId,
+                          Collection<? extends GrantedAuthority> authorities) {
         this.userId = userId;
         this.phone = phone;
         this.roleName = roleName;
+        this.roleId = roleId;
         this.authorities = authorities;
     }
 
@@ -38,6 +46,15 @@ public class UserPrincipal implements UserDetails {
                 roleStr,
                 Collections.singletonList(new SimpleGrantedAuthority(authority))
         );
+    }
+
+    public static UserPrincipal forAccount(Long userId, String phone, String roleName, Long roleId) {
+        return new UserPrincipal(userId, phone, roleName, roleId,
+                Collections.singletonList(new SimpleGrantedAuthority("ROLE_" + roleName.toUpperCase(Locale.ROOT))));
+    }
+
+    public Long getRoleId() {
+        return roleId;
     }
 
     public Long getUserId() {

@@ -26,11 +26,17 @@ export class DailyScoresFeature {
   private readonly repo: DailyScoresRepository;
   private readonly cache: DailyScoresCache;
   private readonly runtime: string;
+  private readonly environment: string;
+  private readonly source: 'mock' | 'remote';
 
-  constructor(repo: DailyScoresRepository, cache: DailyScoresCache, runtime: string) {
+  constructor(repo: DailyScoresRepository, cache: DailyScoresCache, runtime: string,
+    source: 'mock' | 'remote' = 'mock', environment = 'qa',
+  ) {
     this.repo = repo;
     this.cache = cache;
     this.runtime = runtime;
+    this.source = source;
+    this.environment = environment;
   }
 
   getSnapshot = () => this.view;
@@ -47,7 +53,7 @@ export class DailyScoresFeature {
     this.stop();
     const now = access.now();
     if (!canOpen(access.owner.role) || now === undefined) return;
-    const scope = JSON.stringify(['daily-scores', 1, 'qa', 'mock', access.owner.accountId, access.owner.role]);
+    const scope = JSON.stringify(['daily-scores', 1, this.environment, this.source, access.owner.accountId, access.owner.role]);
     const active: Active = { access, key, scope, ready: Promise.resolve() };
     this.active = active;
     this.update({ online });
@@ -80,11 +86,16 @@ export class DailyScoresFeature {
     this.update({ online });
     if (this.route && !this.view.writing) void this.refresh();
   }
+  private date(now: number) {
+    // The Vietnam clinic calendar matches the daily-scores API.
+    return this.source === 'remote' ? new Date(now + 7 * 60 * 60 * 1000).toISOString().slice(0, 10) : localDate(now);
+  }
+
   tick() {
     const now = this.active?.access.now();
     if (now === undefined || !this.route) return;
-    const changed = localDate(now) !== this.view.today;
-    if (changed) this.update({ today: localDate(now) });
+    const changed = this.date(now) !== this.view.today;
+    if (changed) this.update({ today: this.date(now) });
     const expired = this.view.confirmed && !recent(this.view.confirmed.at, now);
     if (expired) this.show(this.route, undefined, false);
     const staleDraft = Object.values(this.journal.drafts).some((draft) => !recent(draft.at, now));
@@ -149,7 +160,7 @@ export class DailyScoresFeature {
   }
   private async load(work: Work) {
     const { active, route, signal, now } = work;
-    this.update({ loading: this.view.online, today: localDate(now), issue: undefined, code: undefined });
+    this.update({ loading: this.view.online, today: this.date(now), issue: undefined, code: undefined });
     try {
       await active.ready;
       if (!work.current()) return;
@@ -279,14 +290,14 @@ export class DailyScoresFeature {
       if (!work.current()) return;
       if (!this.view.online) throw new DailyError('offline', 'before');
       if (target.patientId !== confirmed.patientId) throw new DailyError('forbidden');
-      if (mutation.kind === 'start' && mutation.date !== localDate(access.now()!)) throw new DailyError('validation');
+      if (mutation.kind === 'start' && mutation.date !== this.date(access.now()!)) throw new DailyError('validation');
       if (mutation.kind !== 'status' && (!eligible.eligible || eligible.recordId !== target.activeRecordId))
         throw new DailyError('validation', '5004');
       if (mutation.kind === 'score') {
         const detail = await this.repo.detail(access, target.patientId, mutation.draft.cycleId, signal);
         const checkedAt = access.now();
         if (checkedAt === undefined) return;
-        const today = localDate(checkedAt);
+        const today = this.date(checkedAt);
         if (draftIssue(mutation.draft, eligible, detail, today) || eligible.cycleId !== detail.id || today > detail.end)
           throw new DailyError('validation');
       }

@@ -1,0 +1,144 @@
+﻿{
+    "checks":  {
+                   "value":  [
+                                 {
+                                     "label":  "Synthetic Profile A: create QA patient",
+                                     "status":  201,
+                                     "code":  "1001"
+                                 },
+                                 {
+                                     "label":  "Synthetic Profile A: login",
+                                     "status":  200,
+                                     "code":  "1000"
+                                 },
+                                 {
+                                     "label":  "Synthetic Profile A: load Person from JWT account",
+                                     "status":  200,
+                                     "code":  "1000"
+                                 },
+                                 {
+                                     "label":  "Synthetic Profile B: create QA patient",
+                                     "status":  201,
+                                     "code":  "1001"
+                                 },
+                                 {
+                                     "label":  "Synthetic Profile B: login",
+                                     "status":  200,
+                                     "code":  "1000"
+                                 },
+                                 {
+                                     "label":  "Synthetic Profile B: load Person from JWT account",
+                                     "status":  200,
+                                     "code":  "1000"
+                                 },
+                                 {
+                                     "label":  "load linked Patient entity for own Person",
+                                     "status":  200,
+                                     "code":  "1000"
+                                 },
+                                 {
+                                     "label":  "wrong role: patient cannot load Employee profile",
+                                     "status":  403,
+                                     "code":  "3106"
+                                 },
+                                 {
+                                     "label":  "wrong person_id cannot edit another Patient",
+                                     "status":  403,
+                                     "code":  "3106"
+                                 },
+                                 {
+                                     "label":  "patient cannot claim arbitrary HIS code",
+                                     "status":  403,
+                                     "code":  "3106"
+                                 },
+                                 {
+                                     "label":  "edit local administrative Person field",
+                                     "status":  200,
+                                     "code":  "1000"
+                                 },
+                                 {
+                                     "label":  "edit locally sourced BHYT",
+                                     "status":  200,
+                                     "code":  "1000"
+                                 },
+                                 {
+                                     "label":  "reload persisted local BHYT",
+                                     "status":  200,
+                                     "code":  "1000"
+                                 },
+                                 {
+                                     "label":  "own unlinked HIS profile",
+                                     "status":  404,
+                                     "code":  "3016"
+                                 },
+                                 {
+                                     "label":  "patient cannot read another HIS profile",
+                                     "status":  403,
+                                     "code":  "3106"
+                                 },
+                                 {
+                                     "label":  "anonymous access to HIS profile rejected",
+                                     "status":  401,
+                                     "code":  "3003"
+                                 },
+                                 {
+                                     "label":  "read stored HIS-link fields and workplace",
+                                     "status":  200,
+                                     "code":  "1000"
+                                 },
+                                 {
+                                     "label":  "linked BHYT rejects self-service overwrite",
+                                     "status":  403,
+                                     "code":  "3106"
+                                 },
+                                 {
+                                     "label":  "linked HIS demographics reject self-service overwrite",
+                                     "status":  403,
+                                     "code":  "3106"
+                                 },
+                                 {
+                                     "label":  "patient can read own stored HIS snapshot",
+                                     "status":  200,
+                                     "code":  "1000"
+                                 },
+                                 {
+                                     "label":  "Synthetic Unassigned Doctor: create QA patient",
+                                     "status":  201,
+                                     "code":  "1001"
+                                 },
+                                 {
+                                     "label":  "Synthetic Unassigned Doctor: login",
+                                     "status":  200,
+                                     "code":  "1000"
+                                 },
+                                 {
+                                     "label":  "Synthetic Unassigned Doctor: load Person from JWT account",
+                                     "status":  200,
+                                     "code":  "1000"
+                                 },
+                                 {
+                                     "label":  "doctor login",
+                                     "status":  200,
+                                     "code":  "1000"
+                                 },
+                                 {
+                                     "label":  "unassigned doctor denied",
+                                     "status":  403,
+                                     "code":  "3106"
+                                 },
+                                 {
+                                     "label":  "assigned doctor can read stored snapshot",
+                                     "status":  200,
+                                     "code":  "1000"
+                                 },
+                                 {
+                                     "label":  "reload denied changes: linked data retained",
+                                     "status":  200,
+                                     "code":  "1000"
+                                 }
+                             ],
+                   "Count":  27
+               },
+    "mode":  "Spring Boot + PostgreSQL and a synthetic HIS-linked record",
+    "feature":  "F03"
+}

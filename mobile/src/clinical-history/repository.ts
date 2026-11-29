@@ -411,7 +411,7 @@ export class ClinicalHistoryRepository {
     signal: AbortSignal,
   ): Promise<PreviousEpisodes> {
     if (!canEditClinicalHistory(scope.role)) throw new ClinicalHistoryError('forbidden');
-    const payload = buildPreviousEpisodesBody(recordId, input, scope.source === 'mock');
+    const payload = buildPreviousEpisodesBody(recordId, input, true);
     const reply = await this.source.upsertPreviousEpisodes(access, scope, payload, signal);
     const { body } = envelope(reply, true);
     return readPreviousEpisodes(body.data, false);

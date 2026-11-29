@@ -23,13 +23,13 @@ type FeedbackProps = { children: ReactNode; error?: boolean };
 const titles = {
   forgot: 'Quên mật khẩu',
   reset: 'Đặt lại mật khẩu',
-  signup: 'Đăng ký bệnh nhân · QA',
   change: 'Đổi mật khẩu',
 };
 const genderLabels: Record<Gender, string> = { male: 'Nam', female: 'Nữ', other: 'Khác' };
 
 export function recoveryNotice(notice: NonNullable<Snapshot['notice']>) {
-  if (typeof notice === 'object') return `Đã tạo tài khoản bệnh nhân QA #${notice.signupId}. Bạn có thể đăng nhập.`;
+  if (typeof notice === 'object') return `Đã tạo tài khoản bệnh nhân. Hãy đăng nhập bằng số ${notice.signupPhone}.`;
+  if (notice === 'signupUnconfirmed') return 'Khi có mạng, hãy đăng nhập để kiểm tra tài khoản vừa đăng ký.';
   if (notice === 'reset') return 'Đã đặt lại mật khẩu. Hãy đăng nhập bằng mật khẩu mới.';
   if (notice === 'change') return 'Đã đổi mật khẩu. Hãy đăng nhập lại bằng mật khẩu mới.';
   return 'Chưa xác nhận kết quả. Khi có mạng, hãy đăng nhập để kiểm tra mật khẩu.';
@@ -46,7 +46,7 @@ export function RecoveryScreen({ flow, state, online, Action, Feedback }: {
   const screen = state.screen;
   return (
     <>
-      <Text accessibilityRole="header" style={styles.title}>{titles[screen]}</Text>
+      <Text accessibilityRole="header" style={styles.title}>{screen === 'signup' ? flow.signupTitle : titles[screen]}</Text>
       <View style={styles.card}>
         {!online && <Feedback>{messages.offline}</Feedback>}
         {state.feedback && <Feedback error>{state.feedback}</Feedback>}
@@ -78,6 +78,7 @@ function RecoveryForm({ flow, state, screen, online, Action, Feedback }: {
     <View style={styles.field}>
       <Text style={styles.label}>{label}</Text>
       <TextInput
+        testID={`${screen}-${name}`}
         accessibilityLabel={label} editable={!busy} autoCapitalize="none"
         autoCorrect={false} autoComplete="off" importantForAutofill="no"
         value={value(name)} onChangeText={(text) => setValues((previous) => ({ ...previous, [name]: text }))}
@@ -114,7 +115,7 @@ function RecoveryForm({ flow, state, screen, online, Action, Feedback }: {
           <Action key={option} label={genderLabels[option]} secondary={gender !== option} disabled={busy}
             onPress={() => setGender(gender === option ? undefined : option)} />
         ))}
-        <Action label="Tạo tài khoản QA" disabled={disabled} pending={state.pending === 'signup'}
+        <Action label="Tạo tài khoản" disabled={disabled} pending={state.pending === 'signup'}
           onPress={() => void flow.signup({
             name: value('name'), phone: value('phone'), password: value('password'), year: value('year'), gender,
           })} />

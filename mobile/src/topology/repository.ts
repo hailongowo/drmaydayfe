@@ -30,6 +30,9 @@ function readEnvelope(
   if (code === '2102') throw new TopologyError('branch-dependencies', '2102', reply.status);
   if (code === '2105') throw new TopologyError('room-has-exams', '2105', reply.status);
   if (code === '2106') throw new TopologyError('branch-inactive', '2106', reply.status);
+  if (code === '2109') throw new TopologyError('department-duplicate', code, reply.status);
+  if (code === '2110') throw new TopologyError('department-has-rooms', code, reply.status);
+  if (code === '2111') throw new TopologyError('department-branch-mismatch', code, reply.status);
   if (reply.status === 409 || code === '2104') throw new TopologyError('room-duplicate', code ?? '2104', 409);
   if (reply.status === 404 || code === '2006' || code === '2101' || code === '2103') {
     throw new TopologyError('not-found', code ?? '2006', 404);
@@ -167,7 +170,11 @@ export class TopologyRepository {
     signal: AbortSignal,
   ): Promise<Room[]> {
     const reply = await this.source.listRooms(access, scope, branchId, signal);
-    return parseRoomList(readEnvelope(access, reply, [200], ['1000']));
+    const entries = parseRoomList(readEnvelope(access, reply, [200], ['1000']));
+    if (branchId && entries.some((entry) => entry.branchId !== branchId)) {
+      throw new TopologyError('data');
+    }
+    return entries;
   }
 
   async getRoomDetail(
@@ -201,7 +208,7 @@ export class TopologyRepository {
     readEnvelope(access, reply, [200], ['1000']);
   }
 
-  // Departments (5 · [MISSING] on remote)
+  // Departments
   async createDepartment(
     access: TopologyAccess,
     scope: TopologyScope,
@@ -219,7 +226,11 @@ export class TopologyRepository {
     signal: AbortSignal,
   ): Promise<Department[]> {
     const reply = await this.source.listDepartments(access, scope, branchId, signal);
-    return parseDepartmentList(readEnvelope(access, reply, [200], ['1000']));
+    const entries = parseDepartmentList(readEnvelope(access, reply, [200], ['1000']));
+    if (branchId && entries.some((entry) => entry.branchId !== branchId)) {
+      throw new TopologyError('data');
+    }
+    return entries;
   }
 
   async getDepartmentDetail(

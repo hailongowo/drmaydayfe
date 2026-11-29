@@ -19,6 +19,10 @@ export class RemoteExamFindingsSource implements ExamFindingsSource {
     this.allowLocalHttp = allowLocalHttp;
   }
 
+  lookupExam(access: ExamFindingsAccess, _scope: ExamFindingsScope, examId: string, signal: AbortSignal) {
+    return this.send(access, `/api/v1/exams/${encodeURIComponent(examId)}`, undefined, signal);
+  }
+
   upsertAcuteExamFindings(
     access: ExamFindingsAccess,
     _scope: ExamFindingsScope,
@@ -40,13 +44,13 @@ export class RemoteExamFindingsSource implements ExamFindingsSource {
   private async send(
     access: ExamFindingsAccess,
     path: string,
-    body: object,
+    body: object | undefined,
     signal: AbortSignal,
   ) {
     try {
       const url = apiOrigin(this.origin, this.allowLocalHttp) + path;
       return await access.authorize((token) => requestApi(this.fetch, url, 10_000, {
-        method: 'PUT', token, signal, body,
+        method: body ? 'PUT' : 'GET', token, signal, body,
       }), signal);
     } catch (error) {
       if (error instanceof ExamFindingsError) throw error;

@@ -1,7 +1,7 @@
 import { phonePattern } from '../auth/contracts.ts';
 import { AuthError } from '../auth/issues.ts';
 import type { AuthSession } from '../auth/session.ts';
-import { isGender, otpPattern } from './contracts.ts';
+import { isGender, otpPattern, signupPhone, utf8Length } from './contracts.ts';
 import type { Gender, NewPassword } from './contracts.ts';
 import { RecoveryError } from './repository.ts';
 import type { RecoveryIssue, RecoveryRepository } from './repository.ts';
@@ -9,7 +9,7 @@ import type { RecoveryIssue, RecoveryRepository } from './repository.ts';
 type Screen = 'forgot' | 'reset' | 'signup' | 'change';
 type Field = 'phone' | 'name' | 'year' | 'otp' | 'current' | 'password' | 'confirm';
 type FieldErrors = Partial<Record<Field, string>>;
-type Notice = 'reset' | 'change' | 'unconfirmed' | { signupId: number };
+type Notice = 'reset' | 'change' | 'unconfirmed' | 'signupUnconfirmed' | { signupPhone: string };
 type Snapshot = {
   screen?: Screen;
   phone?: string;
@@ -24,6 +24,8 @@ type Snapshot = {
 
 const checkInput = 'Kiểm tra mã xác nhận và hai lần nhập mật khẩu.';
 const unconfirmed = 'Chưa xác nhận kết quả. Khi có mạng, hãy về Đăng nhập để kiểm tra mật khẩu.';
+const signupUnconfirmed = 'Chưa xác nhận đã tạo tài khoản. Khi có mạng, hãy đăng nhập bằng số điện thoại đã đăng ký (bắt đầu bằng 0).';
+
 const feedback: Record<RecoveryIssue, string> = {
   required: 'Nhập đầy đủ thông tin bắt buộc.',
   phoneFormat: 'Số điện thoại không hợp lệ.',
@@ -99,6 +101,10 @@ export class RecoveryFlow {
     return this.repository.signupAvailable;
   }
 
+  get signupTitle() {
+    return 'Đăng ký bệnh nhân';
+  }
+
   open(screen: 'forgot' | 'signup' | 'change') {
     if (this.state.screen || (screen === 'signup' && !this.signupAvailable)) return;
     if (screen === 'change') {
@@ -117,7 +123,7 @@ export class RecoveryFlow {
   back = () => {
     if (this.request) return;
     if (this.state.unconfirmed) {
-      return this.finish('unconfirmed');
+      return this.finish(this.state.screen === 'signup' ? 'signupUnconfirmed' : 'unconfirmed');
     }
     if (this.state.screen === 'reset') {
       this.update({ screen: 'forgot', phone: this.state.phone });
@@ -170,20 +176,24 @@ export class RecoveryFlow {
     const year_of_birth = year ? Number(year) : undefined;
     const errors: FieldErrors = {};
     if (!full_name) errors.name = 'Nhập họ và tên.';
+    else if (full_name.length > 150) errors.name = 'Nhập họ và tên tối đa 150 ký tự.';
     const error = phoneError(phone);
     if (error) errors.phone = error;
     if (!fields.password.trim() || fields.password.length < 6) errors.password = 'Nhập mật khẩu ít nhất 6 ký tự.';
+    else if (utf8Length(fields.password) > 72) {
+      errors.password = 'Mật khẩu vượt quá độ dài cho phép.';
+    }
     if (year_of_birth !== undefined && (!/^[0-9]{4}$/.test(year) ||
         year_of_birth < 1 || year_of_birth > new Date(this.now()).getFullYear())) {
       errors.year = 'Nhập năm sinh hợp lệ.';
     }
     await this.run('signup', errors, async (signal) => {
-      const { user_id } = await this.repository.signup({
-        full_name, phone, password: fields.password,
+      const receipt = await this.repository.signup({
+        full_name, phone: signupPhone(phone), password: fields.password,
         ...(year_of_birth !== undefined ? { year_of_birth } : {}),
         ...(isGender(fields.gender) ? { gender: fields.gender } : {}),
       }, signal);
-      return () => this.finish({ signupId: user_id });
+      return () => this.finish({ signupPhone: receipt.phone });
     });
   }
 
@@ -246,7 +256,7 @@ export class RecoveryFlow {
   private uncertain(requestedPhone?: string, prefix?: string) {
     const message = requestedPhone
       ? 'Chưa xác nhận SMS đã gửi. Kiểm tra tin nhắn hoặc chủ động yêu cầu mã mới khi có mạng.'
-      : unconfirmed;
+      : this.state.screen === 'signup' ? signupUnconfirmed : unconfirmed;
     this.update({
       ...this.state,
       ...(requestedPhone ? { screen: 'reset', phone: requestedPhone, qaCode: this.qaCode?.(requestedPhone) } : {}),

@@ -84,14 +84,12 @@ export type EditBranchWireBody = {
 export type CreateRoomWireBody = {
   branch_id: string;
   name: string;
-  /** Mock-only optional department link; stripped on RemoteTopologySource. */
   department_id?: string;
 };
 
 export type EditRoomWireBody = {
   branch_id?: string;
   name?: string;
-  /** Mock-only optional department link; stripped on RemoteTopologySource. */
   department_id?: string;
 };
 
@@ -107,6 +105,9 @@ export type TopologyIssue =
   | 'branch-dependencies'
   | 'branch-inactive'
   | 'room-has-exams'
+  | 'department-duplicate'
+  | 'department-has-rooms'
+  | 'department-branch-mismatch'
   | 'room-duplicate'
   | 'not-found'
   | 'forbidden'
@@ -118,7 +119,6 @@ export type TopologyIssue =
   | 'timeout'
   | 'server'
   | 'data'
-  | 'unsupported'
   | 'storage'
   | 'scope';
 
@@ -392,6 +392,12 @@ export function topologyErrorMessage(issue: TopologyIssue, code?: string): strin
       return 'Chi nhánh đang ngừng hoạt động, không thể gắn phòng khám (2106).';
     case 'room-has-exams':
       return 'Phòng khám đã có phiên khám, không thể xóa hoặc đổi chi nhánh (2105).';
+    case 'department-duplicate':
+      return 'Tên khoa đã tồn tại trong chi nhánh này (2109).';
+    case 'department-has-rooms':
+      return 'Khoa vẫn còn phòng khám (2110).';
+    case 'department-branch-mismatch':
+      return 'Khoa không thuộc chi nhánh đã chọn (2111).';
     case 'room-duplicate':
       return 'Tên phòng khám đã tồn tại trong chi nhánh này (2104).';
     case 'not-found':
@@ -413,8 +419,6 @@ export function topologyErrorMessage(issue: TopologyIssue, code?: string): strin
       return 'Mất phản hồi sau khi gửi. Nhấn "Kiểm tra lại" để đối soát bằng GET trước khi thử lại.';
     case 'timeout':
       return 'Hết thời gian chờ phản hồi từ máy chủ.';
-    case 'unsupported':
-      return 'Danh mục khoa chưa được hỗ trợ trên máy chủ hiện tại (chỉ khả dụng ở bản QA/mock).';
     case 'data':
       return 'Dữ liệu trả về không đúng định dạng. Đang giữ bản đã xác nhận.';
     case 'storage':

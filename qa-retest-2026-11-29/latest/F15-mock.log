@@ -1,0 +1,26 @@
+maestro --device emulator-5554 test .maestro/daily-scores.yaml
+Running on Pixel_8
+ > Flow F15 · daily-scores
+Launch app "com.drmayday.mobile" with clear state... COMPLETED
+Assert that "Quên mật khẩu" is visible... COMPLETED
+Run flows/sign-in.yaml...
+  Tap on "Số điện thoại", focused... COMPLETED
+  Input text ${QA_PHONE}... COMPLETED
+  Tap on "Mật khẩu", Below "Số điện thoại"... COMPLETED
+  Input text ${QA_PASSWORD}... COMPLETED
+  Tap on "Đăng nhập", Below "Mật khẩu"... COMPLETED
+  Assert that "${QA_ROLE}" is visible... COMPLETED
+Run flows/sign-in.yaml... COMPLETED
+Run flow when "Nhật ký điểm · QA" is not visible...
+Run flow when "Nhật ký điểm · QA" is not visible... SKIPPED
+Tap on "Nhật ký điểm · QA"... COMPLETED
+Assert that "Bắt đầu chu kỳ 7 ngày" is visible... COMPLETED
+Run flow when "Bắt đầu chu kỳ 7 ngày" is not visible...
+Run flow when "Bắt đầu chu kỳ 7 ngày" is not visible... SKIPPED
+Tap on "Bắt đầu chu kỳ 7 ngày"... COMPLETED
+Assert that "Chu kỳ.*" is visible... COMPLETED
+Run flow when "Ghi UAS hôm nay" is not visible...
+  Scrolling DOWN until "Ghi UAS hôm nay" is visible with speed 40, visibility percentage 100%, timeout 10000 ms, with centering disabled... COMPLETED
+Run flow when "Ghi UAS hôm nay" is not visible... COMPLETED
+Tap on "Ghi UAS hôm nay"... COMPLETED
+Assert that ".*(ngứa|sẩn phù).*" is visible... COMPLETED

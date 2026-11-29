@@ -4,6 +4,7 @@ import { MockDataSource, mockAccounts, mockPassword } from '../src/auth/mock.ts'
 import { AuthRepository } from '../src/auth/repository.ts';
 import { AuthSession } from '../src/auth/session.ts';
 import { mockScreening } from '../src/triage/mock.ts';
+import { remoteScreening } from '../src/triage/remote.ts';
 import { prefillIdentity } from '../src/triage/profile.ts';
 import { redFlags } from '../src/triage/questions.ts';
 import { incompleteFlags, ScreeningRepository } from '../src/triage/repository.ts';
@@ -16,7 +17,7 @@ const noFlags = Object.fromEntries(redFlags.map(([key]) => [key, false]));
 const signedIn = (account = patient, online = true) => ({ phase: 'private', route: 'home', account, online });
 const guest = (online = true) => ({ phase: 'public', pending: false, online });
 
-function harness(snapshot = guest(), source = mockScreening(undefined, immediate)) {
+function harness(snapshot = guest(), source = mockScreening(undefined, immediate), mode = 'mock') {
   let current = snapshot;
   let listener;
   const set = (next) => { current = next; listener(); };
@@ -25,7 +26,7 @@ function harness(snapshot = guest(), source = mockScreening(undefined, immediate
     subscribe: (callback) => { listener = callback; },
     check: () => current.phase === 'private',
   };
-  const flow = new TriageFlow(session, new ScreeningRepository(source), () => applicationSession);
+  const flow = new TriageFlow(session, new ScreeningRepository(source), () => applicationSession, mode);
   return { flow, set };
 }
 
@@ -35,12 +36,50 @@ function screenNegative(flow) {
   flow.continueScreening();
 }
 
-test('F04 requires explicit opt-in and mock Auth', () => {
+test('F04 uses remote by default and keeps explicit mock opt-in', () => {
   for (const source of ['mock', 'remote', 'invalid']) {
     for (const config of [undefined, '0', 'true', '1']) {
-      assert.equal(triageEnabled(source, config), source === 'mock' && config === '1');
+      assert.equal(triageEnabled(source, config), source === 'remote' || (source === 'mock' && config === '1'));
     }
   }
+});
+
+test('remote screening is anonymous and retries an ambiguous response with the same ID', async () => {
+  const sent = [];
+  const source = remoteScreening('https://qa.example.test', async (url, options) => {
+    assert.equal(url, 'https://qa.example.test/api/v1/screenings/red-flags');
+    assert.equal(options.method, 'POST');
+    assert.equal(options.headers.Authorization, undefined);
+    sent.push(JSON.parse(options.body));
+    if (sent.length === 1) throw new Error('Connection closed');
+    return {
+      status: 201,
+      json: async () => ({ code: '1001', message: 'OK', data: { ma_luot_sang_loc: 7, co_nguy_co_phan_ve: false } }),
+    };
+  });
+  const { flow } = harness(guest(), source, 'remote');
+  flow.start();
+  flow.confirmNone();
+  await flow.submitScreening();
+  assert.equal(flow.getSnapshot().step, 'flags');
+  assert.equal(flow.getSnapshot().receipt, 'unknown');
+  await flow.submitScreening();
+  assert.equal(flow.getSnapshot().step, 'login');
+  assert.deepEqual(sent, Array(2).fill({
+    ...noFlags, ma_phien_ung_dung: applicationSession, phien_ban_bo_cau_hoi: 'APP_GD1_V1',
+  }));
+});
+
+test('remote warning and negative continuation remain available offline', () => {
+  const { flow } = harness(guest(false), () => assert.fail('No network request expected'), 'remote');
+  for (const [flag] of redFlags) {
+    flow.start();
+    flow.selectFlag(flag);
+    assert.equal(flow.getSnapshot().step, 'warning');
+    flow.close();
+  }
+  screenNegative(flow);
+  assert.equal(flow.getSnapshot().step, 'login');
 });
 
 for (const [flag] of redFlags) {
@@ -60,7 +99,7 @@ test('incomplete flags block navigation and the QA fixture; all negative works o
   const { flow } = harness(guest(false), () => assert.fail('No request expected'));
   flow.start();
   flow.continueScreening();
-  await flow.runFixture();
+  await flow.submitScreening();
   assert.equal(flow.getSnapshot().error, incompleteFlags);
   flow.confirmNone();
   assert.deepEqual(flow.getSnapshot().flags, noFlags);
@@ -166,8 +205,8 @@ test('QA POST maps only anonymous fields and collapses duplicate taps', async ()
   flow.start();
   flow.confirmNone();
   assert.equal(count, 0);
-  const result = flow.runFixture();
-  await flow.runFixture();
+  const result = flow.submitScreening();
+  await flow.submitScreening();
   set(guest());
   assert.equal(count, 1);
   assert.equal(flow.getSnapshot().receipt, 'pending');
@@ -185,7 +224,7 @@ test('QA fixture on the red screen represents the trigger and leaves the local s
   const { flow } = harness();
   flow.start();
   flow.selectFlag(flag);
-  await flow.runFixture();
+  await flow.submitScreening();
   assert.equal(flow.getSnapshot().step, 'warning');
   assert.equal(flow.getSnapshot().receipt, 'accepted');
 });
@@ -207,7 +246,7 @@ for (const [scenario, status, code] of [
     const { flow } = harness(guest(), mockScreening(scenario, immediate));
     flow.start();
     flow.confirmNone();
-    await flow.runFixture();
+    await flow.submitScreening();
     const { step, flags, receipt } = flow.getSnapshot();
     assert.equal(step, 'flags');
     assert.deepEqual(flags, noFlags);
@@ -228,10 +267,10 @@ for (const [scenario, expected, retryable] of [
     const { flow } = harness(guest(), (...args) => { attempts++; return mock(...args); });
     flow.start();
     flow.confirmNone();
-    await flow.runFixture();
+    await flow.submitScreening();
     const { receipt } = flow.getSnapshot();
     assert.equal(typeof receipt === 'string' ? receipt : receipt.kind, expected);
-    await flow.runFixture();
+    await flow.submitScreening();
     assert.equal(attempts, retryable ? 2 : 1);
     assert.deepEqual(flow.getSnapshot().flags, noFlags);
   });
@@ -244,7 +283,7 @@ test('losing network aborts a pending request and ignores its late result', asyn
   const { flow, set } = harness(guest(), (_, currentSignal) => { signal = currentSignal; return reply; });
   flow.start();
   flow.confirmNone();
-  const result = flow.runFixture();
+  const result = flow.submitScreening();
   set(guest(false));
   assert.equal(signal.aborted, true);
   assert.equal(flow.getSnapshot().receipt, 'unknown');

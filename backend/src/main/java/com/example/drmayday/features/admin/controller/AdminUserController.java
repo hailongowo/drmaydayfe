@@ -1,5 +1,7 @@
 package com.example.drmayday.features.admin.controller;
 
+import com.example.drmayday.features.admin.dto.AssignUserRequest;
+import com.example.drmayday.features.admin.dto.StaffAssignmentResponse;
 import com.example.drmayday.features.admin.dto.CreatePatientRequest;
 import com.example.drmayday.features.admin.dto.CreatePersonRequest;
 import com.example.drmayday.features.admin.dto.CreateStaffRequest;
@@ -19,6 +21,8 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
+
+import java.util.Map;
 
 /**
  * Admin controller for user management (Administration).
@@ -122,5 +126,18 @@ public class AdminUserController {
             @RequestBody EditUserRequest req) {
         UserResponse response = adminUserService.editUser(id, req);
         return ResponseEntity.ok(BaseResponse.success(response));
+    }
+
+    @DeleteMapping("/users/{id}")
+    @PreAuthorize("hasRole('ADMIN')")
+    public BaseResponse<Map<String, Object>> deleteUser(@PathVariable String id) {
+        adminUserService.deleteUser(id);
+        return BaseResponse.ok(Map.of());
+    }
+
+    @PostMapping("/users/assign")
+    @PreAuthorize("hasRole('ADMIN')")
+    public BaseResponse<StaffAssignmentResponse> assignUser(@Valid @RequestBody AssignUserRequest request) {
+        return BaseResponse.ok(adminUserService.assignUser(request));
     }
 }

@@ -10,7 +10,8 @@ export class NotificationCache {
   private queue = Promise.resolve();
   private readonly storage: ProfileStorage;
 
-  constructor(storage: ProfileStorage) {
+  constructor(storage: ProfileStorage, private readonly source: 'mock' | 'remote' = 'mock',
+    private readonly environment = 'qa') {
     this.storage = storage;
   }
 
@@ -40,7 +41,7 @@ export class NotificationCache {
   }
 
   private aad(scope: Scope) {
-    return JSON.stringify(['notifications', 1, 'qa', 'mock', scope.accountId, scope.role, scope.installation, scope.device]);
+    return JSON.stringify(['notifications', 1, this.environment, this.source, scope.accountId, scope.role, scope.installation, scope.device]);
   }
 
   private enqueue<T>(work: () => Promise<T>) {

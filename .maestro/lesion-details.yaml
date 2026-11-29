@@ -1,0 +1,54 @@
+# Requires the dedicated DrMayDay QA APK with mock feature flags. Resets fixture state at start.
+appId: com.drmayday.mobile
+name: "F13 · lesion-details"
+---
+- launchApp:
+    clearState: true
+- extendedWaitUntil:
+    visible:
+      text: "Quên mật khẩu"
+    timeout: 15000
+- runFlow:
+    file: "flows/sign-in.yaml"
+    env:
+      QA_PHONE: "0900000042"
+      QA_PASSWORD: "Demo-only-41"
+      QA_ROLE: "Bác sĩ"
+- runFlow:
+    when:
+      notVisible:
+        text: "Chi tiết tổn thương"
+    commands:
+      - scrollUntilVisible:
+          element:
+            text: "Chi tiết tổn thương"
+          direction: "DOWN"
+          timeout: 10000
+- tapOn:
+    text: "Chi tiết tổn thương"
+- extendedWaitUntil:
+    visible:
+      text: "Phiên #83 \\(CAP\\)"
+    timeout: 12000
+- tapOn:
+    text: "Phiên #83 \\(CAP\\)"
+- extendedWaitUntil:
+    visible:
+      text: ".*CAP.*"
+    timeout: 12000
+- runFlow:
+    when:
+      notVisible:
+        text: "\\+ Thêm dòng"
+    commands:
+      - scrollUntilVisible:
+          element:
+            text: "\\+ Thêm dòng"
+          direction: "DOWN"
+          timeout: 10000
+- tapOn:
+    text: "\\+ Thêm dòng"
+- extendedWaitUntil:
+    visible:
+      text: "Vị trí tổn thương \\(bắt buộc\\)"
+    timeout: 12000

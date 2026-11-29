@@ -1,0 +1,24 @@
+maestro --device emulator-5554 test .maestro/lesion-details.yaml
+Running on Pixel_8
+ > Flow F13 · lesion-details
+Launch app "com.drmayday.mobile" with clear state... COMPLETED
+Assert that "Quên mật khẩu" is visible... COMPLETED
+Run flows/sign-in.yaml...
+  Tap on "Số điện thoại", focused... COMPLETED
+  Input text ${QA_PHONE}... COMPLETED
+  Tap on "Mật khẩu", Below "Số điện thoại"... COMPLETED
+  Input text ${QA_PASSWORD}... COMPLETED
+  Tap on "Đăng nhập", Below "Mật khẩu"... COMPLETED
+  Assert that "${QA_ROLE}" is visible... COMPLETED
+Run flows/sign-in.yaml... COMPLETED
+Run flow when "Chi tiết tổn thương · QA" is not visible...
+Run flow when "Chi tiết tổn thương · QA" is not visible... SKIPPED
+Tap on "Chi tiết tổn thương · QA"... COMPLETED
+Assert that "Phiên #83 \(CAP\)" is visible... COMPLETED
+Tap on "Phiên #83 \(CAP\)"... COMPLETED
+Assert that ".*CAP.*" is visible... COMPLETED
+Run flow when "\+ Thêm dòng" is not visible...
+  Scrolling DOWN until "\+ Thêm dòng" is visible with speed 40, visibility percentage 100%, timeout 10000 ms, with centering disabled... COMPLETED
+Run flow when "\+ Thêm dòng" is not visible... COMPLETED
+Tap on "\+ Thêm dòng"... COMPLETED
+Assert that "Vị trí tổn thương \(bắt buộc\)" is visible... COMPLETED

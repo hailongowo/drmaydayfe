@@ -1,0 +1,116 @@
+﻿[
+  {
+    "label": "anonymous negative screening",
+    "status": 201,
+    "code": "1001"
+  },
+  {
+    "label": "co_kho_tho_kho_khe_nghen_hong",
+    "status": 201,
+    "code": "1001"
+  },
+  {
+    "label": "co_chong_mat_tuc_nguc_sap_ngat",
+    "status": 201,
+    "code": "1001"
+  },
+  {
+    "label": "co_sung_moi_luoi_co_hong",
+    "status": 201,
+    "code": "1001"
+  },
+  {
+    "label": "co_dau_bung_non_lien_tuc",
+    "status": 201,
+    "code": "1001"
+  },
+  {
+    "label": "missing flag",
+    "status": 400,
+    "code": "2003"
+  },
+  {
+    "label": "null flag",
+    "status": 400,
+    "code": "2003"
+  },
+  {
+    "label": "string flag",
+    "status": 400,
+    "code": "2003"
+  },
+  {
+    "label": "numeric flag",
+    "status": 400,
+    "code": "2003"
+  },
+  {
+    "label": "unknown version",
+    "status": 400,
+    "code": "2003"
+  },
+  {
+    "label": "missing anonymous ID",
+    "status": 400,
+    "code": "2003"
+  },
+  {
+    "label": "malformed anonymous ID",
+    "status": 400,
+    "code": "2003"
+  },
+  {
+    "label": "same ID rejects different flags",
+    "status": 400,
+    "code": "2003"
+  },
+  {
+    "label": "same ID preserves original receipt",
+    "status": 201,
+    "code": "1001"
+  },
+  {
+    "label": "parallel submit 5",
+    "status": 201,
+    "code": "1001"
+  },
+  {
+    "label": "parallel submit 2",
+    "status": 201,
+    "code": "1001"
+  },
+  {
+    "label": "parallel submit 4",
+    "status": 201,
+    "code": "1001"
+  },
+  {
+    "label": "parallel submit 1",
+    "status": 201,
+    "code": "1001"
+  },
+  {
+    "label": "parallel submit 3",
+    "status": 201,
+    "code": "1001"
+  },
+  {
+    "label": "one anonymous PostgreSQL row and no fabricated call confirmation",
+    "result": "pass"
+  },
+  {
+    "label": "no public GET",
+    "status": 401,
+    "code": "3003"
+  },
+  {
+    "label": "private profile remains protected",
+    "status": 401,
+    "code": "3003"
+  },
+  {
+    "label": "create synthetic patient for Pixel_8",
+    "status": 201,
+    "code": "1001"
+  }
+]

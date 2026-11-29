@@ -1,0 +1,22 @@
+appId: com.drmayday.mobile
+---
+- runFlow:
+    when:
+      notVisible:
+        text: "Hồ sơ"
+    commands:
+      - scrollUntilVisible:
+          element:
+            text: "Hồ sơ"
+          direction: DOWN
+          timeout: 10000
+- tapOn: "Hồ sơ"
+- extendedWaitUntil:
+    visible: "Hành chính"
+    timeout: 12000
+- tapOn: "Hành chính"
+- tapOn: "Bệnh nhân"
+- extendedWaitUntil:
+    visible:
+      text: ".*Tải lúc .*"
+    timeout: 15000

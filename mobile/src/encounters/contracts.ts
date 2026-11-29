@@ -1,5 +1,6 @@
 import type { Reply } from '../auth/contracts.ts';
 import type { SessionAccess } from '../auth/session.ts';
+import type { ProfileAccess } from '../profile/contracts.ts';
 
 export const recordTypes = ['CAP', 'MAN'] as const;
 export type RecordType = typeof recordTypes[number];
@@ -36,13 +37,13 @@ export const responseOptions = [
 ] as const;
 export type ResponseOption = typeof responseOptions[number];
 
-export type EncountersSourceMode = 'mock';
+export type EncountersSourceMode = 'mock' | 'remote';
 
 export const freshness = 5 * 60 * 1000;
 export const retention = 24 * 60 * 60 * 1000;
 
 export function encountersEnabled(authSource: 'mock' | 'remote', flag?: string): boolean {
-  return authSource === 'mock' && flag === '1';
+  return authSource === 'remote' || (authSource === 'mock' && flag === '1');
 }
 
 export const canViewEncounters = (role: string) =>
@@ -206,9 +207,10 @@ export type EncountersScope = {
   role: string;
   environment: string;
   source: EncountersSourceMode;
+  authorize?: ProfileAccess['authorize'];
 };
 
-export type EncountersAccess = SessionAccess;
+export type EncountersAccess = SessionAccess & Partial<Pick<ProfileAccess, 'authorize'>>;
 
 export interface EncountersSource {
   createExam(scope: EncountersScope, body: CreateExamWireBody, signal: AbortSignal): Promise<Reply>;

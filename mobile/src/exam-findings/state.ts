@@ -41,7 +41,7 @@ const initial = (source: ExamFindingsSourceMode): ExamFindingsSnapshot => ({
   source,
   role: '',
   online: true,
-  examId: '83',
+  examId: source === 'mock' ? '83' : '',
   subtype: source === 'remote' ? 'CAP' : undefined,
   emptyConfirmed: false,
   cached: false,

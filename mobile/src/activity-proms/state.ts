@@ -53,11 +53,17 @@ export class ActivityFeature {
   private readonly repo: ActivityRepository;
   private readonly cache: ActivityCache;
   private readonly runtime: string;
+  private readonly environment: string;
+  private readonly source: 'mock' | 'remote';
 
-  constructor(repo: ActivityRepository, cache: ActivityCache, runtime: string) {
+  constructor(repo: ActivityRepository, cache: ActivityCache, runtime: string,
+    source: 'mock' | 'remote' = 'mock', environment = 'qa',
+  ) {
     this.repo = repo;
     this.cache = cache;
     this.runtime = runtime;
+    this.source = source;
+    this.environment = environment;
   }
 
   getSnapshot = () => this.state;
@@ -70,7 +76,7 @@ export class ActivityFeature {
     this.stop();
     const now = access.now();
     if (now === undefined || !canRead(access.owner.role)) return;
-    const scope = JSON.stringify(['activity-proms', 1, 'qa', 'mock', access.owner.accountId, access.owner.role]);
+    const scope = JSON.stringify(['activity-proms', 1, this.environment, this.source, access.owner.accountId, access.owner.role]);
     const active: Active = { access, key, scope, data: {}, ready: Promise.resolve() };
     this.active = active;
     active.ready = this.cache.load(key, scope, now).then((data) => { active.data = data; }).catch(() => undefined);

@@ -1,3 +1,5 @@
+import type { DevicePushToken } from 'expo-notifications';
+import type { ProfileAccess } from '../profile/contracts.ts';
 import type { SessionAccess } from '../auth/session.ts';
 import { AuthError, issueFrom } from '../auth/issues.ts';
 import type { Issue } from '../auth/issues.ts';
@@ -7,15 +9,18 @@ import type { Inbox, NotificationCache } from './cache.ts';
 import { matchesPush, resolveDestination } from './destination.ts';
 import type { NotificationRepository } from './repository.ts';
 
+type NativeAccess = SessionAccess & Partial<Pick<ProfileAccess, 'authorize'>>;
+type NativePush = { permission(request?: boolean): Promise<Permission>; token(deviceToken?: DevicePushToken): Promise<string> };
 type Permission = 'undecided' | 'granted' | 'denied';
 type Run = {
-  access: SessionAccess;
+  access: NativeAccess;
   key: string;
   abort: AbortController;
   scope?: Scope;
   tokenVersion: number;
   banners: Set<string>;
   queuedPushes: Map<string, Push>;
+  rotatedToken?: DevicePushToken;
   refreshOnIdle?: boolean;
   reconcile?: () => Promise<boolean>;
 };
@@ -55,17 +60,20 @@ export class NotificationFeature {
   private readonly cache: NotificationCache;
   private readonly installation: () => Promise<string>;
   private readonly device: Device;
+  private readonly native?: NativePush;
 
   constructor(
     repo: NotificationRepository,
     cache: NotificationCache,
     installation: () => Promise<string>,
     device: Device,
+    native?: NativePush,
   ) {
     this.repo = repo;
     this.cache = cache;
     this.installation = installation;
     this.device = device;
+    this.native = native;
   }
 
   getSnapshot = () => this.state;
@@ -88,7 +96,7 @@ export class NotificationFeature {
     return this.now(run) !== undefined;
   }
 
-  async activate(access: SessionAccess, key: string, online: boolean) {
+  async activate(access: NativeAccess, key: string, online: boolean) {
     this.stop();
     const run: Run = { access, key, abort: new AbortController(), tokenVersion: 0,
       banners: new Set(), queuedPushes: new Map() };
@@ -98,15 +106,24 @@ export class NotificationFeature {
       const installation = await this.installation();
       const now = this.now(run);
       if (now === undefined) return;
-      run.scope = { ...access.owner, installation, device: this.device };
+      run.scope = { ...access.owner, installation, device: this.device, authorize: access.authorize };
       const inbox = await this.cache.load(key, run.scope, now);
       if (this.active(run)) this.update({ inbox });
+      if (this.native) {
+        const permission = await this.native.permission().catch(() => 'undecided' as const);
+        if (this.active(run)) this.update({ permission });
+      }
     } catch {
       if (this.active(run)) this.update({ issue: 'storage' });
     } finally {
       if (this.active(run)) this.update({ loading: false });
     }
     if (this.active(run) && this.state.online) await this.refresh();
+  }
+
+  detach(token: string) {
+    const installation = this.run?.scope?.installation;
+    return installation ? this.repo.detach(installation, token) : Promise.resolve();
   }
 
   stop() {
@@ -154,6 +171,10 @@ export class NotificationFeature {
         if (run.refreshOnIdle) {
           run.refreshOnIdle = false;
           void this.refresh();
+        } else if (this.state.online && run.rotatedToken && !run.reconcile) {
+          const token = run.rotatedToken;
+          run.rotatedToken = undefined;
+          if (this.state.binding) void this.register(false, token);
         } else if (this.state.online) {
           const push = run.queuedPushes.values().next().value;
           if (push) {
@@ -211,6 +232,10 @@ export class NotificationFeature {
       const preferences = await this.repo.getPreferences(scope, signal);
       if (this.active(run)) this.update({ preferences,
         ...(!preferences.push_enabled ? { banner: undefined } : {}) });
+      if (this.native && this.active(run)) {
+        const binding = await this.repo.inspectBinding(scope, signal);
+        if (this.active(run)) this.update({ binding: binding && { id: binding.id } });
+      }
     });
   }
 
@@ -260,8 +285,13 @@ export class NotificationFeature {
     return push && push === input ? this.open(push.notification_id, push) : Promise.resolve();
   }
 
-  private open(id: string, push?: Push) {
-    if (push && (!this.canReceive() || !this.state.online)) return Promise.resolve();
+  openNativePush(input: unknown) {
+    const push = readPush(input);
+    return this.native && push ? this.open(push.notification_id, push, true) : Promise.resolve();
+  }
+
+  private open(id: string, push?: Push, nativeResponse = false) {
+    if (push && (!this.state.online || !nativeResponse && !this.canReceive())) return Promise.resolve();
     if (!push && !this.state.online && this.run && this.active(this.run)) {
       this.tick();
       this.update({ opened: this.state.inbox?.rows.find((row) => row.id === id), destination: undefined });
@@ -282,7 +312,7 @@ export class NotificationFeature {
         if (!row) await this.removeLocal(context, id);
         return;
       }
-      this.update({ banner: undefined, opened: row, destination: resolveDestination(scope, row) });
+      this.update({ banner: undefined, opened: row, destination: resolveDestination(scope, row, Boolean(this.native)) });
       const apply = async (item: Notice) => {
         const inbox = this.state.inbox;
         if (inbox) await this.publish(context, { ...inbox, rows: merge(inbox.rows, [item]) }, { opened: item });
@@ -357,18 +387,49 @@ export class NotificationFeature {
     }, true);
   }
 
+  nativeTokenRotated(token: DevicePushToken) {
+    const run = this.run;
+    if (!this.native || !run || !this.active(run) || !this.state.binding) return;
+    if (this.state.pending || this.state.loading || !this.state.online || run.reconcile) {
+      run.rotatedToken = token;
+      return;
+    }
+    void this.register(false, token);
+  }
+
+  async refreshDevicePermission() {
+    const run = this.run;
+    if (!this.native || !run || !this.active(run)) return;
+    const permission = await this.native.permission().catch(() => undefined);
+    if (permission && this.active(run)) this.update({ permission,
+      ...(permission !== 'granted' ? { banner: undefined } : {}) });
+  }
+
+  async requestNativePermission() {
+    const run = this.run;
+    if (!this.native || !run || !this.active(run)) return;
+    try {
+      const permission = await this.native.permission(true);
+      if (this.active(run)) await this.setPermission(permission);
+    } catch {
+      if (this.active(run)) this.update({ issue: 'device' });
+    }
+  }
+
   setPermission(permission: Permission) {
     if (!this.run || !this.active(this.run) || this.state.pending || this.state.loading) return;
     this.update({ permission, ...(permission !== 'granted' ? { banner: undefined } : {}) });
     if (permission === 'granted') return this.register();
   }
 
-  register(rotate = false) {
+  register(rotate = false, deviceToken?: DevicePushToken) {
     return this.perform(async ({ run, scope, signal }) => {
       if (this.state.permission !== 'granted' || !this.state.preferences?.push_enabled) return;
-      // Synthetic token, separate from JWT. It stays in memory.
       const version = run.tokenVersion + Number(rotate);
-      const token = 'qa-' + scope.installation + '-' + version;
+      const token = this.native ? await this.native.token(deviceToken).catch(() => {
+        throw new AuthError('validation', 400, '9101');
+      }) : 'qa-' + scope.installation + '-' + version;
+      if (!this.active(run)) return;
       const apply = (binding: Binding) => {
         if (!this.active(run)) return;
         run.tokenVersion = version;

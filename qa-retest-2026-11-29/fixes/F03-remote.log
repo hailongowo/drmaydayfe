@@ -1,0 +1,86 @@
+maestro --device emulator-5554 test .maestro/profile-remote.yaml
+Running on Pixel_8
+ > Flow F03 · remote profile, BHYT and offline cache
+Launch app "com.drmayday.mobile" with clear state... COMPLETED
+Scrolling DOWN until "Đăng ký bệnh nhân" is visible with speed 40, visibility percentage 100%, timeout 20000 ms, with centering disabled... COMPLETED
+Tap on "Đăng ký bệnh nhân"... COMPLETED
+Tap on id: signup-name... COMPLETED
+Input text Synthetic F03... COMPLETED
+Tap on id: signup-phone... COMPLETED
+Input text ${PHONE}... COMPLETED
+Tap on id: signup-password... COMPLETED
+Input text ${PASSWORD}... COMPLETED
+Hide Keyboard... COMPLETED
+Scrolling DOWN until id: signup-year is visible with speed 40, visibility percentage 100%, timeout 20000 ms, with centering disabled... COMPLETED
+Tap on id: signup-year... COMPLETED
+Input text 1989... COMPLETED
+Assert that "1989", id: signup-year is visible... COMPLETED
+Hide Keyboard... COMPLETED
+Tap on (Optional) "(?iu)Tiếp tục chỉnh sửa"... WARNED
+
+
+ Warning: Element not found: Text matching regex: (?iu)Tiếp tục chỉnh sửa
+Scrolling DOWN until "Khác" is visible with speed 40, visibility percentage 100%, timeout 20000 ms, with centering disabled... COMPLETED
+Tap on "Khác"... COMPLETED
+Scrolling DOWN until "Tạo tài khoản" is visible with speed 40, visibility percentage 100%, timeout 20000 ms, with centering disabled... COMPLETED
+Tap on "Tạo tài khoản"... COMPLETED
+Assert that "Đã tạo tài khoản bệnh nhân.*" is visible... COMPLETED
+Run flows/sign-in.yaml...
+  Tap on "Số điện thoại", focused... COMPLETED
+  Input text ${QA_PHONE}... COMPLETED
+  Tap on "Mật khẩu", Below "Số điện thoại"... COMPLETED
+  Input text ${QA_PASSWORD}... COMPLETED
+  Tap on "Đăng nhập", Below "Mật khẩu"... COMPLETED
+  Assert that "${QA_ROLE}" is visible... COMPLETED
+Run flows/sign-in.yaml... COMPLETED
+Run flows/profile-patient-detail.yaml...
+  Run flow when "Hồ sơ" is not visible...
+    Scrolling DOWN until "Hồ sơ" is visible with speed 40, visibility percentage 100%, timeout 10000 ms, with centering disabled... COMPLETED
+  Run flow when "Hồ sơ" is not visible... COMPLETED
+  Tap on "Hồ sơ"... COMPLETED
+  Assert that "Hành chính" is visible... COMPLETED
+  Tap on "Hành chính"... COMPLETED
+  Tap on "Bệnh nhân"... COMPLETED
+  Assert that ".*Tải lúc .*" is visible... COMPLETED
+Run flows/profile-patient-detail.yaml... COMPLETED
+Assert that "Mã tài khoản [1-9][0-9]*" is visible... COMPLETED
+Assert that "Mã người [1-9][0-9]*" is visible... COMPLETED
+Scrolling DOWN until "1989" is visible with speed 40, visibility percentage 100%, timeout 20000 ms, with centering disabled... COMPLETED
+Assert that "1989" is visible... COMPLETED
+Scrolling DOWN until "Chỉnh sửa" is visible with speed 40, visibility percentage 100%, timeout 20000 ms, with centering disabled... COMPLETED
+Tap on "Chỉnh sửa"... COMPLETED
+Scrolling UP until id: profile-full_name is visible with speed 40, visibility percentage 100%, timeout 20000 ms, with centering disabled... COMPLETED
+Tap on id: profile-full_name... COMPLETED
+Erase text... COMPLETED
+Input text Synthetic F03 updated... COMPLETED
+Scrolling DOWN until id: profile-health_insurance_number is visible with speed 40, visibility percentage 100%, timeout 20000 ms, with centering disabled... COMPLETED
+Tap on id: profile-health_insurance_number... COMPLETED
+Input text 000042... COMPLETED
+Scrolling DOWN until "Lưu" is visible with speed 40, visibility percentage 100%, timeout 20000 ms, with centering disabled... COMPLETED
+Tap on "Lưu"... COMPLETED
+Scrolling UP until "Chi tiết bệnh nhân" is visible with speed 40, visibility percentage 100%, timeout 15000 ms, with centering disabled... COMPLETED
+Scrolling DOWN until "Synthetic F03 updated" is visible with speed 40, visibility percentage 100%, timeout 20000 ms, with centering disabled... COMPLETED
+Assert that "Synthetic F03 updated" is visible... COMPLETED
+Scrolling DOWN until "000042" is visible with speed 40, visibility percentage 100%, timeout 20000 ms, with centering disabled... COMPLETED
+Assert that "000042" is visible... COMPLETED
+Scrolling DOWN until "Tải lại" is visible with speed 40, visibility percentage 100%, timeout 20000 ms, with centering disabled... COMPLETED
+Tap on "Tải lại"... COMPLETED
+Scrolling UP until "000042" is visible with speed 40, visibility percentage 100%, timeout 20000 ms, with centering disabled... COMPLETED
+Assert that "000042" is visible... COMPLETED
+Enable airplane mode... COMPLETED
+Stop com.drmayday.mobile... COMPLETED
+Launch app "com.drmayday.mobile"... COMPLETED
+Run flows/profile-patient-detail.yaml...
+  Run flow when "Hồ sơ" is not visible...
+    Scrolling DOWN until "Hồ sơ" is visible with speed 40, visibility percentage 100%, timeout 10000 ms, with centering disabled... COMPLETED
+  Run flow when "Hồ sơ" is not visible... COMPLETED
+  Tap on "Hồ sơ"... COMPLETED
+  Assert that "Hành chính" is visible... COMPLETED
+  Tap on "Hành chính"... COMPLETED
+  Tap on "Bệnh nhân"... COMPLETED
+  Assert that ".*Tải lúc .*" is visible... COMPLETED
+Run flows/profile-patient-detail.yaml... COMPLETED
+Assert that "Đang xem bản đã lưu.*" is visible... COMPLETED
+Scrolling DOWN until "000042" is visible with speed 40, visibility percentage 100%, timeout 20000 ms, with centering disabled... COMPLETED
+Assert that "000042" is visible... COMPLETED
+Disable airplane mode... COMPLETED

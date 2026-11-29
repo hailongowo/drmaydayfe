@@ -5,7 +5,7 @@ export const freshness = 5 * 60_000;
 export const retention = 24 * 60 * 60_000;
 export const validationMessage = 'Kiểm tra điểm và ngày đã ghi.';
 export const enabled = (auth: string, records: string, flag?: string) =>
-  auth === 'mock' && records === 'mock' && flag === '1';
+  auth === 'remote' && records === 'remote' || auth === 'mock' && records === 'mock' && flag === '1';
 export const canOpen = (role: string) => role === 'benh_nhan' || role === 'bac_si';
 
 export const statuses = ['DANG_THEO_DOI', 'HOAN_THANH', 'HUY'] as const;
@@ -46,7 +46,7 @@ export interface DataSource {
 }
 export type RecordProof = { recordId: string; patientId: string; trangThai: string };
 export type Grant = { personId?: string; records: RecordProof[] };
-export type Verify = (access: ProfileAccess, signal: AbortSignal) => Promise<Grant>;
+export type Verify = (access: ProfileAccess, signal: AbortSignal, recordId?: string) => Promise<Grant>;
 export type Issue = 'validation' | 'expired' | 'forbidden' | 'missing' | 'data' | 'offline' | 'server' | 'unsupported' | 'scope' | 'conflict';
 export class DailyError extends Error {
   readonly issue: Issue;

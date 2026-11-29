@@ -1,8 +1,8 @@
 import { colors } from '../ui/theme';
 import { useScreenPanel } from '../ui/screenNavigation';
-import { useEffect, useState, useSyncExternalStore } from 'react';
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import type { ComponentType, ReactNode } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Image, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import {
   durationUnitLabels,
   durationUnits,
@@ -12,7 +12,7 @@ import {
   progressionMilestoneLabels,
   progressionMilestones,
 } from './contracts';
-import type { DurationUnit, ProgressionMilestone } from './contracts';
+import type { DurationUnit, LesionPhoto, ProgressionMilestone } from './contracts';
 import type { LesionTrackingFeature } from './state';
 
 type ActionComponent = ComponentType<{
@@ -76,6 +76,29 @@ export function LesionTrackingScreen({
     }
   }, [state.hoSoManFilter]);
 
+  const previewRequests = useRef(new Map<ProgressionMilestone, AbortController>());
+  const [previews, setPreviews] = useState<Partial<Record<ProgressionMilestone,
+    { photoId: string; uri?: string; pending?: boolean; failed?: boolean }>>>({});
+  useEffect(() => {
+    setPreviews({});
+    const requests = previewRequests.current;
+    return () => {
+      requests.forEach(request => request.abort());
+      requests.clear();
+    };
+  }, [state.selectedEpisodeId, state.selectedLocationId]);
+
+  async function showPreview(photo: LesionPhoto, milestone: ProgressionMilestone) {
+    previewRequests.current.get(milestone)?.abort();
+    const request = new AbortController();
+    previewRequests.current.set(milestone, request);
+    setPreviews(current => ({ ...current, [milestone]: { photoId: photo.photoId, pending: true } }));
+    const uri = await feature.loadPreview(photo.attachmentId, request.signal).catch(() => undefined);
+    if (!request.signal.aborted) setPreviews(current => ({
+      ...current, [milestone]: { photoId: photo.photoId, uri, failed: uri === undefined },
+    }));
+  }
+
   const writeBlocked = !state.canWrite || !state.online || Boolean(state.busy);
   useScreenPanel({ id: state.selectedLocationId ?? state.selectedEpisodeId ?? 'episodes', busy: Boolean(state.busy), back: state.selectedLocationId ? () => { void feature.selectLocation(undefined); } : undefined });
   const selectedEpisode = state.episodes.find((ep) => ep.episodeId === state.selectedEpisodeId);
@@ -84,7 +107,7 @@ export function LesionTrackingScreen({
 
   return (
     <View style={styles.container}>
-      <Text accessibilityRole="header" style={styles.title}>Nhật ký đợt tổn thương · QA</Text>
+      <Text accessibilityRole="header" style={styles.title}>Nhật ký đợt tổn thương</Text>
       {state.target?.label && <Text style={styles.meta}>{state.target.label}</Text>}
       {!state.canWrite && (
         <Feedback>Chế độ chỉ đọc theo phân quyền vai trò (chỉ bệnh nhân chủ sở hữu được ghi).</Feedback>
@@ -156,7 +179,7 @@ export function LesionTrackingScreen({
             />
             <TextInput
               style={styles.input}
-              placeholder="Mã hồ sơ MAN (tùy chọn, VD: 63)"
+              placeholder="Mã hồ sơ mạn tính (tùy chọn)"
               value={episodeRecordId}
               onChangeText={setEpisodeRecordId}
               keyboardType="number-pad"
@@ -284,7 +307,7 @@ export function LesionTrackingScreen({
               return (
                 <View key={photo.photoId} style={styles.item}>
                   <Text style={styles.itemTitle}>
-                    {`Ảnh #${photo.photoId} · Tệp F19 #${photo.attachmentId} · ${photo.mocTienTrien ? progressionMilestoneLabels[photo.mocTienTrien] : 'Chưa gắn mốc'}`}
+                    {`Ảnh #${photo.photoId} · Tệp #${photo.attachmentId} · ${photo.mocTienTrien ? progressionMilestoneLabels[photo.mocTienTrien] : 'Chưa gắn mốc'}`}
                   </Text>
                   <Text style={styles.meta}>{`Chụp lúc: ${new Date(photo.thoiDiemChup).toLocaleString('vi-VN')}`}</Text>
                   <Text style={styles.meta}>
@@ -313,17 +336,20 @@ export function LesionTrackingScreen({
 
           {state.canWrite && (
             <View style={styles.form}>
-              <Text style={styles.subTitle}>Gắn ảnh từ F19 vào mốc thời gian</Text>
-              {openAttachments && (
+              <Text style={styles.subTitle}>Gắn ảnh từ kho vào mốc thời gian</Text>
+              {openAttachments && (selectedEpisode.hoSoManId ?? state.hoSoManFilter) && (
                 <Action
-                  label="Chọn / tải ảnh từ Kho ảnh F19"
+                  label="Chọn / tải ảnh từ Kho ảnh"
                   secondary
-                  onPress={() => openAttachments(selectedEpisode.hoSoManId ?? state.hoSoManFilter ?? '63')}
+                  onPress={() => {
+                    const id = selectedEpisode.hoSoManId ?? state.hoSoManFilter;
+                    if (id) openAttachments(id);
+                  }}
                 />
               )}
               <TextInput
                 style={[styles.input, state.fieldErrors.includes('attachmentId') && styles.invalid]}
-                placeholder="attachment_id đã tải từ F19 * (VD: 93)"
+                placeholder="Mã ảnh trong kho (bắt buộc)"
                 value={attachmentIdInput}
                 onChangeText={setAttachmentIdInput}
                 keyboardType="number-pad"
@@ -384,7 +410,7 @@ export function LesionTrackingScreen({
         <View style={styles.card}>
           <Text style={styles.sectionTitle}>4. So sánh theo 3 mốc thời gian (start / peak / normal)</Text>
           <Text style={styles.meta}>
-            Trục thời gian nhật ký F20 (sắp theo thoi_diem_chup), tách biệt với góc chụp nghiên cứu của F19.
+            Ảnh được sắp theo thời điểm chụp.
           </Text>
           {progressionMilestones.map((m) => {
             const list = state.comparison[m];
@@ -394,11 +420,19 @@ export function LesionTrackingScreen({
                 {list.length === 0 ? (
                   <Text style={styles.meta}>Chưa có ảnh ở mốc này.</Text>
                 ) : (
-                  list.map((p) => (
-                    <Text key={p.photoId} style={styles.meta}>
-                      {`• #${p.photoId} (${new Date(p.thoiDiemChup).toLocaleString('vi-VN')}) — Ngứa ${p.diemNguaNrs ?? '—'}, Nốt sẩn ${p.soLuongNotSan ?? '—'}`}
-                    </Text>
-                  ))
+                  list.map((p) => {
+                    const preview = previews[m]?.photoId === p.photoId ? previews[m] : undefined;
+                    return <View key={p.photoId} style={styles.item}>
+                      <Text style={styles.meta}>
+                        {`#${p.photoId} (${new Date(p.thoiDiemChup).toLocaleString('vi-VN')}) · Ngứa ${p.diemNguaNrs ?? '—'}, Nốt sẩn ${p.soLuongNotSan ?? '—'}`}
+                      </Text>
+                      {feature.canPreview && !preview?.uri && <Action label="Xem ảnh" secondary
+                        pending={preview?.pending} disabled={!state.online} onPress={() => void showPreview(p, m)} />}
+                      {preview?.uri && <Image source={{ uri: preview.uri }} accessibilityLabel={progressionMilestoneLabels[m]}
+                        resizeMode="contain" style={styles.preview} />}
+                      {preview?.failed && <Feedback error>Không tải được ảnh.</Feedback>}
+                    </View>;
+                  })
                 )}
               </View>
             );
@@ -417,6 +451,7 @@ const styles = StyleSheet.create({
   meta: { color: colors.muted, fontSize: 14 },
   card: { backgroundColor: colors.surface, borderRadius: 16, padding: 16, gap: 12, borderWidth: 1, borderColor: colors.divider },
   item: { backgroundColor: colors.item, borderRadius: 12, padding: 12, gap: 6, borderWidth: 1, borderColor: colors.divider },
+  preview: { width: '100%', height: 220 },
   activeItem: { borderColor: colors.accent, borderWidth: 2 },
   itemTitle: { color: colors.ink, fontSize: 15, fontWeight: '700' },
   form: { gap: 10, paddingTop: 8, borderTopWidth: 1, borderTopColor: colors.divider },

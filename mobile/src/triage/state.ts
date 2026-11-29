@@ -23,6 +23,7 @@ export type Risk = Partial<Record<typeof exposures[number][0], string>> & {
 };
 
 type Receipt = 'pending' | 'accepted' | 'unknown' | ScreeningError;
+type ScreeningMode = 'mock' | 'remote';
 type Screening = { step: 'flags' | 'warning'; flags: Flags; error?: string; receipt?: Receipt };
 type Patient = { identity: Identity; duration: Duration; risk: Risk; error?: string };
 type Snapshot = Screening | { step: 'closed' | 'login' | 'denied' } |
@@ -34,7 +35,7 @@ function blankFlags(flag?: FlagKey): Record<FlagKey, boolean> {
 }
 
 export function triageEnabled(source: string, optIn?: string): boolean {
-  return source === 'mock' && optIn === '1';
+  return source === 'remote' || (source === 'mock' && optIn === '1');
 }
 
 export function branchFor(input?: string): Branch | undefined {
@@ -47,7 +48,12 @@ export function branchFor(input?: string): Branch | undefined {
   }
 }
 
-export function screeningMessage(issue: ScreeningError): string {
+export function screeningMessage(issue: ScreeningError, mode: ScreeningMode): string {
+  if (mode === 'remote') {
+    if (issue.status === 400) return incompleteFlags;
+    if (issue.kind === 'data') return 'Không đọc được kết quả sàng lọc. Vui lòng thử lại.';
+    return 'Không lưu được sàng lọc. Vui lòng thử lại khi có kết nối.';
+  }
   if (issue.kind === 'offline') return 'Cần kết nối để chạy fixture QA.';
   if (issue.kind === 'data') return 'Không đọc được phản hồi mô phỏng. Cần đối soát trước khi gửi lại.';
   switch (issue.status) {
@@ -59,7 +65,8 @@ export function screeningMessage(issue: ScreeningError): string {
   }
 }
 
-export function canRunFixture(receipt?: Receipt) {
+export function canSubmitScreening(receipt: Receipt | undefined, mode: ScreeningMode) {
+  if (mode === 'remote') return receipt !== 'accepted' && receipt !== 'pending';
   return receipt === undefined || (receipt instanceof ScreeningError && receipt.kind !== 'data');
 }
 
@@ -76,11 +83,13 @@ export class TriageFlow {
   private readonly session: Session;
   private readonly repository: ScreeningRepository;
   private readonly newId: () => string;
+  readonly mode: ScreeningMode;
 
-  constructor(session: Session, repository: ScreeningRepository, newId: () => string) {
+  constructor(session: Session, repository: ScreeningRepository, newId: () => string, mode: ScreeningMode = 'mock') {
     this.session = session;
     this.repository = repository;
     this.newId = newId;
+    this.mode = mode;
     session.subscribe(() => this.sync());
   }
 
@@ -108,7 +117,7 @@ export class TriageFlow {
       this.close();
     }
     if (!session.online && this.request && (this.state.step === 'flags' || this.state.step === 'warning')) {
-      this.cancelScreening();
+      this.cancelScreening(this.mode === 'remote');
       this.update({ ...this.state, receipt: 'unknown' });
     }
   }
@@ -145,10 +154,10 @@ export class TriageFlow {
     this.update({ step: 'flags', flags: {} });
   }
 
-  private cancelScreening() {
+  private cancelScreening(keepSession = false) {
     this.request?.abort();
     this.request = undefined;
-    this.applicationSession = undefined;
+    if (!keepSession) this.applicationSession = undefined;
   }
 
   close = () => {
@@ -187,6 +196,7 @@ export class TriageFlow {
     if (state.step !== 'flags') return;
     this.cancelScreening();
     this.update({ step: 'warning', flags: { [key]: true } });
+    if (this.mode === 'remote' && this.session.getSnapshot().online) void this.submitScreening();
   }
 
   confirmNone() {
@@ -202,16 +212,20 @@ export class TriageFlow {
       return;
     }
     const session = this.session.getSnapshot();
+    if (this.mode === 'remote' && session.online && state.receipt !== 'accepted') {
+      void this.submitScreening();
+      return;
+    }
     this.cancelScreening();
     if (session.phase === 'private' && this.owner === session.account && this.session.check()) {
       this.identify(session.account);
     } else if (session.phase === 'public') this.update({ step: 'login' });
   }
 
-  async runFixture() {
+  async submitScreening() {
     const state = this.state;
     if (state.step !== 'flags' && state.step !== 'warning') return;
-    if (!canRunFixture(state.receipt) || this.request) return;
+    if (!canSubmitScreening(state.receipt, this.mode) || this.request) return;
     if (state.step === 'flags' && !complete(state.flags)) {
       this.update({ ...state, error: incompleteFlags });
       return;
@@ -222,24 +236,28 @@ export class TriageFlow {
     }
     const request = new AbortController();
     this.request = request;
-    // The warning screen stops at the first flag. Supply the remaining answers from the QA fixture.
-    const fixture = blankFlags(redFlags.find(([key]) => state.flags[key] === true)?.[0]);
+    // The warning screen stops at the first selected flag.
+    const flags = blankFlags(redFlags.find(([key]) => state.flags[key] === true)?.[0]);
     const id = this.applicationSession ??= this.newId();
     this.update({ ...state, receipt: 'pending' });
     try {
-      await this.repository.submit(fixture, id, request.signal);
-      this.finishFixture(request, 'accepted');
+      const receipt = await this.repository.submit(flags, id, request.signal);
+      if (receipt.flagged !== (state.step === 'warning')) throw new ScreeningError('data');
+      if (this.finishSubmission(request, 'accepted') && this.mode === 'remote' && state.step === 'flags') {
+        this.continueScreening();
+      }
     } catch (error) {
       const receipt = error instanceof ScreeningError && error.kind !== 'unknown' ? error : 'unknown';
-      this.finishFixture(request, receipt);
+      this.finishSubmission(request, receipt);
     }
   }
 
-  private finishFixture(request: AbortController, receipt: Receipt) {
+  private finishSubmission(request: AbortController, receipt: Receipt) {
     const state = this.state;
-    if (this.request !== request || (state.step !== 'flags' && state.step !== 'warning')) return;
+    if (this.request !== request || (state.step !== 'flags' && state.step !== 'warning')) return false;
     this.request = undefined;
     this.update({ ...state, receipt });
+    return true;
   }
 
   private identify(owner: Owner) {

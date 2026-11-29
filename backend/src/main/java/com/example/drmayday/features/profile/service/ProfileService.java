@@ -1,6 +1,7 @@
 package com.example.drmayday.features.profile.service;
 
 import com.example.drmayday.features.profile.dto.EmployeeProfileResponse;
+import com.example.drmayday.features.profile.dto.HisProfileResponse;
 import com.example.drmayday.features.profile.dto.PatientProfileResponse;
 import com.example.drmayday.features.profile.dto.PersonProfileResponse;
 import com.example.drmayday.features.profile.dto.UpdateEmployeeProfileRequest;
@@ -13,6 +14,8 @@ public interface ProfileService {
     PersonProfileResponse updatePersonProfile(Long accountId, UpdatePersonProfileRequest request);
 
     PatientProfileResponse getPatientProfile(Long accountId);
+
+    HisProfileResponse getStoredHisProfile(Long accountId, Long patientId);
 
     PatientProfileResponse updatePatientProfile(Long accountId, UpdatePatientProfileRequest request);
 

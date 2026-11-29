@@ -109,6 +109,7 @@ export class LesionTrackingFeature {
   private readonly cache: LesionTrackingCache;
   private readonly sourceKind: 'mock' | 'remote';
   private readonly environment: string;
+  private readonly preview?: (access: ProfileAccess, attachmentId: string, signal: AbortSignal) => Promise<string | undefined>;
   private access?: ProfileAccess;
   private cacheKey?: string;
   private cacheData: LesionTrackingCacheData = emptyLesionTrackingCache();
@@ -121,11 +122,24 @@ export class LesionTrackingFeature {
     cache: LesionTrackingCache,
     sourceKind: 'mock' | 'remote' = 'mock',
     environment = 'qa',
+    preview?: (access: ProfileAccess, attachmentId: string, signal: AbortSignal) => Promise<string | undefined>,
   ) {
     this.repository = repository;
     this.cache = cache;
     this.sourceKind = sourceKind;
     this.environment = environment;
+    this.preview = preview;
+  }
+
+  get canPreview() { return Boolean(this.preview); }
+
+  async loadPreview(attachmentId: string, signal: AbortSignal) {
+    const access = this.access;
+    if (!access || !this.preview || access.now() === undefined) return;
+    if (!this.state.photos.some(photo => photo.attachmentId === attachmentId) &&
+        !Object.values(this.state.comparison).some(photos => photos.some(photo => photo.attachmentId === attachmentId))) return;
+    const result = await this.preview(access, attachmentId, signal);
+    if (this.access === access && access.now() !== undefined && !signal.aborted) return result;
   }
 
   getSnapshot = (): LesionTrackingSnapshot => this.state;

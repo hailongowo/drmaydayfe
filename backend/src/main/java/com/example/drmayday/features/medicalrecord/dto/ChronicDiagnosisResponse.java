@@ -17,6 +17,7 @@ public class ChronicDiagnosisResponse {
     @JsonProperty("chung_da_ve_noi") private Boolean chungDaVeNoi;
     @JsonProperty("may_day_cholinergic") private Boolean mayDayCholinergic;
     @JsonProperty("may_day_do_lanh") private Boolean mayDayDoLanh;
+    @JsonProperty("may_day_do_nong") private Boolean mayDayDoNong;
     @JsonProperty("may_day_adrenergic") private Boolean mayDayAdrenergic;
     @JsonProperty("may_day_do_nuoc") private Boolean mayDayDoNuoc;
     @JsonProperty("may_day_do_anh_sang") private Boolean mayDayDoAnhSang;
@@ -33,6 +34,7 @@ public class ChronicDiagnosisResponse {
                 .chungDaVeNoi(r.getDermographism())
                 .mayDayCholinergic(r.getCholinergicUrticaria())
                 .mayDayDoLanh(r.getColdUrticaria())
+                .mayDayDoNong(r.getHeatUrticaria())
                 .mayDayAdrenergic(r.getAdrenergicUrticaria())
                 .mayDayDoNuoc(r.getAquagenicUrticaria())
                 .mayDayDoAnhSang(r.getSolarUrticaria())

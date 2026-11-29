@@ -75,9 +75,10 @@ function until(feature, predicate) {
   });
 }
 
-test('F21 requires explicit opt-in with Auth mock', () => {
+test('F21 is available remotely and requires explicit QA opt-in in mock mode', () => {
   assert.equal(notificationsEnabled('mock', '1'), true);
-  for (const args of [['mock'], ['mock', '0'], ['remote', '1']]) {
+  assert.equal(notificationsEnabled('remote'), true);
+  for (const args of [['mock'], ['mock', '0']]) {
     assert.equal(notificationsEnabled(...args), false);
   }
 });

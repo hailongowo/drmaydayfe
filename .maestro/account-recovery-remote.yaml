@@ -1,0 +1,81 @@
+# Dedicated remote test APK, isolated QA backend and an unused synthetic PHONE.
+# INITIAL_PASSWORD and NEXT_PASSWORD must be disposable fixture strings.
+appId: com.drmayday.mobile
+name: "F02 · remote signup, password change, offline logout"
+---
+- launchApp:
+    clearState: true
+- scrollUntilVisible:
+    element:
+      text: "Đăng ký bệnh nhân"
+    direction: DOWN
+- tapOn: "Đăng ký bệnh nhân"
+- tapOn:
+    id: "signup-name"
+- inputText: "Synthetic F02"
+- tapOn:
+    id: "signup-phone"
+- inputText: "${PHONE}"
+- tapOn:
+    id: "signup-password"
+- inputText: "${INITIAL_PASSWORD}"
+- hideKeyboard
+- tapOn:
+    text: "(?iu)Tiếp tục chỉnh sửa"
+    optional: true
+- scrollUntilVisible:
+    element:
+      text: "Tạo tài khoản"
+    direction: DOWN
+- tapOn: "Tạo tài khoản"
+- extendedWaitUntil:
+    visible:
+      text: "Đã tạo tài khoản bệnh nhân.*"
+    timeout: 15000
+- runFlow:
+    file: flows/sign-in.yaml
+    env:
+      QA_PHONE: "${PHONE}"
+      QA_PASSWORD: "${INITIAL_PASSWORD}"
+      QA_ROLE: "Bệnh nhân"
+- tapOn: "Cài đặt"
+- tapOn: "Đổi mật khẩu"
+- tapOn:
+    id: "change-current"
+- inputText: "${INITIAL_PASSWORD}"
+- tapOn:
+    id: "change-password"
+- inputText: "${NEXT_PASSWORD}"
+- tapOn:
+    id: "change-confirm"
+- inputText: "${NEXT_PASSWORD}"
+- hideKeyboard
+- tapOn:
+    text: "(?iu)Tiếp tục chỉnh sửa"
+    optional: true
+- scrollUntilVisible:
+    element:
+      text: "Đổi mật khẩu"
+      below: "Xác nhận mật khẩu mới"
+    direction: DOWN
+- tapOn:
+    text: "Đổi mật khẩu"
+    below: "Xác nhận mật khẩu mới"
+- extendedWaitUntil:
+    visible:
+      text: "Đã đổi mật khẩu.*"
+    timeout: 15000
+- runFlow:
+    file: flows/sign-in.yaml
+    env:
+      QA_PHONE: "${PHONE}"
+      QA_PASSWORD: "${NEXT_PASSWORD}"
+      QA_ROLE: "Bệnh nhân"
+- tapOn: "Cài đặt"
+- setAirplaneMode: enabled
+- tapOn: "Đăng xuất"
+- stopApp
+- launchApp
+- assertVisible: "Đăng nhập"
+- assertNotVisible: "Đăng xuất"
+- setAirplaneMode: disabled

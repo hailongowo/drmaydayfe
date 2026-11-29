@@ -111,10 +111,14 @@ export function VitalSignsScreen({
   const state = useSyncExternalStore(feature.subscribe, feature.getSnapshot);
   useScreenPanel({ busy: Boolean(state.submitting) });
   const canWrite = canAddVitalSigns(state.role);
-  const writeBlocked = !state.online || state.submitting;
 
   const [examInput, setExamInput] = useState(state.examId);
   const [form, setForm] = useState<Omit<AddVitalSignInput, 'examId'>>(emptyForm);
+  const examCode = examInput.trim();
+  const sameExam = examCode === state.examId;
+  const examError = state.fieldErrors?.examId;
+  const readIssue = state.readIssue && (state.readIssue !== 'validation' || !examError) ? state.readIssue : undefined;
+  const writeBlocked = !state.online || state.submitting || !sameExam || state.reading;
 
   useEffect(() => {
     setExamInput(state.examId);
@@ -131,18 +135,18 @@ export function VitalSignsScreen({
   return (
     <>
       <Text accessibilityRole="header" style={styles.title}>
-        {state.source === 'mock' ? 'Dấu hiệu sinh tồn · QA' : 'Dấu hiệu sinh tồn'}
+        Dấu hiệu sinh tồn
       </Text>
 
       <View style={styles.row}>
-        {openEncounters && <Action label="Phiên khám (F08)" secondary onPress={openEncounters} />}
+        {openEncounters && <Action label="Chọn từ danh sách phiên khám" secondary onPress={openEncounters} />}
       </View>
 
       <View style={styles.card}>
         {state.examLabel && <Text style={styles.itemTitle}>{state.examLabel}</Text>}
         {state.fever && (
           <View style={styles.contextBox}>
-            <Text style={styles.contextTitle}>Sốt & nhiệt độ phiên khám (chỉ đọc từ F08 Tab B)</Text>
+            <Text style={styles.contextTitle}>Sốt và nhiệt độ trong phiên khám</Text>
             <Text style={styles.label}>
               {state.fever.sot
                 ? `Sốt: Có · Nhiệt độ: ${state.fever.sotNhietDoC !== undefined ? `${state.fever.sotNhietDoC} °C` : 'Chưa đo'}`
@@ -151,18 +155,20 @@ export function VitalSignsScreen({
           </View>
         )}
         <Field
-          label="Mã phiên khám (exam_id)"
+          label="Mã phiên khám"
           mode="numeric"
           value={examInput}
-          error={state.fieldErrors?.examId}
+          error={examCode ? examError : undefined}
           onChange={setExamInput}
+          disabled={state.submitting}
         />
-        <View style={styles.row}>
-          <Action label="Tải sinh hiệu" onPress={() => void feature.loadExam(examInput, true)} disabled={state.reading} />
-          {state.online && (
-            <Action label="Làm mới" secondary onPress={() => void feature.loadExam(state.examId, true)} disabled={state.reading} />
-          )}
-        </View>
+        {!state.examId && !examCode && <Feedback>Chọn phiên khám hoặc nhập mã để xem sinh hiệu.</Feedback>}
+        {readIssue && <Feedback error>{issueMessages[readIssue]}</Feedback>}
+        <Action
+          label={sameExam && readIssue && state.online ? 'Thử lại' : 'Tải sinh hiệu'}
+          onPress={() => void feature.loadExam(examCode, true)}
+          disabled={!examCode || state.reading || state.submitting}
+        />
       </View>
 
       {state.notice && <Feedback>{state.notice}</Feedback>}
@@ -170,15 +176,11 @@ export function VitalSignsScreen({
       {state.online && state.cached && state.list && <Feedback>Đang xem bản đã lưu.</Feedback>}
       {state.list && <Feedback>{`Tải lúc ${new Date(state.list.fetchedAt).toLocaleString('vi-VN')}`}</Feedback>}
       {state.reading && <ActivityIndicator accessibilityLabel="Đang tải dấu hiệu sinh tồn" />}
-      {state.readIssue && <Feedback error>{issueMessages[state.readIssue]}</Feedback>}
-      {state.online && state.readIssue && (
-        <Action label="Thử lại" secondary onPress={() => void feature.loadExam(state.examId, true)} />
-      )}
       {!state.reading && !state.online && !state.list && !state.readIssue && (
         <Feedback>Chưa có dữ liệu trên thiết bị.</Feedback>
       )}
       {state.list && state.list.items.length === 0 && (
-        <Feedback>Chưa có dữ liệu.</Feedback>
+        <Feedback>Phiên khám này chưa ghi nhận lần đo sinh hiệu.</Feedback>
       )}
 
       {state.list && state.list.items.length > 0 && (
@@ -192,9 +194,10 @@ export function VitalSignsScreen({
         </View>
       )}
 
-      {canWrite && (
+      {canWrite && Boolean(state.examId) && (
         <View style={styles.card}>
           <Text accessibilityRole="header" style={styles.subtitle}>Thêm lần đo sinh hiệu</Text>
+          {!sameExam && <Feedback>Tải sinh hiệu của phiên vừa nhập trước khi ghi lần đo.</Feedback>}
           {state.writeIssue && <Feedback error>{issueMessages[state.writeIssue]}</Feedback>}
           {state.fieldErrors?.form && <Feedback error>{state.fieldErrors.form}</Feedback>}
 

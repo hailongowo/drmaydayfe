@@ -4,8 +4,8 @@ import { colors } from './theme';
 
 export type Tab = { route: Route; label: string; unread?: number };
 
-export function AppHeader({ title, demo, back, busy }: {
-  title: string; demo: boolean; back?: () => void; busy?: boolean;
+export function AppHeader({ title, back, busy }: {
+  title: string; back?: () => void; busy?: boolean;
 }) {
   return <View style={styles.header}>
     {back && <Pressable accessibilityRole="button" accessibilityLabel="Quay lại"
@@ -15,7 +15,6 @@ export function AppHeader({ title, demo, back, busy }: {
       <Text style={styles.backLabel}>Quay lại</Text>
     </Pressable>}
     <Text accessibilityRole="header" style={styles.title}>{title}</Text>
-    {demo && <Text style={styles.demo}>Bản thử nghiệm</Text>}
   </View>;
 }
 
@@ -42,7 +41,6 @@ const styles = StyleSheet.create({
   backLabel: { color: colors.accent, fontSize: 14, fontWeight: '600' },
   icon: { color: colors.accent, fontSize: 29, lineHeight: 32 },
   title: { flex: 1, flexBasis: 88, color: colors.ink, fontSize: 17, fontWeight: '700' },
-  demo: { color: colors.accent, backgroundColor: colors.accentTint, paddingHorizontal: 8, paddingVertical: 4, borderRadius: 5 },
   tabs: { paddingHorizontal: 6, paddingVertical: 4, flexDirection: 'row', gap: 3, borderTopWidth: 1,
     borderColor: colors.divider, backgroundColor: colors.surface },
   tab: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 3, paddingVertical: 6,

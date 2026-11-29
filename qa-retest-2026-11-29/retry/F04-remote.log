@@ -1,0 +1,8 @@
+maestro --device emulator-5554 test .maestro/patient-triage-remote.yaml
+Running on Pixel_8
+ > Flow F04 · Sàng lọc remote và ngoại tuyến
+Enable airplane mode... COMPLETED
+Launch app "com.drmayday.mobile" with clear state...
+==== Debug output (logs & screenshots) ====
+
+C:\Users\ADMIN\AppData\Local\Temp\drmayday-retest-bafc9a95-1ab3-41ce-98f8-b9a2e4d1f9a6\runs\F04-remote\artifacts\2026-11-29_173336

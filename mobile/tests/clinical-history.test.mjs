@@ -320,7 +320,7 @@ test('MAN and CAP subtypes stay isolated and mismatched subtype upserts return 4
   assert.equal(snap().history?.previousEpisodes?.data.soDotTruoc, 2);
 });
 
-test('remote HTTP source handles 201/1001 and 200/1000 self-history, rejects missing groups as unsupported, and never falls back to mock', async () => {
+test('remote HTTP source handles 201/1001 and 200/1000 self-history, reports server errors for history groups, and never falls back to mock', async () => {
   const requests = [];
   let selfSaves = 0;
   const fakeFetch = async (url, init) => {
@@ -360,6 +360,7 @@ test('remote HTTP source handles 201/1001 and 200/1000 self-history, rejects mis
   const remoteSource = new RemoteClinicalHistorySource('https://api.example.invalid', fakeFetch, false);
   const { feature, snap, start } = harness({ source: remoteSource, mode: 'remote', env: 'https://api.example.invalid' });
   await start();
+  await feature.openForRecord('61');
   assert.equal(snap().history?.recordId, '61');
 
   // 1st PUT -> 201/1001, record_id is in path, NOT in body
@@ -372,13 +373,13 @@ test('remote HTTP source handles 201/1001 and 200/1000 self-history, rejects mis
   assert.equal(await feature.saveSelfHistory({ tienSuCoDia: 'KHONG' }), true);
   assert.equal(snap().history?.selfHistory?.data.tienSuCoDia, 'KHONG');
 
-  // 3 [MISSING] groups return unsupported without fallback
+  // Failed remote writes preserve the server error without mock fallback.
   assert.equal(await feature.saveAllergyContext({ thucAnNghiNgo: 'Tôm' }), false);
-  assert.equal(snap().writeIssue, 'unsupported');
+  assert.equal(snap().writeIssue, 'server');
   assert.equal(await feature.savePreviousEpisodes({ tungCoDotTuongTu: true, soDotTruoc: '1' }), false);
-  assert.equal(snap().writeIssue, 'unsupported');
+  assert.equal(snap().writeIssue, 'server');
   assert.equal(await feature.saveInfectionStatus({ hoHapHo: true }), false);
-  assert.equal(snap().writeIssue, 'unsupported');
+  assert.equal(snap().writeIssue, 'server');
 
   // Server 500 error propagates cleanly without fallback to mock
   const failingFetch = async () => new Response(JSON.stringify({ code: '9999', message: 'Lỗi' }), {
@@ -390,6 +391,7 @@ test('remote HTTP source handles 201/1001 and 200/1000 self-history, rejects mis
     env: 'https://api.example.invalid',
   });
   await failingRemote.start();
+  await failingRemote.feature.openForRecord('61');
   assert.equal(failingRemote.snap().readIssue, 'server');
   assert.equal(failingRemote.snap().history, undefined);
 });

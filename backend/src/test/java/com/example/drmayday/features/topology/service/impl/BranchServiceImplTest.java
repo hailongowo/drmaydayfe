@@ -9,6 +9,7 @@ import com.example.drmayday.features.topology.dto.EditBranchRequest;
 import com.example.drmayday.repository.BranchRepository;
 import com.example.drmayday.repository.ClinicRoomRepository;
 import com.example.drmayday.repository.EmployeeRepository;
+import com.example.drmayday.repository.DepartmentRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -56,9 +57,12 @@ class BranchServiceImplTest {
     private BranchServiceImpl service;
     private Branch branch;
 
+    @Mock
+    private DepartmentRepository departmentRepository;
+
     @BeforeEach
     void setUp() {
-        service = new BranchServiceImpl(branchRepository, clinicRoomRepository, employeeRepository);
+        service = new BranchServiceImpl(branchRepository, clinicRoomRepository, employeeRepository, departmentRepository);
         branch = branch(BRANCH_ID, "Cơ sở Hoàn Kiếm", true);
     }
 
@@ -311,6 +315,8 @@ class BranchServiceImplTest {
             service.deleteBranch(BRANCH_ID_STRING);
 
             InOrder order = inOrder(branchRepository);
+            order.verify(branchRepository).lockForDeletion();
+            order.verify(branchRepository).count();
             order.verify(branchRepository).delete(branch);
             order.verify(branchRepository).flush();
         }
@@ -329,15 +335,17 @@ class BranchServiceImplTest {
         }
 
         @ParameterizedTest
-        @ValueSource(strings = {"room", "employee"})
-        @DisplayName("[Unhappy Path] Branch has rooms or employees — rejects deletion")
+        @ValueSource(strings = {"room", "employee", "department"})
+        @DisplayName("[Unhappy Path] Branch has rooms, departments or employees — rejects deletion")
         void deleteBranch_hasDependencies_rejectsDeletion(String dependency) {
             givenExistingBranch();
             when(branchRepository.count()).thenReturn(2L);
             if ("room".equals(dependency)) {
                 when(clinicRoomRepository.existsByBranchId(BRANCH_ID)).thenReturn(true);
-            } else {
+            } else if ("employee".equals(dependency)) {
                 when(employeeRepository.existsByBranchId(BRANCH_ID)).thenReturn(true);
+            } else {
+                when(departmentRepository.existsByBranchId(BRANCH_ID)).thenReturn(true);
             }
 
             assertAppException(ErrorCode.BRANCH_HAS_DEPENDENCIES,

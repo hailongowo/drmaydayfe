@@ -44,7 +44,7 @@ export function DailyScoresScreen({ feature, Action, Feedback }: Props) {
 
   return (
     <View style={styles.stack}>
-      <Text accessibilityRole="header" style={styles.title}>Nhật ký điểm · QA</Text>
+      <Text accessibilityRole="header" style={styles.title}>Nhật ký điểm</Text>
       {today && <Text>{`Hôm nay · ${today}`}</Text>}
       {(loading || writing) && <ActivityIndicator accessibilityLabel={writing ? 'Đang lưu' : 'Đang tải'} />}
       {confirmed && state.cached && <Feedback>Đang xem bản đã lưu.</Feedback>}
@@ -106,7 +106,7 @@ export function DailyScoresScreen({ feature, Action, Feedback }: Props) {
           {confirmed.history.map((log) => <Text key={log.id}>
             {`${log.date} · ${log.total} điểm (HSS ${log.hss}, ISS ${log.iss})`}
           </Text>)}
-          <Text accessibilityRole="header" style={styles.section}>Lịch sử AAS · Dữ liệu mẫu QA</Text>
+          <Text accessibilityRole="header" style={styles.section}>Lịch sử AAS</Text>
           <Feedback>Bảng câu hỏi AAS đang chờ duyệt chuyên môn.</Feedback>
           {confirmed.aas.length === 0 && <Feedback>Chưa có dữ liệu.</Feedback>}
           {confirmed.aas.map((row) => <Text key={row.id}>{`${row.date} · ${row.episode ? 'Có đợt' : 'Không có đợt'} · ${row.total} điểm ngày`}</Text>)}

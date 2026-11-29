@@ -1,5 +1,7 @@
 package com.example.drmayday.features.admin.service.impl;
 
+import com.example.drmayday.features.admin.dto.AssignUserRequest;
+import com.example.drmayday.features.admin.dto.StaffAssignmentResponse;
 import com.example.drmayday.features.admin.dto.CreatePatientRequest;
 import com.example.drmayday.features.admin.dto.CreatePersonRequest;
 import com.example.drmayday.features.admin.dto.CreateStaffRequest;
@@ -19,6 +21,7 @@ import com.example.drmayday.features.profile.dto.PatientProfileResponse;
 import com.example.drmayday.features.profile.dto.PersonProfileResponse;
 import com.example.drmayday.repository.PatientRepository;
 import com.example.drmayday.repository.BranchRepository;
+import com.example.drmayday.repository.ClinicRoomRepository;
 import com.example.drmayday.repository.PersonRepository;
 import com.example.drmayday.repository.EmployeeRepository;
 import com.example.drmayday.repository.UserAccountRepository;
@@ -53,6 +56,7 @@ public class AdminUserServiceImpl implements AdminUserService {
     private final EmployeeRepository employeeRepository;
     private final RoleRepository roleRepository;
     private final BranchRepository branchRepository;
+    private final ClinicRoomRepository clinicRoomRepository;
     private final PasswordEncoder passwordEncoder;
 
     public AdminUserServiceImpl(UserAccountRepository userAccountRepository,
@@ -61,6 +65,7 @@ public class AdminUserServiceImpl implements AdminUserService {
                                 EmployeeRepository employeeRepository,
                                 RoleRepository roleRepository,
                                 BranchRepository branchRepository,
+                                ClinicRoomRepository clinicRoomRepository,
                                 PasswordEncoder passwordEncoder) {
         this.userAccountRepository = userAccountRepository;
         this.personRepository = personRepository;
@@ -68,6 +73,7 @@ public class AdminUserServiceImpl implements AdminUserService {
         this.employeeRepository = employeeRepository;
         this.roleRepository = roleRepository;
         this.branchRepository = branchRepository;
+        this.clinicRoomRepository = clinicRoomRepository;
         this.passwordEncoder = passwordEncoder;
     }
 
@@ -244,12 +250,62 @@ public class AdminUserServiceImpl implements AdminUserService {
 
     @Override
     @Transactional
+    public void deleteUser(String id) {
+        UserAccount user = findUserForChange(parseUserId(id));
+        userAccountRepository.delete(user);
+    }
+
+    @Override
+    @Transactional
+    public StaffAssignmentResponse assignUser(AssignUserRequest request) {
+        Long userId = parseAssignmentId(request.userId());
+        Long branchId = parseAssignmentId(request.branchId());
+        Long departmentId = parseAssignmentId(request.departmentId());
+        Long roomId = parseAssignmentId(request.roomId());
+        UserAccount account = findUserForChange(userId);
+        if (!Boolean.TRUE.equals(account.getActive()) || "benh_nhan".equalsIgnoreCase(account.getRole().getName())) {
+            throw new AppException(ErrorCode.INVALID_PARAMETER_VALUE, "Tài khoản nhân viên không hợp lệ");
+        }
+
+        var room = clinicRoomRepository.findByIdForUpdate(roomId)
+                .filter(target -> branchId.equals(target.getBranchId()) && departmentId.equals(target.getDepartmentId()))
+                .orElseThrow(() -> new AppException(ErrorCode.INVALID_PARAMETER_VALUE, "Phòng khám không thuộc khoa và chi nhánh đã chọn"));
+        if (!Boolean.TRUE.equals(room.getBranch().getActive())) {
+            throw new AppException(ErrorCode.INVALID_PARAMETER_VALUE, "Chi nhánh không hoạt động");
+        }
+
+        Employee employee = employeeRepository.findById(account.getPerson().getPersonId())
+                .orElseThrow(() -> new AppException(ErrorCode.INVALID_PARAMETER_VALUE, "Tài khoản chưa có hồ sơ nhân viên"));
+        employee.setBranchId(branchId);
+        employee.setDepartmentId(departmentId);
+        employee.setClinicRoomId(roomId);
+        employeeRepository.saveAndFlush(employee);
+        return new StaffAssignmentResponse(userId.toString(), employee.getEmployeeId().toString(),
+                branchId.toString(), departmentId.toString(), roomId.toString());
+    }
+
+    private Long parseAssignmentId(String value) {
+        try {
+            long id = Long.parseLong(value);
+            if (id > 0) return id;
+        } catch (NumberFormatException ignored) {
+            // All assignment IDs use the same validation response.
+        }
+        throw new AppException(ErrorCode.INVALID_PARAMETER_VALUE);
+    }
+
+    private UserAccount findUserForChange(Long userId) {
+        return userAccountRepository.findForAdminChange(userId)
+                .orElseThrow(() -> new AppException(ErrorCode.USER_ACCOUNT_NOT_FOUND));
+    }
+
+    @Override
+    @Transactional
     public UserResponse editUser(String id, EditUserRequest request) {
         log.info("Admin updating a user: id={}", id);
         Long userId = parseUserId(id);
 
-        UserAccount userAccount = userAccountRepository.findById(userId)
-                .orElseThrow(() -> new AppException(ErrorCode.USER_ACCOUNT_NOT_FOUND));
+        UserAccount userAccount = findUserForChange(userId);
 
         if (request.getFullName() != null && !request.getFullName().trim().isEmpty()) {
             if (userAccount.getPerson() != null) {
@@ -274,7 +330,7 @@ public class AdminUserServiceImpl implements AdminUserService {
 
             if (userAccount.getPerson() != null) {
                 Long personId = userAccount.getPerson().getPersonId();
-                if ("benh_nhan".equalsIgnoreCase(role.getName()) || Long.valueOf(4L).equals(role.getRoleId())) {
+                if ("benh_nhan".equalsIgnoreCase(role.getName())) {
                     if (!patientRepository.existsById(personId)) {
                         Patient bn = Patient.builder()
                                 .person(userAccount.getPerson())

@@ -19,7 +19,7 @@ export type SignupReceipt = {
   full_name: string;
   phone: string;
   gender: Gender | null;
-  role_id: 4;
+  role_id: number;
   created_at: string;
   is_active: 1;
 };
@@ -32,5 +32,17 @@ export interface RecoverySource {
 }
 
 export const otpPattern = /^[0-9]{6}$/;
+export const signupPhone = (phone: string) => phone.startsWith('+84') ? '0' + phone.slice(3) : phone;
 export const isGender = (value: unknown): value is Gender =>
   genders.some((gender) => gender === value);
+
+export function utf8Length(value: string): number {
+  let bytes = 0;
+  for (const character of value) {
+    const point = character.codePointAt(0)!;
+    if (point < 0x80) bytes += 1;
+    else if (point < 0x800) bytes += 2;
+    else bytes += character.length === 2 ? 4 : 3;
+  }
+  return bytes;
+}

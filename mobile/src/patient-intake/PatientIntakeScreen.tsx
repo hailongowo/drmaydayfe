@@ -125,23 +125,31 @@ export function PatientIntakeScreen({
         <View key={question.questionId} style={styles.questionBox}>
           {badge && <Text style={styles.badge}>{badge}</Text>}
           <Text style={styles.questionLabel}>{question.questionText}</Text>
-          <Text style={styles.muted}>Kho ảnh thật thuộc F19 · Hiện dùng gắn/gỡ mã ảnh mô phỏng QA.</Text>
+          {state.source === 'mock' && <Text style={styles.muted}>Ảnh minh họa.</Text>}
           {ids.length > 0 && <Text style={styles.body}>{`Đã đính kèm: ${ids.join(', ')}`}</Text>}
           <View style={styles.row}>
             {openAttachments && (
               <Action
-                label="Mở kho ảnh F19 · QA"
+                label={state.source === 'mock' ? 'Mở kho ảnh' : 'Chụp hoặc chọn ảnh'}
                 disabled={disabled}
-                onPress={() => openAttachments(state.recordId ?? '63', question.questionId, 'co')}
+                onPress={() => {
+                  if (state.source === 'mock') {
+                    openAttachments(state.recordId ?? '63', question.questionId, 'co');
+                  } else {
+                    void feature.ensureDraftForPhoto().then(recordId => {
+                      if (recordId) openAttachments(recordId, question.questionId, 'co');
+                    });
+                  }
+                }}
               />
             )}
-            <Action
+            {state.source === 'mock' && <Action
               label={ids.includes(simId) ? 'Gỡ ảnh mô phỏng' : 'Đính kèm ảnh mô phỏng'}
               secondary
               disabled={disabled}
               onPress={() => feature.toggleSimulatedPhoto(question.questionId, simId)}
-            />
-            {step3Id && (
+            />}
+            {state.source === 'mock' && step3Id && (
               <Action
                 label={ids.includes(step3Id) ? 'Bỏ ảnh bước 3' : 'Dùng lại ảnh bước 3'}
                 secondary
@@ -246,7 +254,7 @@ export function PatientIntakeScreen({
   if (state.view === 'select') {
     return (
       <View style={styles.card}>
-        <Text accessibilityRole="header" style={styles.title}>Khai hồ sơ bệnh nhân · QA</Text>
+        <Text accessibilityRole="header" style={styles.title}>Khai hồ sơ bệnh nhân</Text>
         {!state.online && (
           <Feedback>
             {state.recordsFetchedAt ? 'Đang xem bản đã lưu khi ngoại tuyến.' : 'Bạn đang ngoại tuyến.'}
@@ -275,7 +283,7 @@ export function PatientIntakeScreen({
           </View>
         ))}
 
-        {openHistory && <Action label="Mở lịch sử hồ sơ (F07)" secondary onPress={openHistory} />}
+        {openHistory && <Action label="Mở lịch sử hồ sơ" secondary onPress={openHistory} />}
       </View>
     );
   }
@@ -319,7 +327,7 @@ export function PatientIntakeScreen({
         {state.confirmedAnswers && (
           <Feedback>{`Xác nhận lúc ${new Date(state.confirmedAnswers.fetchedAt).toLocaleString('vi-VN')}`}</Feedback>
         )}
-        {openHistory && <Action label="Xem lịch sử hồ sơ (F07)" onPress={openHistory} />}
+        {openHistory && <Action label="Xem lịch sử hồ sơ" onPress={openHistory} />}
         <Action label="Chọn hồ sơ khác" secondary onPress={() => { setSectionId(undefined); feature.backToSelect(); }} />
       </View>
     );
@@ -334,7 +342,7 @@ export function PatientIntakeScreen({
           : 'Hồ sơ mới · Nháp trên máy'}
       </Text>
       {state.prefilledFromTriage && (
-        <Text style={styles.badge}>Đã điền trước từ F04 Bước 2–3 · Vui lòng kiểm tra lại</Text>
+        <Text style={styles.badge}>Đã điền từ phần sàng lọc. Vui lòng kiểm tra lại.</Text>
       )}
       {!state.online && (
         <Feedback>
