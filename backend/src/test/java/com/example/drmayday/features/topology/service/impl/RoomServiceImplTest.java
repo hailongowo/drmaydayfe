@@ -4,11 +4,13 @@ import com.example.drmayday.common.exception.AppException;
 import com.example.drmayday.common.exception.ErrorCode;
 import com.example.drmayday.entity.Branch;
 import com.example.drmayday.entity.ClinicRoom;
+import com.example.drmayday.entity.Department;
 import com.example.drmayday.features.topology.dto.CreateRoomRequest;
 import com.example.drmayday.features.topology.dto.EditRoomRequest;
 import com.example.drmayday.features.topology.dto.RoomResponse;
 import com.example.drmayday.repository.BranchRepository;
 import com.example.drmayday.repository.ClinicRoomRepository;
+import com.example.drmayday.repository.DepartmentRepository;
 import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -60,12 +62,70 @@ class RoomServiceImplTest {
     private Branch targetBranch;
     private ClinicRoom room;
 
+    @Mock
+    private DepartmentRepository departmentRepository;
+
     @BeforeEach
     void setUp() {
-        service = new RoomServiceImpl(clinicRoomRepository, branchRepository);
+        service = new RoomServiceImpl(clinicRoomRepository, branchRepository, departmentRepository);
         branch = branch(BRANCH_ID, "Cơ sở Hoàn Kiếm", true);
         targetBranch = branch(TARGET_BRANCH_ID, "Cơ sở Cầu Giấy", true);
-        room = new ClinicRoom(ROOM_ID, BRANCH_ID, ROOM_NAME, branch);
+        room = ClinicRoom.builder()
+                .clinicRoomId(ROOM_ID)
+                .branchId(BRANCH_ID)
+                .name(ROOM_NAME)
+                .branch(branch)
+                .build();
+    }
+
+    @Test
+    void roomCannotBeAssignedToAnotherBranchsDepartment() {
+        when(branchRepository.findById(BRANCH_ID)).thenReturn(Optional.of(branch));
+        when(departmentRepository.findById(21L)).thenReturn(Optional.of(
+                Department.builder().departmentId(21L).branchId(TARGET_BRANCH_ID).build()));
+        CreateRoomRequest request = createRequest(Long.toString(BRANCH_ID), "QA Room");
+        request.setDepartmentId("21");
+
+        assertAppException(ErrorCode.DEPARTMENT_BRANCH_MISMATCH, () -> service.createRoom(request));
+        verifyNoInteractions(clinicRoomRepository);
+    }
+
+    @Test
+    void legacyBranchMoveDetachesDepartmentAndKeepsRoomId() {
+        room.setDepartmentId(21L);
+        when(clinicRoomRepository.findByIdForUpdate(ROOM_ID)).thenReturn(Optional.of(room));
+        when(branchRepository.findById(TARGET_BRANCH_ID)).thenReturn(Optional.of(targetBranch));
+        when(clinicRoomRepository.saveAndFlush(room)).thenReturn(room);
+
+        RoomResponse response = service.editRoom(ROOM_ID_STRING,
+                editRequest(Long.toString(TARGET_BRANCH_ID), null));
+
+        assertThat(response.getRoomId()).isEqualTo(ROOM_ID_STRING);
+        assertThat(response.getBranchId()).isEqualTo(Long.toString(TARGET_BRANCH_ID));
+        assertThat(response.getDepartmentId()).isNull();
+    }
+
+    @Test
+    void roomWithExamSessionsCannotBeDetachedManually() {
+        room.setDepartmentId(21L);
+        when(clinicRoomRepository.findByIdForUpdate(ROOM_ID)).thenReturn(Optional.of(room));
+        when(clinicRoomRepository.hasPhienKham(ROOM_ID)).thenReturn(true);
+        EditRoomRequest request = new EditRoomRequest();
+        request.setDepartmentId(null);
+
+        assertAppException(ErrorCode.ROOM_HAS_EXAM_SESSIONS, () -> service.editRoom(ROOM_ID_STRING, request));
+        assertThat(room.getDepartmentId()).isEqualTo(21L);
+        verify(clinicRoomRepository, never()).saveAndFlush(any());
+    }
+
+    @Test
+    void departmentFilterRejectsBranchMismatchBeforeReadingRooms() {
+        when(branchRepository.existsById(BRANCH_ID)).thenReturn(true);
+        when(departmentRepository.findById(21L)).thenReturn(Optional.of(
+                Department.builder().departmentId(21L).branchId(TARGET_BRANCH_ID).build()));
+
+        assertAppException(ErrorCode.DEPARTMENT_BRANCH_MISMATCH, () -> service.getListRooms(BRANCH_ID, 21L));
+        verifyNoInteractions(clinicRoomRepository);
     }
 
     private static Branch branch(long id, String name, boolean active) {
