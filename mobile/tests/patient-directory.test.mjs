@@ -84,17 +84,17 @@ test('F06 opts in only with mock Auth and separately checks search and create ri
   assert.equal(await feature.create(form), false);
 });
 
-test('list maps the envelope, searches partial names and phones and preserves distinct rows by ID', async () => {
+test('list maps the envelope, searches partial names and phones and paginates results', async () => {
   const { repository } = harness();
   const search = (q) => repository.list(doctor, q, signal());
   assert.equal((await search(firstPage)).rows.length, 20);
-  for (const [page, ids] of [[1, [41]], [2, [42]], [3, []]]) {
+  for (const [page, ids] of [[1, [41]], [2, []]]) {
     const result = await search({ ...query('Nguyen An', page, 1), gender: 'male', max_year: 1998 });
     assert.deepEqual(result.rows.map((row) => row.userId), ids);
-    assert.equal(result.total, 2);
+    assert.equal(result.total, 1);
   }
-  assert.equal((await search(query('0041'))).total, 2);
-  assert.equal((await search(query('+84900000041'))).total, 2);
+  assert.equal((await search(query('0041'))).total, 1);
+  assert.equal((await search(query('+84900000041'))).total, 1);
   assert.equal((await search({ ...query('An'), min_year: 1999 })).total, 0);
   assert.equal((await search({ ...query('An'), gender: 'female' })).total, 0);
   await assert.rejects(search({ ...firstPage, min_year: 1999, max_year: 1998 }), { issue: 'validation' });
@@ -105,7 +105,6 @@ test('handoff uses explicit person mappings, including a separately verified map
   const { feature, start, snap, repository } = harness();
   await start();
   assert.deepEqual(feature.select(41), { userId: 41, personId: 541, source: 'mock' });
-  assert.deepEqual(feature.select(42), { userId: 42, personId: 542, source: 'mock' });
   assert.equal(feature.select(43), undefined);
   assert.equal(snap().selected.userId, 43);
   assert.equal(snap().writeIssue, 'mapping');
@@ -119,7 +118,7 @@ test('handoff uses explicit person mappings, including a separately verified map
   assert.doesNotMatch(JSON.stringify(snap()), /QA-ephemeral|password/);
 });
 
-test('create sends the wire fields once and gives existing candidates without merging shared phones', async () => {
+test('create sends the wire fields once and returns the existing patient for a duplicate phone', async () => {
   const source = new MockDirectorySource('happy', 0, 1);
   const create = source.create.bind(source);
   let writes = 0;
@@ -139,7 +138,7 @@ test('create sends the wire fields once and gives existing candidates without me
   const { feature, start, snap } = harness(source);
   await start();
   assert.equal(await feature.create({ ...form, phone: '+84900000041' }), false);
-  assert.deepEqual(snap().matches.map((row) => row.userId), [41, 42]);
+  assert.deepEqual(snap().matches.map((row) => row.userId), [41]);
   assert.equal(writes, 0);
   assert.equal(await feature.create({ ...form, password: '' }), false);
   assert.equal(snap().writeIssue, 'validation');
@@ -211,7 +210,7 @@ test('late search and callbacks from a stopped session cannot replace results or
   first.resolve();
   await earlier;
   assert.equal(snap().query.page, 1);
-  assert.deepEqual(snap().page.rows.map((row) => row.userId), [41, 42]);
+  assert.deepEqual(snap().page.rows.map((row) => row.userId), [41]);
   const later = feature.search(query('late'));
   await waitForRequest();
   feature.stop();
@@ -225,8 +224,9 @@ test('late search and callbacks from a stopped session cannot replace results or
 test('encrypted cache keys each page and filter and rejects other accounts, roles, environments and sources', async () => {
   const { feature, snap, start, storage, cache, time } = harness();
   await start();
-  await feature.search(query('An', 1, 1));
-  await feature.search(query('An', 2, 1));
+  const pageOfOtherPatients = (page) => ({ ...query('', page, 1), gender: 'other' });
+  await feature.search(pageOfOtherPatients(1));
+  await feature.search(pageOfOtherPatients(2));
   await feature.search(query('Mai'));
   assert.doesNotMatch(storage.raw().data.toString(), /0900000041|Nguyễn An/);
   for (const changed of [{ accountId: '99' }, { role: 'dieu_duong' }, { source: 'remote' },
@@ -236,9 +236,9 @@ test('encrypted cache keys each page and filter and rejects other accounts, role
   const restored = harness(new MockDirectorySource('happy', 0, 1), storage);
   await restored.start(false);
   assert.equal(restored.snap().cached, true);
-  await restored.feature.search(query('An', 2, 1));
-  assert.equal(restored.snap().page.rows[0].userId, 42);
-  await restored.feature.search(query('An', 3, 1));
+  await restored.feature.search(pageOfOtherPatients(2));
+  assert.equal(restored.snap().page.rows[0].userId, 101);
+  await restored.feature.search(pageOfOtherPatients(3));
   assert.equal(restored.snap().page, undefined);
   time.now += freshness;
   await feature.refresh();

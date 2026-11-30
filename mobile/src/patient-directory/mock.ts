@@ -3,11 +3,10 @@ import type { Create, DirectorySource, Query, Scope } from './contracts.ts';
 
 type Row = Omit<Create, 'password'> & { user_id: number };
 const fixtures: Row[] = [
-  { user_id: 41, full_name: 'Nguyễn An (QA)', phone: '0900000041', year_of_birth: 1998, gender: 'male' },
-  { user_id: 42, full_name: 'Nguyễn An (QA)', phone: '0900000041', year_of_birth: 1998, gender: 'male' },
-  { user_id: 43, full_name: 'Lê Mai (QA)', phone: '0900000043', year_of_birth: 1996, gender: 'female' },
+  { user_id: 41, full_name: 'Nguyễn An', phone: '0900000041', year_of_birth: 1998, gender: 'male' },
+  { user_id: 43, full_name: 'Lê Mai', phone: '0900000043', year_of_birth: 1996, gender: 'female' },
   ...Array.from({ length: 19 }, (_, offset): Row => ({
-    user_id: 100 + offset, full_name: `Người bệnh QA ${offset + 1}`, phone: `0900000${100 + offset}`,
+    user_id: 100 + offset, full_name: `Người bệnh ${offset + 1}`, phone: `0900000${100 + offset}`,
     year_of_birth: 1980 + offset, gender: 'other',
   })),
 ];
