@@ -208,6 +208,10 @@ export function LesionDetailsScreen({
   const [examInput, setExamInput] = useState(state.examId);
   const [bulkRows, setBulkRows] = useState<LesionDetailRowInput[]>(() => [emptyRowInput(state.subtype)]);
   const [editingEntry, setEditingEntry] = useState<LesionDetailEntry | undefined>();
+  const editingIndex = editingEntry
+    ? (state.list?.items.findIndex((entry) => entry.lesionDetailId === editingEntry.lesionDetailId &&
+      entry.loaiBenhAn === editingEntry.loaiBenhAn) ?? -1)
+    : -1;
   const [editRow, setEditRow] = useState<LesionDetailRowInput>(() => emptyRowInput(state.subtype));
 
   // Admin wheal catalog QA state
@@ -369,10 +373,10 @@ export function LesionDetailsScreen({
                 {`Bảng chi tiết tổn thương (${state.list.items.length} dòng)`}
               </Text>
               {state.list.items.length === 0 && <Feedback>Chưa có dữ liệu</Feedback>}
-              {state.list.items.map((entry) => (
+              {state.list.items.map((entry, index) => (
                 <View key={`${entry.loaiBenhAn}:${entry.lesionDetailId}`} style={styles.item}>
                   <Text style={styles.itemTitle}>
-                    {`#${entry.lesionDetailId} · ${entry.loaiBenhAn}`}
+                    {`#${index + 1} · ${entry.loaiBenhAn}`}
                   </Text>
                   {entry.loaiBenhAn === 'CAP' ? (
                     <>
@@ -414,7 +418,7 @@ export function LesionDetailsScreen({
           {canEdit && editingEntry && (
             <View style={styles.card}>
               <Text accessibilityRole="header" style={styles.subtitle}>
-                {`Sửa dòng #${editingEntry.lesionDetailId} (${editingEntry.loaiBenhAn})`}
+                {`Sửa dòng${editingIndex >= 0 ? ` #${editingIndex + 1}` : ''} (${editingEntry.loaiBenhAn})`}
               </Text>
               <RowEditor
                 subtype={editingEntry.loaiBenhAn}
