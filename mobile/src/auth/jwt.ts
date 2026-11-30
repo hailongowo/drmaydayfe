@@ -23,7 +23,8 @@ function readSegment(input: string): unknown {
       pending &= (1 << bits) - 1;
     }
   }
-  return JSON.parse(new TextDecoder().decode(bytes));
+  const escaped = Array.from(bytes, (byte) => `%${byte.toString(16).padStart(2, '0')}`).join('');
+  return JSON.parse(decodeURIComponent(escaped));
 }
 
 // These claims select the local shell. The backend validates the JWT signature and API access.

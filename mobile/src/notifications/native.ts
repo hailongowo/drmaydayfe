@@ -2,6 +2,12 @@ import { Platform } from 'react-native';
 import * as Notifications from 'expo-notifications';
 import { AuthError } from '../auth/issues.ts';
 
+Notifications.setNotificationHandler({
+  handleNotification: async () => ({
+    shouldShowBanner: false, shouldShowList: false, shouldPlaySound: false, shouldSetBadge: false,
+  }),
+});
+
 export async function notificationPermission(request = false) {
   if (Platform.OS === 'android' && request) {
     await Promise.all([
@@ -27,11 +33,6 @@ export async function nativePushToken(devicePushToken?: Notifications.DevicePush
 
 export function subscribeToPush(received: (data: unknown) => void, opened: (data: unknown) => void,
   rotated: (token: Notifications.DevicePushToken) => void) {
-  Notifications.setNotificationHandler({
-    handleNotification: async () => ({
-      shouldShowBanner: false, shouldShowList: false, shouldPlaySound: false, shouldSetBadge: false,
-    }),
-  });
   const receive = Notifications.addNotificationReceivedListener(event => received(event.request.content.data));
   const respond = (response: Notifications.NotificationResponse) => {
     opened(response.notification.request.content.data);
@@ -45,6 +46,5 @@ export function subscribeToPush(received: (data: unknown) => void, opened: (data
     receive.remove();
     response.remove();
     token.remove();
-    Notifications.setNotificationHandler(null);
   };
 }

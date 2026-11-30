@@ -1,6 +1,6 @@
 import { useScreenPanel } from '../ui/screenNavigation';
 import { useLayoutEffect, useRef, useSyncExternalStore } from 'react';
-import type { ComponentType, ReactNode } from 'react';
+import type { ComponentRef, ComponentType, ReactNode } from 'react';
 import { ActivityIndicator, StyleSheet, Text, TextInput, View } from 'react-native';
 import {
   biologicPresetOptions, canManageMedicines, canWritePrescriptions,
@@ -66,13 +66,13 @@ export function PrescriptionsScreen({
   feature, scrollToField, Action, Feedback,
 }: {
   feature: PrescriptionsFeature;
-  scrollToField: (field: View) => void;
+  scrollToField: (field: ComponentRef<typeof View>) => void;
   Action: ComponentType<ActionProps>;
   Feedback: ComponentType<{ children: ReactNode; error?: boolean }>;
 }) {
   const state = useSyncExternalStore(feature.subscribe, feature.getSnapshot, feature.getSnapshot);
   const { creatingNew } = state;
-  const itemViews = useRef(new Map<number, View>());
+  const itemViews = useRef(new Map<number, ComponentRef<typeof View>>());
   const quickDrugIndex = useRef<number | undefined>(undefined);
   useLayoutEffect(() => {
     const index = quickDrugIndex.current;

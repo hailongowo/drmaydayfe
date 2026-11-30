@@ -41,7 +41,7 @@ export function encryptedCacheStorage(
       const next = previous === '0' ? '1' : '0';
       const file = slot(next);
       file.create({ overwrite: true });
-      file.write(bytes);
+      file.writeSync(bytes);
       // Publish the completed slot. An interruption while writing leaves the previous slot readable.
       await SecureStore.setItemAsync(indexKey, next, options);
       if (previous === '0' || previous === '1') {

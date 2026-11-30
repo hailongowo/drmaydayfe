@@ -7,7 +7,7 @@
     "scheme": "drmayday",
     "ios": { "bundleIdentifier": "com.drmayday.mobile" },
     "android": { "package": "com.drmayday.mobile" },
-    "plugins": ["expo-secure-store", "expo-notifications", ["expo-image-picker", {
+    "plugins": ["expo-secure-store", "expo-notifications", "expo-status-bar", ["expo-image-picker", {
       "photosPermission": "DrMayDay cần quyền chọn ảnh để đính kèm vào hồ sơ.",
       "cameraPermission": "DrMayDay cần quyền chụp ảnh để đính kèm vào hồ sơ.",
       "microphonePermission": false

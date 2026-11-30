@@ -4,7 +4,7 @@ F01 implements phone sign-in, a home screen for each seeded role, settings, and 
 
 ## Run
 
-Use Node.js 22.18 or later. From `mobile/`, copy `.env.example` to `.env` and set `EXPO_PUBLIC_API_ORIGIN` to the backend origin, such as `https://dev.example.org`. The app appends `/api/v1` to that origin. Use a trusted HTTPS service reachable from the device. In a development build, an HTTP localhost or private LAN origin also needs platform cleartext support.
+Use Node.js 22.18+ on the 22 line, 24.3+ on the 24 line, or 26+. From `mobile/`, copy `.env.example` to `.env` and set `EXPO_PUBLIC_API_ORIGIN` to the backend origin, such as `https://dev.example.org`. The app appends `/api/v1` to that origin. Use a trusted HTTPS service reachable from the device. In a development build, an HTTP localhost or private LAN origin also needs platform cleartext support.
 
 ```sh
 npm install
@@ -15,6 +15,8 @@ npm run check
 On Windows PowerShell, use `npm.cmd` if script execution is disabled. `npm test` runs the auth tests with Node and can run before dependency installation.
 
 ## Application builds
+
+Expo SDK 58 uses Android SDK Platform 37 for native Android builds. Regenerate any local native projects generated with an older Expo SDK before rebuilding the app.
 
 DrMayDay uses one backend origin for sign-in and all features. Set the origin before bundling. The same application ID is used across environments.
 

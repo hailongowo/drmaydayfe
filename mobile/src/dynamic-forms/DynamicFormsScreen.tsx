@@ -1,7 +1,7 @@
 import { colors } from '../ui/theme';
 import { useRememberedState, useScreenPanel } from '../ui/screenNavigation';
 import { useState, useSyncExternalStore } from 'react';
-import type { ComponentType, ReactNode } from 'react';
+import type { ComponentRef, ComponentType, ReactNode } from 'react';
 import { ActivityIndicator, StyleSheet, Text, TextInput, View } from 'react-native';
 import {
   canDesignTemplates, canEditSection, evaluateQuestionVisibility, filledByRoles, questionTypes,
@@ -68,7 +68,7 @@ export function DynamicFormsScreen({
   feature: DynamicFormsFeature;
   openRecords?: () => void;
   openAttachments?: (recordId: string, answerId: string, optionValue: string) => void;
-  scrollToField: (field: View) => void;
+  scrollToField: (field: ComponentRef<typeof View>) => void;
   Action: ComponentType<ActionProps>;
   Feedback: ComponentType<{ children: ReactNode; error?: boolean }>;
 }) {

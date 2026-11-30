@@ -27,7 +27,7 @@ export class NativeTempMediaStore implements TempMediaStore {
       return target.uri;
     }
     target.create({ overwrite: true });
-    target.write(
+    target.writeSync(
       JSON.stringify({
         scope: sessionScope,
         fileName: file.fileName,

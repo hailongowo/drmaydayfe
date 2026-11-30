@@ -1,7 +1,7 @@
 import { colors } from '../ui/theme';
 import { useRememberedState, useScreenPanel } from '../ui/screenNavigation';
 import { useRef, useSyncExternalStore } from 'react';
-import type { ComponentType, ReactNode } from 'react';
+import type { ComponentRef, ComponentType, ReactNode } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { canEditSection } from '../dynamic-forms/contracts';
 import type { IntakeProvenance, IntakeQuestion } from './contracts';
@@ -51,7 +51,7 @@ export function PatientIntakeScreen({
   feature: PatientIntakeFeature;
   openHistory?: () => void;
   openAttachments?: (recordId: string, answerId: string, optionValue: string) => void;
-  scrollToField: (field: View) => void;
+  scrollToField: (field: ComponentRef<typeof View>) => void;
   Action: Action;
   Feedback: Feedback;
 }) {
@@ -77,7 +77,7 @@ export function PatientIntakeScreen({
     },
   });
 
-  const missingField = useRef<View>(null);
+  const missingField = useRef<ComponentRef<typeof View>>(null);
   const requestedField = useRef<string | undefined>(undefined);
   const scrollToMissing = () => {
     const field = missingField.current;

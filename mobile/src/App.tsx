@@ -1,7 +1,7 @@
 import * as Network from 'expo-network';
 import { StatusBar } from 'expo-status-bar';
 import { Children, useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
-import type { ReactNode } from 'react';
+import type { ComponentRef, ReactNode } from 'react';
 import type { Route } from './auth/session';
 import type { Tab } from './ui/AppChrome';
 import type { Panel } from './ui/screenNavigation';
@@ -334,7 +334,7 @@ function Login({
 }: { issue?: Issue; pending: boolean; online: boolean; cleanupFailed?: boolean }) {
   const [phone, setPhone] = useState('');
   const [password, setPassword] = useState('');
-  const passwordField = useRef<TextInput>(null);
+  const passwordField = useRef<ComponentRef<typeof TextInput>>(null);
   let phoneError: string | undefined;
   if (issue === 'phoneFormat' || (issue === 'validation' && !phonePattern.test(phone.trim()))) {
     phoneError = phone.trim() ? messages.phoneFormat : 'Nhập số điện thoại.';
@@ -486,9 +486,9 @@ export default function App() {
     return () => back.remove();
   }, [goBack]);
 
-  const scroll = useRef<ScrollView>(null);
-  const scrollContent = useRef<View>(null);
-  const scrollToField = (field: View) => {
+  const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
+  const scrollContent = useRef<ComponentRef<typeof View>>(null);
+  const scrollToField = (field: ComponentRef<typeof View>) => {
     const content = scrollContent.current;
     if (content) field.measureLayout(content, (_x, y) => scroll.current?.scrollTo({ y: Math.max(0, y), animated: false }));
   };

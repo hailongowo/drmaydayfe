@@ -1,7 +1,7 @@
 import { colors } from '../ui/theme';
 import { useRememberedState, useScreenPanel } from '../ui/screenNavigation';
 import { useEffect, useRef } from 'react';
-import type { ComponentType, ReactNode } from 'react';
+import type { ComponentRef, ComponentType, ReactNode } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import type { Confirmed, Section } from './contracts';
 import { hisKeys, profileSection } from './contracts';
@@ -31,7 +31,7 @@ export function ProfileScreen({ feature, state, accountId, role, source, openTop
   Feedback: ComponentType<{ children: ReactNode; error?: boolean }>;
 }) {
   const [step, setStep] = useRememberedState<Step>('profile-step', 'profile');
-  const inputs = useRef<Record<string, TextInput | null>>({});
+  const inputs = useRef<Record<string, ComponentRef<typeof TextInput> | null>>({});
   const extension = profileSection(role);
   const hisTitle = source === 'mock' ? 'HIS mô phỏng' : 'Hồ sơ HIS đã lưu';
   const sections = extension ? ['person', extension] as const : ['person'] as const;
