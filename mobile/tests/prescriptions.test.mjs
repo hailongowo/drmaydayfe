@@ -189,6 +189,18 @@ test('F18 create prescription with leading-zero code, PUT omitting items keeps i
   snap = feature.getSnapshot();
   assert.equal(snap.prescriptions[0].items.length, 1);
   assert.equal(snap.prescriptions[0].items[0].lieuDung, '40mg/ngày');
+
+  feature.beginNewPrescription();
+  assert.equal(feature.getSnapshot().creatingNew, true);
+  assert.equal(feature.getSnapshot().draft.ghiChuDieuTri, '');
+  assert.deepEqual(feature.getSnapshot().draft.selectedGroups, []);
+  assert.equal(feature.getSnapshot().draft.items[0].maThuoc, '');
+  assert.equal(feature.addQuickDrug('Uc che mien dich', 'Cyclosporin A'), 0);
+  assert.equal(feature.addQuickDrug('Uc che mien dich', ''), 1);
+  assert.deepEqual(feature.getSnapshot().draft.items.map((item) => item.tenThuocBoSung), ['Cyclosporin A', '']);
+  await feature.selectPrescription(snap.prescriptions[0].prescriptionId);
+  assert.equal(feature.getSnapshot().creatingNew, false);
+  assert.equal(feature.getSnapshot().draft.items[0].lieuDung, '40mg/ngày');
 });
 
 test('F18 business errors 8001, 8003, 8004, 8005, 8201, 8202 and client validation zero-mutation guard', async () => {

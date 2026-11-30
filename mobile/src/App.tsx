@@ -676,7 +676,7 @@ export default function App() {
   } else if (state.route === 'labs') {
     content = <LabsScreen feature={labs} Action={Action} Feedback={Feedback} />;
   } else if (state.route === 'prescriptions') {
-    content = <PrescriptionsScreen feature={prescriptions} Action={Action} Feedback={Feedback} />;
+    content = <PrescriptionsScreen feature={prescriptions} scrollToField={scrollToField} Action={Action} Feedback={Feedback} />;
   } else if (state.route === 'encounters') {
     content = <EncountersScreen feature={encounters}
       openRecords={canOpenMedicalRecords(state.account.role)

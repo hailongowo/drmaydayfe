@@ -1,5 +1,5 @@
 import { useScreenPanel } from '../ui/screenNavigation';
-import { useState, useSyncExternalStore } from 'react';
+import { useLayoutEffect, useRef, useSyncExternalStore } from 'react';
 import type { ComponentType, ReactNode } from 'react';
 import { ActivityIndicator, StyleSheet, Text, TextInput, View } from 'react-native';
 import {
@@ -63,24 +63,39 @@ function Field({
 }
 
 export function PrescriptionsScreen({
-  feature, Action, Feedback,
+  feature, scrollToField, Action, Feedback,
 }: {
   feature: PrescriptionsFeature;
+  scrollToField: (field: View) => void;
   Action: ComponentType<ActionProps>;
   Feedback: ComponentType<{ children: ReactNode; error?: boolean }>;
 }) {
   const state = useSyncExternalStore(feature.subscribe, feature.getSnapshot, feature.getSnapshot);
-  const [creatingNew, setCreatingNew] = useState(false);
+  const { creatingNew } = state;
+  const itemViews = useRef(new Map<number, View>());
+  const quickDrugIndex = useRef<number | undefined>(undefined);
+  useLayoutEffect(() => {
+    const index = quickDrugIndex.current;
+    if (index === undefined) return;
+    quickDrugIndex.current = undefined;
+    const field = itemViews.current.get(index);
+    if (field) scrollToField(field);
+  }, [state.draft.items, scrollToField]);
 
   const canWrite = canWritePrescriptions(state.role);
   const canManageCatalog = canManageMedicines(state.role, state.source);
   const busy = Boolean(state.busyAction);
-  useScreenPanel({ busy, detail: creatingNew, back: creatingNew ? () => setCreatingNew(false) : undefined });
   const uncertain = Boolean(state.pendingCreate || state.pendingUpdate || state.pendingStop);
   const list = state.prescriptions;
   const selected = list?.find((item) => item.prescriptionId === state.selectedId);
+  const canReturnToSelected = Boolean(creatingNew && selected && !uncertain);
+  useScreenPanel({ busy, detail: canReturnToSelected,
+    back: canReturnToSelected && selected ? () => void feature.selectPrescription(selected.prescriptionId) : undefined });
   const activeStop = selected ? state.stops[selected.prescriptionId] : undefined;
   const isCreateMode = creatingNew || !selected;
+  const addQuickDrug = (group: MedicineGroup, option: string) => {
+    quickDrugIndex.current = feature.addQuickDrug(group, option === 'Khác (ghi rõ)' ? '' : option);
+  };
 
   const medicineNameByCode = new Map(state.medicines.map((m) => [m.maThuoc, m.tenThuoc]));
   const contextText = [
@@ -156,19 +171,16 @@ export function PrescriptionsScreen({
                 key={rx.prescriptionId}
                 label={`Đơn #${rx.prescriptionId} (${rx.ngayKeDon})`}
                 secondary={state.selectedId !== rx.prescriptionId || creatingNew}
-                disabled={busy}
-                onPress={() => {
-                  setCreatingNew(false);
-                  void feature.selectPrescription(rx.prescriptionId);
-                }}
+                disabled={busy || uncertain}
+                onPress={() => void feature.selectPrescription(rx.prescriptionId)}
               />
             ))}
             {canWrite && (
               <Action
                 label="+ Kê đơn mới"
                 secondary={!creatingNew}
-                disabled={busy}
-                onPress={() => setCreatingNew(true)}
+                disabled={busy || state.loading || uncertain || !state.proof}
+                onPress={() => feature.beginNewPrescription()}
               />
             )}
           </View>
@@ -244,7 +256,7 @@ export function PrescriptionsScreen({
                     label={opt}
                     secondary
                     disabled={busy}
-                    onPress={() => feature.addQuickDrug('Sinh hoc/dich', opt === 'Khác (ghi rõ)' ? '' : opt)}
+                    onPress={() => addQuickDrug('Sinh hoc/dich', opt)}
                   />
                 ))}
               </View>
@@ -261,7 +273,7 @@ export function PrescriptionsScreen({
                     label={opt}
                     secondary
                     disabled={busy}
-                    onPress={() => feature.addQuickDrug('Uc che mien dich', opt === 'Khác (ghi rõ)' ? '' : opt)}
+                    onPress={() => addQuickDrug('Uc che mien dich', opt)}
                   />
                 ))}
               </View>
@@ -304,7 +316,10 @@ export function PrescriptionsScreen({
           {state.fieldErrors.items && <Text style={styles.fieldError}>{state.fieldErrors.items}</Text>}
 
           {state.draft.items.map((item, idx) => (
-            <View key={`item-${idx}`} style={styles.itemBox}>
+            <View key={`item-${idx}`} collapsable={false} ref={(view) => {
+              if (view) itemViews.current.set(idx, view);
+              else itemViews.current.delete(idx);
+            }} style={styles.itemBox}>
               <Text style={styles.subTitle}>{`Thuốc #${idx + 1}`}</Text>
               <View style={styles.row}>
                 <Action

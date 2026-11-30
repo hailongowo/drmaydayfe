@@ -31,7 +31,7 @@ export type PrescriptionCacheEntry = {
   proof: PrescriptionProof;
   list?: Timed<Prescription[]>;
   stops?: Partial<Record<string, Timed<StopMedication>>>;
-  draft?: { value: PrescriptionDraft; savedAt: number };
+  draft?: { value: PrescriptionDraft; savedAt: number; creatingNew?: boolean };
   stopDrafts?: Partial<Record<string, { value: StopDraft; savedAt: number }>>;
   pendingCreate?: PendingCreate;
   pendingUpdate?: PendingUpdate;

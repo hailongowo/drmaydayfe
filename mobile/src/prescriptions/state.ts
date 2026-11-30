@@ -32,6 +32,7 @@ export type PrescriptionsSnapshot = {
   proof?: PrescriptionProof;
   prescriptions?: Prescription[];
   selectedId?: string;
+  creatingNew?: boolean;
   stops: Partial<Record<string, StopMedication>>;
   fetchedAt?: number;
   cached: boolean;
@@ -358,16 +359,21 @@ export class PrescriptionsFeature {
     const active = this.active;
     const target = this.state.target;
     const list = this.state.prescriptions;
-    if (!active || !target || !list) return;
+    if (!active || !target || !list || this.hasPending()) return;
     const found = list.find((item) => item.prescriptionId === prescriptionId);
     if (!found) return;
     const cacheKey = targetCacheKey(target);
     const entry = active.data.entries[cacheKey];
+    if (entry?.draft?.creatingNew) {
+      delete entry.draft;
+      void this.persist(active);
+    }
     const cachedStop = entry?.stops?.[prescriptionId]?.value;
     const stopDraft = entry?.stopDrafts?.[prescriptionId]?.value
       ?? (cachedStop ? draftFromStopMedication(cachedStop) : emptyStopDraft());
     this.update({
       selectedId: prescriptionId,
+      creatingNew: false,
       draft: draftFromPrescription(found),
       stopDraft,
       fieldErrors: {},
@@ -403,6 +409,13 @@ export class PrescriptionsFeature {
 
   // ── Draft Editing (STT 161–179) ──
 
+  beginNewPrescription() {
+    if (!this.state.proof || this.state.loading || this.state.busyAction || this.hasPending() ||
+        !canWritePrescriptions(this.state.role)) return;
+    this.update({ creatingNew: true, notice: undefined });
+    this.updateDraft(emptyPrescriptionDraft(this.state.medicinesUnsupported || this.source === 'remote' ? 'custom' : 'catalog'));
+  }
+
   updateDraft(patch: Partial<PrescriptionDraft>) {
     const next = { ...this.state.draft, ...patch };
     this.update({ draft: next, fieldErrors: {}, writeIssue: undefined });
@@ -426,9 +439,11 @@ export class PrescriptionsFeature {
       ? { mode: 'catalog', maThuoc, tenThuocBoSung: '', lieuDung: '', thoiGianDung: '', maKeHoachDieuTri: planCode }
       : { mode: 'custom', maThuoc: '', tenThuocBoSung: name, lieuDung: '', thoiGianDung: '', maKeHoachDieuTri: planCode };
     const existing = this.state.draft.items;
-    const isSingleBlank = existing.length === 1 && !existing[0].maThuoc && !existing[0].tenThuocBoSung && !existing[0].lieuDung;
+    const isSingleBlank = existing.length === 1 && !existing[0].maThuoc && !existing[0].tenThuocBoSung &&
+      !existing[0].lieuDung && !existing[0].thoiGianDung && !existing[0].maKeHoachDieuTri;
     const items = isSingleBlank ? [newItem] : [...existing, newItem];
     this.updateDraft({ selectedGroups, items });
+    return items.length - 1;
   }
 
   addItem(mode?: 'catalog' | 'custom') {
@@ -556,6 +571,7 @@ export class PrescriptionsFeature {
         busyAction: undefined,
         prescriptions: nextList,
         selectedId: created.prescriptionId,
+        creatingNew: false,
         stops: {
           ...this.state.stops,
           [created.prescriptionId]: { donThuocId: created.prescriptionId, ngungThuocLanSau: false, instructions: [] },
@@ -800,7 +816,10 @@ export class PrescriptionsFeature {
       if (confirmed) delete nextEntry.draft;
       active.data.entries[cacheKey] = nextEntry;
 
-      const selectedId = this.pickSelectedId(fetched.list, this.state.selectedId);
+      const confirmedNew = confirmed && pendingCreate
+        ? fetched.list.find((item) => matchesPendingCreate([item], pendingCreate))
+        : undefined;
+      const selectedId = confirmedNew?.prescriptionId ?? this.pickSelectedId(fetched.list, this.state.selectedId);
       const stopsMap: Partial<Record<string, StopMedication>> = {};
       for (const [pid, timed] of Object.entries(nextStops)) {
         if (timed) stopsMap[pid] = timed.value;
@@ -810,6 +829,7 @@ export class PrescriptionsFeature {
         busyAction: undefined,
         prescriptions: fetched.list,
         selectedId,
+        ...(confirmed && pendingCreate ? { creatingNew: false } : {}),
         stops: stopsMap,
         fetchedAt,
         cached: false,
@@ -1008,6 +1028,7 @@ export class PrescriptionsFeature {
       proof: entry.proof,
       prescriptions: list,
       selectedId,
+      creatingNew: Boolean(entry.draft?.creatingNew || entry.pendingCreate),
       stops,
       fetchedAt: entry.list?.fetchedAt,
       cached,
@@ -1030,7 +1051,8 @@ export class PrescriptionsFeature {
     if (!active || !target || !proof || now === undefined) return;
     const key = targetCacheKey(target);
     const entry = active.data.entries[key];
-    active.data.entries[key] = { ...(entry ?? { proof }), proof, draft: { value: draft, savedAt: now } };
+    active.data.entries[key] = { ...(entry ?? { proof }), proof,
+      draft: { value: draft, savedAt: now, creatingNew: this.state.creatingNew } };
     void this.persist(active);
   }
 
