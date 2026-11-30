@@ -205,10 +205,15 @@ export class PatientIntakeFeature {
     this.visible = true;
     const ctx = this.currentContext();
     if (!ctx) return;
-    void this.restoreRecordsCache(ctx);
+    this.refreshRecords();
     if (this.state.recordId) {
       void this.loadRecordAnswers(this.state.recordId, false);
     }
+  }
+
+  refreshRecords() {
+    const ctx = this.currentContext();
+    if (ctx) void this.restoreRecordsCache(ctx);
   }
 
   leave() {

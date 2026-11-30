@@ -205,6 +205,10 @@ test('patient uses person_id distinct from account_id, views distinct exam_id ro
   await start();
   assert.equal(snap().view, 'history');
   assert.equal(snap().historyPatientId, '1041');
+  await feature.loadClassifyQuestions();
+  assert.equal(snap().view, 'classify');
+  feature.closeClassify();
+  assert.equal(snap().view, 'history');
   assert.deepEqual(snap().history.items.map((item) => item.examId), ['85', '84']);
   feature.selectExam('84');
   assert.equal(snap().selectedExam.examId, '84');

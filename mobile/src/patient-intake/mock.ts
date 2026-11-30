@@ -73,9 +73,9 @@ function initialRecords(): StoredRecord[] {
     {
       recordId: '63',
       ownerAccountId: '41',
-      templateId: '2',
-      branch: 'A',
-      status: 'draft',
+      templateId: '1',
+      branch: 'B',
+      status: 'in_progress',
       updatedAt: '2026-11-20T09:00:00Z',
     },
     {

@@ -407,6 +407,12 @@ export default function App() {
   const notificationState = useSyncExternalStore(notifications.subscribe, notifications.getSnapshot);
   const recoveryState = useSyncExternalStore(recovery.subscribe, recovery.getSnapshot);
   const adminRbacState = useSyncExternalStore(adminRbac.subscribe, adminRbac.getSnapshot);
+  const intakeState = useSyncExternalStore(patientIntake.subscribe, patientIntake.getSnapshot);
+  const viewingPatientHistory = state.phase === 'private' && state.route === 'medical-records' &&
+    patientIntakeAvailable && canUsePatientIntake(state.account.role);
+  useEffect(() => {
+    if (viewingPatientHistory) patientIntake.refreshRecords();
+  }, [viewingPatientHistory, intakeState.online]);
   const recoveryOpen = Boolean(recoveryState.screen);
   const triageStep = triageState.step;
   const usedHandoffs = useRef(new WeakSet<object>());
@@ -608,6 +614,12 @@ export default function App() {
       Action={Action} Feedback={Feedback} />;
   } else if (state.route === 'medical-records' && canOpenMedicalRecords(state.account.role)) {
     content = <MedicalRecordsScreen feature={medicalRecords}
+      intakeRecords={viewingPatientHistory ? intakeState.records : undefined}
+      openIntakeRecord={viewingPatientHistory ? (record) => {
+        auth.openContext('patient-intake', () => {
+          void patientIntake.openExistingRecord(record.recordId, record.branch, record.status);
+        });
+      } : undefined}
       openDailyScores={dailyScoresAvailable && state.account.role === 'bac_si' ? (recordId) => auth.openDailyScores(recordId) : undefined}
       openEncounters={encountersAvailable ? (recordId, label) => {
         auth.openContext('encounters', () => { encounters.openForRecord(recordId, label); });

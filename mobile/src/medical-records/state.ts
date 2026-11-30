@@ -75,6 +75,8 @@ export class MedicalRecordsFeature {
   private listRequest?: AbortController;
   private detailRequest?: AbortController;
   private historyRequest?: AbortController;
+  private viewBeforeClassify?: Exclude<MedicalRecordsView, 'classify'>;
+  private classifyRequest?: AbortController;
   private writeRequest?: AbortController;
   private pendingCreate?: UnconfirmedCreate;
 
@@ -135,6 +137,9 @@ export class MedicalRecordsFeature {
     this.listRequest?.abort();
     this.detailRequest?.abort();
     this.historyRequest?.abort();
+    this.classifyRequest?.abort();
+    this.classifyRequest = undefined;
+    this.viewBeforeClassify = undefined;
     this.writeRequest?.abort();
     this.listRequest = this.detailRequest = this.historyRequest = this.writeRequest = undefined;
     this.reset(initial(this.sourceMode));
@@ -564,7 +569,7 @@ export class MedicalRecordsFeature {
 
   async loadClassifyQuestions() {
     const active = this.scope();
-    if (!active || !this.visible || this.denied) return;
+    if (!active || !this.visible || this.denied || this.state.view === 'classify') return;
     if (!canClassifyRecord(active.scope.role)) {
       this.update({ classifyIssue: 'forbidden' });
       return;
@@ -574,17 +579,30 @@ export class MedicalRecordsFeature {
       return;
     }
     const request = new AbortController();
+    this.classifyRequest = request;
+    this.viewBeforeClassify = this.state.view;
     this.update({ view: 'classify', classifyReading: true, classifyIssue: undefined, classifyResult: undefined });
     try {
       const questions = await this.repository.classifyQuestions(active.access, active.scope, request.signal);
-      if (!this.current(active, request)) return;
+      if (!this.current(active, request) || this.classifyRequest !== request) return;
       this.update({ classifyQuestions: questions, classifyReading: false });
     } catch (error) {
-      if (this.current(active, request)) {
+      if (this.current(active, request) && this.classifyRequest === request) {
         this.update({ classifyReading: false });
         this.report(active, issueFrom(error), 'classifyIssue');
       }
     }
+  }
+
+  closeClassify() {
+    if (this.state.view !== 'classify') return;
+    this.classifyRequest?.abort();
+    this.classifyRequest = undefined;
+    this.update({
+      view: this.viewBeforeClassify ?? (canListRecords(this.state.role) ? 'list' : 'history'),
+      classifyReading: false, classifyQuestions: undefined, classifyResult: undefined, classifyIssue: undefined,
+    });
+    this.viewBeforeClassify = undefined;
   }
 
   async classify(answers: ClassifyAnswer[]): Promise<ClassifyResult | undefined> {

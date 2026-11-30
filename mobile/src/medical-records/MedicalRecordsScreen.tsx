@@ -13,6 +13,7 @@ import type {
 import type { MedicalRecordsFeature } from './state';
 import { formatDiagnosisSummary } from '../diagnoses/contracts';
 import { examTypeLabels } from '../encounters/contracts';
+import type { IntakeRecordSummary } from '../patient-intake/contracts';
 
 type ActionProps = { label: string; onPress: () => void; disabled?: boolean; pending?: boolean; secondary?: boolean };
 
@@ -84,9 +85,12 @@ function Field({
 }
 
 export function MedicalRecordsScreen({
-  feature, openEncounters, openExam, openDynamicForms, openClinicalHistory, openDiagnoses, openDailyScores, openLabs, openPrescriptions, openAttachments, openLesionTracking, Action, Feedback,
+  feature, openEncounters, openExam, openDynamicForms, openClinicalHistory, openDiagnoses, openDailyScores,
+  openLabs, openPrescriptions, openAttachments, openLesionTracking, intakeRecords, openIntakeRecord, Action, Feedback,
 }: {
   feature: MedicalRecordsFeature;
+  intakeRecords?: readonly IntakeRecordSummary[];
+  openIntakeRecord?: (record: IntakeRecordSummary) => void;
   openEncounters?: (recordId: string, label?: string) => void;
   openExam?: (examId: string, recordId?: string) => void;
   openDynamicForms?: (recordId: string, templateId?: string, label?: string, recordStatus?: string) => void;
@@ -130,6 +134,7 @@ export function MedicalRecordsScreen({
     if (confirmDelete) setConfirmDelete(false);
     else if (editing) setEditing(false);
     else if (creating) setCreating(false);
+    else if (state.view === 'classify') { feature.closeClassify(); setClassifyAnswers({}); }
     else if (state.view === 'detail' && detailFrom) { void feature.loadHistory(detailFrom); setDetailFrom(undefined); }
     else if (state.view === 'history' && historyFrom) { void feature.openDetail(historyFrom); setHistoryFrom(undefined); }
     else if (state.view === 'history' && state.selectedExam) feature.clearSelectedExam();
@@ -180,7 +185,7 @@ export function MedicalRecordsScreen({
         )}
         {canClassify && state.view !== 'classify' && (
           <Action label={`Phân loại mẫu`} secondary disabled={!state.online}
-            onPress={() => void feature.loadClassifyQuestions()} />
+            onPress={() => { setClassifyAnswers({}); void feature.loadClassifyQuestions(); }} />
         )}
       </View>
 
@@ -525,6 +530,19 @@ export function MedicalRecordsScreen({
               )}
             </>
           )}
+        </View>
+      )}
+
+      {state.view === 'history' && intakeRecords?.some((record) => record.status !== 'draft') && (
+        <View style={styles.card}>
+          <Text accessibilityRole="header" style={styles.subtitle}>Hồ sơ đã khai</Text>
+          {intakeRecords.filter((record) => record.status !== 'draft').map((record) => (
+            <View key={record.recordId} style={styles.item}>
+              <Text style={styles.itemTitle}>{`Hồ sơ #${record.recordId} · ${typeLabels[record.branch === 'A' ? 'CAP' : 'MAN']}`}</Text>
+              <Text style={styles.label}>{statusLabels[record.status]}</Text>
+              {openIntakeRecord && <Action label="Mở hồ sơ đã khai" secondary onPress={() => openIntakeRecord(record)} />}
+            </View>
+          ))}
         </View>
       )}
 
