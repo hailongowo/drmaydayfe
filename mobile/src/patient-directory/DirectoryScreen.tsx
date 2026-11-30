@@ -35,13 +35,13 @@ function Field({ label, value, onChange, mode = 'text', secret = false, disabled
   </View>;
 }
 
-function GenderPicker({ value, onChange, Action, disabled }: {
-  value?: Gender; onChange: (value?: Gender) => void; Action: ComponentType<ActionProps>; disabled?: boolean;
+function GenderPicker({ value, onChange, Action, disabled, showAll }: {
+  value?: Gender; onChange: (value?: Gender) => void; Action: ComponentType<ActionProps>; disabled?: boolean; showAll?: boolean;
 }) {
   return <View style={styles.field}>
     <Text style={styles.label}>Giới tính</Text>
     <View style={styles.row}>
-      <Action label="Tất cả" onPress={() => onChange(undefined)} secondary={value !== undefined} disabled={disabled} />
+      {showAll && <Action label="Tất cả" onPress={() => onChange(undefined)} secondary={value !== undefined} disabled={disabled} />}
       {genders.map((gender) => <Action key={gender} label={genderLabels[gender]} onPress={() => onChange(gender)}
         secondary={value !== gender} disabled={disabled} />)}
     </View>
@@ -94,7 +94,7 @@ export function DirectoryScreen({ feature, openRecords, Action, Feedback }: {
     {!forming && !state.selected && <>
     {!denied && <View style={styles.card}>
       <Field label="Tên hoặc số điện thoại" value={filters.keyword} onChange={(keyword) => filter({ keyword })} />
-      <GenderPicker value={filters.gender} onChange={(gender) => filter({ gender })} Action={Action} />
+      <GenderPicker value={filters.gender} onChange={(gender) => filter({ gender })} Action={Action} showAll />
       <View style={styles.row}>
         <Field label="Từ năm sinh" mode="numeric" value={filters.min} onChange={(min) => filter({ min })} />
         <Field label="Đến năm sinh" mode="numeric" value={filters.max} onChange={(max) => filter({ max })} />
