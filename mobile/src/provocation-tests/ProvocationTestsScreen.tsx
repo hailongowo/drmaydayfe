@@ -1,7 +1,7 @@
 import { useScreenPanel } from '../ui/screenNavigation';
 import { useState, useSyncExternalStore } from 'react';
 import type { ComponentType, ReactNode } from 'react';
-import { ActivityIndicator, Alert, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Alert, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { primaryDiagnosisLabels } from '../diagnoses/contracts';
 import type { ChronicDiagnosis } from '../diagnoses/contracts';
 import { changeFlag, changeType, measures, newRow, otherType, unitLabels, validationMessage } from './contracts';
@@ -57,21 +57,43 @@ function Diagnosis({ data, issue }: { data?: ChronicDiagnosis; issue?: Issue }) 
   </View>;
 }
 
+function TypeDropdown({ catalog, value, label, locked, select }: {
+  catalog: TypeDto[]; value?: number; label: string; locked: boolean; select(value: number): void;
+}) {
+  const [expanded, setExpanded] = useState(false);
+  const disabled = locked || catalog.length === 0;
+  const open = expanded && !disabled;
+  return <View style={styles.dropdown}>
+    <Pressable accessibilityRole="combobox" accessibilityLabel={label} accessibilityState={{ expanded: open, disabled }}
+      disabled={disabled} onPress={() => setExpanded(!open)} style={styles.dropdownTrigger}>
+      <Text style={styles.dropdownLabel}>{label}</Text>
+      <Text style={styles.label} accessible={false}>{open ? '▴' : '▾'}</Text>
+    </Pressable>
+    {open && catalog.map((type) => {
+      const selected = type.ma_nghiem_phap === value;
+      return <Pressable key={type.ma_nghiem_phap} accessibilityRole="button" accessibilityState={{ selected }}
+        style={[styles.dropdownOption, selected && styles.dropdownSelected]} onPress={() => {
+          setExpanded(false);
+          if (!selected) select(type.ma_nghiem_phap);
+        }}>
+        <Text style={styles.dropdownLabel}>{type.ten_nghiem_phap}</Text>
+        {selected && <Text style={styles.label} accessible={false}>✓</Text>}
+      </Pressable>;
+    })}
+  </View>;
+}
+
 function ResultRow({ row, catalog, locked, showErrors, change, remove, Action }: {
   row: RowInput; catalog: TypeDto[]; locked: boolean; change(value: RowInput): void; remove(): void;
   showErrors: boolean; Action: Controls['Action'];
 }) {
-  const [choosing, setChoosing] = useState(false);
   const measure = measures[row.type];
   const type = catalog.find((item) => item.ma_nghiem_phap === row.type);
   const scores = [['itch', 'Ngứa'], ['pain', 'Đau'], ['burning', 'Bỏng rát']] as const;
   return <View style={styles.card}>
-    <Action label={type?.ten_nghiem_phap ?? `Loại #${row.type}`} onPress={() => setChoosing(!choosing)} secondary disabled={locked} />
-    {choosing && !locked && catalog.map((item) =>
-      <Action key={item.ma_nghiem_phap} label={item.ten_nghiem_phap} secondary onPress={() => {
-        change(changeType(row, item.ma_nghiem_phap));
-        setChoosing(false);
-      }} />)}
+    <Text style={styles.label}>Loại nghiệm pháp</Text>
+    <TypeDropdown label={type?.ten_nghiem_phap ?? `Loại #${row.type}`} value={row.type} catalog={catalog}
+      locked={locked} select={(value) => change(changeType(row, value))} />
     <View style={styles.choices}>
       {(['Duong tinh', 'Am tinh'] as const).map((result) => {
         const label = result === 'Duong tinh' ? 'Dương tính' : 'Âm tính';
@@ -115,8 +137,8 @@ function ClinicalForm({ form, catalog, locked, showErrors, edit, Action }: {
       remove={() => edit({ ...form, rows: form.rows.filter((_, position) => position !== index) })}
       change={(next) => edit({ ...form, rows: form.rows.map((value, position) => position === index ? next : value) })}
     />)}
-    {catalog.length > 0 && <Action label="Thêm dòng nghiệm pháp" secondary disabled={locked}
-      onPress={() => edit({ ...form, rows: [...form.rows, newRow(catalog[0].ma_nghiem_phap)] })} />}
+    {catalog.length > 0 && <TypeDropdown label="Thêm dòng nghiệm pháp" catalog={catalog} locked={locked}
+      select={(value) => edit({ ...form, rows: [...form.rows, newRow(value)] })} />}
   </>;
 }
 
@@ -218,5 +240,11 @@ const styles = StyleSheet.create({
   field: { gap: 5 },
   choices: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   input: { minHeight: 48, paddingHorizontal: 10, borderColor: '#8fa8a5', borderWidth: 1, borderRadius: 8, color: '#133330' },
+  dropdown: { borderWidth: 1, borderColor: '#8fa8a5', borderRadius: 8, overflow: 'hidden', backgroundColor: '#fff' },
+  dropdownTrigger: { minHeight: 48, padding: 10, flexDirection: 'row', alignItems: 'center', gap: 8 },
+  dropdownOption: { minHeight: 48, padding: 10, flexDirection: 'row', alignItems: 'center', gap: 8,
+    borderTopWidth: 1, borderColor: '#ccd9d8' },
+  dropdownSelected: { backgroundColor: '#e4efee' },
+  dropdownLabel: { flex: 1, fontSize: 15, color: '#133330' },
   invalid: { borderColor: '#9e2824', borderWidth: 2 },
 });
