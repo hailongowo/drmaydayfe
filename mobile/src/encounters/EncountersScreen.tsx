@@ -6,14 +6,15 @@ import type { ComponentType, ReactNode } from 'react';
 import { ActivityIndicator, StyleSheet, Text, TextInput, View } from 'react-native';
 import {
   adherenceOptions, canManageEncounters, canSubmitPatientFollowUp, doctorTabs,
-  examTypeLabels, examTypes, nonAdherenceReasons, responseOptions,
+  examTypeLabels, examTypes, nonAdherenceReasons, responseOptions, todayIsoDate,
 } from './contracts';
 import type {
   AdherenceOption, CreateExamInput, DoctorTab, EncounterIssue, ExamType,
-  PatientFollowUpInput, ResponseOption,
+  PatientFollowUpInput, ResponseOption, UpdateExamInput,
 } from './contracts';
 import { createDraftKey, editDraftKey } from './state';
 import type { EncountersFeature } from './state';
+import { EncounterDateField } from './EncounterDateField';
 
 type ActionProps = { label: string; onPress: () => void; disabled?: boolean; pending?: boolean; secondary?: boolean };
 
@@ -69,7 +70,7 @@ const responseLabels: Record<ResponseOption, string> = {
 };
 
 const issueMessages: Record<EncounterIssue, string> = {
-  validation: 'Kiểm tra ngày hẹn hoặc nhập nhiệt độ.',
+  validation: 'Kiểm tra ngày khám, ngày hẹn tái khám, lần khám và nhiệt độ đã nhập.',
   data: 'Không đọc được dữ liệu phiên khám từ dịch vụ.',
   offline: 'Cần kết nối mạng để thực hiện thao tác này.',
   unsent: 'Chưa gửi dữ liệu lên hệ thống. Bạn có thể thử lại.',
@@ -83,6 +84,16 @@ const issueMessages: Record<EncounterIssue, string> = {
   storage: 'Không thể cập nhật bộ nhớ đệm trên thiết bị.',
   timeout: 'Yêu cầu quá thời gian chờ. Vui lòng thử lại.',
 };
+
+function examIssueMessage(issue: EncounterIssue, form: UpdateExamInput, fallbackDate: string) {
+  if (issue !== 'validation') return issueMessages[issue];
+  const examDate = form.ngayKham?.trim() || fallbackDate;
+  const followUpDate = form.ngayHenTaiKham?.trim();
+  if (followUpDate && followUpDate < examDate) return 'Ngày hẹn tái khám phải từ ngày khám trở đi.';
+  const temperature = Number(form.sotNhietDoC);
+  if (form.sot && (!Number.isFinite(temperature) || temperature <= 0)) return 'Nhập nhiệt độ lớn hơn 0 °C.';
+  return issueMessages.validation;
+}
 
 function Field({
   label, value, onChange, mode = 'text', disabled = false, multiline = false, placeholder,
@@ -112,7 +123,7 @@ function Field({
 const emptyExamForm = (recordId: string): CreateExamInput => ({
   recordId,
   maPhongKham: '1',
-  ngayKham: '2026-11-27',
+  ngayKham: todayIsoDate(),
   lanKhamThu: '',
   loaiPhienKham: 'Tai kham',
   luuHuyetThanh: false,
@@ -314,7 +325,6 @@ export function EncountersScreen({
       </View>
 
       {state.notice && <Feedback>{state.notice}</Feedback>}
-      {state.writeIssue && <Feedback error>{issueMessages[state.writeIssue]}</Feedback>}
 
       {state.view === 'list' && (
         <>
@@ -390,7 +400,7 @@ export function EncountersScreen({
                     disabled={writeBlocked} onPress={() => setCreateForm((f) => ({ ...f, loaiPhienKham: type }))} />
                 ))}
               </View>
-              <Field label="Ngày khám (YYYY-MM-DD)" value={createForm.ngayKham ?? ''} disabled={writeBlocked}
+              <EncounterDateField label="Ngày khám" value={createForm.ngayKham ?? ''} disabled={writeBlocked}
                 onChange={(ngayKham) => setCreateForm((f) => ({ ...f, ngayKham }))} />
               <Field label="Lần khám thứ (bỏ trống để tự tăng)" mode="numeric" value={createForm.lanKhamThu ?? ''}
                 disabled={writeBlocked} onChange={(lanKhamThu) => setCreateForm((f) => ({ ...f, lanKhamThu }))} />
@@ -412,7 +422,7 @@ export function EncountersScreen({
                 <Field label="Nhiệt độ (°C, bắt buộc > 0)" mode="numeric" value={createForm.sotNhietDoC ?? ''}
                   disabled={writeBlocked} onChange={(sotNhietDoC) => setCreateForm((f) => ({ ...f, sotNhietDoC }))} />
               )}
-              <Field label="Ngày hẹn tái khám (≥ ngày khám)" value={createForm.ngayHenTaiKham ?? ''}
+              <EncounterDateField label="Ngày hẹn tái khám (từ ngày khám trở đi)" value={createForm.ngayHenTaiKham ?? ''} clearable
                 disabled={writeBlocked} onChange={(ngayHenTaiKham) => setCreateForm((f) => ({ ...f, ngayHenTaiKham }))} />
               <Field label="Tóm tắt buổi khám (nội bộ)" multiline value={createForm.tomTatBuoiKham ?? ''}
                 disabled={writeBlocked} onChange={(tomTatBuoiKham) => setCreateForm((f) => ({ ...f, tomTatBuoiKham }))} />
@@ -420,6 +430,7 @@ export function EncountersScreen({
                 disabled={writeBlocked} onChange={(huongXuTriLanSau) => setCreateForm((f) => ({ ...f, huongXuTriLanSau }))} />
               <Field label="Dặn dò bệnh nhân" multiline value={createForm.danDo ?? ''} disabled={writeBlocked}
                 onChange={(danDo) => setCreateForm((f) => ({ ...f, danDo }))} />
+              {state.writeIssue && <Feedback error>{examIssueMessage(state.writeIssue, createForm, todayIsoDate())}</Feedback>}
               <View style={styles.row}>
                 <Action label="Lưu nháp trên máy" secondary disabled={Boolean(state.busy)}
                   onPress={() => void feature.saveExamDraft(createDraftKey(state.recordId), {
@@ -493,7 +504,7 @@ export function EncountersScreen({
                         disabled={writeBlocked} onPress={() => setEditForm((f) => ({ ...f, loaiPhienKham: type }))} />
                     ))}
                   </View>
-                  <Field label="Ngày khám (YYYY-MM-DD)" value={editForm.ngayKham ?? ''} disabled={writeBlocked}
+                  <EncounterDateField label="Ngày khám" value={editForm.ngayKham ?? ''} disabled={writeBlocked}
                     onChange={(ngayKham) => setEditForm((f) => ({ ...f, ngayKham }))} />
                   <Field label="Mã phòng khám" mode="numeric" value={editForm.maPhongKham ?? ''} disabled={writeBlocked}
                     onChange={(maPhongKham) => setEditForm((f) => ({ ...f, maPhongKham }))} />
@@ -628,7 +639,8 @@ export function EncountersScreen({
               {state.activeTab === 'C' && (
                 <View style={styles.item}>
                   <Text style={styles.itemTitle}>C. Tái khám, ghi chú nội bộ & dặn dò</Text>
-                  <Field label="Hẹn tái khám ngày (YYYY-MM-DD, ≥ ngày khám)" value={editForm.ngayHenTaiKham ?? ''}
+                  <EncounterDateField label="Ngày hẹn tái khám (từ ngày khám trở đi)" value={editForm.ngayHenTaiKham ?? ''}
+                    clearable={!state.detail.ngayHenTaiKham}
                     disabled={writeBlocked} onChange={(ngayHenTaiKham) => setEditForm((f) => ({ ...f, ngayHenTaiKham }))} />
                   <Field label="Tóm tắt buổi khám (nội bộ bác sĩ)" multiline value={editForm.tomTatBuoiKham ?? ''}
                     disabled={writeBlocked} onChange={(tomTatBuoiKham) => setEditForm((f) => ({ ...f, tomTatBuoiKham }))} />
@@ -652,6 +664,7 @@ export function EncountersScreen({
                 </View>
               )}
 
+              {state.writeIssue && <Feedback error>{examIssueMessage(state.writeIssue, editForm, state.detail.ngayKham)}</Feedback>}
               <View style={styles.row}>
                 <Action label="Lưu nháp 4 tab" secondary disabled={Boolean(state.busy)}
                   onPress={() => void feature.saveExamDraft(editDraftKey(state.detail!.examId), {
@@ -816,6 +829,11 @@ export function EncountersScreen({
                   )}
                 </View>
 
+                {state.writeIssue && (
+                  <Feedback error>{state.writeIssue === 'validation'
+                    ? 'Kiểm tra thông tin tự khai tái khám.'
+                    : issueMessages[state.writeIssue]}</Feedback>
+                )}
                 <View style={styles.row}>
                   <Action label="Lưu nháp trên máy" secondary disabled={Boolean(state.busy)}
                     onPress={() => void feature.saveFollowUpDraft(state.detail!.examId, followUpForm)} />
