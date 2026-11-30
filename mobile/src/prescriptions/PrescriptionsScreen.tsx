@@ -511,7 +511,7 @@ export function PrescriptionsScreen({
             {medicineGroups.map((group: MedicineGroup) => (
               <Action
                 key={group}
-                label={group}
+                label={medicineGroupLabels[group]}
                 secondary={state.medicineFilter !== group}
                 disabled={busy}
                 onPress={() => void feature.filterMedicines(group)}
@@ -521,7 +521,7 @@ export function PrescriptionsScreen({
 
           {state.medicines.map((med) => (
             <View key={med.maThuoc} style={styles.itemBox}>
-              <Text style={styles.meta}>{`[${med.maThuoc}] ${med.tenThuoc}${med.hoatChat ? ` (${med.hoatChat})` : ''}${med.nhomDieuTri ? ` · ${med.nhomDieuTri}` : ''}`}</Text>
+              <Text style={styles.meta}>{`[${med.maThuoc}] ${med.tenThuoc}${med.hoatChat ? ` (${med.hoatChat})` : ''}${med.nhomDieuTri ? ` · ${medicineGroupLabels[med.nhomDieuTri]}` : ''}`}</Text>
               <View style={styles.row}>
                 <Action label="Sửa" secondary disabled={busy} onPress={() => feature.startEditMedicine(med)} />
                 <Action
@@ -560,7 +560,7 @@ export function PrescriptionsScreen({
             {medicineGroups.map((group) => (
               <Action
                 key={group}
-                label={group}
+                label={medicineGroupLabels[group]}
                 secondary={state.medicineDraft.nhomDieuTri !== group}
                 disabled={busy}
                 onPress={() => feature.updateMedicineDraft({

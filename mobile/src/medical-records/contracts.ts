@@ -8,6 +8,9 @@ export type RecordStatus = typeof recordStatuses[number];
 
 export const familyHistoryValues = ['Co', 'Khong', 'Khong ro'] as const;
 export type FamilyHistory = typeof familyHistoryValues[number];
+export const familyHistoryLabels: Record<FamilyHistory, string> = {
+  Co: 'Có', Khong: 'Không', 'Khong ro': 'Không rõ',
+};
 
 export const treatmentOutcomes = ['Khoi benh', 'Do', 'Khong do', 'Nang hon', 'Chet', 'Bien chung'] as const;
 export type TreatmentOutcome = typeof treatmentOutcomes[number];

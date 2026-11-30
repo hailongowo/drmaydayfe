@@ -118,12 +118,12 @@ export class MockLesionDetailsSource implements LesionDetailsSource {
       lesion_detail_id: '1',
       exam_id: '83',
       loai_benh_an: 'CAP',
-      vi_tri_ton_thuong: 'Chi tren',
-      loai_ton_thuong: 'San phu',
+      vi_tri_ton_thuong: 'Chi trên',
+      loai_ton_thuong: 'Sẩn phù',
       kich_thuoc_mm: 8,
-      mau_sac: 'Do hong',
+      mau_sac: 'Đỏ hồng',
       thoi_gian_ton_tai_gio: 2.5,
-      mo_ta_chi_tiet: 'Ran gioi ro, ngua nhieu',
+      mo_ta_chi_tiet: 'Ranh giới rõ, ngứa nhiều',
     });
 
     this.chronicDetails.set('1', {
@@ -141,8 +141,8 @@ export class MockLesionDetailsSource implements LesionDetailsSource {
       lesion_detail_id: '2',
       exam_id: '84',
       loai_benh_an: 'CAP',
-      vi_tri_ton_thuong: 'Than minh',
-      loai_ton_thuong: 'San phu',
+      vi_tri_ton_thuong: 'Thân mình',
+      loai_ton_thuong: 'Sẩn phù',
     });
     this.nextAcuteId = 3;
   }

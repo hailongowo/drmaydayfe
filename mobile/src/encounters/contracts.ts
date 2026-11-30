@@ -7,6 +7,10 @@ export type RecordType = typeof recordTypes[number];
 
 export const examTypes = ['Kham lan dau', 'Tai kham'] as const;
 export type ExamType = typeof examTypes[number];
+export const examTypeLabels: ReadonlyMap<string, string> = new Map<ExamType, string>([
+  ['Kham lan dau', 'Khám lần đầu'],
+  ['Tai kham', 'Tái khám'],
+]);
 
 export const doctorTabs = ['A', 'B', 'D', 'C'] as const;
 export type DoctorTab = typeof doctorTabs[number];

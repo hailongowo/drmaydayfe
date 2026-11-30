@@ -5,19 +5,24 @@ import type { ComponentType, ReactNode } from 'react';
 import { ActivityIndicator, StyleSheet, Text, TextInput, View } from 'react-native';
 import {
   canAcceptRecord, canClassifyRecord, canCompleteRecord, canCreateOrEditRecord, canDeleteRecord,
-  canListRecords, familyHistoryValues, recordStatuses, recordTypes, treatmentOutcomes,
+  canListRecords, familyHistoryLabels, familyHistoryValues, recordStatuses, recordTypes, treatmentOutcomes,
 } from './contracts';
 import type {
-  CreateRecordInput, MedicalRecord, MedicalRecordIssue, RecordStatus, RecordType, UpdateRecordInput,
+  CreateRecordInput, MedicalRecord, MedicalRecordIssue, RecordStatus, RecordType, TreatmentOutcome, UpdateRecordInput,
 } from './contracts';
 import type { MedicalRecordsFeature } from './state';
 import { formatDiagnosisSummary } from '../diagnoses/contracts';
+import { examTypeLabels } from '../encounters/contracts';
 
 type ActionProps = { label: string; onPress: () => void; disabled?: boolean; pending?: boolean; secondary?: boolean };
 
 const typeLabels: Record<RecordType, string> = { CAP: 'Cấp tính (CAP)', MAN: 'Mạn tính (MAN)' };
 const statusLabels: Record<RecordStatus, string> = {
   draft: 'Nháp', pending: 'Chờ xử lý', in_progress: 'Đang khám', completed: 'Hoàn tất', cancelled: 'Đã hủy',
+};
+const treatmentOutcomeLabels: Record<TreatmentOutcome, string> = {
+  'Khoi benh': 'Khỏi bệnh', Do: 'Đỡ', 'Khong do': 'Không đỡ',
+  'Nang hon': 'Nặng hơn', Chet: 'Chết', 'Bien chung': 'Biến chứng',
 };
 const issueMessages: Record<MedicalRecordIssue, string> = {
   validation: 'Chọn bệnh nhân và loại bệnh án hợp lệ.',
@@ -303,7 +308,7 @@ export function MedicalRecordsScreen({
               <Text style={styles.label}>Tiền sử gia đình</Text>
               <View style={styles.row}>
                 {familyHistoryValues.map((value) => (
-                  <Action key={value} label={value} secondary={createForm.tienSuGiaDinh !== value} disabled={writeBlocked}
+                  <Action key={value} label={familyHistoryLabels[value]} secondary={createForm.tienSuGiaDinh !== value} disabled={writeBlocked}
                     onPress={() => setCreateForm((f) => ({
                       ...f,
                       tienSuGiaDinh: f.tienSuGiaDinh === value ? '' : value,
@@ -356,7 +361,7 @@ export function MedicalRecordsScreen({
                 <Text style={styles.label}>{`Chẩn đoán phòng khám: ${state.detail.record.chanDoanBanDauPhongKham}`}</Text>
               )}
               {state.detail.record.ketQuaDieuTriBaoHiem && (
-                <Text style={styles.label}>{`Kết quả BHYT: ${state.detail.record.ketQuaDieuTriBaoHiem}`}</Text>
+                <Text style={styles.label}>{`Kết quả BHYT: ${treatmentOutcomeLabels[state.detail.record.ketQuaDieuTriBaoHiem]}`}</Text>
               )}
               {state.detail.record.assignedDoctorId && (
                 <Text style={styles.label}>{`Bác sĩ tiếp nhận: #${state.detail.record.assignedDoctorId}`}</Text>
@@ -496,7 +501,7 @@ export function MedicalRecordsScreen({
                   <Text style={styles.label}>Kết quả điều trị BHYT</Text>
                   <View style={styles.row}>
                     {treatmentOutcomes.map((outcome) => (
-                      <Action key={outcome} label={outcome} secondary={editForm.ketQuaDieuTriBaoHiem !== outcome}
+                      <Action key={outcome} label={treatmentOutcomeLabels[outcome]} secondary={editForm.ketQuaDieuTriBaoHiem !== outcome}
                         disabled={writeBlocked}
                         onPress={() => setEditForm((f) => ({ ...f, ketQuaDieuTriBaoHiem: f.ketQuaDieuTriBaoHiem === outcome ? '' : outcome }))} />
                     ))}
@@ -537,7 +542,7 @@ export function MedicalRecordsScreen({
           {state.history && state.history.items.map((item) => (
             <View key={item.examId} style={styles.item}>
               <Text style={styles.itemTitle}>
-                {`Phiên #${item.examId} · Lần ${item.lanKhamThu} (${item.loaiPhienKham ?? item.loaiBenhAn})`}
+                {`Phiên #${item.examId} · Lần ${item.lanKhamThu} (${item.loaiPhienKham ? (examTypeLabels.get(item.loaiPhienKham) ?? item.loaiPhienKham) : item.loaiBenhAn})`}
               </Text>
               <Text style={styles.label}>
                 {`Hồ sơ #${item.recordId} · Ngày khám: ${item.ngayKham ?? '—'}${item.ngayHenTaiKham ? ` · Hẹn: ${item.ngayHenTaiKham}` : ''}`}

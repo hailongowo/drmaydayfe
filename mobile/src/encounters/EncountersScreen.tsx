@@ -6,7 +6,7 @@ import type { ComponentType, ReactNode } from 'react';
 import { ActivityIndicator, StyleSheet, Text, TextInput, View } from 'react-native';
 import {
   adherenceOptions, canManageEncounters, canSubmitPatientFollowUp, doctorTabs,
-  examTypes, nonAdherenceReasons, responseOptions,
+  examTypeLabels, examTypes, nonAdherenceReasons, responseOptions,
 } from './contracts';
 import type {
   AdherenceOption, CreateExamInput, DoctorTab, EncounterIssue, ExamType,
@@ -24,10 +24,34 @@ const tabLabels: Record<DoctorTab, string> = {
   C: 'C. Tái khám',
 };
 
-const examTypeLabels: Record<ExamType, string> = {
-  'Kham lan dau': 'Khám lần đầu',
-  'Tai kham': 'Tái khám',
+const nonAdherenceReasonLabels: Record<typeof nonAdherenceReasons[number], string> = {
+  'Quen uong': 'Quên uống',
+  'Thay do nen tu dung': 'Thấy đỡ nên tự dừng',
+  'Tac dung phu': 'Tác dụng phụ',
+  'Khong do': 'Không đỡ',
+  'Khong mua duoc thuoc': 'Không mua được thuốc',
+  'Ly do khac': 'Lý do khác',
 };
+
+const clinicalDetailLabels = new Map([
+  ['co_san_phu', 'Có sẩn phù'],
+  ['hien_tai_co_san_phu', 'Hiện tại có sẩn phù'],
+  ['trong_dot_co_phu_mach', 'Trong đợt có phù mạch'],
+  ['trieu_chung_da', 'Triệu chứng da'],
+  ['San phu lan rong', 'Sẩn phù lan rộng'],
+]);
+
+function formatClinicalDetail(value: unknown): string {
+  if (typeof value === 'boolean') return value ? 'Có' : 'Không';
+  if (value == null || value === '') return 'Chưa có dữ liệu';
+  if (Array.isArray(value)) return value.map(formatClinicalDetail).join(', ') || 'Chưa có dữ liệu';
+  if (typeof value === 'object') {
+    return Object.entries(value).map(([key, item]) =>
+      `${clinicalDetailLabels.get(key) ?? key.replaceAll('_', ' ')}: ${formatClinicalDetail(item)}`
+    ).join('\n') || 'Chưa có dữ liệu';
+  }
+  return typeof value === 'string' ? clinicalDetailLabels.get(value) ?? value : String(value);
+}
 
 const adherenceLabels: Record<AdherenceOption, string> = {
   'Dung deu': 'Có, dùng đều đặn đúng như đơn',
@@ -323,7 +347,7 @@ export function EncountersScreen({
               {state.list.items.map((item) => (
                 <View key={item.examId} style={styles.item}>
                   <Text style={styles.itemTitle}>
-                    {`Phiên #${item.examId} · Lần ${item.lanKhamThu} (${examTypeLabels[item.loaiPhienKham]})`}
+                    {`Phiên #${item.examId} · Lần ${item.lanKhamThu} (${examTypeLabels.get(item.loaiPhienKham)})`}
                   </Text>
                   <Text style={styles.label}>
                     {`Ngày khám: ${item.ngayKham} · BS: ${item.bacSi.hoTen} · ${item.phongKham.tenPhongKham}`}
@@ -362,7 +386,7 @@ export function EncountersScreen({
               <Text style={styles.label}>Loại phiên khám</Text>
               <View style={styles.row}>
                 {examTypes.map((type) => (
-                  <Action key={type} label={examTypeLabels[type]} secondary={createForm.loaiPhienKham !== type}
+                  <Action key={type} label={examTypeLabels.get(type) ?? type} secondary={createForm.loaiPhienKham !== type}
                     disabled={writeBlocked} onPress={() => setCreateForm((f) => ({ ...f, loaiPhienKham: type }))} />
                 ))}
               </View>
@@ -465,7 +489,7 @@ export function EncountersScreen({
                   <Text style={styles.label}>{`Bác sĩ khám: ${state.detail.bacSi.hoTen} (#${state.detail.bacSi.maBacSi})`}</Text>
                   <View style={styles.row}>
                     {examTypes.map((type) => (
-                      <Action key={type} label={examTypeLabels[type]} secondary={editForm.loaiPhienKham !== type}
+                      <Action key={type} label={examTypeLabels.get(type) ?? type} secondary={editForm.loaiPhienKham !== type}
                         disabled={writeBlocked} onPress={() => setEditForm((f) => ({ ...f, loaiPhienKham: type }))} />
                     ))}
                   </View>
@@ -495,7 +519,7 @@ export function EncountersScreen({
                   )}
                   <Text style={styles.label}>
                     {`Chi tiết lâm sàng (${state.detail.loaiBenhAn}): ${
-                      state.detail.chiTietLamSang ? JSON.stringify(state.detail.chiTietLamSang) : 'Chưa có dữ liệu'
+                      formatClinicalDetail(state.detail.chiTietLamSang)
                     }`}
                   </Text>
                   {openClinicalHistory && (
@@ -660,7 +684,7 @@ export function EncountersScreen({
             <>
               <View style={styles.item}>
                 <Text style={styles.itemTitle}>
-                  {`Lần ${state.detail.lanKhamThu} · ${examTypeLabels[state.detail.loaiPhienKham]}`}
+                  {`Lần ${state.detail.lanKhamThu} · ${examTypeLabels.get(state.detail.loaiPhienKham)}`}
                 </Text>
                 <Text style={styles.label}>{`Ngày khám: ${state.detail.ngayKham}`}</Text>
                 <Text style={styles.label}>{`Bác sĩ: ${state.detail.bacSi.hoTen} · ${state.detail.phongKham.tenPhongKham}`}</Text>
@@ -735,7 +759,7 @@ export function EncountersScreen({
                     <Text style={styles.label}>Lý do dùng không đều / tự dừng (chọn ít nhất 1)</Text>
                     <View style={styles.row}>
                       {nonAdherenceReasons.map((reason) => (
-                        <Action key={reason} label={reason} secondary={!followUpForm.lyDo.includes(reason)}
+                        <Action key={reason} label={nonAdherenceReasonLabels[reason]} secondary={!followUpForm.lyDo.includes(reason)}
                           disabled={writeBlocked} onPress={() => toggleReason(reason)} />
                       ))}
                     </View>

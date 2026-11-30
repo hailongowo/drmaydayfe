@@ -1,3 +1,4 @@
+import { familyHistoryLabels } from '../medical-records/contracts';
 import { colors } from '../ui/theme';
 import { useScreenPanel } from '../ui/screenNavigation';
 import { useEffect, useState, useSyncExternalStore } from 'react';
@@ -31,10 +32,23 @@ const triStateLabels: Record<TriState, string> = {
   KHONG_RO: 'Không rõ',
 };
 
-const familyLabels: Record<string, string> = {
-  Co: 'Có',
-  Khong: 'Không',
+const episodeCourseLabels: Record<typeof episodeCourseTypes[number], string> = {
+  'Lien tuc, hau nhu khong co giai doan het trieu chung': 'Liên tục, hầu như không có giai đoạn hết triệu chứng',
+  'Tung dot, giua cac dot het hoan toan': 'Từng đợt, giữa các đợt hết hoàn toàn',
   'Khong ro': 'Không rõ',
+};
+
+const episodeManifestationLabels: Record<typeof episodeManifestationTypes[number], string> = {
+  'San phu': 'Sẩn phù',
+  'Phu mach': 'Phù mạch',
+  'San phu + phu mach': 'Sẩn phù + phù mạch',
+  Khac: 'Khác',
+};
+
+const allergyHistoryLabels: Record<typeof allergyHistoryTypes[number], string> = {
+  Khong: 'Không',
+  'Phan ve': 'Phản vệ',
+  'Di ung': 'Dị ứng',
 };
 
 const adherenceLabels: Record<MedicationAdherence, string> = {
@@ -324,7 +338,7 @@ export function ClinicalHistoryScreen({
               </Text>
               <Text style={styles.label}>
                 {`Tiền sử gia đình: ${state.history.familyHistory?.data.tienSuGiaDinh
-                  ? familyLabels[state.history.familyHistory.data.tienSuGiaDinh]
+                  ? familyHistoryLabels[state.history.familyHistory.data.tienSuGiaDinh]
                   : 'Chưa có dữ liệu'}`}
               </Text>
               <Text style={styles.label}>
@@ -374,7 +388,7 @@ export function ClinicalHistoryScreen({
                   <Text style={styles.label}>Kiểu diễn biến</Text>
                   <View style={styles.row}>
                     {episodeCourseTypes.map((opt) => (
-                      <Action key={opt} label={opt} secondary={prevForm.kieuDienBien !== opt}
+                      <Action key={opt} label={episodeCourseLabels[opt]} secondary={prevForm.kieuDienBien !== opt}
                         disabled={!canEdit || writeBlocked}
                         onPress={() => setPrevForm((f) => ({ ...f, kieuDienBien: opt }))} />
                     ))}
@@ -382,7 +396,7 @@ export function ClinicalHistoryScreen({
                   <Text style={styles.label}>Biểu hiện đợt trước</Text>
                   <View style={styles.row}>
                     {episodeManifestationTypes.map((opt) => (
-                      <Action key={opt} label={opt} secondary={prevForm.bieuHienDotTruoc !== opt}
+                      <Action key={opt} label={episodeManifestationLabels[opt]} secondary={prevForm.bieuHienDotTruoc !== opt}
                         disabled={!canEdit || writeBlocked}
                         onPress={() => setPrevForm((f) => ({ ...f, bieuHienDotTruoc: opt }))} />
                     ))}
@@ -505,7 +519,7 @@ export function ClinicalHistoryScreen({
                   <>
                     <View style={styles.row}>
                       {allergyHistoryTypes.map((opt) => (
-                        <Action key={opt} label={opt} secondary={allergyForm.thucAnLoaiTienSu !== opt}
+                        <Action key={opt} label={allergyHistoryLabels[opt]} secondary={allergyForm.thucAnLoaiTienSu !== opt}
                           disabled={!canEdit || writeBlocked}
                           onPress={() => setAllergyForm((f) => ({ ...f, thucAnLoaiTienSu: opt }))} />
                       ))}
@@ -744,7 +758,7 @@ export function ClinicalHistoryScreen({
               <Text style={styles.subtitle}>Tiền sử gia đình & Điều trị trước khám</Text>
               <View style={styles.row}>
                 {familyHistoryValues.map((opt) => (
-                  <Action key={opt} label={familyLabels[opt]} secondary={familyForm.tienSuGiaDinh !== opt}
+                  <Action key={opt} label={familyHistoryLabels[opt]} secondary={familyForm.tienSuGiaDinh !== opt}
                     disabled={!canEdit || writeBlocked}
                     onPress={() => setFamilyForm((f) => ({
                       ...f,
@@ -803,7 +817,7 @@ export function ClinicalHistoryScreen({
                 {state.history.familyHistory?.data.tienSuGiaDinh ? (
                   <>
                     <Text style={styles.label}>
-                      {`Gia đình: ${familyLabels[state.history.familyHistory.data.tienSuGiaDinh]}`}
+                      {`Gia đình: ${familyHistoryLabels[state.history.familyHistory.data.tienSuGiaDinh]}`}
                     </Text>
                     {state.history.familyHistory.data.tienSuGiaDinhGhiRo && (
                       <Text style={styles.label}>{`Ghi rõ: ${state.history.familyHistory.data.tienSuGiaDinhGhiRo}`}</Text>

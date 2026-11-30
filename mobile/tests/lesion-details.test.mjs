@@ -211,7 +211,7 @@ test('F13 routes duplicate lesion_detail_id="1" strictly by loai_benh_an between
   const h = harness();
   await h.start(true);
   assert.equal(h.snap().list?.items[0].lesionDetailId, '1');
-  assert.equal(h.snap().list?.items[0].viTriTonThuong, 'Chi tren');
+  assert.equal(h.snap().list?.items[0].viTriTonThuong, 'Chi trên');
 
   // Open MAN 82 which ALSO has lesion_detail_id='1'
   await h.feature.openForExam('82', 'MAN');
@@ -231,7 +231,7 @@ test('F13 routes duplicate lesion_detail_id="1" strictly by loai_benh_an between
   await h.feature.loadExam('83', true, 'CAP');
   assert.equal(h.snap().list?.items[0].lesionDetailId, '1');
   assert.equal(h.snap().list?.items[0].loaiBenhAn, 'CAP');
-  assert.equal(h.snap().list?.items[0].viTriTonThuong, 'Chi tren');
+  assert.equal(h.snap().list?.items[0].viTriTonThuong, 'Chi trên');
 
   // Delete id='1' in MAN only
   await h.feature.openForExam('82', 'MAN');

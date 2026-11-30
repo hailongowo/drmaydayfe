@@ -1,3 +1,4 @@
+import { knownRole, roles } from '../auth/contracts';
 import { colors } from '../ui/theme';
 import { useScreenPanel } from '../ui/screenNavigation';
 import { useState, useSyncExternalStore } from 'react';
@@ -19,6 +20,18 @@ const fallbackRoles = [
   { roleId: '4', roleName: 'benh_nhan', description: 'Bệnh nhân' },
 ];
 
+const occupationLabels: Record<typeof allowedOccupations[number], string> = {
+  'Cong nhan': 'Công nhân',
+  'Nong dan': 'Nông dân',
+  'Hoc sinh - Sinh vien': 'Học sinh - Sinh viên',
+  'Can bo cong chuc': 'Cán bộ công chức',
+  Khac: 'Khác',
+};
+
+function roleLabel({ roleName, description }: { roleName: string; description?: string }) {
+  return knownRole(roleName) ? roles[roleName] : description?.trim() || roleName;
+}
+
 function renderRoleTree(
   nodes: readonly RoleTreeNode[],
   selectedRoleId: string,
@@ -33,7 +46,7 @@ function renderRoleTree(
         style={[styles.chip, selectedRoleId === node.role.roleId && styles.chipSelected]}
       >
         <Text style={styles.chipText}>
-          {`${depth > 0 ? '↳ ' : ''}${node.role.roleName} (#${node.role.roleId})`}
+          {`${depth > 0 ? '↳ ' : ''}${roleLabel(node.role)} (#${node.role.roleId})`}
         </Text>
       </Pressable>
       {node.children.length > 0 && renderRoleTree(node.children, selectedRoleId, onSelect, depth + 1)}
@@ -400,7 +413,7 @@ export function AdminRbacScreen({
                   onPress={() => setUserRoleId(r.roleId)}
                   style={[styles.chip, userRoleId === r.roleId && styles.chipSelected]}
                 >
-                  <Text style={styles.chipText}>{`${r.roleName} (#${r.roleId})`}</Text>
+                  <Text style={styles.chipText}>{`${roleLabel(r)} (#${r.roleId})`}</Text>
                 </Pressable>
               ))}
             </View>
@@ -463,7 +476,7 @@ export function AdminRbacScreen({
                       onPress={() => setPatientOccupation(occ)}
                       style={[styles.chip, patientOccupation === occ && styles.chipSelected]}
                     >
-                      <Text style={styles.chipText}>{occ}</Text>
+                      <Text style={styles.chipText}>{occupationLabels[occ]}</Text>
                     </Pressable>
                   ))}
                 </View>
@@ -603,7 +616,7 @@ export function AdminRbacScreen({
                     onPress={() => void feature.selectRole(r.roleId)}
                     style={[styles.chip, state.selectedRoleId === r.roleId && styles.chipSelected]}
                   >
-                    <Text style={styles.chipText}>{`${r.roleName} (#${r.roleId})`}</Text>
+                    <Text style={styles.chipText}>{`${roleLabel(r)} (#${r.roleId})`}</Text>
                   </Pressable>
                 ))}
               </View>
