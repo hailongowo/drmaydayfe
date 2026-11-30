@@ -270,6 +270,7 @@ export class MockPatientIntakeSource implements PatientIntakeSource {
       });
 
       this.answersByRecord.set(recordId, upserted);
+      if (record.status === 'draft') record.status = 'pending';
       record.updatedAt = timestamp;
       return ok({ count: upserted.length });
     }, true);

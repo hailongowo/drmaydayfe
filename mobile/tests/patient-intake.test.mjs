@@ -148,6 +148,8 @@ test('F05 happy path on branch A (A.1-A.9) and branch B (B.1-B.8) creates record
   assert.equal(okA, true);
   assert.equal(feature.getSnapshot().view, 'submitted');
   assert.equal(feature.getSnapshot().lastSavedRecordId, '64');
+  assert.equal(feature.getSnapshot().recordStatus, 'pending');
+  assert.equal(feature.getSnapshot().records.find((record) => record.recordId === '64')?.status, 'pending');
   assert.ok((feature.getSnapshot().lastSavedCount ?? 0) >= 6);
   assert.equal(source.createCalls, 1);
   assert.equal(source.putCalls, 1);

@@ -20,6 +20,7 @@ const typeLabels: Record<RecordType, string> = { CAP: 'Cấp tính (CAP)', MAN: 
 const statusLabels: Record<RecordStatus, string> = {
   draft: 'Nháp', pending: 'Chờ xử lý', in_progress: 'Đang khám', completed: 'Hoàn tất', cancelled: 'Đã hủy',
 };
+const initialRecordStatuses = ['draft', 'pending'] as const;
 const treatmentOutcomeLabels: Record<TreatmentOutcome, string> = {
   'Khoi benh': 'Khỏi bệnh', Do: 'Đỡ', 'Khong do': 'Không đỡ',
   'Nang hon': 'Nặng hơn', Chet: 'Chết', 'Bien chung': 'Biến chứng',
@@ -297,6 +298,13 @@ export function MedicalRecordsScreen({
                 {recordTypes.map((type) => (
                   <Action key={type} label={typeLabels[type]} secondary={createForm.loaiBenhAn !== type}
                     disabled={writeBlocked} onPress={() => setCreateForm((f) => ({ ...f, loaiBenhAn: type }))} />
+                ))}
+              </View>
+              <Text style={styles.label}>Trạng thái hồ sơ</Text>
+              <View style={styles.row}>
+                {initialRecordStatuses.map((status) => (
+                  <Action key={status} label={statusLabels[status]} secondary={createForm.trangThai !== status}
+                    disabled={writeBlocked} onPress={() => setCreateForm((f) => ({ ...f, trangThai: status }))} />
                 ))}
               </View>
               <Field label="Chẩn đoán tuyến trước" value={createForm.chanDoanTuyenTruoc ?? ''} disabled={writeBlocked}
