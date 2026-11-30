@@ -1172,7 +1172,7 @@ CREATE TABLE public.nhatkyuashangngay (
     thoi_diem_cap_nhat         TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
 
     CONSTRAINT pk_nhatkyuashangngay PRIMARY KEY (ma_nhat_ky_uas),
-    CONSTRAINT uq_nhatkyuas_benhnhan_ngay UNIQUE (ma_benh_nhan, ngay_cham_diem),
+    CONSTRAINT uq_nhatkyuas_chuky_ngay UNIQUE (ma_chu_ky, ngay_cham_diem),
     CONSTRAINT fk_nhatkyuas_chuky FOREIGN KEY (ma_chu_ky)
         REFERENCES public.chukytheodoiuas7 (ma_chu_ky) ON DELETE RESTRICT,
     CONSTRAINT fk_nhatkyuas_benhanman FOREIGN KEY (ma_ho_so_man)

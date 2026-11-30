@@ -261,7 +261,7 @@ export class DailyScoresFeature {
     const summary = confirmed.cycles.find((cycle) => cycle.id === draft.cycleId);
     const detail = summary && { ...summary, logs: [] };
     if (draftIssue(draft, confirmed.eligibility, detail, today) ||
-        confirmed.history.some((log) => log.date === draft.date)) {
+        confirmed.history.some((log) => log.cycleId === draft.cycleId && log.date === draft.date)) {
       this.update({ issue: 'validation', message: validationMessage });
       return;
     }
@@ -359,8 +359,9 @@ export class DailyScoresFeature {
     let matches = false;
     if (mutation.kind === 'score') {
       const draft = mutation.draft;
-      const rows = await this.repo.history(active.access, patientId, { from_date: draft.date, to_date: draft.date }, signal);
-      const row = rows[0];
+      const rows = await this.repo.history(active.access, patientId,
+        { cycle_id: draft.cycleId, from_date: draft.date, to_date: draft.date }, signal);
+      const row = rows.find((entry) => entry.cycleId === draft.cycleId && entry.date === draft.date);
       found = Boolean(row);
       matches = row?.recordId === draft.recordId && row.cycleId === draft.cycleId &&
         row.hss === draft.hss && row.iss === draft.iss;

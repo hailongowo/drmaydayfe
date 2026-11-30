@@ -37,7 +37,7 @@ export function DailyScoresScreen({ feature, Action, Feedback }: Props) {
   const eligibility = confirmed?.eligibility;
   const week = detail && timeline(detail);
   const blocked = !state.online || loading || writing || uncertain;
-  const scoredToday = confirmed?.history.find((log) => log.date === today);
+  const scoredToday = confirmed?.history.some((log) => log.cycleId === eligibility?.cycleId && log.date === today);
   const mayEdit = Boolean(eligibility?.eligible && eligibility.cycleId && !eligibility.scored && !scoredToday);
   const mayFinish = Boolean(detail && today && (today > detail.end || week?.validDays === 7));
   const mayManage = eligibility && detail?.status === 'DANG_THEO_DOI';
@@ -104,7 +104,7 @@ export function DailyScoresScreen({ feature, Action, Feedback }: Props) {
           <Text accessibilityRole="header" style={styles.section}>Lịch sử UAS · Người bệnh tự khai</Text>
           {confirmed.history.length === 0 && <Feedback>Chưa có dữ liệu.</Feedback>}
           {confirmed.history.map((log) => <Text key={log.id}>
-            {`${log.date} · ${log.total} điểm (HSS ${log.hss}, ISS ${log.iss})`}
+            {`${log.date} · Chu kỳ #${log.cycleId} · ${log.total} điểm (HSS ${log.hss}, ISS ${log.iss})`}
           </Text>)}
           <Text accessibilityRole="header" style={styles.section}>Lịch sử AAS</Text>
           <Feedback>Bảng câu hỏi AAS đang chờ duyệt chuyên môn.</Feedback>

@@ -161,7 +161,7 @@ export class DailyScoresRepository {
   }
   async history(access: ProfileAccess, patientId: string, query: Query, signal: AbortSignal, recordId?: string) {
     const rows = array(await this.request(access, { kind: 'history', patientId, query }, signal, recordId)).map(readUas);
-    if (new Set(rows.map((row) => row.date)).size !== rows.length || rows.some((row) =>
+    if (new Set(rows.map((row) => `${row.cycleId}:${row.date}`)).size !== rows.length || rows.some((row) =>
       (recordId && row.recordId !== recordId) || (query.from_date && row.date < query.from_date) ||
       (query.to_date && row.date > query.to_date) || (query.cycle_id && row.cycleId !== query.cycle_id))) bad();
     return rows.sort((left, right) => right.date.localeCompare(left.date));

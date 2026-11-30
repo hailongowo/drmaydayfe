@@ -186,7 +186,7 @@ test('seven distinct dates are required and a missed day can stay missing after 
   assert.equal(week.days[1].log, undefined);
 });
 
-test('simultaneous score writes, duplicate on a different cycle and conflict reconciliation', async () => {
+test('simultaneous score writes, scoring again after cancellation and conflict reconciliation', async () => {
   const h = harness();
   await prepare(h);
   const cycle = h.feature.getSnapshot().confirmed.detail;
@@ -198,8 +198,10 @@ test('simultaneous score writes, duplicate on a different cycle and conflict rec
   assert.equal(answers.find(({ status }) => status === 'rejected').reason.code, '5002');
   await h.repo.status(h.access(), '1041', cycle.id, 'HUY', signal);
   const second = await h.repo.start(h.access(), '1041', date, signal);
-  await assert.rejects(h.repo.score(h.access(), score(), second.id, signal), { code: '5002' });
-  assert.equal((await h.repo.history(h.access(), '1041', { from_date: date, to_date: date }, signal))[0].cycleId, cycle.id);
+  assert.equal((await h.repo.eligibility(h.access(), signal)).scored, false);
+  await h.repo.score(h.access(), score(), second.id, signal);
+  const history = await h.repo.history(h.access(), '1041', { from_date: date, to_date: date }, signal);
+  assert.deepEqual(new Set(history.map((log) => log.cycleId)), new Set([cycle.id, second.id]));
 
   const race = harness();
   await prepare(race);

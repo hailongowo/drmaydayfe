@@ -140,10 +140,10 @@ export class MockDailyScoresSource implements DataSource {
 
     switch (op.kind) {
       case 'eligibility': {
-        const todayScore = this.scores.get(grant.personId + ':' + today);
         const current = [...this.cycles.values()].find((cycle) => cycle.patientId === grant.personId &&
           cycle.status === 'DANG_THEO_DOI' && (!cycle.recordId || cycle.recordId === activeRecord?.recordId) &&
           today >= cycle.start && today <= cycle.end);
+        const todayScore = current && logsFor(current.id).find((log) => log.date === today);
         return ok({
           is_eligible: Boolean(activeRecord), active_record_id: activeRecord?.recordId ?? null,
           active_cycle_id: activeRecord ? current?.id ?? null : null,
@@ -159,16 +159,15 @@ export class MockDailyScoresSource implements DataSource {
         if (!integer(body.hss_score, 0, 3) || !integer(body.iss_score, 0, 3)) return fail(400, '5003');
         if (!calendar(date) || date > today || (body.trang_thai_dung_thuoc !== undefined &&
             (typeof body.trang_thai_dung_thuoc !== 'string' || body.trang_thai_dung_thuoc.length > 50))) return invalid();
-        const key = grant.personId + ':' + date;
-        if (this.scores.has(key)) return fail(409, '5002');
         const cycle = [...this.cycles.values()].find((row) => row.patientId === grant.personId &&
           row.status === 'DANG_THEO_DOI' && date >= row.start && date <= row.end && today <= row.end &&
           (!row.recordId || row.recordId === body.record_id));
         if (!cycle) return invalid();
+        if (logsFor(cycle.id).some((log) => log.date === date)) return fail(409, '5002');
         const row = { id: String(this.sequence++), patientId: cycle.patientId, recordId: body.record_id,
           cycleId: cycle.id, date, day: dayNumber(date, cycle.start), hss: body.hss_score, iss: body.iss_score,
           total: body.hss_score + body.iss_score, status: 'HOP_LE', medicine: body.trang_thai_dung_thuoc ?? null, createdAt: stamp };
-        this.scores.set(key, row);
+        this.scores.set(row.id, row);
         return applied(ok(scoreWire(row), true));
       }
       case 'history': {

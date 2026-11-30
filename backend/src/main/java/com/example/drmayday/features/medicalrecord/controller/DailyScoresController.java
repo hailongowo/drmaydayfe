@@ -56,10 +56,10 @@ public class DailyScoresController {
         LocalDate today = today();
         Long record = activeRecord(patient);
         Cycle cycle = record == null ? null : activeCycle(patient, record, today);
-        String score = db.sql("""
+        String score = cycle == null ? null : db.sql("""
                 SELECT ma_nhat_ky_uas::text FROM public.nhatkyuashangngay
-                WHERE ma_benh_nhan = ? AND ngay_cham_diem = ?
-                """).params(patient, today).query(String.class).optional().orElse(null);
+                WHERE ma_chu_ky = ? AND ngay_cham_diem = ?
+                """).params(cycle.id(), today).query(String.class).optional().orElse(null);
         return ok(new Eligibility(record != null, str(record), cycle == null ? null : str(cycle.id()),
                 cycle == null ? null : day(today, cycle.start()), score != null, score));
     }
@@ -84,7 +84,7 @@ public class DailyScoresController {
                     (ma_chu_ky, ma_ho_so_man, ma_benh_nhan, ngay_cham_diem, ngay_thu_may_trong_chu_ky,
                      diem_san_phu_hss, diem_ngua_iss, trang_thai_dung_thuoc, trang_thai_ngay)
                 VALUES (:cycle, :record, :patient, :day, :cycle_day, :hss, :iss, :medication, 'HOP_LE')
-                ON CONFLICT (ma_benh_nhan, ngay_cham_diem) DO NOTHING RETURNING ma_nhat_ky_uas
+                ON CONFLICT (ma_chu_ky, ngay_cham_diem) DO NOTHING RETURNING ma_nhat_ky_uas
                 """).param("cycle", cycle.id()).param("record", record).param("patient", patient).param("day", date)
                 .param("cycle_day", day(date, cycle.start())).param("hss", input.hss_score()).param("iss", input.iss_score())
                 .param("medication", input.trang_thai_dung_thuoc()).query(Long.class).optional()
