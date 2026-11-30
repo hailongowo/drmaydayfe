@@ -113,6 +113,7 @@ function initialRecords(): StoredRecord[] {
       ngay_bat_dau_dieu_tri_ngoai_tru: '2026-11-18',
       tien_su_gia_dinh: 'Khong',
       da_dieu_tri_truoc_kham: true,
+      assigned_doctor_id: '42',
       created_at: '2026-11-18T08:30:00Z',
       hasChildren: true,
     },

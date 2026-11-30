@@ -1,4 +1,3 @@
-import { qaRecordId as activityQaRecordId } from '../activity-proms/fixtures';
 import { colors } from '../ui/theme';
 import { confirmDiscard, useRememberedState, useScreenPanel } from '../ui/screenNavigation';
 import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
@@ -578,8 +577,7 @@ export function EncountersScreen({
                     <Action label="Nghiệm pháp kích thích" secondary
                       onPress={() => openProvocationTests({ examId: state.detail!.examId, recordId: state.detail!.recordId })} />
                   )}
-                  {openActivityProms && state.detail.loaiBenhAn === 'MAN' &&
-                    (state.source === 'remote' || state.detail.recordId === activityQaRecordId) && (
+                  {openActivityProms && state.detail.loaiBenhAn === 'MAN' && (
                     <Action label="Hoạt động bệnh và PROMs" secondary
                       onPress={() => openActivityProms({ examId: state.detail!.examId, recordId: state.detail!.recordId })} />
                   )}
