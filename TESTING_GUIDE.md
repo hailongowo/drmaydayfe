@@ -87,7 +87,7 @@ Dùng thanh công cụ cạnh emulator để xoay máy, chụp màn hình hoặc
 
 ## 3. Kiểm tra nghiệp vụ F01–F24
 
-Mỗi dòng dưới đây là một ca bắt đầu. Để kết luận đạt **toàn bộ một tính năng**, mở liên kết ở đầu dòng và chạy từng ô trong **§7 Acceptance Criteria** trên máy ảo. §2 mô tả màn hình, §4 mô tả API/lỗi, §5 mô tả offline. Ghi một dòng kết quả cho từng ô, ví dụ `F05-AC02`. Nếu yêu cầu kiểm payload, đối chiếu request trong log QA đã che dữ liệu hoặc đọc lại bản ghi qua API được cấp quyền. Chỉ đánh dấu phần đã quan sát được.
+Mỗi ca dưới đây là một kịch bản bắt đầu. Để kết luận đạt **toàn bộ một tính năng**, mở liên kết ở tên ca và chạy từng ô trong **§7 Acceptance Criteria** trên máy ảo. §2 mô tả màn hình, §4 mô tả API/lỗi, §5 mô tả offline. Ghi một dòng kết quả cho từng ô, ví dụ `F05-AC02`. Nếu yêu cầu kiểm payload, đối chiếu request trong log QA đã che dữ liệu hoặc đọc lại bản ghi qua API được cấp quyền. Chỉ đánh dấu phần đã quan sát được.
 
 | Ca | Thao tác | Đối chiếu sau thao tác |
 |---|---|---|
@@ -98,23 +98,185 @@ Mỗi dòng dưới đây là một ca bắt đầu. Để kết luận đạt *
 | [F05 Bảng hỏi](spec/features/patient-intake.spec.md) | Chạy trọn A.1–A.9 và B.1–B.8. Ở B chọn cả sẩn và phù, nhập B.4, đổi thành chỉ sẩn, xem lại rồi gửi. | B.3 giữ giá trị, B.4 bị ẩn và không có trong dữ liệu gửi. Lịch sử ghi đúng hồ sơ. |
 | [F06 Danh sách bệnh nhân](spec/features/patient-directory.spec.md) | Bác sĩ tìm theo số A, lọc giới/năm sinh, chuyển trang nếu có. Chọn A rồi quay lại tạo một bệnh nhân mới. | Hồ sơ mở đúng A. Bệnh nhân mới tìm lại được theo số vừa nhập. |
 | [F07 Bệnh án](spec/features/medical-records.spec.md) | Chọn A, tạo/nhận hồ sơ, thử tạo trùng hồ sơ đang hoạt động, sau đó chốt một hồ sơ QA dùng riêng. | Danh sách phản ánh đúng người phụ trách và trạng thái, lần tạo trùng có phản hồi theo đặc tả. |
-| [F08 Phiên khám](spec/features/encounters-follow-up.spec.md) | Mở phiên đầu, nhập nháp ở các tab, quay lại. Tạo tái khám, thử ngày không hợp lệ rồi sửa, nhập dặn dò và lưu hai lần liên tiếp. | Khôi phục đúng nháp, chỉ có một lần tái khám. Bệnh nhân thấy đúng dặn dò, phần tóm tắt nội bộ chỉ dành cho người có quyền. |
-| [F09 Bệnh sử](spec/features/clinical-history.spec.md) | Bệnh nhân khai tiền sử, bật nhánh nhiễm trùng rồi bỏ chọn. Bác sĩ mở lại và duyệt. | Dữ liệu khai trước hiển thị đúng, giá trị con đã ẩn bị loại, quyền sửa phù hợp trạng thái duyệt. |
-| [F10 Sinh hiệu](spec/features/vital-signs.spec.md) | Trong phiên khám, thử SpO₂ 101%, sửa thành 98%, ghi hai lần đo khác giờ. | Chặn giá trị ngoài miền; lịch sử giữ đúng hai thời điểm và giá trị tương ứng. |
-| [F11 Khám lâm sàng](spec/features/exam-findings.spec.md) | Mở riêng phiên cấp (CAP) và mạn (MAN), chọn vị trí phù “Khác” ở phiên mạn, nhập và lưu. | Hiện trường mô tả theo lựa chọn; mở lại mỗi phiên thấy đúng dữ liệu và đúng biểu mẫu. |
-| [F12 Chẩn đoán](spec/features/diagnoses.spec.md) | Bác sĩ lưu chẩn đoán phù hợp loại phiên, thử nhánh cảm ứng “Khác”, quay về A0. | A0 cập nhật từ dữ liệu đã lưu; chọn mục cần mô tả buộc nhập trường tương ứng. |
-| [F13 Chi tiết tổn thương](spec/features/lesion-details.spec.md) | Trong CAP/MAN, thêm hai dòng có vị trí khác nhau, sửa một dòng, xóa dòng kia rồi tải lại. | Còn đúng dòng vừa sửa tại đúng phiên và loại tổn thương. |
-| [F14 Nghiệm pháp](spec/features/provocation-tests.spec.md) | Bác sĩ ghi thông tin chuẩn bị và kết quả nghiệm pháp mẫu; thử thiếu đơn vị hoặc thông tin bắt buộc theo loại, bổ sung rồi lưu. | Form báo đúng trường, kết quả đọc lại khớp ngưỡng, đơn vị, NRS theo loại đã chọn. |
-| [F15 Nhật ký](spec/features/daily-scores.spec.md) | Với A đủ điều kiện, mở chu kỳ 7 ngày, nhập UAS với sẩn 2 và ngứa 3, thử ghi trùng ngày. Kiểm thêm AAS với hồ sơ có phù mạch. | Điểm UAS ngày bằng 5; lịch sử có một bản cho ngày đó. Ngày chưa khai được thể hiện là thiếu. |
-| [F16 Hoạt động bệnh và PROM](spec/features/activity-proms.spec.md) | So sánh chu kỳ mẫu đủ 7 ngày với chu kỳ chỉ có 6 ngày. Điền một thang PROM theo đặc tả rồi bỏ trống một câu bắt buộc. | Tổng và số ngày hợp lệ khớp nhật ký. Phân biệt thiếu dữ liệu và điểm 0, báo câu chưa trả lời. |
-| [F17 Xét nghiệm](spec/features/labs.spec.md) | Bác sĩ lập chỉ định, lưu kết quả mẫu cho phiên A. Bệnh nhân mở cùng phiên, rồi mở phiên chưa có kết quả. | A thấy đúng kết quả đã xác nhận; phiên còn chờ hiển thị đúng trạng thái. |
-| [F18 Đơn thuốc](spec/features/prescriptions.spec.md) | Bác sĩ thêm thuốc mẫu, thử bỏ liều rồi bổ sung, thêm chỉ dẫn ngừng, lưu. A mở đơn từ lịch sử. | Chặn trường thiếu, tên/liều/chỉ dẫn khớp đơn của đúng phiên. |
-| [F19 Kho ảnh](spec/features/attachments.spec.md) | Kéo ảnh QA từ Windows thả vào emulator, rồi thử từ chối và cấp quyền ảnh, chụp/chọn 3 ảnh, tải lên. Thử chọn 11 ảnh trong một lô và thử lại một ảnh tải lỗi. | Lô 11 bị chặn. Lô hợp lệ hiện từng tệp sau tải lại; thử lại tệp lỗi không nhân đôi tệp thành công. |
-| [F20 Theo dõi tổn thương](spec/features/lesion-tracking.spec.md) | Tạo đợt, thêm vị trí và ảnh ở hai giai đoạn, mở so sánh; thử xóa mục cha còn ảnh. | Ảnh so sánh đúng vị trí/giai đoạn, mục còn phụ thuộc được bảo vệ. |
-| [F21 Thông báo](spec/features/push-notifications.spec.md) | Chạy TC7, mở hộp thư, đánh dấu đọc và tải lại. | Trạng thái đọc được giữ; log gửi và thông báo đến khớp cùng sự kiện. |
-| [F22 Biểu mẫu động](spec/features/dynamic-forms.spec.md) | Mở mẫu đúng vai trò, để trống câu bắt buộc rồi bấm lưu, cuộn tới lỗi; điền đủ, đổi lựa chọn cha và gửi lại. | Lần đầu báo lỗi, lần sau lưu được đúng phiên bản; câu con đã ẩn không được gửi. |
-| [F23 Cơ sở khám](spec/features/topology.spec.md) | Chọn chi nhánh → khoa → phòng rồi đổi chi nhánh; kiểm thêm phòng trực thuộc chi nhánh ngoài khoa. | Xóa lựa chọn cũ không còn hợp lệ; phòng hiển thị đúng cấp, tải lại đúng cơ sở. |
-| [F24 Tài khoản và quyền](spec/features/admin-users-rbac.spec.md) | Admin tạo một nhân viên QA, cấp vai trò và phân công. Đăng nhập bằng nhân viên đó, mở một mục được cấp và một mục bị hạn chế. | Đúng phân công và quyền hiệu lực. Kiểm riêng màn quản trị trên nền tảng mà đặc tả yêu cầu. |
+
+### [F08 Phiên khám](spec/features/encounters-follow-up.spec.md)
+
+**Vai trò:** Bác sĩ phụ trách A, sau đó bệnh nhân A.
+
+1. **Trang chủ → Phiên khám & Tái khám** → nhập mã hồ sơ của A → **Tải phiên khám** → ở lần khám đầu, bấm **Xem chi tiết phiên khám**.
+2. Ở tab **A. Hành chính**, nhập mã phòng QA → sang **C. Tái khám**, nhập dặn dò mẫu → **Lưu nháp 4 tab → Danh sách phiên** → mở lại phiên đầu và kiểm hai giá trị.
+3. Về **Danh sách phiên → Khởi tạo phiên khám → Tái khám** → nhập ngày khám → nhập ngày hẹn sớm hơn ngày khám → bấm **Tạo phiên khám** và kiểm lỗi.
+4. Sửa ngày hẹn bằng hoặc sau ngày khám → nhập hai nội dung khác nhau vào **Tóm tắt buổi khám (nội bộ)** và **Dặn dò bệnh nhân** → bấm **Tạo phiên khám** hai lần liên tiếp → tải lại danh sách và đếm phiên mới.
+5. Đăng nhập bằng A → **Trang chủ → Dặn dò & Tái khám** → nhập cùng mã hồ sơ → **Tải phiên khám** → tại đúng mã phiên, bấm **Xem dặn dò & tái khám** → đọc dặn dò và kiểm tra nội dung nào hiển thị.
+
+**Đối chiếu sau thao tác:** Khôi phục đúng nháp, chỉ có một lần tái khám. Bệnh nhân thấy đúng dặn dò, phần tóm tắt nội bộ chỉ dành cho người có quyền.
+
+### [F09 Bệnh sử](spec/features/clinical-history.spec.md)
+
+**Vai trò:** Bệnh nhân A, sau đó bác sĩ phụ trách A.
+
+1. A vào **Trang chủ → Khai hồ sơ bệnh án** → chọn hồ sơ cấp (CAP) → điền nhánh A, ghi lại một giá trị tiền sử → xem lại và xác nhận gửi → ghi mã hồ sơ.
+2. Bác sĩ vào **Trang chủ → Bệnh sử** → nhập mã hồ sơ vừa ghi → **Tải bệnh sử** → đối chiếu dữ liệu khai trước → **Tiếp tục: Đợt trước / Nhiễm trùng**.
+3. Ở **Nhiễm trùng khác**, chọn **Có** → nhập mô tả QA → chọn **Không → Lưu tình trạng nhiễm trùng** → mở **5. Xem lại** để rà soát bản đã lưu.
+4. Đổi về A → **Trang chủ → Bệnh sử** → tải cùng mã hồ sơ → kiểm tra dữ liệu đã xác nhận và quyền sửa.
+
+**Đối chiếu sau thao tác:** Dữ liệu khai trước hiển thị đúng, giá trị con đã ẩn bị loại, quyền sửa phù hợp trạng thái duyệt.
+
+### [F10 Sinh hiệu](spec/features/vital-signs.spec.md)
+
+**Vai trò:** Bác sĩ phụ trách A.
+
+1. **Trang chủ → Phiên khám & Tái khám** → nhập mã hồ sơ của A → **Tải phiên khám** → tại phiên cần kiểm, bấm **Xem chi tiết phiên khám → B. Chuyên môn** → **Mở sinh hiệu**.
+2. Điền các trường bắt buộc của lần đo → nhập SpO₂ `101` → **Lưu lần đo** → kiểm lỗi → sửa thành `98`, nhập thời điểm đo có múi giờ → **Lưu lần đo**.
+3. Ghi lần hai với thời điểm khác và SpO₂ `97` → **Lưu lần đo** → mở lại cùng phiên và đối chiếu hai dòng theo giờ.
+
+**Đối chiếu sau thao tác:** Chặn giá trị ngoài miền; lịch sử giữ đúng hai thời điểm và giá trị tương ứng.
+
+### [F11 Khám lâm sàng](spec/features/exam-findings.spec.md)
+
+**Vai trò:** Bác sĩ phụ trách bệnh nhân QA.
+
+1. **Trang chủ → Khám thực thể** → nhập mã phiên cấp (CAP) → **Mở phiên khám** → chọn **Có sẩn phù**, điền các trường liên quan → **Lưu khám thực thể**.
+2. Quay về **Trang chủ → Khám thực thể** → nhập mã phiên mạn (MAN) → **Mở phiên khám** → bật phù mạch → chọn **Vị trí khác** → điền **Ghi rõ vị trí phù khác** → **Lưu khám thực thể**.
+3. Mở lại lần lượt hai mã phiên → đối chiếu từng biểu mẫu và giá trị vừa lưu.
+
+**Đối chiếu sau thao tác:** Hiện trường mô tả theo lựa chọn; mở lại mỗi phiên thấy đúng dữ liệu và đúng biểu mẫu.
+
+### [F12 Chẩn đoán](spec/features/diagnoses.spec.md)
+
+**Vai trò:** Bác sĩ phụ trách A.
+
+1. **Trang chủ → Phiên khám & Tái khám** → nhập mã hồ sơ của A → **Tải phiên khám** → tại phiên cần kiểm, bấm **Xem chi tiết phiên khám → B. Chuyên môn** → **Mở chẩn đoán** (dùng phiên MAN).
+2. Chọn **Mày đay cảm ứng khác** → để trống mô tả → **Lưu chẩn đoán mạn** → kiểm lỗi → nhập mô tả QA → lưu lại.
+3. Chọn **Quay lại hồ sơ (A0)** → đọc chẩn đoán của hồ sơ A và so với nội dung vừa lưu.
+
+**Đối chiếu sau thao tác:** A0 cập nhật từ dữ liệu đã lưu; chọn mục cần mô tả buộc nhập trường tương ứng.
+
+### [F13 Chi tiết tổn thương](spec/features/lesion-details.spec.md)
+
+**Vai trò:** Bác sĩ phụ trách các phiên QA.
+
+1. **Trang chủ → Chi tiết tổn thương** → nhập mã phiên CAP → chọn loại CAP → **Tải bảng tổn thương**.
+2. Nhập dòng thứ nhất ở cẳng tay → **+ Thêm dòng** → nhập dòng thứ hai ở cẳng chân → điền trường bắt buộc → **Gửi danh sách**.
+3. Chọn **Sửa** trên dòng cẳng tay → đổi ghi chú hoặc mô tả → **Lưu chỉnh sửa** → chọn **Xóa** trên dòng cẳng chân → tải lại cùng bảng.
+4. Lặp lại từ Trang chủ với mã phiên MAN và loại MAN. Chọn đặc điểm sẩn phù, nhập giá trị và vị trí theo các trường của mẫu MAN.
+
+**Đối chiếu sau thao tác:** Còn đúng dòng vừa sửa tại đúng phiên và loại tổn thương.
+
+### [F14 Nghiệm pháp](spec/features/provocation-tests.spec.md)
+
+**Vai trò:** Bác sĩ phụ trách phiên mạn của A.
+
+1. **Trang chủ → Phiên khám & Tái khám** → nhập mã hồ sơ của A → **Tải phiên khám** → tại phiên cần kiểm, bấm **Xem chi tiết phiên khám → B. Chuyên môn** → **Nghiệm pháp kích thích** (dùng phiên MAN).
+2. Điền thông tin chuẩn bị → **Thêm dòng nghiệm pháp** → chọn loại và kết quả thử → bỏ trống một trường bắt buộc của loại đó, chẳng hạn tên phương pháp khi chọn loại khác → **Lưu kết quả**.
+3. Đọc lỗi → bổ sung trường còn thiếu, nhập ngưỡng theo đơn vị ghi bên cạnh ô và điểm NRS theo loại → **Lưu kết quả → Tải lại**.
+
+**Đối chiếu sau thao tác:** Form báo đúng trường, kết quả đọc lại khớp ngưỡng, đơn vị, NRS theo loại đã chọn.
+
+### [F15 Nhật ký](spec/features/daily-scores.spec.md)
+
+**Vai trò:** Bệnh nhân A có hồ sơ mạn đang theo dõi.
+
+1. **Trang chủ → Nhật ký điểm → Bắt đầu chu kỳ 7 ngày**. Nếu A đang có chu kỳ, chọn dòng có khoảng ngày chứa hôm nay.
+2. Chọn **Ghi UAS hôm nay** → chọn sẩn `2` và ngứa `3` → **Gửi điểm ngày…** → **Tải lại** → xem điểm hôm nay và một ngày chưa khai.
+3. Thử mở lại thao tác ghi hôm nay → kiểm số bản ghi của ngày đó. Với hồ sơ có phù mạch, mở **Trang chủ → Nhật ký điểm → Lịch sử AAS** để đối chiếu dữ liệu AAS hiện có.
+
+**Đối chiếu sau thao tác:** Điểm UAS ngày bằng 5; lịch sử có một bản cho ngày đó. Ngày chưa khai được thể hiện là thiếu.
+
+### [F16 Hoạt động bệnh và PROM](spec/features/activity-proms.spec.md)
+
+**Vai trò:** Bác sĩ phụ trách A, dùng phiên MAN có hai chu kỳ nhật ký mẫu.
+
+1. **Trang chủ → Phiên khám & Tái khám** → nhập mã hồ sơ của A → **Tải phiên khám** → tại phiên cần kiểm, bấm **Xem chi tiết phiên khám → B. Chuyên môn** → **Hoạt động bệnh và PROMs**.
+2. Trong **Nhật ký người bệnh tự khai**, chọn khoảng ngày của chu kỳ đủ 7 ngày → ghi tổng và số ngày hợp lệ → chọn chu kỳ 6 ngày → tìm ngày thiếu và đối chiếu tổng hiển thị.
+3. Cuộn đến **Điểm PROMs đã xác nhận** → nhập điểm UCT mẫu `12` trên thang 16 → **Lưu điểm PROMs → Tải lại** → đối chiếu điểm theo mã phiên. Nếu bản QA có bảng câu hỏi PROM, bỏ trống một câu bắt buộc → thử lưu → điền câu còn thiếu và lưu lại. Nếu chỉ có ô điểm tổng, ghi rõ phần kiểm lỗi theo câu chưa chạy được.
+
+**Đối chiếu sau thao tác:** Chu kỳ đủ hiển thị 7/7 và tổng khớp nhật ký. Chu kỳ thiếu hiển thị 6/7 và chỉ ra ngày chưa ghi. Mở lại đúng phiên thấy UCT 12/16. Nếu bản QA có bảng câu hỏi, kiểm thêm lỗi ở câu bắt buộc bị bỏ trống.
+
+### [F17 Xét nghiệm](spec/features/labs.spec.md)
+
+**Vai trò:** Bác sĩ phụ trách A, sau đó bệnh nhân A.
+
+1. **Trang chủ → Phiên khám & Tái khám** → nhập mã hồ sơ của A → **Tải phiên khám** → tại phiên cần kiểm, bấm **Xem chi tiết phiên khám → B. Chuyên môn** → **Mở xét nghiệm**.
+2. Trong phần chỉ định, thêm hạng mục QA → **Gửi chỉ định** → nhập kết quả mẫu vào trường tương ứng → **Lưu kết quả cận lâm sàng** → ghi mã phiên và giá trị.
+3. Đăng nhập bằng A → **Trang chủ → Dặn dò & Tái khám** → nhập cùng mã hồ sơ → **Tải phiên khám** → tại đúng mã phiên, bấm **Xem dặn dò & tái khám** → **Xem kết quả xét nghiệm** → so với giá trị của bác sĩ.
+4. Quay về **Danh sách phiên** → mở một phiên khác của A đã chỉ định nhưng còn chờ kết quả → **Xem kết quả xét nghiệm** → đọc trạng thái.
+
+**Đối chiếu sau thao tác:** A thấy đúng kết quả đã xác nhận; phiên còn chờ hiển thị đúng trạng thái.
+
+### [F18 Đơn thuốc](spec/features/prescriptions.spec.md)
+
+**Vai trò:** Bác sĩ phụ trách A, sau đó bệnh nhân A.
+
+1. **Trang chủ → Phiên khám & Tái khám** → nhập mã hồ sơ của A → **Tải phiên khám** → tại phiên cần kiểm, bấm **Xem chi tiết phiên khám → B. Chuyên môn** → **Mở đơn thuốc → + Kê đơn mới**.
+2. Chọn thuốc QA → nhập thời gian dùng, để trống **Liều dùng** → **Kê đơn thuốc** → kiểm lỗi → bổ sung liều → **Kê đơn thuốc**.
+3. Ở **Hướng dẫn ngừng thuốc trước lần khám tiếp theo**, chọn **Có** → nhập thuốc cần ngừng, thời gian và mục đích → **Lưu chỉ dẫn ngừng thuốc**.
+4. Đăng nhập bằng A → **Trang chủ → Lịch sử hồ sơ** → tìm đúng dòng phiên theo mã và ngày → **Đơn thuốc** → đọc tên thuốc, liều và chỉ dẫn.
+
+**Đối chiếu sau thao tác:** Chặn trường thiếu, tên/liều/chỉ dẫn khớp đơn của đúng phiên.
+
+### [F19 Kho ảnh](spec/features/attachments.spec.md)
+
+**Vai trò:** Bệnh nhân A, dùng hồ sơ QA của mình.
+
+1. Kéo ảnh QA từ Windows thả vào emulator → trong app mở **Trang chủ → Kho ảnh** → nhập mã hồ sơ A → **Mở kho ảnh của hồ sơ**.
+2. Trên bản native, chọn **Chụp ảnh** hoặc **Chọn ảnh từ thư viện** → khi Android hỏi quyền, chọn từ chối → thử lại và cấp quyền (qua Cài đặt Android nếu cần) → chụp hoặc chọn đủ 3 ảnh QA.
+3. Bấm **Tải lô lên kho ảnh → Tải lại** → đếm từng tệp. Trong lô mới, thử chọn 11 ảnh (bản mock có nút **Thử 11 ảnh (chặn)**).
+4. Với lô QA có một tệp tải lỗi, chọn **Tải lại tệp lỗi** ở tệp đó → tải lại kho → so số tệp trước và sau.
+
+**Đối chiếu sau thao tác:** Lô 11 bị chặn. Lô hợp lệ hiện từng tệp sau tải lại; thử lại tệp lỗi không nhân đôi tệp thành công.
+
+### [F20 Theo dõi tổn thương](spec/features/lesion-tracking.spec.md)
+
+**Vai trò:** Bệnh nhân A.
+
+1. **Trang chủ → Nhật ký đợt tổn thương** → điền thông tin đợt QA → **Tạo đợt tổn thương** → chọn đợt vừa tạo.
+2. Nhập vị trí, ví dụ cẳng tay → **Thêm vị trí tổn thương** → tại vị trí đó chọn **Xem ảnh vị trí** → **Chọn / tải ảnh từ Kho ảnh** → chọn ảnh thứ nhất và mốc bắt đầu → **Lưu ảnh vào nhật ký**.
+3. Giữ nguyên vị trí → thêm ảnh thứ hai cho mốc đỉnh → lưu → cuộn đến **So sánh theo 3 mốc thời gian** → đối chiếu từng ảnh với mốc đã chọn.
+4. Tại vị trí QA đang chứa hai ảnh, thử **Xóa vị trí** → đọc phản hồi → **Tải lại** để kiểm tra vị trí và ảnh.
+
+**Đối chiếu sau thao tác:** Ảnh so sánh đúng vị trí/giai đoạn, mục còn phụ thuộc được bảo vệ.
+
+### [F21 Thông báo](spec/features/push-notifications.spec.md)
+
+**Vai trò:** Bệnh nhân A trên máy nhận push, bác sĩ phụ trách A trên phiên đăng nhập riêng.
+
+1. A vào **Trang chủ → Cài đặt → Cài đặt thông báo** → cho phép thông báo và bật nhận push theo TC7.
+2. Bác sĩ vào **Trang chủ → Phiên khám & Tái khám** → nhập mã hồ sơ của A → **Tải phiên khám** → tại phiên cần kiểm, bấm **Xem chi tiết phiên khám → B. Chuyên môn** → **Mở xét nghiệm** → nhập kết quả QA mới → **Lưu kết quả cận lâm sàng** → ghi giờ gửi và mã phiên.
+3. Trên máy A, chạm thông báo → đối chiếu mã phiên → **Trang chủ → Thông báo** → chọn **Mở tin** ở sự kiện vừa nhận → **Làm mới** → kiểm trạng thái đã đọc. Lặp với ba trạng thái ứng dụng và các trường hợp quyền/đổi tài khoản trong TC7.
+
+**Đối chiếu sau thao tác:** Trạng thái đọc được giữ; log gửi và thông báo đến khớp cùng sự kiện.
+
+### [F22 Biểu mẫu động](spec/features/dynamic-forms.spec.md)
+
+**Vai trò:** Bác sĩ phụ trách A, dùng mẫu dành cho bác sĩ có câu bắt buộc và câu phụ thuộc.
+
+1. **Trang chủ → Biểu mẫu động → Chọn mẫu** → nhập mã hồ sơ A → **Áp dụng hồ sơ** → tìm mẫu QA → ghi phiên bản → **Mở biểu mẫu**.
+2. Bỏ trống một câu bắt buộc → **Lưu câu trả lời** → cuộn tới câu báo lỗi → nhập câu trả lời.
+3. Chọn đáp án cha làm hiện câu con → điền câu con → đổi đáp án cha để ẩn câu con → **Lưu câu trả lời → Lịch sử** → đối chiếu hồ sơ, phiên bản và nội dung gửi.
+
+**Đối chiếu sau thao tác:** Lần đầu báo lỗi, lần sau lưu được đúng phiên bản; câu con đã ẩn không được gửi.
+
+### [F23 Cơ sở khám](spec/features/topology.spec.md)
+
+**Vai trò:** Quản trị viên (Admin), dùng danh mục QA có ít nhất hai chi nhánh.
+
+1. **Trang chủ → Chi nhánh & Phòng khám** → chọn chi nhánh thứ nhất → chọn một khoa → chọn một phòng của khoa → ghi tên ba mục.
+2. Chọn chi nhánh thứ hai → xem lại khoa, phòng đang chọn và các phòng trong danh sách.
+3. Chọn chi nhánh có phòng trực thuộc → chọn **Tất cả khoa** → chọn phòng trực thuộc chi nhánh → **Tải lại danh mục** → đối chiếu tên phòng và chi nhánh.
+
+**Đối chiếu sau thao tác:** Xóa lựa chọn cũ không còn hợp lệ; phòng hiển thị đúng cấp, tải lại đúng cơ sở.
+
+### [F24 Tài khoản và quyền](spec/features/admin-users-rbac.spec.md)
+
+**Vai trò:** Quản trị viên (Admin), sau đó nhân viên QA vừa tạo.
+
+1. Admin vào **Trang chủ → Tài khoản và phân quyền → Tạo tài khoản** → nhập thông tin người QA mới → **1. Tạo người**.
+2. Nhập tên đăng nhập và mật khẩu QA → chọn vai trò **Bác sĩ** → **2. Tạo tài khoản** → điền thông tin hồ sơ nhân viên → **3. Tạo hồ sơ nhân viên**.
+3. Chọn nơi công tác → **4. Phân công nhân sự** → quay về danh sách tài khoản → mở **Chi tiết** của nhân viên và đối chiếu phân công.
+4. Vào **Cài đặt → Đăng xuất** → đăng nhập bằng bác sĩ vừa tạo → **Trang chủ → Tìm bệnh nhân** → kiểm tra mở được danh sách. Quay về **Trang chủ** → kiểm tra mục **Tài khoản và phân quyền** chỉ xuất hiện với Admin. Ghi kết quả riêng cho ca quản trị web khi chạy trên môi trường web QA.
+
+**Đối chiếu sau thao tác:** Đúng phân công và quyền hiệu lực. Kiểm riêng màn quản trị trên nền tảng mà đặc tả yêu cầu.
 
 Với thao tác ghi, lặp các ca §7 có mạng chậm, bấm hai lần, đưa app xuống nền và mất phản hồi sau khi gửi. Khi kết quả chưa rõ, tải lại đúng bản ghi trước khi thử lại. Kiểm số bản ghi và giá trị sau tải lại. Phần quản trị web, SMS, đồng bộ HIS và hạ tầng push cần ghi kết quả theo đúng môi trường đã chạy. [Quy tắc cache, lỗi và phân quyền](spec/02-cross-cutting-concerns.md)
 
