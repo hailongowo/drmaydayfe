@@ -44,6 +44,7 @@ export function LesionTrackingScreen({
   Feedback: FeedbackComponent;
 }) {
   const state = useSyncExternalStore(feature.subscribe, feature.getSnapshot);
+  const [errorAnchor, setErrorAnchor] = useState('reload');
 
   // Episode form
   const [episodeName, setEpisodeName] = useState('');
@@ -100,10 +101,13 @@ export function LesionTrackingScreen({
   }
 
   const writeBlocked = !state.canWrite || !state.online || Boolean(state.busy);
-  useScreenPanel({ id: state.selectedLocationId ?? state.selectedEpisodeId ?? 'episodes', busy: Boolean(state.busy), back: state.selectedLocationId ? () => { void feature.selectLocation(undefined); } : undefined });
+  useScreenPanel({ id: state.selectedLocationId ?? state.selectedEpisodeId ?? 'episodes', busy: Boolean(state.busy),
+    back: state.selectedLocationId ? () => { setErrorAnchor('reload'); void feature.selectLocation(undefined); } : undefined });
   const selectedEpisode = state.episodes.find((ep) => ep.episodeId === state.selectedEpisodeId);
   const selectedLocation = state.locations.find((loc) => loc.locationId === state.selectedLocationId);
   const issueMessage = state.validationMessage ?? (state.issue ? lesionTrackingIssueMessages[state.issue] : undefined);
+  const errorAt = (anchor: string) => errorAnchor === anchor && issueMessage
+    ? <Feedback error>{issueMessage}</Feedback> : null;
 
   return (
     <View style={styles.container}>
@@ -121,18 +125,21 @@ export function LesionTrackingScreen({
         <Text style={styles.meta}>{`Tải lúc ${new Date(state.fetchedAt).toLocaleString('vi-VN')}`}</Text>
       )}
       {state.loading && <ActivityIndicator accessibilityLabel="Đang tải nhật ký tổn thương" color={colors.accent} />}
-      {issueMessage && <Feedback error>{issueMessage}</Feedback>}
       {state.notice && <Feedback>{state.notice}</Feedback>}
 
       {state.uncertain && (
-        <Action label="Đối soát trạng thái với máy chủ (GET)" onPress={() => void feature.reconcile()}
+        <Action label="Đối soát trạng thái với máy chủ (GET)" onPress={() => {
+          setErrorAnchor('reload');
+          void feature.reconcile();
+        }}
           disabled={!state.online || state.loading} />
       )}
 
       <View style={styles.row}>
-        <Action label="Tải lại" secondary onPress={() => void feature.refresh(true)}
+        <Action label="Tải lại" secondary onPress={() => { setErrorAnchor('reload'); void feature.refresh(true); }}
           disabled={!state.online || state.loading} />
       </View>
+      {errorAt('reload')}
 
       {/* 1. Đợt tổn thương */}
       <View style={styles.card}>
@@ -158,12 +165,16 @@ export function LesionTrackingScreen({
               )}
               <View style={styles.row}>
                 <Action label={active ? 'Đang chọn' : 'Xem đợt'} secondary={!active}
-                  onPress={() => void feature.selectEpisode(ep.episodeId)} />
+                  onPress={() => { setErrorAnchor(`episode:${ep.episodeId}`); void feature.selectEpisode(ep.episodeId); }} />
                 {state.canWrite && (
                   <Action label="Xóa đợt" secondary pending={state.busy === 'delete-episode'}
-                    disabled={writeBlocked} onPress={() => void feature.deleteEpisode(ep.episodeId)} />
+                    disabled={writeBlocked} onPress={() => {
+                      setErrorAnchor(`episode:${ep.episodeId}`);
+                      void feature.deleteEpisode(ep.episodeId);
+                    }} />
                 )}
               </View>
+              {errorAt(`episode:${ep.episodeId}`)}
             </View>
           );
         })}
@@ -219,6 +230,7 @@ export function LesionTrackingScreen({
               pending={state.busy === 'create-episode'}
               disabled={writeBlocked}
               onPress={() => {
+                setErrorAnchor('create-episode');
                 void feature.createEpisode({
                   tenDotTonThuongDa: episodeName,
                   ...(episodeRecordId.trim() ? { hoSoManId: episodeRecordId.trim() } : {}),
@@ -236,6 +248,7 @@ export function LesionTrackingScreen({
                 });
               }}
             />
+            {errorAt('create-episode')}
           </View>
         )}
       </View>
@@ -254,12 +267,19 @@ export function LesionTrackingScreen({
                   <Text style={styles.itemTitle}>{`#${loc.locationId} · ${loc.viTriCoThe}`}</Text>
                   <View style={styles.row}>
                     <Action label={active ? 'Đang chọn' : 'Xem ảnh vị trí'} secondary={!active}
-                      onPress={() => void feature.selectLocation(loc.locationId)} />
+                      onPress={() => {
+                        setErrorAnchor(`location:${loc.locationId}`);
+                        void feature.selectLocation(loc.locationId);
+                      }} />
                     {state.canWrite && (
                       <Action label="Xóa vị trí" secondary pending={state.busy === 'delete-location'}
-                        disabled={writeBlocked} onPress={() => void feature.deleteLocation(loc.locationId)} />
+                        disabled={writeBlocked} onPress={() => {
+                          setErrorAnchor(`location:${loc.locationId}`);
+                          void feature.deleteLocation(loc.locationId);
+                        }} />
                     )}
                   </View>
+                  {errorAt(`location:${loc.locationId}`)}
                 </View>
               );
             })
@@ -277,6 +297,7 @@ export function LesionTrackingScreen({
                 pending={state.busy === 'create-location'}
                 disabled={writeBlocked}
                 onPress={() => {
+                  setErrorAnchor('create-location');
                   void feature.createLocation({
                     episodeId: selectedEpisode.episodeId,
                     viTriCoThe: bodyPart,
@@ -285,6 +306,7 @@ export function LesionTrackingScreen({
                   });
                 }}
               />
+              {errorAt('create-location')}
             </View>
           )}
         </View>
@@ -323,12 +345,16 @@ export function LesionTrackingScreen({
                   <View style={styles.row}>
                     <Action label="Kiểm tra AI" secondary pending={state.busy === 'analysis'}
                       disabled={!state.online || Boolean(state.busy)}
-                      onPress={() => void feature.refreshAnalysis(photo.photoId)} />
+                      onPress={() => { setErrorAnchor(`photo:${photo.photoId}`); void feature.refreshAnalysis(photo.photoId); }} />
                     {state.canWrite && (
                       <Action label="Xóa bản ghi ảnh" secondary pending={state.busy === 'delete-photo'}
-                        disabled={writeBlocked} onPress={() => void feature.deletePhoto(photo.photoId)} />
+                        disabled={writeBlocked} onPress={() => {
+                          setErrorAnchor(`photo:${photo.photoId}`);
+                          void feature.deletePhoto(photo.photoId);
+                        }} />
                     )}
                   </View>
+                  {errorAt(`photo:${photo.photoId}`)}
                 </View>
               );
             })
@@ -379,6 +405,7 @@ export function LesionTrackingScreen({
                 pending={state.busy === 'create-photo'}
                 disabled={writeBlocked}
                 onPress={() => {
+                  setErrorAnchor('create-photo');
                   void feature.createPhoto({
                     attachmentId: attachmentIdInput.trim(),
                     episodeId: selectedEpisode.episodeId,
@@ -400,6 +427,7 @@ export function LesionTrackingScreen({
                   });
                 }}
               />
+              {errorAt('create-photo')}
             </View>
           )}
         </View>

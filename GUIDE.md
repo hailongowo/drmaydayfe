@@ -2,6 +2,8 @@
 
 Tài liệu hướng dẫn cấu hình backend và ứng dụng DrMayDay trên Android, iOS, máy ảo và điện thoại thật, cùng các bước kiểm thử.
 
+Khi thêm hoặc sửa giao diện, hiển thị lỗi nhập liệu cạnh trường liên quan và lỗi phát sinh sau khi bấm nút ngay cạnh nút hoặc trong cùng biểu mẫu. Lỗi tải dữ liệu đặt cạnh phần dữ liệu hoặc nút thử lại.
+
 > **Lưu ý cho Windows PowerShell:** Nếu máy chặn thực thi script `.ps1`, thay `npm` bằng `npm.cmd` và `npx` bằng `npx.cmd`.
 
 ---
