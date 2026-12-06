@@ -14,17 +14,9 @@ public record PersonProfileResponse(
         @JsonProperty("phone_number") String phoneNumber,
         @JsonProperty("province_city") String provinceCity,
         @JsonProperty("ward_commune") String wardCommune,
-        @JsonProperty("address_line") String addressLine,
+        @JsonProperty("street_address") String streetAddress,
         @JsonProperty("created_at") OffsetDateTime createdAt,
-        @JsonProperty("updated_at") OffsetDateTime updatedAt,
-        @JsonProperty("year_of_birth") Integer yearOfBirth) {
-
-    public PersonProfileResponse(Long personId, String fullName, LocalDate dateOfBirth, String gender,
-                                 String phoneNumber, String provinceCity, String wardCommune, String addressLine,
-                                 OffsetDateTime createdAt, OffsetDateTime updatedAt) {
-        this(personId, fullName, dateOfBirth, gender, phoneNumber, provinceCity, wardCommune,
-                addressLine, createdAt, updatedAt, null);
-    }
+        @JsonProperty("updated_at") OffsetDateTime updatedAt) {
 
     public static PersonProfileResponse from(Person person) {
         return new PersonProfileResponse(
@@ -37,7 +29,6 @@ public record PersonProfileResponse(
                 person.getCommuneWard(),
                 person.getStreetAddress(),
                 person.getCreatedAt(),
-                person.getUpdatedAt(),
-                person.getBirthYear());
+                person.getUpdatedAt());
     }
 }

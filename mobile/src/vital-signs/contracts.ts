@@ -1,3 +1,4 @@
+import { toIsoDateTimeInput } from '../ui/vietnameseDate.ts';
 import type { Reply } from '../auth/contracts.ts';
 
 export type VitalSignsSourceMode = 'mock' | 'remote';
@@ -203,9 +204,9 @@ export function buildAddVitalSignsBody(input: AddVitalSignInput): AddVitalSignsW
 
   let thoiDiemDo: string | undefined;
   if (input.thoiDiemDo !== undefined && input.thoiDiemDo.trim() !== '') {
-    const trimmed = input.thoiDiemDo.trim();
+    const trimmed = toIsoDateTimeInput(input.thoiDiemDo.trim());
     if (!isValidIsoOffsetDateTime(trimmed)) {
-      errors.thoiDiemDo = 'Thời điểm đo phải theo định dạng ISO có múi giờ (VD: 2026-11-27T08:30:00Z).';
+      errors.thoiDiemDo = 'Nhập thời điểm đo theo dạng DD/MM/YYYY HH:mm (giờ Việt Nam).';
     } else {
       thoiDiemDo = trimmed;
     }

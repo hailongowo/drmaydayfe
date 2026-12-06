@@ -1,8 +1,10 @@
+import { FocusedInput } from '../ui/FocusedInput';
+import { formatVietnameseDateTime } from '../ui/vietnameseDate';
 import { colors } from '../ui/theme';
 import { useScreenPanel } from '../ui/screenNavigation';
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import type { ComponentType, ReactNode } from 'react';
-import { ActivityIndicator, Image, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Image, Pressable, StyleSheet, Text, View } from 'react-native';
 import {
   durationUnitLabels,
   durationUnits,
@@ -122,7 +124,7 @@ export function LesionTrackingScreen({
         </Feedback>
       )}
       {state.fetchedAt && (
-        <Text style={styles.meta}>{`Tải lúc ${new Date(state.fetchedAt).toLocaleString('vi-VN')}`}</Text>
+        <Text style={styles.meta}>{`Tải lúc ${formatVietnameseDateTime(state.fetchedAt)}`}</Text>
       )}
       {state.loading && <ActivityIndicator accessibilityLabel="Đang tải nhật ký tổn thương" color={colors.accent} />}
       {state.notice && <Feedback>{state.notice}</Feedback>}
@@ -156,7 +158,7 @@ export function LesionTrackingScreen({
             <View key={ep.episodeId} style={[styles.item, active && styles.activeItem]}>
               <Text style={styles.itemTitle}>{`#${ep.episodeId} · ${ep.tenDotTonThuongDa}`}</Text>
               <Text style={styles.meta}>
-                {`Hồ sơ MAN: ${ep.hoSoManId ?? 'Chưa gắn'} · Tạo: ${new Date(ep.thoiDiemTao).toLocaleString('vi-VN')}`}
+                {`Hồ sơ MAN: ${ep.hoSoManId ?? 'Chưa gắn'} · Tạo: ${formatVietnameseDateTime(ep.thoiDiemTao)}`}
               </Text>
               {ep.hoanCanhXuatHien && (
                 <Text style={styles.meta}>
@@ -182,13 +184,13 @@ export function LesionTrackingScreen({
         {state.canWrite && (
           <View style={styles.form}>
             <Text style={styles.subTitle}>Tạo đợt tổn thương mới</Text>
-            <TextInput
+            <FocusedInput
               style={[styles.input, state.fieldErrors.includes('tenDotTonThuongDa') && styles.invalid]}
               placeholder="Tên đợt tổn thương *"
               value={episodeName}
               onChangeText={setEpisodeName}
             />
-            <TextInput
+            <FocusedInput
               style={styles.input}
               placeholder="Mã hồ sơ mạn tính (tùy chọn)"
               value={episodeRecordId}
@@ -204,7 +206,7 @@ export function LesionTrackingScreen({
               ))}
             </View>
             {isOtherOnsetContext(onsetContext) && (
-              <TextInput
+              <FocusedInput
                 style={[styles.input, state.fieldErrors.includes('hoanCanhXuatHienKhac') && styles.invalid]}
                 placeholder="Ghi rõ hoàn cảnh khác *"
                 value={onsetContextOther}
@@ -219,7 +221,7 @@ export function LesionTrackingScreen({
                 </Pressable>
               ))}
             </View>
-            <TextInput
+            <FocusedInput
               style={styles.input}
               placeholder="Chi tiết đợt tổn thương (tùy chọn)"
               value={episodeDetails}
@@ -286,7 +288,7 @@ export function LesionTrackingScreen({
           )}
           {state.canWrite && (
             <View style={styles.form}>
-              <TextInput
+              <FocusedInput
                 style={[styles.input, state.fieldErrors.includes('viTriCoThe') && styles.invalid]}
                 placeholder="Vị trí cơ thể * (VD: Chi trên, Thân mình)"
                 value={bodyPart}
@@ -331,7 +333,7 @@ export function LesionTrackingScreen({
                   <Text style={styles.itemTitle}>
                     {`Ảnh #${photo.photoId} · Tệp #${photo.attachmentId} · ${photo.mocTienTrien ? progressionMilestoneLabels[photo.mocTienTrien] : 'Chưa gắn mốc'}`}
                   </Text>
-                  <Text style={styles.meta}>{`Chụp lúc: ${new Date(photo.thoiDiemChup).toLocaleString('vi-VN')}`}</Text>
+                  <Text style={styles.meta}>{`Chụp lúc: ${formatVietnameseDateTime(photo.thoiDiemChup)}`}</Text>
                   <Text style={styles.meta}>
                     {`NRS Ngứa: ${photo.diemNguaNrs ?? '—'} · Đau: ${photo.diemDauNrs ?? '—'} · Bỏng rát: ${photo.diemBongRatNrs ?? '—'} · Nốt sẩn: ${photo.soLuongNotSan ?? '—'}`}
                   </Text>
@@ -373,7 +375,7 @@ export function LesionTrackingScreen({
                   }}
                 />
               )}
-              <TextInput
+              <FocusedInput
                 style={[styles.input, state.fieldErrors.includes('attachmentId') && styles.invalid]}
                 placeholder="Mã ảnh trong kho (bắt buộc)"
                 value={attachmentIdInput}
@@ -389,15 +391,15 @@ export function LesionTrackingScreen({
                 ))}
               </View>
               <View style={styles.row}>
-                <TextInput style={[styles.input, styles.half]} placeholder="Ngứa NRS (0–10)" value={itchNrs}
+                <FocusedInput style={[styles.input, styles.half]} placeholder="Ngứa NRS (0–10)" value={itchNrs}
                   onChangeText={setItchNrs} keyboardType="number-pad" />
-                <TextInput style={[styles.input, styles.half]} placeholder="Đau NRS (0–10)" value={painNrs}
+                <FocusedInput style={[styles.input, styles.half]} placeholder="Đau NRS (0–10)" value={painNrs}
                   onChangeText={setPainNrs} keyboardType="number-pad" />
               </View>
               <View style={styles.row}>
-                <TextInput style={[styles.input, styles.half]} placeholder="Bỏng rát NRS (0–10)" value={burningNrs}
+                <FocusedInput style={[styles.input, styles.half]} placeholder="Bỏng rát NRS (0–10)" value={burningNrs}
                   onChangeText={setBurningNrs} keyboardType="number-pad" />
-                <TextInput style={[styles.input, styles.half]} placeholder="Số nốt sẩn (≥0)" value={whealCount}
+                <FocusedInput style={[styles.input, styles.half]} placeholder="Số nốt sẩn (≥0)" value={whealCount}
                   onChangeText={setWhealCount} keyboardType="number-pad" />
               </View>
               <Action
@@ -452,7 +454,7 @@ export function LesionTrackingScreen({
                     const preview = previews[m]?.photoId === p.photoId ? previews[m] : undefined;
                     return <View key={p.photoId} style={styles.item}>
                       <Text style={styles.meta}>
-                        {`#${p.photoId} (${new Date(p.thoiDiemChup).toLocaleString('vi-VN')}) · Ngứa ${p.diemNguaNrs ?? '—'}, Nốt sẩn ${p.soLuongNotSan ?? '—'}`}
+                        {`#${p.photoId} (${formatVietnameseDateTime(p.thoiDiemChup)}) · Ngứa ${p.diemNguaNrs ?? '—'}, Nốt sẩn ${p.soLuongNotSan ?? '—'}`}
                       </Text>
                       {feature.canPreview && !preview?.uri && <Action label="Xem ảnh" secondary
                         pending={preview?.pending} disabled={!state.online} onPress={() => void showPreview(p, m)} />}

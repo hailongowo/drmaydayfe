@@ -1,9 +1,7 @@
 package com.example.drmayday.features.security;
 
 import com.example.drmayday.common.exception.AppException;
-import com.example.drmayday.common.exception.ErrorCode;
 import com.example.drmayday.common.security.UserPrincipal;
-import com.example.drmayday.repository.UserAccountRepository;
 import io.jsonwebtoken.Claims;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
@@ -26,11 +24,9 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
     private static final Logger log = LoggerFactory.getLogger(JwtAuthenticationFilter.class);
 
     private final JwtTokenProvider jwtTokenProvider;
-    private final UserAccountRepository accounts;
 
-    public JwtAuthenticationFilter(JwtTokenProvider jwtTokenProvider, UserAccountRepository accounts) {
+    public JwtAuthenticationFilter(JwtTokenProvider jwtTokenProvider) {
         this.jwtTokenProvider = jwtTokenProvider;
-        this.accounts = accounts;
     }
 
     @Override
@@ -43,16 +39,17 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
             if (StringUtils.hasText(jwt)) {
                 Claims claims = jwtTokenProvider.parseAndValidateClaims(jwt);
                 Long userId = Long.valueOf(claims.getSubject());
+                Object personIdClaim = claims.get("person_id");
+                Long personId = null;
+                if (personIdClaim instanceof Number number) {
+                    personId = number.longValue();
+                } else if (personIdClaim instanceof String value) {
+                    personId = Long.valueOf(value);
+                }
                 String phone = claims.get("phone", String.class);
                 String role = claims.get("role", String.class);
 
-                var accountRole = accounts.findActiveRole(userId)
-                        .orElseThrow(() -> new AppException(ErrorCode.TOKEN_INVALID));
-                if (!accountRole.getRoleName().equals(role)) {
-                    throw new AppException(ErrorCode.TOKEN_INVALID);
-                }
-                UserPrincipal principal = UserPrincipal.forAccount(
-                        userId, phone, accountRole.getRoleName(), accountRole.getRoleId());
+                UserPrincipal principal = UserPrincipal.create(userId, personId, phone, role);
 
                 UsernamePasswordAuthenticationToken authentication =
                         new UsernamePasswordAuthenticationToken(principal, null, principal.getAuthorities());

@@ -1,8 +1,10 @@
+import { FocusedInput } from '../ui/FocusedInput';
+import { formatVietnameseDateTime } from '../ui/vietnameseDate';
 import { colors } from '../ui/theme';
 import { useScreenPanel } from '../ui/screenNavigation';
 import { useState, useSyncExternalStore } from 'react';
 import type { ComponentType, ReactNode } from 'react';
-import { ActivityIndicator, Image, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Image, StyleSheet, Text, View } from 'react-native';
 import {
   attachmentIssueMessages,
   attachmentPurposeLabels,
@@ -78,7 +80,7 @@ export function AttachmentsScreen({
         {state.target?.label && <Text style={styles.meta}>{state.target.label}</Text>}
         <View style={styles.field}>
           <Text style={styles.label}>Mã hồ sơ bệnh án</Text>
-          <TextInput
+          <FocusedInput
             accessibilityLabel="Mã hồ sơ bệnh án"
             keyboardType="number-pad"
             editable={!busy}
@@ -89,7 +91,7 @@ export function AttachmentsScreen({
         </View>
         <View style={styles.field}>
           <Text style={styles.label}>Mã câu trả lời (tùy chọn)</Text>
-          <TextInput
+          <FocusedInput
             accessibilityLabel="Mã câu trả lời"
             editable={!busy}
             placeholder="Ví dụ: ans-1"
@@ -100,7 +102,7 @@ export function AttachmentsScreen({
         </View>
         <View style={styles.field}>
           <Text style={styles.label}>Giá trị lựa chọn</Text>
-          <TextInput
+          <FocusedInput
             accessibilityLabel="Giá trị lựa chọn"
             editable={!busy}
             placeholder="co"
@@ -124,7 +126,7 @@ export function AttachmentsScreen({
       )}
       {state.online && state.cached && state.fetchedAt && <Feedback>Đang xem bản đã lưu.</Feedback>}
       {state.fetchedAt && (
-        <Feedback>{`Tải lúc ${new Date(state.fetchedAt).toLocaleString('vi-VN')}`}</Feedback>
+        <Feedback>{`Tải lúc ${formatVietnameseDateTime(state.fetchedAt)}`}</Feedback>
       )}
       {state.loading && <ActivityIndicator accessibilityLabel="Đang tải kho ảnh" color={colors.accent} />}
       {state.issue && !batchIssue && <Feedback error>{attachmentIssueMessages[state.issue]}</Feedback>}
@@ -275,7 +277,7 @@ export function AttachmentsScreen({
               {`${item.dinhDangTep} · ${item.dungLuongByte} byte · ${attachmentPurposeLabels[item.phanLoaiMucDich as AttachmentPurpose] ?? item.phanLoaiMucDich ?? 'Chưa phân loại'}`}
             </Text>
             {item.moTaTep && <Text style={styles.meta}>{attachmentDescription(item.moTaTep)}</Text>}
-            <Text style={styles.meta}>{`Tạo lúc: ${new Date(item.thoiDiemTao).toLocaleString('vi-VN')}`}</Text>
+            <Text style={styles.meta}>{`Tạo lúc: ${formatVietnameseDateTime(item.thoiDiemTao)}`}</Text>
             <View style={styles.row}>
               {state.answerId && !linkedAttachmentIds.has(item.attachmentId) && (
                 <Action

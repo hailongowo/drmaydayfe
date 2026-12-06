@@ -1,65 +1,26 @@
 package com.example.drmayday.features.rbac.service;
 
-import com.example.drmayday.common.exception.AppException;
-import com.example.drmayday.common.exception.ErrorCode;
-import com.example.drmayday.entity.Role;
 import com.example.drmayday.features.rbac.dto.CreateRoleRequest;
+import com.example.drmayday.features.rbac.dto.RbacPageResponse;
+import com.example.drmayday.features.rbac.dto.RoleDetailResponse;
 import com.example.drmayday.features.rbac.dto.RoleResponse;
-import com.example.drmayday.repository.RoleRepository;
-import lombok.RequiredArgsConstructor;
-import org.springframework.dao.DataIntegrityViolationException;
-import org.springframework.data.domain.Sort;
-import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
+import com.example.drmayday.features.rbac.dto.RoleUpdateResponse;
+import com.example.drmayday.features.rbac.dto.UpdateRoleRequest;
 
-import java.util.List;
-import java.util.Locale;
+public interface RoleService {
 
-@Service
-@RequiredArgsConstructor
-public class RoleService {
-    private final RoleRepository roles;
+    /** RBAC_CREATE_ROLE - Creates a new role. */
+    RoleResponse createRole(CreateRoleRequest request);
 
-    @Transactional(readOnly = true)
-    public List<RoleResponse> list() {
-        return roles.findAll(Sort.by("roleId")).stream().map(RoleResponse::from).toList();
-    }
+    /** RBAC_LIST_ROLES - Lists roles with optional keyword search and pagination. */
+    RbacPageResponse<RoleResponse> listRoles(String keyword, int page, int pageSize);
 
-    @Transactional
-    public RoleResponse create(CreateRoleRequest request) {
-        String displayName = request.name().strip();
-        String name = displayName.toLowerCase(Locale.ROOT);
-        if (name.length() > 50 || name.startsWith("role_")) {
-            throw new AppException(ErrorCode.INVALID_PARAMETER_VALUE);
-        }
-        Long parentId = parseParentId(request.parentRoleId());
-        if (parentId != null && !roles.existsById(parentId)) {
-            throw new AppException(ErrorCode.INVALID_PARAMETER_VALUE, "Vai trò cha không tồn tại");
-        }
-        if (roles.existsByNameIgnoreCase(name)) {
-            throw new AppException(ErrorCode.RBAC_NAME_ALREADY_EXISTS);
-        }
-        try {
-            return RoleResponse.from(roles.saveAndFlush(Role.builder()
-                    .name(name).displayName(displayName).description(request.description()).parentRoleId(parentId)
-                    .build()));
-        } catch (DataIntegrityViolationException ex) {
-            if (ex.getCause() instanceof org.hibernate.exception.ConstraintViolationException violation
-                    && "uq_vai_tro_ten".equals(violation.getConstraintName())) {
-                throw new AppException(ErrorCode.RBAC_NAME_ALREADY_EXISTS);
-            }
-            throw ex;
-        }
-    }
+    /** RBAC_GET_ROLE_DETAIL - Returns a role and its assigned permissions. */
+    RoleDetailResponse getRoleDetail(Long roleId);
 
-    private Long parseParentId(String value) {
-        if (value == null) return null;
-        try {
-            long id = Long.parseLong(value);
-            if (id > 0) return id;
-        } catch (NumberFormatException ignored) {
-            // Use the same validation error for malformed and non-positive IDs.
-        }
-        throw new AppException(ErrorCode.INVALID_PARAMETER_VALUE);
-    }
+    /** RBAC_UPDATE_ROLE - Partially updates a role. */
+    RoleUpdateResponse updateRole(Long roleId, UpdateRoleRequest request);
+
+    /** RBAC_DELETE_ROLE - Deletes a role that is not assigned to an account. */
+    void deleteRole(Long roleId);
 }

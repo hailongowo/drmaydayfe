@@ -22,9 +22,11 @@ tags:
       text: "Tìm bệnh nhân"
     direction: DOWN
 - tapOn: "Tìm bệnh nhân"
+- tapOn: "Bộ lọc"
 - tapOn: "Tên hoặc số điện thoại"
 - inputText: ${PATIENT_PHONE}
 - hideKeyboard
+- tapOn: "Áp dụng"
 - scrollUntilVisible:
     element:
       text: ".* · ${PATIENT_PHONE} · #${FIRST_USER_ID}"

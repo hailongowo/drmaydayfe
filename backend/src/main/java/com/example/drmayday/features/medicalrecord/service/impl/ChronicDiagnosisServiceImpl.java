@@ -2,7 +2,6 @@ package com.example.drmayday.features.medicalrecord.service.impl;
 
 import com.example.drmayday.common.exception.AppException;
 import com.example.drmayday.common.exception.ErrorCode;
-import com.example.drmayday.common.security.ClinicalAccess;
 import com.example.drmayday.entity.ChronicUrticariaRecord;
 import com.example.drmayday.entity.MedicalRecord;
 import com.example.drmayday.features.medicalrecord.dto.ChronicDiagnosisResponse;
@@ -27,21 +26,19 @@ public class ChronicDiagnosisServiceImpl implements ChronicDiagnosisService {
 
     private final MedicalRecordRepository medicalRecordRepo;
     private final ChronicUrticariaRecordRepository chronicRepo;
-    private final ClinicalAccess clinicalAccess;
 
     public ChronicDiagnosisServiceImpl(MedicalRecordRepository medicalRecordRepo,
-                                        ChronicUrticariaRecordRepository chronicRepo, ClinicalAccess clinicalAccess) {
+                                        ChronicUrticariaRecordRepository chronicRepo) {
         this.medicalRecordRepo = medicalRecordRepo;
         this.chronicRepo = chronicRepo;
-        this.clinicalAccess = clinicalAccess;
     }
 
+    /** MEDICAL_RECORDS_UPSERT_CHRONIC_DIAGNOSIS - Creates or updates MAN-level clinical information, including CSU/CIndU diagnosis, subtype, inducible type, and disease course; applies only to MAN records. */
     @Override
     @Transactional
     public ChronicDiagnosisResponse upsertChronicDiagnosis(UpsertChronicDiagnosisRequest req) {
-        MedicalRecord record = medicalRecordRepo.findForUpdate(req.getRecordId())
+        MedicalRecord record = medicalRecordRepo.findById(req.getRecordId())
                 .orElseThrow(() -> new AppException(ErrorCode.MEDICAL_RECORD_NOT_FOUND));
-        clinicalAccess.requireRecordWrite(record);
 
         if (!"MAN".equals(record.getMedicalRecordType())) {
             throw new AppException(ErrorCode.RECORD_TYPE_MISMATCH, "Hồ sơ bệnh án không phải hồ sơ bệnh án mạn tính");
@@ -72,7 +69,6 @@ public class ChronicDiagnosisServiceImpl implements ChronicDiagnosisService {
         chronic.setDermographism(req.getChungDaVeNoi());
         chronic.setCholinergicUrticaria(req.getMayDayCholinergic());
         chronic.setColdUrticaria(req.getMayDayDoLanh());
-        if (req.getMayDayDoNong() != null) chronic.setHeatUrticaria(req.getMayDayDoNong());
         chronic.setAdrenergicUrticaria(req.getMayDayAdrenergic());
         chronic.setAquagenicUrticaria(req.getMayDayDoNuoc());
         chronic.setSolarUrticaria(req.getMayDayDoAnhSang());

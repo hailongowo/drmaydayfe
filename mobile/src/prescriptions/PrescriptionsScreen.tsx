@@ -1,12 +1,15 @@
+import { FocusedInput } from '../ui/FocusedInput';
+import { formatVietnameseDateTime } from '../ui/vietnameseDate';
 import { useScreenPanel } from '../ui/screenNavigation';
-import { useLayoutEffect, useRef, useSyncExternalStore } from 'react';
+import { useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { Overlay } from '../ui/Overlay';
 import type { ComponentRef, ComponentType, ReactNode } from 'react';
-import { ActivityIndicator, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 import {
   biologicPresetOptions, canManageMedicines, canWritePrescriptions,
   immunosuppressantPresetOptions, medicineGroupLabels, medicineGroups,
   prescriptionStatuses, prescriptionStatusLabels, stopPurposeLabels, stopPurposes,
-  validationErrorMessage,
+  validateMedicineDraft, validatePrescriptionDraft, validateStopDraft, validationErrorMessage,
 } from './contracts';
 import type { MedicineGroup, PrescriptionIssue } from './contracts';
 import type { PrescriptionsFeature } from './state';
@@ -37,16 +40,17 @@ const issueMessages: Record<PrescriptionIssue, string> = {
 };
 
 function Field({
-  label, value, onChange, error, mode = 'text', disabled = false, multiline = false, placeholder,
+  label, value, onChange, error, mode = 'text', disabled = false, multiline = false, placeholder, calendarDate,
 }: {
   label: string; value: string; onChange: (value: string) => void; error?: string;
-  mode?: 'text' | 'numeric'; disabled?: boolean; multiline?: boolean; placeholder?: string;
+  mode?: 'text' | 'numeric'; disabled?: boolean; multiline?: boolean; placeholder?: string; calendarDate?: boolean;
 }) {
   return (
     <View style={styles.field}>
       <Text style={styles.label}>{label}</Text>
-      <TextInput
+      <FocusedInput
         accessibilityLabel={label}
+        calendarDate={calendarDate}
         style={[styles.input, multiline && styles.multiline, error && styles.invalid]}
         value={value}
         onChangeText={onChange}
@@ -71,6 +75,7 @@ export function PrescriptionsScreen({
   Feedback: ComponentType<{ children: ReactNode; error?: boolean }>;
 }) {
   const state = useSyncExternalStore(feature.subscribe, feature.getSnapshot, feature.getSnapshot);
+  const [medicineFilters, setMedicineFilters] = useState<{ group?: MedicineGroup }>();
   const { creatingNew } = state;
   const itemViews = useRef(new Map<number, ComponentRef<typeof View>>());
   const quickDrugIndex = useRef<number | undefined>(undefined);
@@ -120,11 +125,11 @@ export function PrescriptionsScreen({
       )}
 
       {state.cached && state.fetchedAt && (
-        <Feedback>{`Đang xem bản đã lưu · Tải lúc ${new Date(state.fetchedAt).toLocaleString('vi-VN')}`}</Feedback>
+        <Feedback>{`Đang xem bản đã lưu · Tải lúc ${formatVietnameseDateTime(state.fetchedAt)}`}</Feedback>
       )}
 
       {!state.cached && state.fetchedAt && (
-        <Feedback>{`Tải lúc ${new Date(state.fetchedAt).toLocaleString('vi-VN')}`}</Feedback>
+        <Feedback>{`Tải lúc ${formatVietnameseDateTime(state.fetchedAt)}`}</Feedback>
       )}
 
       {state.issue && <Feedback error>{issueMessages[state.issue]}</Feedback>}
@@ -169,7 +174,7 @@ export function PrescriptionsScreen({
             {list.map((rx) => (
               <Action
                 key={rx.prescriptionId}
-                label={`Đơn #${rx.prescriptionId} (${rx.ngayKeDon})`}
+                label={`Đơn #${rx.prescriptionId} (${formatVietnameseDateTime(rx.ngayKeDon)})`}
                 secondary={state.selectedId !== rx.prescriptionId || creatingNew}
                 disabled={busy || uncertain}
                 onPress={() => void feature.selectPrescription(rx.prescriptionId)}
@@ -188,7 +193,7 @@ export function PrescriptionsScreen({
           {selected && !creatingNew && (
             <View style={styles.summary}>
               <Text style={styles.meta}>
-                {`Ngày kê: ${selected.ngayKeDon} · Trạng thái: ${prescriptionStatusLabels[selected.trangThaiDon]}`}
+                {`Ngày kê: ${formatVietnameseDateTime(selected.ngayKeDon)} · Trạng thái: ${prescriptionStatusLabels[selected.trangThaiDon]}`}
               </Text>
               {selected.ghiChuDieuTri && <Text style={styles.meta}>{`Ghi chú: ${selected.ghiChuDieuTri}`}</Text>}
               <Text style={styles.subTitle}>Danh sách thuốc ({selected.items.length})</Text>
@@ -209,7 +214,7 @@ export function PrescriptionsScreen({
               {activeStop && activeStop.instructions.length > 0 ? (
                 activeStop.instructions.map((row, idx) => (
                   <Text key={row.chiDanId} style={styles.meta}>
-                    {`${idx + 1}. ${row.thuocCanNgung}${row.ngungTuNgay ? ` · Từ ${row.ngungTuNgay}` : ''}${row.thoiGianNgungNgay !== null ? ` · ${row.thoiGianNgungNgay} ngày` : ''}${row.mucDich ? ` · ${stopPurposeLabels[row.mucDich]}${row.mucDichKhacGhiRo ? `: ${row.mucDichKhacGhiRo}` : ''}` : ''}`}
+                    {`${idx + 1}. ${row.thuocCanNgung}${row.ngungTuNgay ? ` · Từ ${formatVietnameseDateTime(row.ngungTuNgay)}` : ''}${row.thoiGianNgungNgay !== null ? ` · ${row.thoiGianNgungNgay} ngày` : ''}${row.mucDich ? ` · ${stopPurposeLabels[row.mucDich]}${row.mucDichKhacGhiRo ? `: ${row.mucDichKhacGhiRo}` : ''}` : ''}`}
                   </Text>
                 ))
               ) : (
@@ -282,12 +287,13 @@ export function PrescriptionsScreen({
 
           {isCreateMode && (
             <Field
-              label="Ngày kê đơn (YYYY-MM-DD, bỏ trống = hôm nay)"
+              label="Ngày kê đơn (DD/MM/YYYY, bỏ trống = hôm nay)"
+              calendarDate
               value={state.draft.ngayKeDon}
               onChange={(ngayKeDon) => feature.updateDraft({ ngayKeDon })}
               error={state.fieldErrors.ngayKeDon}
               disabled={busy}
-              placeholder="2026-11-27"
+              placeholder="27/11/2026"
             />
           )}
 
@@ -405,6 +411,7 @@ export function PrescriptionsScreen({
           {isCreateMode ? (
             <Action
               label="Kê đơn thuốc"
+              secondary={!validatePrescriptionDraft(state.draft, { requireItems: true }).ok}
               disabled={busy || uncertain}
               pending={state.busyAction === 'create'}
               onPress={() => void feature.createPrescription()}
@@ -420,6 +427,7 @@ export function PrescriptionsScreen({
               />
               <Action
                 label="Lưu toàn bộ đơn thuốc"
+                secondary={!validatePrescriptionDraft(state.draft, { requireItems: true }).ok}
                 disabled={busy || uncertain}
                 pending={state.busyAction === 'update'}
                 onPress={() => void feature.updatePrescription(true)}
@@ -461,12 +469,13 @@ export function PrescriptionsScreen({
                 disabled={busy}
               />
               <Field
-                label="Ngừng từ ngày (YYYY-MM-DD)"
+                label="Ngừng từ ngày (DD/MM/YYYY)"
+                calendarDate
                 value={row.ngungTuNgay}
                 onChange={(ngungTuNgay) => feature.updateStopRow(idx, { ngungTuNgay })}
                 error={state.stopFieldErrors[`stop.${idx}.ngungTuNgay`]}
                 disabled={busy}
-                placeholder="2026-12-01"
+                placeholder="01/12/2026"
               />
               <Field
                 label="Thời gian ngừng (ngày)"
@@ -506,6 +515,7 @@ export function PrescriptionsScreen({
           )}
           <Action
             label={state.stopDraft.ngungThuocLanSau ? 'Lưu chỉ dẫn ngừng thuốc' : 'Xóa hết chỉ dẫn ngừng (instructions=[])'}
+            secondary={!validateStopDraft(state.stopDraft).ok}
             disabled={busy || uncertain}
             pending={state.busyAction === 'stop'}
             onPress={() => void feature.saveStopInstructions()}
@@ -517,22 +527,27 @@ export function PrescriptionsScreen({
         <View style={styles.card}>
           <Text style={styles.title}>Quản lý danh mục thuốc</Text>
           <View style={styles.row}>
-            <Action
-              label="Tất cả nhóm"
-              secondary={state.medicineFilter !== undefined}
-              disabled={busy}
-              onPress={() => void feature.filterMedicines(undefined)}
-            />
+            <Action label="Bộ lọc" secondary disabled={busy}
+              onPress={() => setMedicineFilters({ group: state.medicineFilter })} />
+            <Action label="Xóa bộ lọc" secondary disabled={busy}
+              onPress={() => void feature.filterMedicines(undefined)} />
+          </View>
+          {medicineFilters && <Overlay title="Bộ lọc danh mục thuốc" close={() => setMedicineFilters(undefined)}>
+            <Action label="Tất cả nhóm" secondary={medicineFilters.group !== undefined}
+              onPress={() => setMedicineFilters({})} />
             {medicineGroups.map((group: MedicineGroup) => (
               <Action
                 key={group}
                 label={medicineGroupLabels[group]}
-                secondary={state.medicineFilter !== group}
-                disabled={busy}
-                onPress={() => void feature.filterMedicines(group)}
+                secondary={medicineFilters.group !== group}
+                onPress={() => setMedicineFilters({ group })}
               />
             ))}
-          </View>
+            <Action label="Áp dụng" onPress={() => {
+              void feature.filterMedicines(medicineFilters.group);
+              setMedicineFilters(undefined);
+            }} />
+          </Overlay>}
 
           {state.medicines.map((med) => (
             <View key={med.maThuoc} style={styles.itemBox}>
@@ -587,6 +602,7 @@ export function PrescriptionsScreen({
           <View style={styles.row}>
             <Action
               label={state.editingMedicineCode ? 'Cập nhật thuốc' : 'Thêm thuốc mới'}
+              secondary={!validateMedicineDraft(state.medicineDraft, !state.editingMedicineCode).ok}
               disabled={busy || !state.online}
               pending={state.busyAction === 'med-save'}
               onPress={() => void feature.saveMedicine()}

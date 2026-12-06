@@ -1,7 +1,9 @@
+import { FocusedInput } from '../ui/FocusedInput';
+import { formatVietnameseDateTime } from '../ui/vietnameseDate';
 import { colors } from '../ui/theme';
 import { useState } from 'react';
 import type { ComponentType, ReactNode } from 'react';
-import { ActivityIndicator, Alert, Linking, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Alert, Linking, Pressable, StyleSheet, Text, View } from 'react-native';
 import type { TextInputProps } from 'react-native';
 import { genders, occupations } from '../profile/fields';
 import { profileMessage } from '../profile/state';
@@ -24,7 +26,7 @@ function Field({ label, ...props }: TextInputProps & { label: string }) {
   return (
     <View style={styles.group}>
       <Text style={styles.label}>{label}</Text>
-      <TextInput {...props} accessibilityLabel={label} autoComplete="off" autoCorrect={false} style={styles.input} />
+      <FocusedInput {...props} accessibilityLabel={label} autoComplete="off" autoCorrect={false} style={styles.input} />
     </View>
   );
 }
@@ -148,13 +150,13 @@ export function TriageScreen({ flow, state, profile, online, emergencyNumber, ca
         <>
           <Text style={styles.heading}>Bước 1 · Định danh</Text>
           {pending && <ActivityIndicator accessibilityLabel="Đang tải hồ sơ" />}
-          {dates.length > 0 && <Feedback>{`Hồ sơ tải lúc ${new Date(Math.min(...dates)).toLocaleString('vi-VN')}`}</Feedback>}
+          {dates.length > 0 && <Feedback>{`Hồ sơ tải lúc ${formatVietnameseDateTime(Math.min(...dates))}`}</Feedback>}
           {!pending && !profile?.person && <Feedback>Chưa có hồ sơ để điền trước.</Feedback>}
           {issue && <Feedback error>{profileMessage(issue)}</Feedback>}
           {issue && online && <Action label="Tải lại hồ sơ" secondary onPress={retryProfile} />}
           {canOpenHis && <Action label={mock ? 'Đọc HIS mô phỏng' : 'Xem hồ sơ HIS đã lưu'} secondary pending={profile?.hisPending} onPress={openHis} />}
           {profile?.hisIssue && <Feedback error>{profileMessage(profile.hisIssue)}</Feedback>}
-          {profile?.his && <Feedback>{mock ? 'Nguồn HIS mô phỏng' : 'Hồ sơ HIS đã lưu'} · {new Date(profile.his.fetchedAt).toLocaleString('vi-VN')}</Feedback>}
+          {profile?.his && <Feedback>{mock ? 'Nguồn HIS mô phỏng' : 'Hồ sơ HIS đã lưu'} · {formatVietnameseDateTime(profile.his.fetchedAt)}</Feedback>}
           {identityFields.map(([key, label, keyboardType]) => <Field key={key} label={label} keyboardType={keyboardType}
             value={values[key] ?? ''} onChangeText={(value) => flow.editIdentity(key, value)} />)}
           <Choices label="Giới tính của bạn?" options={Object.values(genders)}

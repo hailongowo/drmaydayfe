@@ -49,6 +49,14 @@ docker compose logs --tail 80 app
 
 Đăng xuất tài khoản mẫu. Tại cửa sổ Metro, bấm Ctrl+C, đặt `$env:EXPO_PUBLIC_INTERNAL_FIXTURES='0'` rồi chạy lại `npx.cmd expo start --localhost -c` và mở app. Emulator dùng `10.0.2.2` để truy cập backend trên Windows. Nếu đã đổi cổng host của Docker, đổi cổng tương ứng trong origin. [Cấu hình mobile](mobile/README.md)
 
+**Expo Go trên Android Emulator và iPhone.** Khi hai thiết bị cùng kiểm dữ liệu sau khi lưu, dùng chung backend QA. Chế độ mock giữ thay đổi trong bộ nhớ của từng thiết bị. Đăng xuất tài khoản mẫu, dừng Metro rồi chạy các lệnh sau từ `mobile`. Thay `192.168.1.23` bằng IPv4 LAN của máy Windows và dùng cổng host đã publish của backend. Kết nối iPhone vào cùng mạng LAN với máy Windows và mở lại app qua Metro trên cả hai thiết bị.
+
+```powershell
+$env:EXPO_PUBLIC_INTERNAL_FIXTURES = '0'
+$env:EXPO_PUBLIC_API_ORIGIN = 'http://192.168.1.23:8080'
+npx.cmd expo start --go --lan --clear
+```
+
 **Dữ liệu cho lượt remote**
 
 Nếu Metro của lượt cài đầu đang chạy nền, bạn có thể chuyển sang remote ngay trong cùng ngày bằng cách dừng đúng Metro đó trước. Trong PowerShell, chạy hai dòng dưới. Lệnh chỉ chọn tiến trình Node có bộ tham số dùng lúc cài này và hỏi xác nhận trước khi dừng. Sau đó mở PowerShell trong `mobile`, đặt lại origin, tùy chọn IPv4 và biến fixture như phần remote ở trên.
@@ -202,7 +210,7 @@ Mỗi ca dưới đây là một kịch bản bắt đầu. Để kết luận �
 3. Đăng nhập bằng A → **Trang chủ → Dặn dò & Tái khám** → nhập cùng mã hồ sơ → **Tải phiên khám** → tại đúng mã phiên, bấm **Xem dặn dò & tái khám** → **Xem kết quả xét nghiệm** → so với giá trị của bác sĩ.
 4. Quay về **Danh sách phiên** → mở một phiên khác của A đã chỉ định nhưng còn chờ kết quả → **Xem kết quả xét nghiệm** → đọc trạng thái.
 
-**Đối chiếu sau thao tác:** A thấy đúng kết quả đã xác nhận; phiên còn chờ hiển thị đúng trạng thái.
+**Đối chiếu sau thao tác:** Kiểm bằng hai tài khoản remote trên cùng backend. Nếu A đang mở sẵn màn hình **Cận lâm sàng**, bấm **Làm mới** sau khi bác sĩ lưu thành công. A thấy đúng kết quả đã xác nhận và phiên còn chờ hiển thị đúng trạng thái.
 
 ### [F18 Đơn thuốc](spec/features/prescriptions.spec.md)
 

@@ -2,7 +2,6 @@ package com.example.drmayday.entity;
 
 import jakarta.persistence.*;
 import lombok.*;
-import org.hibernate.annotations.CreationTimestamp;
 import java.math.BigDecimal;
 import java.time.*;
 
@@ -29,11 +28,6 @@ public class MedicalRecord {
     @Column(name = "ket_qua_dieu_tri_bao_hiem") private String insuranceTreatmentOutcome;
     @Column(name = "thoi_gian_khoi_phat_tuan", precision = 12, scale = 2) private BigDecimal onsetDurationWeeks;
     @Column(name = "trang_thai", nullable = false) private String status;
-    @Column(name = "ma_tai_khoan_bac_si") private Long assignedDoctorId;
-    @CreationTimestamp
-    @Column(name = "thoi_diem_tao", updatable = false) private OffsetDateTime createdAt;
-    @Column(name = "thoi_diem_chot") private OffsetDateTime completedAt;
-    @Column(name = "loi_dan_bac_si") private String instructions;
     @Column(name = "tien_su_gia_dinh") private String familyHistory;
     @Column(name = "tien_su_gia_dinh_ghi_ro") private String familyHistoryDescription;
     @Column(name = "da_dieu_tri_truoc_kham") private Boolean treatedBeforeVisit;

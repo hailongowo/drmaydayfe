@@ -1,8 +1,11 @@
+import { FocusedInput } from '../ui/FocusedInput';
+import { Overlay } from '../ui/Overlay';
+import { formatVietnameseDateTime } from '../ui/vietnameseDate';
 import { colors } from '../ui/theme';
 import { useScreenPanel } from '../ui/screenNavigation';
 import { useState, useSyncExternalStore } from 'react';
 import type { ComponentType, ReactNode } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 import { canManageTopology } from './contracts';
 import type { Branch, Department, Room } from './contracts';
 import type { TopologyFeature } from './state';
@@ -25,6 +28,7 @@ export function TopologyScreen({
   const loading = state.restoring || state.loadingBranches || state.loadingRooms || state.loadingDepartments;
 
   const [adminTab, setAdminTab] = useState<AdminTab>('branch');
+  const [filters, setFilters] = useState<{ branchId?: string; departmentId?: string }>();
   // Branch form
   const [editingBranchId, setEditingBranchId] = useState<string | undefined>();
   const [branchName, setBranchName] = useState('');
@@ -161,7 +165,7 @@ export function TopologyScreen({
           {fetchedAt ? 'Đang xem bản đã lưu (ngoại tuyến).' : 'Bạn đang ngoại tuyến · Chưa có dữ liệu trên thiết bị.'}
         </Feedback>
       )}
-      {fetchedAt && <Feedback>{`Tải lúc ${new Date(fetchedAt).toLocaleString('vi-VN')}`}</Feedback>}
+      {fetchedAt && <Feedback>{`Tải lúc ${formatVietnameseDateTime(fetchedAt)}`}</Feedback>}
       {state.storageIssue && <Feedback error>Không thể đọc hoặc cập nhật bản lưu trên thiết bị.</Feedback>}
       {loading && <ActivityIndicator accessibilityLabel="Đang tải danh mục cơ sở" color={colors.accent} />}
       {state.error && <Feedback error>{state.error}</Feedback>}
@@ -194,7 +198,39 @@ export function TopologyScreen({
         </Text>
       </View>
 
-      {/* Branches list & filter */}
+      <View style={styles.rowActions}>
+        <Action label="Bộ lọc" secondary onPress={() => setFilters({
+          branchId: state.selection.branchId, departmentId: state.selection.departmentId,
+        })} />
+        <Action label="Xóa bộ lọc" secondary onPress={() => {
+          if (state.selection.branchId) void feature.selectBranch(undefined);
+          else feature.selectDepartment(undefined);
+        }} />
+      </View>
+      {filters && <Overlay title="Bộ lọc phòng khám" close={() => setFilters(undefined)}>
+        <Text style={styles.heading}>Chi nhánh</Text>
+        <Action label="Tất cả chi nhánh" secondary={Boolean(filters.branchId)} onPress={() => setFilters({})} />
+        {branches.map((branch) => <Action key={branch.branchId} label={branch.name}
+          secondary={filters.branchId !== branch.branchId} onPress={() => setFilters({ branchId: branch.branchId })} />)}
+        <Text style={styles.heading}>Khoa</Text>
+        <Action label="Tất cả khoa" secondary={Boolean(filters.departmentId)}
+          onPress={() => setFilters({ branchId: filters.branchId })} />
+        {departments.filter((department) => !filters.branchId || department.branchId === filters.branchId)
+          .map((department) => <Action key={department.departmentId} label={department.name}
+            secondary={filters.departmentId !== department.departmentId}
+            onPress={() => setFilters({ ...filters, departmentId: department.departmentId })} />)}
+        <Action label="Áp dụng" onPress={() => {
+          setFilters(undefined);
+          if (filters.branchId === state.selection.branchId) feature.selectDepartment(filters.departmentId);
+          else void feature.selectBranch(filters.branchId).then(() => {
+            if (feature.getSnapshot().selection.branchId === filters.branchId && filters.departmentId) {
+              feature.selectDepartment(filters.departmentId);
+            }
+          });
+        }} />
+      </Overlay>}
+
+      {/* Branches list */}
       <View style={styles.card}>
         <Text accessibilityRole="header" style={styles.heading}>1. Chi nhánh</Text>
         {state.branches?.length === 0 && !loading ? (
@@ -352,7 +388,7 @@ export function TopologyScreen({
           {adminTab === 'branch' && (
             <View style={styles.form}>
               <Text style={styles.label}>{editingBranchId ? `Sửa chi nhánh #${editingBranchId}` : 'Tạo chi nhánh mới'}</Text>
-              <TextInput
+              <FocusedInput
                 accessibilityLabel="Tên chi nhánh"
                 placeholder="Tên chi nhánh *"
                 editable={!busy}
@@ -361,7 +397,7 @@ export function TopologyScreen({
                 style={[styles.input, state.fieldErrors.name && styles.invalid]}
               />
               {state.fieldErrors.name && <Feedback error>{state.fieldErrors.name}</Feedback>}
-              <TextInput
+              <FocusedInput
                 accessibilityLabel="Địa chỉ chi nhánh"
                 placeholder="Địa chỉ chi nhánh *"
                 editable={!busy}
@@ -370,7 +406,7 @@ export function TopologyScreen({
                 style={[styles.input, state.fieldErrors.address && styles.invalid]}
               />
               {state.fieldErrors.address && <Feedback error>{state.fieldErrors.address}</Feedback>}
-              <TextInput
+              <FocusedInput
                 accessibilityLabel="Số điện thoại chi nhánh"
                 placeholder="Số điện thoại (tùy chọn)"
                 keyboardType="phone-pad"
@@ -402,7 +438,7 @@ export function TopologyScreen({
           {adminTab === 'room' && (
             <View style={styles.form}>
               <Text style={styles.label}>{editingRoomId ? `Sửa phòng khám #${editingRoomId}` : 'Tạo phòng khám mới'}</Text>
-              <TextInput
+              <FocusedInput
                 accessibilityLabel="Tên phòng khám"
                 placeholder="Tên phòng khám *"
                 editable={!busy}
@@ -440,7 +476,7 @@ export function TopologyScreen({
           {adminTab === 'department' && state.source === 'mock' && (
             <View style={styles.form}>
               <Text style={styles.label}>{editingDeptId ? `Sửa khoa #${editingDeptId}` : 'Tạo khoa mới'}</Text>
-              <TextInput
+              <FocusedInput
                 accessibilityLabel="Tên khoa"
                 placeholder="Tên khoa *"
                 editable={!busy}
@@ -449,7 +485,7 @@ export function TopologyScreen({
                 style={[styles.input, state.fieldErrors.name && styles.invalid]}
               />
               {state.fieldErrors.name && <Feedback error>{state.fieldErrors.name}</Feedback>}
-              <TextInput
+              <FocusedInput
                 accessibilityLabel="Mô tả khoa"
                 placeholder="Mô tả khoa"
                 editable={!busy}

@@ -1,8 +1,11 @@
+import { SectionTabs } from '../ui/Overlay';
+import { FocusedInput } from '../ui/FocusedInput';
+import { formatVietnameseDateTime } from '../ui/vietnameseDate';
 import { colors } from '../ui/theme';
 import { confirmDiscard, useRememberedState, useScreenPanel } from '../ui/screenNavigation';
 import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
 import type { ComponentType, ReactNode } from 'react';
-import { ActivityIndicator, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 import {
   adherenceOptions, canManageEncounters, canSubmitPatientFollowUp, doctorTabs,
   examTypeLabels, examTypes, nonAdherenceReasons, responseOptions, todayIsoDate,
@@ -103,7 +106,7 @@ function Field({
   return (
     <View style={styles.field}>
       <Text style={styles.label}>{label}</Text>
-      <TextInput
+      <FocusedInput
         accessibilityLabel={label}
         style={[styles.input, multiline && styles.multiline]}
         value={value}
@@ -344,7 +347,7 @@ export function EncountersScreen({
 
           {!state.online && <Feedback>{state.list ? 'Đang xem bản đã lưu.' : 'Bạn đang ngoại tuyến.'}</Feedback>}
           {state.online && state.listCached && state.list && <Feedback>Đang xem bản đã lưu.</Feedback>}
-          {state.list && <Feedback>{`Tải lúc ${new Date(state.list.fetchedAt).toLocaleString('vi-VN')}`}</Feedback>}
+          {state.list && <Feedback>{`Tải lúc ${formatVietnameseDateTime(state.list.fetchedAt)}`}</Feedback>}
           {state.listReading && <ActivityIndicator accessibilityLabel="Đang tải danh sách phiên khám" />}
           {!state.listReading && !state.online && !state.list && !state.listIssue && (
             <Feedback>Chưa có dữ liệu trên thiết bị.</Feedback>
@@ -359,10 +362,10 @@ export function EncountersScreen({
                     {`Phiên #${item.examId} · Lần ${item.lanKhamThu} (${examTypeLabels.get(item.loaiPhienKham)})`}
                   </Text>
                   <Text style={styles.label}>
-                    {`Ngày khám: ${item.ngayKham} · BS: ${item.bacSi.hoTen} · ${item.phongKham.tenPhongKham}`}
+                    {`Ngày khám: ${formatVietnameseDateTime(item.ngayKham)} · BS: ${item.bacSi.hoTen} · ${item.phongKham.tenPhongKham}`}
                   </Text>
                   {item.ngayHenTaiKham && (
-                    <Text style={styles.label}>{`Hẹn tái khám: ${item.ngayHenTaiKham}`}</Text>
+                    <Text style={styles.label}>{`Hẹn tái khám: ${formatVietnameseDateTime(item.ngayHenTaiKham)}`}</Text>
                   )}
                   {isDoctor && item.tomTatBuoiKham && (
                     <Text style={styles.label}>{`Tóm tắt nội bộ: ${item.tomTatBuoiKham}`}</Text>
@@ -390,7 +393,7 @@ export function EncountersScreen({
             <View style={styles.card}>
               <Text accessibilityRole="header" style={styles.subtitle}>Khởi tạo phiên khám mới</Text>
               {state.examDraft && !state.examDraft.examId && (
-                <Feedback>{`Nháp trên máy lưu lúc ${new Date(state.examDraft.savedAt).toLocaleTimeString('vi-VN')}`}</Feedback>
+                <Feedback>{`Nháp trên máy lưu lúc ${formatVietnameseDateTime(state.examDraft.savedAt)}`}</Feedback>
               )}
               <Text style={styles.label}>Loại phiên khám</Text>
               <View style={styles.row}>
@@ -467,7 +470,7 @@ export function EncountersScreen({
             </Text>}
           </View>
           {!state.online && <Feedback>{state.detail ? 'Đang xem bản đã lưu.' : 'Bạn đang ngoại tuyến.'}</Feedback>}
-          {state.detail && <Feedback>{`Tải lúc ${new Date(state.detail.fetchedAt).toLocaleString('vi-VN')}`}</Feedback>}
+          {state.detail && <Feedback>{`Tải lúc ${formatVietnameseDateTime(state.detail.fetchedAt)}`}</Feedback>}
           {state.detailReading && <ActivityIndicator accessibilityLabel="Đang tải chi tiết phiên khám" />}
           {state.detailIssue && <Feedback error>{issueMessages[state.detailIssue]}</Feedback>}
           {state.online && state.detailIssue && state.examId && (
@@ -479,15 +482,11 @@ export function EncountersScreen({
 
           {state.detail && isDoctor && (
             <>
-              <View style={styles.row}>
-                {doctorTabs.map((tab) => (
-                  <Action key={tab} label={tabLabels[tab]} secondary={state.activeTab !== tab}
-                    onPress={() => feature.setTab(tab)} />
-                ))}
-              </View>
+              <SectionTabs items={doctorTabs.map((id) => ({ id, label: tabLabels[id] }))}
+                selected={state.activeTab} select={(tab) => feature.setTab(tab)} />
 
               {state.examDraft && state.examDraft.examId === state.detail.examId && (
-                <Feedback>{`Nháp 4 tab trên máy lưu lúc ${new Date(state.examDraft.savedAt).toLocaleTimeString('vi-VN')}`}</Feedback>
+                <Feedback>{`Nháp 4 tab trên máy lưu lúc ${formatVietnameseDateTime(state.examDraft.savedAt)}`}</Feedback>
               )}
 
               {state.activeTab === 'A' && (
@@ -543,7 +542,7 @@ export function EncountersScreen({
                     <Action label="Mở sinh hiệu" secondary
                       onPress={() => openVitalSigns(
                         state.detail!.examId,
-                        `Phiên #${state.detail!.examId} · Lần ${state.detail!.lanKhamThu} (${state.detail!.ngayKham})`,
+                        `Phiên #${state.detail!.examId} · Lần ${state.detail!.lanKhamThu} (${formatVietnameseDateTime(state.detail!.ngayKham)})`,
                         { sot: state.detail!.sot, sotNhietDoC: state.detail!.sotNhietDoC },
                       )} />
                   )}
@@ -552,7 +551,7 @@ export function EncountersScreen({
                       onPress={() => openExamFindings(
                         state.detail!.examId,
                         state.detail!.loaiBenhAn,
-                        `Phiên #${state.detail!.examId} · Lần ${state.detail!.lanKhamThu} (${state.detail!.ngayKham})`,
+                        `Phiên #${state.detail!.examId} · Lần ${state.detail!.lanKhamThu} (${formatVietnameseDateTime(state.detail!.ngayKham)})`,
                       )} />
                   )}
                   {openDiagnoses && (
@@ -569,7 +568,7 @@ export function EncountersScreen({
                       onPress={() => openLesionDetails(
                         state.detail!.examId,
                         state.detail!.loaiBenhAn,
-                        `Phiên #${state.detail!.examId} · Lần ${state.detail!.lanKhamThu} (${state.detail!.ngayKham})`,
+                        `Phiên #${state.detail!.examId} · Lần ${state.detail!.lanKhamThu} (${formatVietnameseDateTime(state.detail!.ngayKham)})`,
                       )} />
                   )}
                   {openProvocationTests && state.detail.loaiBenhAn === 'MAN' &&
@@ -697,10 +696,10 @@ export function EncountersScreen({
                 <Text style={styles.itemTitle}>
                   {`Lần ${state.detail.lanKhamThu} · ${examTypeLabels.get(state.detail.loaiPhienKham)}`}
                 </Text>
-                <Text style={styles.label}>{`Ngày khám: ${state.detail.ngayKham}`}</Text>
+                <Text style={styles.label}>{`Ngày khám: ${formatVietnameseDateTime(state.detail.ngayKham)}`}</Text>
                 <Text style={styles.label}>{`Bác sĩ: ${state.detail.bacSi.hoTen} · ${state.detail.phongKham.tenPhongKham}`}</Text>
                 <Text style={styles.label}>
-                  {`Ngày hẹn tái khám: ${state.detail.ngayHenTaiKham ?? 'Chưa có lịch hẹn'}`}
+                  {`Ngày hẹn tái khám: ${formatVietnameseDateTime(state.detail.ngayHenTaiKham) || 'Chưa có lịch hẹn'}`}
                 </Text>
                 <Text style={styles.itemTitle}>Dặn dò của bác sĩ</Text>
                 <Text style={styles.label}>{state.detail.danDo ?? 'Chưa có dặn dò.'}</Text>
@@ -712,7 +711,7 @@ export function EncountersScreen({
                   <Action label="Xem dấu hiệu sinh tồn" secondary
                     onPress={() => openVitalSigns(
                       state.detail!.examId,
-                      `Phiên #${state.detail!.examId} · Lần ${state.detail!.lanKhamThu} (${state.detail!.ngayKham})`,
+                      `Phiên #${state.detail!.examId} · Lần ${state.detail!.lanKhamThu} (${formatVietnameseDateTime(state.detail!.ngayKham)})`,
                       { sot: state.detail!.sot, sotNhietDoC: state.detail!.sotNhietDoC },
                     )} />
                 )}
@@ -721,7 +720,7 @@ export function EncountersScreen({
                     onPress={() => openLesionDetails(
                       state.detail!.examId,
                       state.detail!.loaiBenhAn,
-                      `Phiên #${state.detail!.examId} · Lần ${state.detail!.lanKhamThu} (${state.detail!.ngayKham})`,
+                      `Phiên #${state.detail!.examId} · Lần ${state.detail!.lanKhamThu} (${formatVietnameseDateTime(state.detail!.ngayKham)})`,
                     )} />
                 )}
                 {openLabs && (
@@ -747,10 +746,10 @@ export function EncountersScreen({
                 <Text style={styles.badge}>Nội dung đề xuất MOI — chờ duyệt chuyên môn</Text>
                 <Text style={styles.itemTitle}>B.9 Tuân thủ điều trị trước tái khám</Text>
                 {state.followUpDraft && (
-                  <Feedback>{`Nháp trên máy lưu lúc ${new Date(state.followUpDraft.savedAt).toLocaleTimeString('vi-VN')}`}</Feedback>
+                  <Feedback>{`Nháp trên máy lưu lúc ${formatVietnameseDateTime(state.followUpDraft.savedAt)}`}</Feedback>
                 )}
                 {state.followUp && !state.followUpDraft && (
-                  <Feedback>{`Đã gửi · cập nhật lúc ${new Date(state.followUp.fetchedAt).toLocaleTimeString('vi-VN')}`}</Feedback>
+                  <Feedback>{`Đã gửi · cập nhật lúc ${formatVietnameseDateTime(state.followUp.fetchedAt)}`}</Feedback>
                 )}
                 <Text style={styles.label}>Mức độ dùng thuốc theo đơn</Text>
                 <View style={styles.row}>

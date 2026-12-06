@@ -7,7 +7,7 @@ export type Gender = typeof genders[number];
 export const optionalFields = {
   career: 'Nghề nghiệp', ethnic: 'Dân tộc', hamlet_address: 'Thôn / tổ', commune_address: 'Xã / phường',
   city_address: 'Tỉnh / thành phố', work_place: 'Nơi làm việc', health_insurance_number: 'Số BHYT',
-  health_insurance_valid_until: 'BHYT có hạn đến (YYYY-MM-DD)', next_of_kin_name: 'Người liên hệ',
+  health_insurance_valid_until: 'BHYT có hạn đến (DD/MM/YYYY)', next_of_kin_name: 'Người liên hệ',
   next_of_kin_phone: 'Điện thoại người liên hệ',
 } as const;
 export type OptionalField = keyof typeof optionalFields;

@@ -4,7 +4,6 @@ import com.example.drmayday.common.exception.AppException;
 import com.example.drmayday.common.exception.ErrorCode;
 import com.example.drmayday.common.security.UserPrincipal;
 import com.example.drmayday.entity.MedicalRecord;
-import com.example.drmayday.entity.MedicalVisit;
 import com.example.drmayday.entity.Medication;
 import com.example.drmayday.entity.MedicationDiscontinuation;
 import com.example.drmayday.entity.Prescription;
@@ -18,7 +17,6 @@ import com.example.drmayday.features.prescription.dto.UpdatePrescriptionRequest;
 import com.example.drmayday.features.prescription.dto.UpsertStopMedicationRequest;
 import com.example.drmayday.features.prescription.service.impl.PrescriptionServiceImpl;
 import com.example.drmayday.repository.MedicalRecordRepository;
-import com.example.drmayday.repository.MedicalVisitRepository;
 import com.example.drmayday.repository.MedicationDiscontinuationRepository;
 import com.example.drmayday.repository.MedicationRepository;
 import com.example.drmayday.repository.PrescriptionItemRepository;
@@ -33,6 +31,8 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.Pageable;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.context.SecurityContextHolder;
 
@@ -59,8 +59,6 @@ import static org.mockito.Mockito.when;
 class PrescriptionServiceImplTest {
 
     private static final long RECORD_ID = 1L;
-    private static final long OTHER_RECORD_ID = 2L;
-    private static final long VISIT_ID = 10L;
     private static final long PRESCRIPTION_ID = 100L;
     private static final long PATIENT_ID = 5L;
 
@@ -69,7 +67,6 @@ class PrescriptionServiceImplTest {
     @Mock private MedicationRepository medicationRepository;
     @Mock private MedicationDiscontinuationRepository discontinuationRepository;
     @Mock private MedicalRecordRepository medicalRecordRepository;
-    @Mock private MedicalVisitRepository medicalVisitRepository;
 
     @InjectMocks private PrescriptionServiceImpl service;
 
@@ -84,15 +81,10 @@ class PrescriptionServiceImplTest {
         return MedicalRecord.builder().medicalRecordId(id).patientId(patientId).medicalRecordType("CAP").build();
     }
 
-    private static MedicalVisit visit(long id, long recordId) {
-        return MedicalVisit.builder().medicalVisitId(id).medicalRecordId(recordId).medicalRecordType("CAP").build();
-    }
-
     private static Prescription prescription() {
         return Prescription.builder()
                 .prescriptionId(PRESCRIPTION_ID)
                 .medicalRecordId(RECORD_ID)
-                .medicalVisitId(VISIT_ID)
                 .prescriptionDate(LocalDate.of(2026, 11, 20))
                 .prescriptionStatus("DANG_DIEU_TRI")
                 .stopMedicationAtNextVisit(false)
@@ -108,7 +100,7 @@ class PrescriptionServiceImplTest {
     }
 
     private static CreatePrescriptionRequest createRequest(List<PrescriptionItemRequest> items) {
-        return CreatePrescriptionRequest.builder().recordId(RECORD_ID).phienKhamId(VISIT_ID).items(items).build();
+        return CreatePrescriptionRequest.builder().recordId(RECORD_ID).items(items).build();
     }
 
     private static StopInstructionRequest stopRow(String medication, String purpose, String otherDescription) {
@@ -116,9 +108,8 @@ class PrescriptionServiceImplTest {
                 .thuocCanNgung(medication).thoiGianNgungNgay(3).mucDich(purpose).mucDichKhacGhiRo(otherDescription).build();
     }
 
-    private void givenRecordAndVisit() {
+    private void givenRecord() {
         when(medicalRecordRepository.findById(RECORD_ID)).thenReturn(Optional.of(record(RECORD_ID, PATIENT_ID)));
-        when(medicalVisitRepository.findById(VISIT_ID)).thenReturn(Optional.of(visit(VISIT_ID, RECORD_ID)));
     }
 
     private void givenCatalog(String... medicationIds) {
@@ -171,13 +162,13 @@ class PrescriptionServiceImplTest {
     // ── PRESCRIPTIONS_CREATE_PRESCRIPTIONS ──
 
     @Nested
-    @DisplayName("createPrescription")
+    @DisplayName("PRESCRIPTIONS_CREATE_PRESCRIPTIONS")
     class CreatePrescription {
 
         @Test
-        @DisplayName("[Happy Path] Kê 2 thuốc (1 ma_thuoc, 1 ten_thuoc_bo_sung) hợp lệ, mặc định DANG_DIEU_TRI và hôm nay")
-        void createsPrescriptionWithDefaults() {
-            givenRecordAndVisit();
+        @DisplayName("[Happy Path] Creates prescription with defaults")
+        void createPrescription_creates_prescription_with_defaults() {
+            givenRecord();
             givenCatalog("T01");
             givenSavesAssignIds();
 
@@ -186,7 +177,6 @@ class PrescriptionServiceImplTest {
 
             assertEquals(String.valueOf(PRESCRIPTION_ID), res.getPrescriptionId());
             assertEquals(String.valueOf(RECORD_ID), res.getRecordId());
-            assertEquals(String.valueOf(VISIT_ID), res.getPhienKhamId());
             assertEquals("DANG_DIEU_TRI", res.getTrangThaiDon());
             assertEquals(LocalDate.now(), res.getNgayKeDon());
             assertFalse(res.getNgungThuocLanSau());
@@ -197,9 +187,9 @@ class PrescriptionServiceImplTest {
         }
 
         @Test
-        @DisplayName("[Alternate Path] Giữ nguyên ngay_ke_don, trang_thai_don và ghi_chu_dieu_tri được gửi lên")
-        void keepsExplicitHeaderFields() {
-            givenRecordAndVisit();
+        @DisplayName("[Alternate Path] Keeps explicit header fields")
+        void createPrescription_keeps_explicit_header_fields() {
+            givenRecord();
             givenSavesAssignIds();
             CreatePrescriptionRequest req = createRequest(List.of(freeTextItem("Thuốc nam")));
             req.setNgayKeDon(LocalDate.of(2026, 1, 15));
@@ -215,8 +205,8 @@ class PrescriptionServiceImplTest {
         }
 
         @Test
-        @DisplayName("[Unhappy Path] Thiếu record_id trả về 2001, nêu tên field và không lưu gì")
-        void missingRecordId() {
+        @DisplayName("[Unhappy Path] Missing record id")
+        void createPrescription_missing_record_id() {
             CreatePrescriptionRequest req = createRequest(List.of(freeTextItem("A")));
             req.setRecordId(null);
 
@@ -227,33 +217,22 @@ class PrescriptionServiceImplTest {
         }
 
         @Test
-        @DisplayName("[Unhappy Path] Thiếu phien_kham_id trả về 2001, nêu tên field và không lưu gì")
-        void missingVisitId() {
-            CreatePrescriptionRequest req = createRequest(List.of(freeTextItem("A")));
-            req.setPhienKhamId(null);
-
-            assertError(ErrorCode.MISSING_REQUIRED_PARAMETER, "Thiếu tham số bắt buộc: phien_kham_id",
-                    () -> service.createPrescription(req));
-            verify(prescriptionRepository, never()).save(any());
-        }
-
-        @Test
-        @DisplayName("[Unhappy Path] Body rỗng {} trả về 2001 và báo field bắt buộc đầu tiên (record_id)")
-        void emptyBody() {
+        @DisplayName("[Unhappy Path] Empty body")
+        void createPrescription_empty_body() {
             assertError(ErrorCode.MISSING_REQUIRED_PARAMETER, "Thiếu tham số bắt buộc: record_id",
                     () -> service.createPrescription(new CreatePrescriptionRequest()));
         }
 
         @Test
-        @DisplayName("[Unhappy Path] Không có request trả về 2001")
-        void nullRequest() {
+        @DisplayName("[Unhappy Path] Null request")
+        void createPrescription_null_request() {
             assertError(ErrorCode.MISSING_REQUIRED_PARAMETER, "Thiếu nội dung đơn thuốc",
                     () -> service.createPrescription(null));
         }
 
         @Test
-        @DisplayName("[Exception Path] Hồ sơ bệnh án không tồn tại trả về 4001")
-        void recordNotFound() {
+        @DisplayName("[Exception Path] Record not found")
+        void createPrescription_record_not_found() {
             when(medicalRecordRepository.findById(RECORD_ID)).thenReturn(Optional.empty());
 
             assertError(ErrorCode.MEDICAL_RECORD_NOT_FOUND,
@@ -261,47 +240,26 @@ class PrescriptionServiceImplTest {
         }
 
         @Test
-        @DisplayName("[Exception Path] phien_kham_id không thuộc record_id trả về 5008")
-        void visitBelongsToAnotherRecord() {
-            when(medicalRecordRepository.findById(RECORD_ID)).thenReturn(Optional.of(record(RECORD_ID, PATIENT_ID)));
-            when(medicalVisitRepository.findById(VISIT_ID)).thenReturn(Optional.of(visit(VISIT_ID, OTHER_RECORD_ID)));
-
-            assertError(ErrorCode.EXAM_NOT_FOUND,
-                    () -> service.createPrescription(createRequest(List.of(freeTextItem("A")))));
-            verify(prescriptionRepository, never()).save(any());
-        }
-
-        @Test
-        @DisplayName("[Exception Path] Phiên khám không tồn tại trả về 5008")
-        void visitNotFound() {
-            when(medicalRecordRepository.findById(RECORD_ID)).thenReturn(Optional.of(record(RECORD_ID, PATIENT_ID)));
-            when(medicalVisitRepository.findById(VISIT_ID)).thenReturn(Optional.empty());
-
-            assertError(ErrorCode.EXAM_NOT_FOUND,
-                    () -> service.createPrescription(createRequest(List.of(freeTextItem("A")))));
-        }
-
-        @Test
-        @DisplayName("[Unhappy Path] items rỗng trả về 8001")
-        void emptyItems() {
-            givenRecordAndVisit();
+        @DisplayName("[Unhappy Path] Empty items")
+        void createPrescription_empty_items() {
+            givenRecord();
 
             assertError(ErrorCode.PRESCRIPTION_ITEMS_EMPTY, () -> service.createPrescription(createRequest(List.of())));
             verify(prescriptionRepository, never()).save(any());
         }
 
         @Test
-        @DisplayName("[Unhappy Path] Không gửi items trả về 8001")
-        void nullItems() {
-            givenRecordAndVisit();
+        @DisplayName("[Unhappy Path] Null items")
+        void createPrescription_null_items() {
+            givenRecord();
 
             assertError(ErrorCode.PRESCRIPTION_ITEMS_EMPTY, () -> service.createPrescription(createRequest(null)));
         }
 
         @Test
-        @DisplayName("[Unhappy Path] Item có cả ma_thuoc lẫn ten_thuoc_bo_sung trả về 8004")
-        void itemHasBothMedicationFields() {
-            givenRecordAndVisit();
+        @DisplayName("[Unhappy Path] Item has both medication fields")
+        void createPrescription_item_has_both_medication_fields() {
+            givenRecord();
             PrescriptionItemRequest item = catalogItem("T01");
             item.setTenThuocBoSung("Thuốc nam");
 
@@ -310,9 +268,9 @@ class PrescriptionServiceImplTest {
         }
 
         @Test
-        @DisplayName("[Unhappy Path] Item không có ma_thuoc lẫn ten_thuoc_bo_sung trả về 8004")
-        void itemHasNoMedicationField() {
-            givenRecordAndVisit();
+        @DisplayName("[Unhappy Path] Item has no medication field")
+        void createPrescription_item_has_no_medication_field() {
+            givenRecord();
             PrescriptionItemRequest item = PrescriptionItemRequest.builder().lieuDung("1").thoiGianDung("1").build();
 
             assertError(ErrorCode.PRESCRIPTION_ITEM_MEDICATION_CONFLICT,
@@ -320,9 +278,9 @@ class PrescriptionServiceImplTest {
         }
 
         @Test
-        @DisplayName("[Unhappy Path] ma_thuoc không có trong danh mục trả về 8005")
-        void medicationNotInCatalog() {
-            givenRecordAndVisit();
+        @DisplayName("[Unhappy Path] Medication not in catalog")
+        void createPrescription_medication_not_in_catalog() {
+            givenRecord();
             givenCatalog("T01");
 
             AppException ex = assertThrows(AppException.class, () -> service.createPrescription(
@@ -334,9 +292,9 @@ class PrescriptionServiceImplTest {
         }
 
         @Test
-        @DisplayName("[Unhappy Path] trang_thai_don ngoài DANG_DIEU_TRI/HOAN_THANH/HUY trả về 2003")
-        void invalidStatus() {
-            givenRecordAndVisit();
+        @DisplayName("[Unhappy Path] Invalid status")
+        void createPrescription_invalid_status() {
+            givenRecord();
             CreatePrescriptionRequest req = createRequest(List.of(freeTextItem("A")));
             req.setTrangThaiDon("active");
 
@@ -344,9 +302,9 @@ class PrescriptionServiceImplTest {
         }
 
         @Test
-        @DisplayName("[Unhappy Path] Item chỉ có khoảng trắng ở lieu_dung trả về 2001 và nêu thứ tự thuốc")
-        void itemMissingDosage() {
-            givenRecordAndVisit();
+        @DisplayName("[Unhappy Path] Item missing dosage")
+        void createPrescription_item_missing_dosage() {
+            givenRecord();
             PrescriptionItemRequest item = freeTextItem("A");
             item.setLieuDung(" ");
 
@@ -356,9 +314,9 @@ class PrescriptionServiceImplTest {
         }
 
         @Test
-        @DisplayName("[Unhappy Path] Thuốc thứ 2 thiếu thoi_gian_dung trả về 2001, nêu đúng thuốc thứ 2 và không lưu gì")
-        void itemMissingDuration() {
-            givenRecordAndVisit();
+        @DisplayName("[Unhappy Path] Item missing duration")
+        void createPrescription_item_missing_duration() {
+            givenRecord();
             PrescriptionItemRequest item = freeTextItem("B");
             item.setThoiGianDung(null);
 
@@ -369,18 +327,18 @@ class PrescriptionServiceImplTest {
         }
 
         @Test
-        @DisplayName("[Unhappy Path] ten_thuoc_bo_sung chỉ có khoảng trắng trả về 2003")
-        void blankAdditionalName() {
-            givenRecordAndVisit();
+        @DisplayName("[Unhappy Path] Blank additional name")
+        void createPrescription_blank_additional_name() {
+            givenRecord();
 
             assertError(ErrorCode.INVALID_PARAMETER_VALUE,
                     () -> service.createPrescription(createRequest(List.of(freeTextItem("   ")))));
         }
 
         @Test
-        @DisplayName("[Unhappy Path] lieu_dung dài quá 100 ký tự trả về 2003")
-        void dosageTooLong() {
-            givenRecordAndVisit();
+        @DisplayName("[Unhappy Path] Dosage too long")
+        void createPrescription_dosage_too_long() {
+            givenRecord();
             PrescriptionItemRequest item = freeTextItem("A");
             item.setLieuDung("x".repeat(101));
 
@@ -392,97 +350,114 @@ class PrescriptionServiceImplTest {
     // ── PRESCRIPTIONS_GET_PRESCRIPTIONS ──
 
     @Nested
-    @DisplayName("getPrescriptions")
+    @DisplayName("PRESCRIPTIONS_GET_PRESCRIPTIONS")
     class GetPrescriptions {
 
         @Test
-        @DisplayName("[Happy Path] Lọc theo phien_kham_id trả về các đơn của phiên kèm chi tiết")
-        void filtersByVisit() {
+        @DisplayName("[Happy Path] Filters by record and status")
+        void getPrescriptions_filters_by_record_and_status() {
             Prescription first = prescription();
             Prescription second = prescription();
             second.setPrescriptionId(101L);
-            when(medicalVisitRepository.findById(VISIT_ID)).thenReturn(Optional.of(visit(VISIT_ID, RECORD_ID)));
-            when(prescriptionRepository.findFiltered(VISIT_ID, null)).thenReturn(List.of(first, second));
+            givenRecord();
+            when(prescriptionRepository.findFiltered(any(), any(), any(), any(), any(), any(Pageable.class)))
+                    .thenReturn(new PageImpl<>(List.of(first, second)));
             when(prescriptionItemRepository.findByPrescriptionIdInOrderByPrescriptionItemIdAsc(anyCollection()))
                     .thenReturn(List.of(
                             PrescriptionItem.builder().prescriptionItemId(1L).prescriptionId(PRESCRIPTION_ID).medicationId("T01").build(),
                             PrescriptionItem.builder().prescriptionItemId(2L).prescriptionId(PRESCRIPTION_ID).additionalMedicationName("B").build()));
 
-            List<PrescriptionResponse> res = service.getPrescriptions(VISIT_ID, null);
+            List<PrescriptionResponse> res = service.getPrescriptions(
+                    RECORD_ID, "DANG_DIEU_TRI", null, null, 2, 10);
 
             assertEquals(2, res.size());
             assertEquals(2, res.get(0).getItems().size());
             assertTrue(res.get(1).getItems().isEmpty());
+            ArgumentCaptor<Pageable> pageable = ArgumentCaptor.forClass(Pageable.class);
+            verify(prescriptionRepository).findFiltered(any(), any(), any(), any(), any(), pageable.capture());
+            assertEquals(1, pageable.getValue().getPageNumber());
+            assertEquals(10, pageable.getValue().getPageSize());
         }
 
         @Test
-        @DisplayName("[Happy Path] Lọc theo record_id trả về tất cả đơn của hồ sơ")
-        void filtersByRecord() {
-            when(prescriptionRepository.findFiltered(null, RECORD_ID)).thenReturn(List.of(prescription()));
+        @DisplayName("[Happy Path] Filters by prescribed date")
+        void getPrescriptions_filters_by_prescribed_date() {
+            when(prescriptionRepository.findFiltered(any(), any(), any(), any(), any(), any(Pageable.class)))
+                    .thenReturn(new PageImpl<>(List.of(prescription())));
             when(prescriptionItemRepository.findByPrescriptionIdInOrderByPrescriptionItemIdAsc(anyCollection()))
                     .thenReturn(List.of());
 
-            List<PrescriptionResponse> res = service.getPrescriptions(null, RECORD_ID);
+            List<PrescriptionResponse> res = service.getPrescriptions(
+                    null, null, LocalDate.of(2026, 11, 1), LocalDate.of(2026, 11, 30), null, null);
 
             assertEquals(1, res.size());
             assertEquals(String.valueOf(RECORD_ID), res.get(0).getRecordId());
         }
 
         @Test
-        @DisplayName("[Alternate Path] Không có đơn nào trả về mảng rỗng và không truy vấn chi tiết")
-        void noPrescriptions() {
-            when(prescriptionRepository.findFiltered(null, RECORD_ID)).thenReturn(List.of());
+        @DisplayName("[Alternate Path] No prescriptions")
+        void getPrescriptions_no_prescriptions() {
+            givenRecord();
+            when(prescriptionRepository.findFiltered(any(), any(), any(), any(), any(), any(Pageable.class)))
+                    .thenReturn(new PageImpl<>(List.of()));
 
-            assertTrue(service.getPrescriptions(null, RECORD_ID).isEmpty());
+            assertTrue(service.getPrescriptions(RECORD_ID, null, null, null, null, null).isEmpty());
             verify(prescriptionItemRepository, never()).findByPrescriptionIdInOrderByPrescriptionItemIdAsc(anyCollection());
         }
 
         @Test
-        @DisplayName("[Unhappy Path] Không truyền phien_kham_id lẫn record_id trả về 2001")
-        void missingBothFilters() {
-            assertError(ErrorCode.MISSING_REQUIRED_PARAMETER, () -> service.getPrescriptions(null, null));
+        @DisplayName("[Unhappy Path] Missing both filters")
+        void getPrescriptions_missing_both_filters() {
+            assertError(ErrorCode.MISSING_REQUIRED_PARAMETER,
+                    () -> service.getPrescriptions(null, null, null, null, null, null));
         }
 
         @Test
-        @DisplayName("[Alternate Path] Bệnh nhân xem đơn thuốc của hồ sơ của chính mình")
-        void patientReadsOwnRecord() {
+        @DisplayName("[Unhappy Path] Invalid date range")
+        void getPrescriptions_invalid_date_range() {
+            assertError(ErrorCode.INVALID_PARAMETER_VALUE, () -> service.getPrescriptions(
+                    null, null, LocalDate.of(2026, 12, 1), LocalDate.of(2026, 11, 1), null, null));
+        }
+
+        @Test
+        @DisplayName("[Unhappy Path] Invalid page size")
+        void getPrescriptions_invalid_page_size() {
+            assertError(ErrorCode.INVALID_PARAMETER_VALUE,
+                    () -> service.getPrescriptions(RECORD_ID, null, null, null, 1, 101));
+        }
+
+        @Test
+        @DisplayName("[Alternate Path] Patient reads own record")
+        void getPrescriptions_patient_reads_own_record() {
             loginAsPatient(PATIENT_ID);
             when(medicalRecordRepository.findById(RECORD_ID)).thenReturn(Optional.of(record(RECORD_ID, PATIENT_ID)));
-            when(prescriptionRepository.findFiltered(null, RECORD_ID)).thenReturn(List.of());
+            when(prescriptionRepository.findFiltered(any(), any(), any(), any(), any(), any(Pageable.class)))
+                    .thenReturn(new PageImpl<>(List.of()));
 
-            assertTrue(service.getPrescriptions(null, RECORD_ID).isEmpty());
+            assertTrue(service.getPrescriptions(RECORD_ID, null, null, null, null, null).isEmpty());
         }
 
         @Test
-        @DisplayName("[Exception Path] Bệnh nhân xem đơn thuốc của hồ sơ người khác trả về 3106")
-        void patientReadsAnotherPatientsRecord() {
+        @DisplayName("[Exception Path] Patient reads another patients record")
+        void getPrescriptions_patient_reads_another_patients_record() {
             loginAsPatient(99L);
             when(medicalRecordRepository.findById(RECORD_ID)).thenReturn(Optional.of(record(RECORD_ID, PATIENT_ID)));
 
-            assertError(ErrorCode.CANNOT_ACCESS_ANOTHER_USER_DATA, () -> service.getPrescriptions(null, RECORD_ID));
-            verify(prescriptionRepository, never()).findFiltered(any(), any());
-        }
-
-        @Test
-        @DisplayName("[Exception Path] Bệnh nhân lọc theo phiên khám của người khác trả về 3106")
-        void patientReadsAnotherPatientsVisit() {
-            loginAsPatient(99L);
-            when(medicalVisitRepository.findById(VISIT_ID)).thenReturn(Optional.of(visit(VISIT_ID, RECORD_ID)));
-            when(medicalRecordRepository.findById(RECORD_ID)).thenReturn(Optional.of(record(RECORD_ID, PATIENT_ID)));
-
-            assertError(ErrorCode.CANNOT_ACCESS_ANOTHER_USER_DATA, () -> service.getPrescriptions(VISIT_ID, null));
+            assertError(ErrorCode.CANNOT_ACCESS_ANOTHER_USER_DATA,
+                    () -> service.getPrescriptions(RECORD_ID, null, null, null, null, null));
+            verify(prescriptionRepository, never()).findFiltered(any(), any(), any(), any(), any(), any());
         }
     }
 
     // ── PRESCRIPTIONS_UPDATE_PRESCRIPTION ──
 
     @Nested
-    @DisplayName("updatePrescription")
+    @DisplayName("PRESCRIPTIONS_UPDATE_PRESCRIPTION")
     class UpdatePrescription {
 
         @Test
-        @DisplayName("[Happy Path] Đổi trang_thai_don sang HOAN_THANH, giữ nguyên danh sách thuốc")
-        void updatesStatusOnly() {
+        @DisplayName("[Happy Path] Updates status only")
+        void updatePrescription_updates_status_only() {
             Prescription existing = prescription();
             existing.setTreatmentNotes("Ghi chú cũ");
             when(prescriptionRepository.findById(PRESCRIPTION_ID)).thenReturn(Optional.of(existing));
@@ -500,8 +475,8 @@ class PrescriptionServiceImplTest {
         }
 
         @Test
-        @DisplayName("[Happy Path] Gửi 3 thuốc mới thì thay toàn bộ danh sách cũ")
-        void replacesItems() {
+        @DisplayName("[Happy Path] Replaces items")
+        void updatePrescription_replaces_items() {
             when(prescriptionRepository.findById(PRESCRIPTION_ID)).thenReturn(Optional.of(prescription()));
             when(prescriptionRepository.save(any(Prescription.class))).thenAnswer(inv -> inv.getArgument(0));
             givenCatalog("T01");
@@ -522,8 +497,8 @@ class PrescriptionServiceImplTest {
         }
 
         @Test
-        @DisplayName("[Exception Path] id đơn thuốc không tồn tại trả về 8003")
-        void prescriptionNotFound() {
+        @DisplayName("[Exception Path] Prescription not found")
+        void updatePrescription_prescription_not_found() {
             when(prescriptionRepository.findById(PRESCRIPTION_ID)).thenReturn(Optional.empty());
 
             assertError(ErrorCode.PRESCRIPTION_NOT_FOUND, () -> service.updatePrescription(PRESCRIPTION_ID,
@@ -531,8 +506,8 @@ class PrescriptionServiceImplTest {
         }
 
         @Test
-        @DisplayName("[Unhappy Path] Item vi phạm XOR trả về 8004 và không xoá thuốc cũ")
-        void itemViolatesXor() {
+        @DisplayName("[Unhappy Path] Item violates xor")
+        void updatePrescription_item_violates_xor() {
             when(prescriptionRepository.findById(PRESCRIPTION_ID)).thenReturn(Optional.of(prescription()));
             PrescriptionItemRequest item = catalogItem("T01");
             item.setTenThuocBoSung("B");
@@ -543,8 +518,8 @@ class PrescriptionServiceImplTest {
         }
 
         @Test
-        @DisplayName("[Unhappy Path] Item mới thiếu lieu_dung trả về 2001 và không xoá thuốc cũ")
-        void itemMissingDosage() {
+        @DisplayName("[Unhappy Path] Item missing dosage")
+        void updatePrescription_item_missing_dosage() {
             when(prescriptionRepository.findById(PRESCRIPTION_ID)).thenReturn(Optional.of(prescription()));
             PrescriptionItemRequest item = freeTextItem("A");
             item.setLieuDung(null);
@@ -557,17 +532,21 @@ class PrescriptionServiceImplTest {
         }
 
         @Test
-        @DisplayName("[Unhappy Path] Gửi items rỗng trả về 8001")
-        void emptyItems() {
+        @DisplayName("[Unhappy Path] Empty items")
+        void updatePrescription_empty_items() {
             when(prescriptionRepository.findById(PRESCRIPTION_ID)).thenReturn(Optional.of(prescription()));
+            when(prescriptionRepository.save(any(Prescription.class))).thenAnswer(inv -> inv.getArgument(0));
 
-            assertError(ErrorCode.PRESCRIPTION_ITEMS_EMPTY, () -> service.updatePrescription(
-                    PRESCRIPTION_ID, UpdatePrescriptionRequest.builder().items(List.of()).build()));
+            PrescriptionResponse response = service.updatePrescription(
+                    PRESCRIPTION_ID, UpdatePrescriptionRequest.builder().items(List.of()).build());
+
+            assertTrue(response.getItems().isEmpty());
+            verify(prescriptionItemRepository).deleteByPrescriptionId(PRESCRIPTION_ID);
         }
 
         @Test
-        @DisplayName("[Unhappy Path] trang_thai_don không hợp lệ trả về 2003")
-        void invalidStatus() {
+        @DisplayName("[Unhappy Path] Invalid status")
+        void updatePrescription_invalid_status() {
             when(prescriptionRepository.findById(PRESCRIPTION_ID)).thenReturn(Optional.of(prescription()));
 
             assertError(ErrorCode.INVALID_PARAMETER_VALUE, () -> service.updatePrescription(
@@ -575,8 +554,8 @@ class PrescriptionServiceImplTest {
         }
 
         @Test
-        @DisplayName("[Unhappy Path] ma_thuoc mới không có trong danh mục trả về 8005")
-        void medicationNotInCatalog() {
+        @DisplayName("[Unhappy Path] Medication not in catalog")
+        void updatePrescription_medication_not_in_catalog() {
             when(prescriptionRepository.findById(PRESCRIPTION_ID)).thenReturn(Optional.of(prescription()));
             givenCatalog();
 
@@ -588,7 +567,7 @@ class PrescriptionServiceImplTest {
     // ── PRESCRIPTIONS_UPSERT_STOP_MEDICATION ──
 
     @Nested
-    @DisplayName("upsertStopMedication")
+    @DisplayName("PRESCRIPTIONS_UPSERT_STOP_MEDICATION")
     class UpsertStopMedication {
 
         private UpsertStopMedicationRequest request(List<StopInstructionRequest> rows) {
@@ -607,8 +586,8 @@ class PrescriptionServiceImplTest {
         }
 
         @Test
-        @DisplayName("[Happy Path] Gửi 2 dòng Test kich thich thì ngung_thuoc_lan_sau = true")
-        void savesInstructions() {
+        @DisplayName("[Happy Path] Saves instructions")
+        void upsertStopMedication_saves_instructions() {
             givenPrescriptionAndSaves();
 
             StopMedicationResponse res = service.upsertStopMedication(request(List.of(
@@ -625,8 +604,8 @@ class PrescriptionServiceImplTest {
         }
 
         @Test
-        @DisplayName("[Alternate Path] Gửi mảng rỗng thì xoá hết và ngung_thuoc_lan_sau = false")
-        void clearsInstructions() {
+        @DisplayName("[Alternate Path] Clears instructions")
+        void upsertStopMedication_clears_instructions() {
             givenPrescriptionAndSaves();
 
             StopMedicationResponse res = service.upsertStopMedication(request(List.of()));
@@ -640,8 +619,8 @@ class PrescriptionServiceImplTest {
         }
 
         @Test
-        @DisplayName("[Alternate Path] muc_dich = Khac có muc_dich_khac_ghi_ro thì lưu bình thường")
-        void acceptsOtherPurposeWithDescription() {
+        @DisplayName("[Alternate Path] Accepts other purpose with description")
+        void upsertStopMedication_accepts_other_purpose_with_description() {
             givenPrescriptionAndSaves();
 
             StopMedicationResponse res = service.upsertStopMedication(
@@ -651,8 +630,8 @@ class PrescriptionServiceImplTest {
         }
 
         @Test
-        @DisplayName("[Unhappy Path] muc_dich = Khac không có muc_dich_khac_ghi_ro trả về 8201")
-        void otherPurposeWithoutDescription() {
+        @DisplayName("[Unhappy Path] Other purpose without description")
+        void upsertStopMedication_other_purpose_without_description() {
             when(prescriptionRepository.findById(PRESCRIPTION_ID)).thenReturn(Optional.of(prescription()));
 
             assertError(ErrorCode.STOP_PURPOSE_OTHER_DESCRIPTION_REQUIRED,
@@ -661,8 +640,8 @@ class PrescriptionServiceImplTest {
         }
 
         @Test
-        @DisplayName("[Unhappy Path] muc_dich ngoài 3 giá trị cho phép trả về 8202")
-        void invalidPurpose() {
+        @DisplayName("[Unhappy Path] Invalid purpose")
+        void upsertStopMedication_invalid_purpose() {
             when(prescriptionRepository.findById(PRESCRIPTION_ID)).thenReturn(Optional.of(prescription()));
 
             assertError(ErrorCode.STOP_PURPOSE_INVALID,
@@ -670,8 +649,8 @@ class PrescriptionServiceImplTest {
         }
 
         @Test
-        @DisplayName("[Unhappy Path] Có muc_dich_khac_ghi_ro khi muc_dich khác Khac trả về 2003")
-        void descriptionWithoutOtherPurpose() {
+        @DisplayName("[Unhappy Path] Description without other purpose")
+        void upsertStopMedication_description_without_other_purpose() {
             when(prescriptionRepository.findById(PRESCRIPTION_ID)).thenReturn(Optional.of(prescription()));
 
             assertError(ErrorCode.INVALID_PARAMETER_VALUE,
@@ -679,8 +658,8 @@ class PrescriptionServiceImplTest {
         }
 
         @Test
-        @DisplayName("[Unhappy Path] thoi_gian_ngung_ngay âm trả về 2003")
-        void negativeDays() {
+        @DisplayName("[Unhappy Path] Negative days")
+        void upsertStopMedication_negative_days() {
             when(prescriptionRepository.findById(PRESCRIPTION_ID)).thenReturn(Optional.of(prescription()));
             StopInstructionRequest row = stopRow("Cetirizin", null, null);
             row.setThoiGianNgungNgay(-1);
@@ -689,8 +668,8 @@ class PrescriptionServiceImplTest {
         }
 
         @Test
-        @DisplayName("[Unhappy Path] Chỉ dẫn thứ 2 thiếu thuoc_can_ngung trả về 2001 và không xoá chỉ dẫn cũ")
-        void missingMedicationToStop() {
+        @DisplayName("[Unhappy Path] Missing medication to stop")
+        void upsertStopMedication_missing_medication_to_stop() {
             when(prescriptionRepository.findById(PRESCRIPTION_ID)).thenReturn(Optional.of(prescription()));
 
             assertError(ErrorCode.MISSING_REQUIRED_PARAMETER, "Chỉ dẫn thứ 2: thuoc_can_ngung là bắt buộc",
@@ -701,19 +680,19 @@ class PrescriptionServiceImplTest {
         }
 
         @Test
-        @DisplayName("[Unhappy Path] Thiếu don_thuoc_id trả về 2001 và nêu tên field")
-        void missingPrescriptionId() {
+        @DisplayName("[Unhappy Path] Missing prescription id")
+        void upsertStopMedication_missing_prescription_id() {
             UpsertStopMedicationRequest req = request(List.of());
             req.setDonThuocId(null);
 
-            assertError(ErrorCode.MISSING_REQUIRED_PARAMETER, "Thiếu tham số bắt buộc: don_thuoc_id",
+            assertError(ErrorCode.MISSING_REQUIRED_PARAMETER, "Thiếu tham số bắt buộc: prescription_id",
                     () -> service.upsertStopMedication(req));
             verify(prescriptionRepository, never()).findById(any());
         }
 
         @Test
-        @DisplayName("[Unhappy Path] Không gửi instructions trả về 2001 và gợi ý gửi mảng rỗng để xoá")
-        void missingInstructions() {
+        @DisplayName("[Unhappy Path] Missing instructions")
+        void upsertStopMedication_missing_instructions() {
             assertError(ErrorCode.MISSING_REQUIRED_PARAMETER,
                     "Thiếu tham số bắt buộc: instructions (gửi mảng rỗng để xoá toàn bộ chỉ dẫn)",
                     () -> service.upsertStopMedication(request(null)));
@@ -721,8 +700,8 @@ class PrescriptionServiceImplTest {
         }
 
         @Test
-        @DisplayName("[Exception Path] don_thuoc_id không tồn tại trả về 8003")
-        void prescriptionNotFound() {
+        @DisplayName("[Exception Path] Prescription not found")
+        void upsertStopMedication_prescription_not_found() {
             when(prescriptionRepository.findById(PRESCRIPTION_ID)).thenReturn(Optional.empty());
 
             assertError(ErrorCode.PRESCRIPTION_NOT_FOUND, () -> service.upsertStopMedication(request(List.of())));
@@ -732,14 +711,15 @@ class PrescriptionServiceImplTest {
     // ── PRESCRIPTIONS_GET_STOP_MEDICATION ──
 
     @Nested
-    @DisplayName("getStopMedication")
+    @DisplayName("PRESCRIPTIONS_GET_STOP_MEDICATION")
     class GetStopMedication {
 
         @Test
-        @DisplayName("[Happy Path] Đơn có 2 chỉ dẫn trả về mảng 2 phần tử")
-        void returnsInstructions() {
+        @DisplayName("[Happy Path] Returns instructions")
+        void getStopMedication_returns_instructions() {
             Prescription p = prescription();
             p.setStopMedicationAtNextVisit(true);
+            givenRecord();
             when(prescriptionRepository.findById(PRESCRIPTION_ID)).thenReturn(Optional.of(p));
             when(discontinuationRepository.findByPrescriptionIdOrderByDiscontinuationIdAsc(PRESCRIPTION_ID))
                     .thenReturn(List.of(
@@ -754,8 +734,9 @@ class PrescriptionServiceImplTest {
         }
 
         @Test
-        @DisplayName("[Alternate Path] Đơn không có chỉ dẫn trả về mảng rỗng")
-        void returnsEmptyList() {
+        @DisplayName("[Alternate Path] Returns empty list")
+        void getStopMedication_returns_empty_list() {
+            givenRecord();
             when(prescriptionRepository.findById(PRESCRIPTION_ID)).thenReturn(Optional.of(prescription()));
             when(discontinuationRepository.findByPrescriptionIdOrderByDiscontinuationIdAsc(PRESCRIPTION_ID))
                     .thenReturn(List.of());
@@ -767,22 +748,22 @@ class PrescriptionServiceImplTest {
         }
 
         @Test
-        @DisplayName("[Unhappy Path] Thiếu don_thuoc_id trả về 2001")
-        void missingPrescriptionId() {
+        @DisplayName("[Unhappy Path] Missing prescription id")
+        void getStopMedication_missing_prescription_id() {
             assertError(ErrorCode.MISSING_REQUIRED_PARAMETER, () -> service.getStopMedication(null));
         }
 
         @Test
-        @DisplayName("[Exception Path] don_thuoc_id không tồn tại trả về 8003")
-        void prescriptionNotFound() {
+        @DisplayName("[Exception Path] Prescription not found")
+        void getStopMedication_prescription_not_found() {
             when(prescriptionRepository.findById(PRESCRIPTION_ID)).thenReturn(Optional.empty());
 
             assertError(ErrorCode.PRESCRIPTION_NOT_FOUND, () -> service.getStopMedication(PRESCRIPTION_ID));
         }
 
         @Test
-        @DisplayName("[Exception Path] Bệnh nhân xem chỉ dẫn của đơn thuốc người khác trả về 3106")
-        void patientReadsAnotherPatientsPrescription() {
+        @DisplayName("[Exception Path] Patient reads another patients prescription")
+        void getStopMedication_patient_reads_another_patients_prescription() {
             loginAsPatient(99L);
             when(prescriptionRepository.findById(PRESCRIPTION_ID)).thenReturn(Optional.of(prescription()));
             when(medicalRecordRepository.findById(RECORD_ID)).thenReturn(Optional.of(record(RECORD_ID, PATIENT_ID)));

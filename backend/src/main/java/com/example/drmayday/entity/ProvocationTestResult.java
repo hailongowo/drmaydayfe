@@ -12,9 +12,6 @@ import java.math.BigDecimal;
 @AllArgsConstructor
 @Builder
 public class ProvocationTestResult {
-    @Column(name = "la_can_nguyen_khac", nullable = false)
-    private boolean otherCause;
-
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     @Column(name = "ma_chi_tiet_ket_qua_nghiem_phap", nullable = false) private Long provocationTestResultId;
@@ -28,6 +25,17 @@ public class ProvocationTestResult {
     @Column(name = "diem_bong_rat_nrs") private Short burningNrsScore;
     @Column(name = "diem_dau_nrs") private Short painNrsScore;
     @Column(name = "can_nguyen_khac_ten") private String otherCauseName;
+
+    @Column(name = "la_can_nguyen_khac", nullable = false)
+    @Builder.Default
+    private Boolean otherCause = false;
+
+    @PrePersist
+    void beforeInsert() {
+        if (otherCause == null) {
+            otherCause = false;
+        }
+    }
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "ma_phien_nghiem_phap", referencedColumnName = "ma_phien_nghiem_phap", insertable = false, updatable = false)

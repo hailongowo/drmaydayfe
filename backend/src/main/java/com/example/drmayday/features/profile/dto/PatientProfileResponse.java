@@ -12,16 +12,8 @@ public record PatientProfileResponse(
         @JsonProperty("ethnicity") String ethnicity,
         @JsonProperty("health_insurance_number") String healthInsuranceNumber,
         @JsonProperty("health_insurance_valid_until") LocalDate healthInsuranceValidUntil,
-        @JsonProperty("emergency_contact_name_address") String emergencyContactNameAddress,
-        @JsonProperty("emergency_contact_phone") String emergencyContactPhone,
-        @JsonProperty("workplace") String workplace) {
-
-    public PatientProfileResponse(Long personId, String hisCode, String occupation, String ethnicity,
-                                  String healthInsuranceNumber, LocalDate healthInsuranceValidUntil,
-                                  String emergencyContactNameAddress, String emergencyContactPhone) {
-        this(personId, hisCode, occupation, ethnicity, healthInsuranceNumber, healthInsuranceValidUntil,
-                emergencyContactNameAddress, emergencyContactPhone, null);
-    }
+        @JsonProperty("emergency_contact_name_and_address") String emergencyContactNameAndAddress,
+        @JsonProperty("emergency_contact_phone_number") String emergencyContactPhoneNumber) {
 
     public static PatientProfileResponse from(Patient patient) {
         return new PatientProfileResponse(
@@ -32,7 +24,6 @@ public record PatientProfileResponse(
                 patient.getHealthInsuranceNumber(),
                 patient.getHealthInsuranceValidUntil(),
                 patient.getEmergencyContactNameAndAddress(),
-                patient.getEmergencyContactPhone(),
-                patient.getWorkplace());
+                patient.getEmergencyContactPhone());
     }
 }

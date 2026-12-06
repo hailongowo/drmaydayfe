@@ -26,8 +26,6 @@ public class WhealLesionDetail {
     @Column(name = "so_luong") private Integer quantity;
     @Column(name = "vi_tri") private String location;
 
-    @Column(name = "ghi_chu") private String note;
-
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "ma_phien_kham", referencedColumnName = "ma_phien_kham", insertable = false, updatable = false)
     private ChronicVisit chronicVisit;

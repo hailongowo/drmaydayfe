@@ -2,7 +2,7 @@ package com.example.drmayday.features.lab.service.impl;
 
 import com.example.drmayday.common.exception.AppException;
 import com.example.drmayday.common.exception.ErrorCode;
-import com.example.drmayday.common.security.ClinicalAccess;
+import com.example.drmayday.common.security.SecurityUtils;
 import com.example.drmayday.entity.AcuteClinicalTestResult;
 import com.example.drmayday.entity.ChronicClinicalTestResult;
 import com.example.drmayday.entity.ClinicalTestResult;
@@ -46,23 +46,19 @@ public class LabResultServiceImpl implements LabResultService {
     private final AcuteClinicalTestResultRepository acuteRepository;
     private final ChronicClinicalTestResultRepository chronicRepository;
 
-    private final ClinicalAccess clinicalAccess;
-
     public LabResultServiceImpl(MedicalRecordRepository medicalRecordRepository,
                                 MedicalVisitRepository medicalVisitRepository,
                                 ClinicalTestResultRepository clinicalTestResultRepository,
                                 AcuteClinicalTestResultRepository acuteRepository,
-                                ChronicClinicalTestResultRepository chronicRepository, ClinicalAccess clinicalAccess) {
+                                ChronicClinicalTestResultRepository chronicRepository) {
         this.medicalRecordRepository = medicalRecordRepository;
         this.medicalVisitRepository = medicalVisitRepository;
         this.clinicalTestResultRepository = clinicalTestResultRepository;
         this.acuteRepository = acuteRepository;
         this.chronicRepository = chronicRepository;
-        this.clinicalAccess = clinicalAccess;
     }
 
-    // ── LAB_UPSERT_LAB_RESULTS ──
-
+    /** LAB_UPSERT_LAB_RESULTS - Saves common and CAP/MAN-specific laboratory results in one transaction. */
     @Override
     @Transactional
     public LabResultResponse upsertLabResults(UpsertLabResultsRequest req) {
@@ -70,19 +66,18 @@ public class LabResultServiceImpl implements LabResultService {
             throw new AppException(ErrorCode.MISSING_REQUIRED_PARAMETER, "Thiếu tham số bắt buộc: record_id");
         }
         if (req.getPhienKhamId() == null) {
-            throw new AppException(ErrorCode.MISSING_REQUIRED_PARAMETER, "Thiếu tham số bắt buộc: phien_kham_id");
+            throw new AppException(ErrorCode.MISSING_REQUIRED_PARAMETER, "Thiếu tham số bắt buộc: exam_id");
         }
 
-        MedicalRecord record = medicalRecordRepository.findById(req.getRecordId())
+        medicalRecordRepository.findById(req.getRecordId())
                 .orElseThrow(() -> new AppException(ErrorCode.MEDICAL_RECORD_NOT_FOUND,
                         "Không tìm thấy hồ sơ bệnh án " + req.getRecordId()));
-        MedicalVisit visit = medicalVisitRepository.findForUpdate(req.getPhienKhamId())
+        MedicalVisit visit = medicalVisitRepository.findById(req.getPhienKhamId())
                 .filter(v -> req.getRecordId().equals(v.getMedicalRecordId()))
                 .orElseThrow(() -> new AppException(ErrorCode.EXAM_NOT_FOUND,
                         "Không tìm thấy phiên khám " + req.getPhienKhamId()
                                 + " thuộc hồ sơ bệnh án " + req.getRecordId()));
 
-        clinicalAccess.requireExam(visit, record, true);
         String type = visit.getMedicalRecordType();
         validate(req, type);
 
@@ -90,12 +85,13 @@ public class LabResultServiceImpl implements LabResultService {
                 .findFirstByMedicalVisitIdOrderByClinicalTestResultIdAsc(visit.getMedicalVisitId())
                 .orElse(null);
         boolean created = existing == null;
-        ClinicalTestResult parent = created
-                ? ClinicalTestResult.builder()
-                        .medicalVisitId(visit.getMedicalVisitId())
-                        .clinicalTestResultType(type)
-                        .build()
-                : existing;
+        ClinicalTestResult parent = existing;
+        if (parent == null) {
+            parent = ClinicalTestResult.builder()
+                .medicalVisitId(visit.getMedicalVisitId())
+                .clinicalTestResultType(type)
+                .build();
+        }
 
         // PUT replaces the whole result: fields that are not sent are cleared.
         parent.setWbc(req.getWbc());
@@ -143,26 +139,22 @@ public class LabResultServiceImpl implements LabResultService {
         return response;
     }
 
-    // ── LAB_GET_LAB_RESULTS ──
-
+    /** LAB_GET_LAB_RESULTS - Loads the common result and its matching CAP/MAN subtype. */
     @Override
     @Transactional(readOnly = true)
     public LabResultResponse getLabResults(Long examId) {
         if (examId == null) {
-            throw new AppException(ErrorCode.MISSING_REQUIRED_PARAMETER, "Thiếu tham số bắt buộc: phien_kham_id");
+            throw new AppException(ErrorCode.MISSING_REQUIRED_PARAMETER, "Thiếu tham số bắt buộc: exam_id");
         }
-
-        MedicalVisit visit = medicalVisitRepository.findById(examId)
-                .orElseThrow(() -> new AppException(ErrorCode.EXAM_NOT_FOUND));
-        Long recordId = visit.getMedicalRecordId();
-        MedicalRecord record = medicalRecordRepository.findById(recordId)
-                .orElseThrow(() -> new AppException(ErrorCode.MEDICAL_RECORD_NOT_FOUND));
-        clinicalAccess.requireExam(visit, record, false);
 
         ClinicalTestResult parent = clinicalTestResultRepository
                 .findFirstByMedicalVisitIdOrderByClinicalTestResultIdAsc(examId)
                 .orElseThrow(() -> new AppException(ErrorCode.LAB_RESULT_NOT_FOUND,
                         "Phiên khám " + examId + " chưa có kết quả cận lâm sàng"));
+
+        MedicalVisit visit = medicalVisitRepository.findById(examId).orElse(null);
+        Long recordId = visit == null ? null : visit.getMedicalRecordId();
+        checkPatientAccessToRecord(recordId);
 
         Long resultId = parent.getClinicalTestResultId();
         if (TYPE_ACUTE.equals(parent.getClinicalTestResultType())) {
@@ -180,7 +172,7 @@ public class LabResultServiceImpl implements LabResultService {
         Map<String, Object> foreignFields = TYPE_ACUTE.equals(type) ? chronicFields : acuteFields;
         List<String> sentForeign = foreignFields.entrySet().stream()
                 .filter(e -> e.getValue() != null)
-                .map(Map.Entry::getKey)
+                .map(entry -> entry.getKey())
                 .toList();
         if (!sentForeign.isEmpty()) {
             String otherType = TYPE_ACUTE.equals(type) ? TYPE_CHRONIC : TYPE_ACUTE;
@@ -255,4 +247,16 @@ public class LabResultServiceImpl implements LabResultService {
         }
     }
 
+    /** Patients may only read lab results of their own medical records. */
+    private void checkPatientAccessToRecord(Long recordId) {
+        if (!SecurityUtils.hasRole("BENH_NHAN") || recordId == null) {
+            return;
+        }
+        Long currentUserId = SecurityUtils.getCurrentUserId();
+        MedicalRecord record = medicalRecordRepository.findById(recordId).orElse(null);
+        Long ownerId = record == null ? null : record.getPatientId();
+        if (ownerId != null && !Objects.equals(ownerId, currentUserId)) {
+            throw new AppException(ErrorCode.CANNOT_ACCESS_ANOTHER_USER_DATA);
+        }
+    }
 }

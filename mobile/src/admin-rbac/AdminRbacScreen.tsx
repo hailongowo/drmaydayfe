@@ -1,9 +1,11 @@
+import { FocusedInput } from '../ui/FocusedInput';
+import { formatVietnameseDateTime } from '../ui/vietnameseDate';
 import { knownRole, roles } from '../auth/contracts';
 import { colors } from '../ui/theme';
 import { useScreenPanel } from '../ui/screenNavigation';
 import { useState, useSyncExternalStore } from 'react';
 import type { ComponentType, ReactNode } from 'react';
-import { ActivityIndicator, Alert, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Alert, Pressable, StyleSheet, Text, View } from 'react-native';
 import { selectBranchClean } from '../topology/contracts';
 import type { TopologySelection } from '../topology/contracts';
 import { allowedOccupations, canAccessAdminRbac } from './contracts';
@@ -182,7 +184,7 @@ export function AdminRbacScreen({
             : 'Bạn đang ngoại tuyến · Chưa có dữ liệu trên thiết bị.'}
         </Feedback>
       )}
-      {fetchedAt && <Feedback>{`Tải lúc ${new Date(fetchedAt).toLocaleString('vi-VN')}`}</Feedback>}
+      {fetchedAt && <Feedback>{`Tải lúc ${formatVietnameseDateTime(fetchedAt)}`}</Feedback>}
       {state.storageIssue && <Feedback error>Không thể đọc hoặc cập nhật bản lưu trên thiết bị.</Feedback>}
       {loading && <ActivityIndicator accessibilityLabel="Đang tải dữ liệu quản trị" color={colors.accent} />}
       {state.error && <Feedback error>{state.error}</Feedback>}
@@ -289,7 +291,7 @@ export function AdminRbacScreen({
           {editingUserId && (
             <View style={styles.form}>
               <Text style={styles.label}>{`Sửa tài khoản #${editingUserId}`}</Text>
-              <TextInput
+              <FocusedInput
                 accessibilityLabel="Họ tên tài khoản"
                 placeholder="Họ tên"
                 editable={!busy}
@@ -297,7 +299,7 @@ export function AdminRbacScreen({
                 onChangeText={setEditFullName}
                 style={[styles.input, state.fieldErrors.fullName && styles.invalid]}
               />
-              <TextInput
+              <FocusedInput
                 accessibilityLabel="Mã vai trò"
                 placeholder="Mã vai trò"
                 keyboardType="number-pad"
@@ -348,7 +350,7 @@ export function AdminRbacScreen({
           {/* Step 1: Person */}
           <View style={styles.form}>
             <Text style={styles.label}>Bước 1 · Tạo hồ sơ cá nhân</Text>
-            <TextInput
+            <FocusedInput
               accessibilityLabel="Họ tên người"
               placeholder="Họ tên *"
               editable={!busy && !state.onboarding.person}
@@ -357,7 +359,7 @@ export function AdminRbacScreen({
               style={[styles.input, state.fieldErrors.fullName && styles.invalid]}
             />
             {state.fieldErrors.fullName && <Feedback error>{state.fieldErrors.fullName}</Feedback>}
-            <TextInput
+            <FocusedInput
               accessibilityLabel="Số điện thoại người"
               placeholder="Số điện thoại 10 chữ số *"
               keyboardType="phone-pad"
@@ -367,9 +369,10 @@ export function AdminRbacScreen({
               style={[styles.input, state.fieldErrors.phoneNumber && styles.invalid]}
             />
             {state.fieldErrors.phoneNumber && <Feedback error>{state.fieldErrors.phoneNumber}</Feedback>}
-            <TextInput
+            <FocusedInput
               accessibilityLabel="Ngày sinh"
-              placeholder="Ngày sinh YYYY-MM-DD (tùy chọn)"
+              placeholder="Ngày sinh DD/MM/YYYY (tùy chọn)"
+              calendarDate
               editable={!busy && !state.onboarding.person}
               value={personDob}
               onChangeText={setPersonDob}
@@ -389,6 +392,7 @@ export function AdminRbacScreen({
             </View>
             <Action
               label={state.onboarding.person ? `Đã tạo người #${state.onboarding.person.personId}` : '1. Tạo người'}
+              secondary={!personFullName.trim() || !/^\d{10}$/.test(personPhone.trim())}
               pending={state.busyAction === 'create-person'}
               disabled={busy || !state.online || Boolean(state.onboarding.person)}
               onPress={() => void feature.createPerson({
@@ -417,7 +421,7 @@ export function AdminRbacScreen({
                 </Pressable>
               ))}
             </View>
-            <TextInput
+            <FocusedInput
               accessibilityLabel="Tên đăng nhập"
               placeholder="Tên đăng nhập *"
               autoCapitalize="none"
@@ -426,7 +430,7 @@ export function AdminRbacScreen({
               onChangeText={setUserUsername}
               style={[styles.input, state.fieldErrors.username && styles.invalid]}
             />
-            <TextInput
+            <FocusedInput
               accessibilityLabel="Mật khẩu tài khoản mới"
               placeholder="Mật khẩu *"
               secureTextEntry
@@ -437,6 +441,7 @@ export function AdminRbacScreen({
             />
             <Action
               label={state.onboarding.createdUser ? `Đã tạo tài khoản #${state.onboarding.createdUser.userId}` : '2. Tạo tài khoản'}
+              secondary={!userUsername.trim() || !userPassword.trim()}
               pending={state.busyAction === 'create-user'}
               disabled={busy || !state.online || !state.onboarding.person || Boolean(state.onboarding.createdUser)}
               onPress={() => void feature.createUser({
@@ -461,7 +466,7 @@ export function AdminRbacScreen({
             </View>
             {subKind === 'patient' ? (
               <>
-                <TextInput
+                <FocusedInput
                   accessibilityLabel="Mã HIS"
                   placeholder="Mã HIS (tùy chọn)"
                   editable={!busy}
@@ -672,7 +677,7 @@ export function AdminRbacScreen({
                 ))}
               </View>
             ) : state.permissionsUnsupported ? (
-              <TextInput
+              <FocusedInput
                 accessibilityLabel="Danh sách mã quyền"
                 placeholder="Nhập mã quyền cách nhau dấu phẩy, vd: 1,2"
                 editable={!busy}
@@ -693,7 +698,7 @@ export function AdminRbacScreen({
           {/* Create Role */}
           <View style={styles.form}>
             <Text style={styles.label}>Tạo vai trò mới</Text>
-            <TextInput
+            <FocusedInput
               accessibilityLabel="Tên vai trò"
               placeholder="Tên vai trò *"
               editable={!busy}
@@ -701,7 +706,7 @@ export function AdminRbacScreen({
               onChangeText={setRoleName}
               style={styles.input}
             />
-            <TextInput
+            <FocusedInput
               accessibilityLabel="Mô tả vai trò"
               placeholder="Mô tả"
               editable={!busy}
@@ -709,7 +714,7 @@ export function AdminRbacScreen({
               onChangeText={setRoleDesc}
               style={styles.input}
             />
-            <TextInput
+            <FocusedInput
               accessibilityLabel="Mã vai trò cha"
               placeholder="Mã vai trò cha (không bắt buộc)"
               keyboardType="number-pad"
@@ -749,7 +754,7 @@ export function AdminRbacScreen({
                 </View>
               </View>
             ))}
-            <TextInput
+            <FocusedInput
               accessibilityLabel="Tên quyền"
               placeholder="Tên quyền *"
               editable={!busy}
@@ -757,7 +762,7 @@ export function AdminRbacScreen({
               onChangeText={setPermName}
               style={styles.input}
             />
-            <TextInput
+            <FocusedInput
               accessibilityLabel="Mô tả quyền"
               placeholder="Mô tả quyền"
               editable={!busy}
@@ -765,7 +770,7 @@ export function AdminRbacScreen({
               onChangeText={setPermDesc}
               style={styles.input}
             />
-            <TextInput
+            <FocusedInput
               accessibilityLabel="Nhóm quyền"
               placeholder="Nhóm quyền (group_name)"
               editable={!busy}

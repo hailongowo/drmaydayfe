@@ -5,7 +5,6 @@ import com.example.drmayday.common.exception.ErrorCode;
 import com.example.drmayday.common.exception.GlobalExceptionHandler;
 import com.example.drmayday.common.security.UserPrincipal;
 import com.example.drmayday.features.profile.dto.EmployeeProfileResponse;
-import com.example.drmayday.features.profile.dto.HisProfileResponse;
 import com.example.drmayday.features.profile.dto.PatientProfileResponse;
 import com.example.drmayday.features.profile.dto.PersonProfileResponse;
 import com.example.drmayday.features.profile.dto.UpdateEmployeeProfileRequest;
@@ -43,7 +42,6 @@ import static org.springframework.security.test.web.servlet.request.SecurityMock
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -75,35 +73,8 @@ class ProfileControllerTest {
     @MockitoBean
     private ProfileService profileService;
 
-    @Test
-    void hisSnapshotReturnsStoredWireFieldsAndDisablesHttpCaching() throws Exception {
-        when(profileService.getStoredHisProfile(ACCOUNT_ID, PERSON_ID)).thenReturn(
-                new HisProfileResponse("000042", "Synthetic F03", LocalDate.of(1989, 4, 5), "Nam", null));
-
-        mockMvc.perform(get("/api/v1/patients/{id}/his-profile", PERSON_ID).with(user(testUser())))
-                .andExpect(status().isOk())
-                .andExpect(header().string("Cache-Control", "no-store"))
-                .andExpect(jsonPath("$.code").value("1000"))
-                .andExpect(jsonPath("$.data.ma_benh_nhan").value("000042"))
-                .andExpect(jsonPath("$.data.ho_ten").value("Synthetic F03"))
-                .andExpect(jsonPath("$.data.ngay_sinh").value("1989-04-05"))
-                .andExpect(jsonPath("$.data.gioi_tinh").value("Nam"))
-                .andExpect(jsonPath("$.data.noi_lam_viec").hasJsonPath());
-    }
-
-    @Test
-    void hisSnapshotReturnsExplicitUnlinkedStateWithoutData() throws Exception {
-        when(profileService.getStoredHisProfile(ACCOUNT_ID, PERSON_ID))
-                .thenThrow(new AppException(ErrorCode.HIS_PROFILE_UNLINKED));
-
-        mockMvc.perform(get("/api/v1/patients/{id}/his-profile", PERSON_ID).with(user(testUser())))
-                .andExpect(status().isNotFound())
-                .andExpect(jsonPath("$.code").value("3016"))
-                .andExpect(jsonPath("$.data").doesNotExist());
-    }
-
     @Nested
-    @DisplayName("GET /api/v1/profile/person")
+    @DisplayName("PROFILE_PERSON_GET")
     class GetPersonProfileTests {
 
         @Test
@@ -122,7 +93,7 @@ class ProfileControllerTest {
                     .andExpect(jsonPath("$.data.phone_number").value("0912345678"))
                     .andExpect(jsonPath("$.data.province_city").value("Hà Nội"))
                     .andExpect(jsonPath("$.data.ward_commune").value("Phường A"))
-                    .andExpect(jsonPath("$.data.address_line").value("Số 1"));
+                    .andExpect(jsonPath("$.data.street_address").value("Số 1"));
 
             verify(profileService).getPersonProfile(ACCOUNT_ID);
         }
@@ -151,7 +122,7 @@ class ProfileControllerTest {
     }
 
     @Nested
-    @DisplayName("PUT /api/v1/profile/person")
+    @DisplayName("PROFILE_PERSON_PUT")
     class UpdatePersonProfileTests {
 
         @Test
@@ -166,13 +137,12 @@ class ProfileControllerTest {
                             .content("""
                                     {
                                       "full_name":"Updated Person",
-                                      "person_id":9,
                                       "date_of_birth":"1995-01-02",
                                       "gender":"Nu",
                                       "phone_number":"0999999999",
                                       "province_city":"Đà Nẵng",
                                       "ward_commune":"Phường B",
-                                      "address_line":"Đường C"
+                                      "street_address":"Đường C"
                                     }
                                     """))
                     .andExpect(status().isOk())
@@ -183,7 +153,6 @@ class ProfileControllerTest {
                     ArgumentCaptor.forClass(UpdatePersonProfileRequest.class);
             verify(profileService).updatePersonProfile(eq(ACCOUNT_ID), requestCaptor.capture());
             assertThat(requestCaptor.getValue().getFullName()).isEqualTo("Updated Person");
-            assertThat(requestCaptor.getValue().getPersonId()).isEqualTo(PERSON_ID);
             assertThat(requestCaptor.getValue().getGender()).isEqualTo("Nu");
             assertThat(requestCaptor.getValue().getDateOfBirth()).isEqualTo(LocalDate.of(1995, 1, 2));
             assertThat(requestCaptor.getValue().getPhoneNumber()).isEqualTo("0999999999");
@@ -224,6 +193,34 @@ class ProfileControllerTest {
         }
 
         @Test
+        @DisplayName("[Unhappy Path] Invalid date format — returns invalid parameter type")
+        void updatePersonProfile_invalidDateType_returnsBadRequest() throws Exception {
+            mockMvc.perform(put(BASE_URL + "/person")
+                            .with(user(testUser()))
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"date_of_birth\":\"not-a-date\"}"))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.code").value("2002"));
+
+            verify(profileService, never()).updatePersonProfile(
+                    any(), any(UpdatePersonProfileRequest.class));
+        }
+
+        @Test
+        @DisplayName("[Unhappy Path] Future date of birth — returns invalid parameter value")
+        void updatePersonProfile_futureDate_returnsBadRequest() throws Exception {
+            mockMvc.perform(put(BASE_URL + "/person")
+                            .with(user(testUser()))
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"date_of_birth\":\"2999-01-01\"}"))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.code").value("2003"));
+
+            verify(profileService, never()).updatePersonProfile(
+                    any(), any(UpdatePersonProfileRequest.class));
+        }
+
+        @Test
         @DisplayName("[Exception Path] Service fails — returns standardized server error")
         void updatePersonProfile_serviceThrows_returnsInternalServerError() throws Exception {
             doThrow(new IllegalStateException("service unavailable"))
@@ -239,7 +236,7 @@ class ProfileControllerTest {
     }
 
     @Nested
-    @DisplayName("GET /api/v1/profile/patient")
+    @DisplayName("PROFILE_PATIENT_GET")
     class GetPatientProfileTests {
 
         @Test
@@ -256,8 +253,8 @@ class ProfileControllerTest {
                     .andExpect(jsonPath("$.data.ethnicity").value("Kinh"))
                     .andExpect(jsonPath("$.data.health_insurance_number").value("BHYT-1"))
                     .andExpect(jsonPath("$.data.health_insurance_valid_until").value("2030-01-01"))
-                    .andExpect(jsonPath("$.data.emergency_contact_name_address").value("Contact, Address"))
-                    .andExpect(jsonPath("$.data.emergency_contact_phone").value("0987654321"));
+                    .andExpect(jsonPath("$.data.emergency_contact_name_and_address").value("Contact, Address"))
+                    .andExpect(jsonPath("$.data.emergency_contact_phone_number").value("0987654321"));
 
             verify(profileService).getPatientProfile(ACCOUNT_ID);
         }
@@ -285,7 +282,7 @@ class ProfileControllerTest {
     }
 
     @Nested
-    @DisplayName("PUT /api/v1/profile/patient")
+    @DisplayName("PROFILE_PATIENT_PUT")
     class UpdatePatientProfileTests {
 
         @Test
@@ -305,8 +302,8 @@ class ProfileControllerTest {
                                       "ethnicity":"Tày",
                                       "health_insurance_number":"BHYT-NEW",
                                       "health_insurance_valid_until":"2032-05-06",
-                                      "emergency_contact_name_address":"New Contact, Address",
-                                      "emergency_contact_phone":"0900000000"
+                                      "emergency_contact_name_and_address":"New Contact, Address",
+                                      "emergency_contact_phone_number":"0900000000"
                                     }
                                     """))
                     .andExpect(status().isOk())
@@ -318,7 +315,7 @@ class ProfileControllerTest {
             verify(profileService).updatePatientProfile(eq(ACCOUNT_ID), requestCaptor.capture());
             assertThat(requestCaptor.getValue().getPersonId()).isEqualTo(PERSON_ID);
             assertThat(requestCaptor.getValue().getOccupation()).isEqualTo("Khac");
-            assertThat(requestCaptor.getValue().getEmergencyContactPhone()).isEqualTo("0900000000");
+            assertThat(requestCaptor.getValue().getEmergencyContactPhoneNumber()).isEqualTo("0900000000");
         }
 
         @Test
@@ -382,7 +379,7 @@ class ProfileControllerTest {
     }
 
     @Nested
-    @DisplayName("GET /api/v1/profile/employee")
+    @DisplayName("PROFILE_EMPLOYEE_GET")
     class GetEmployeeProfileTests {
 
         @Test
@@ -422,7 +419,7 @@ class ProfileControllerTest {
     }
 
     @Nested
-    @DisplayName("PUT /api/v1/profile/employee")
+    @DisplayName("PROFILE_EMPLOYEE_PUT")
     class UpdateEmployeeProfileTests {
 
         @Test
@@ -462,17 +459,17 @@ class ProfileControllerTest {
         }
 
         @Test
-        @DisplayName("[Unhappy Path] Service rejects unknown branch — returns bad request response")
-        void updateEmployeeProfile_unknownBranch_returnsBadRequest() throws Exception {
+        @DisplayName("[Unhappy Path] Service rejects unknown branch — returns not found response")
+        void updateEmployeeProfile_unknownBranch_returnsNotFound() throws Exception {
             when(profileService.updateEmployeeProfile(eq(ACCOUNT_ID), any(UpdateEmployeeProfileRequest.class)))
-                    .thenThrow(new AppException(ErrorCode.INVALID_PARAMETER_VALUE));
+                    .thenThrow(new AppException(ErrorCode.BRANCH_NOT_FOUND));
 
             mockMvc.perform(put(BASE_URL + "/employee")
                             .with(user(testUser()))
                             .contentType(MediaType.APPLICATION_JSON)
                             .content("{\"person_id\":9,\"branch_id\":999}"))
-                    .andExpect(status().isBadRequest())
-                    .andExpect(jsonPath("$.code").value("2003"));
+                    .andExpect(status().isNotFound())
+                    .andExpect(jsonPath("$.code").value("3020"));
         }
 
         @Test

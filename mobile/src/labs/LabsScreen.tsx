@@ -1,8 +1,10 @@
+import { FocusedInput } from '../ui/FocusedInput';
+import { formatVietnameseDateTime } from '../ui/vietnameseDate';
 import { colors } from '../ui/theme';
 import { useScreenPanel } from '../ui/screenNavigation';
 import { useState, useSyncExternalStore } from 'react';
 import type { ComponentType, ReactNode } from 'react';
-import { ActivityIndicator, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 import {
   canCreateLabRequests, canWriteLabResults, formatLabValue, labFields, triStateLabels,
   triStateLabValues, validationErrorMessage,
@@ -41,7 +43,7 @@ function Field({
   return (
     <View style={styles.field}>
       <Text style={styles.label}>{label}</Text>
-      <TextInput
+      <FocusedInput
         accessibilityLabel={label}
         style={[styles.input, multiline && styles.multiline, error && styles.invalid]}
         value={value}
@@ -151,7 +153,7 @@ export function LabsScreen({
           )}
           {state.online && state.cached && state.result !== undefined && <Feedback>Đang xem bản đã lưu.</Feedback>}
           {state.fetchedAt && (
-            <Feedback>{`Tải lúc ${new Date(state.fetchedAt).toLocaleString('vi-VN')}`}</Feedback>
+            <Feedback>{`Tải lúc ${formatVietnameseDateTime(state.fetchedAt)}`}</Feedback>
           )}
           {state.loading && <ActivityIndicator accessibilityLabel="Đang tải kết quả cận lâm sàng" />}
           {state.issue && <Feedback error>{issueMessages[state.issue]}</Feedback>}
@@ -234,7 +236,7 @@ export function LabsScreen({
             {state.result === null && <Feedback>Chưa có dữ liệu.</Feedback>}
             {state.result && state.result.thoiDiemThucHien && (
               <Text style={styles.label}>
-                {`Thời điểm thực hiện: ${new Date(state.result.thoiDiemThucHien).toLocaleString('vi-VN')}`}
+                {`Thời điểm thực hiện: ${formatVietnameseDateTime(state.result.thoiDiemThucHien)}`}
               </Text>
             )}
             {hisSpecs.map((spec) => (

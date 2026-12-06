@@ -1,9 +1,11 @@
+import { FocusedInput } from '../ui/FocusedInput';
+import { formatVietnameseDateTime } from '../ui/vietnameseDate';
 import { familyHistoryLabels } from '../medical-records/contracts';
 import { colors } from '../ui/theme';
 import { useScreenPanel } from '../ui/screenNavigation';
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import type { ComponentType, ReactNode } from 'react';
-import { ActivityIndicator, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 import {
   allergyHistoryTypes, canEditClinicalHistory, clinicalHistorySteps,
   episodeCourseTypes, episodeManifestationTypes, familyHistoryValues, medicationAdherenceValues,
@@ -104,7 +106,7 @@ function Field({
   return (
     <View style={styles.field}>
       <Text style={styles.label}>{label}</Text>
-      <TextInput
+      <FocusedInput
         accessibilityLabel={label}
         style={[styles.input, multiline && styles.multiline]}
         value={value}
@@ -301,7 +303,7 @@ export function ClinicalHistoryScreen({
 
       {!state.online && <Feedback>{state.history ? 'Đang xem bản đã lưu.' : 'Bạn đang ngoại tuyến.'}</Feedback>}
       {state.online && state.cached && state.history && <Feedback>Đang xem bản đã lưu.</Feedback>}
-      {state.history && <Feedback>{`Tải lúc ${new Date(state.history.fetchedAt).toLocaleString('vi-VN')}`}</Feedback>}
+      {state.history && <Feedback>{`Tải lúc ${formatVietnameseDateTime(state.history.fetchedAt)}`}</Feedback>}
       {state.reading && <ActivityIndicator accessibilityLabel="Đang tải bệnh sử" />}
       {state.readIssue && <Feedback error>{issueMessages[state.readIssue]}</Feedback>}
       {state.online && state.readIssue && (
@@ -806,7 +808,7 @@ export function ClinicalHistoryScreen({
                       {`Dị ứng: ${state.history.selfHistory.data.tienSuDiUng ? triStateLabels[state.history.selfHistory.data.tienSuDiUng] : 'Chưa ghi nhận'}`}
                     </Text>
                     <Text style={styles.label}>
-                      {`Cập nhật lúc ${new Date(state.history.selfHistory.fetchedAt).toLocaleTimeString('vi-VN')}`}
+                      {`Cập nhật lúc ${formatVietnameseDateTime(state.history.selfHistory.fetchedAt)}`}
                     </Text>
                   </>
                 ) : <Text style={styles.label}>Chưa có dữ liệu.</Text>}

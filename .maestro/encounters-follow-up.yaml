@@ -46,18 +46,10 @@ name: "F08 · encounters-follow-up"
     text: "Xem chi tiết phiên khám"
 - extendedWaitUntil:
     visible:
-      text: "B\\. Chuyên môn"
+      text: "A\\. Hành chính.*"
     timeout: 12000
-- runFlow:
-    when:
-      notVisible:
-        text: "C\\. Tái khám"
-    commands:
-      - scrollUntilVisible:
-          element:
-            text: "C\\. Tái khám"
-          direction: "DOWN"
-          timeout: 10000
+- tapOn: "A\\. Hành chính.*"
+- assertVisible: "B\\. Chuyên môn"
 - tapOn:
     text: "C\\. Tái khám"
 - extendedWaitUntil:

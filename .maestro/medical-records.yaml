@@ -28,7 +28,7 @@ name: "F07 · medical-records"
     text: "Hồ sơ bệnh án"
 - extendedWaitUntil:
     visible:
-      text: "Mã bệnh nhân"
+      text: "Bộ lọc"
     timeout: 12000
 - runFlow:
     when:
@@ -72,6 +72,10 @@ name: "F07 · medical-records"
     direction: UP
     timeout: 12000
 - tapOn: "Danh sách hồ sơ"
+- assertVisible: "Bộ lọc"
+- tapOn: "Bộ lọc"
 - assertVisible: "Mã bệnh nhân"
+- tapOn: "Đóng"
+- assertVisible: "Xóa bộ lọc"
 - tapOn: "Quay lại"
 - assertVisible: "Trang chủ"

@@ -1,3 +1,5 @@
+import { FocusedInput, InputFocus, useKeyboardScroll } from './ui/FocusedInput';
+import { formatVietnameseDateTime } from './ui/vietnameseDate';
 import * as Network from 'expo-network';
 import { StatusBar } from 'expo-status-bar';
 import { Children, useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
@@ -9,8 +11,8 @@ import { AppHeader, TabBar } from './ui/AppChrome';
 import { ScreenMemory, ScreenNavigation, confirmDiscard } from './ui/screenNavigation';
 import { colors } from './ui/theme';
 import {
-  ActivityIndicator, AppState, BackHandler, KeyboardAvoidingView, Linking, Platform,
-  Pressable, ScrollView, StyleSheet, Text, TextInput, View,
+  ActivityIndicator, Alert, AppState, BackHandler, KeyboardAvoidingView, Linking, Platform,
+  Pressable, ScrollView, StyleSheet, Text, View,
 } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { knownRole, phonePattern, roles } from './auth/contracts';
@@ -279,27 +281,40 @@ function useSession() {
   return state;
 }
 
+const actionIcons: [RegExp, string][] = [
+  [/^đăng nhập/i, '→'], [/^(gửi|xác nhận gửi|đăng ký)/i, '↑'],
+  [/^(phần tiếp|tiếp tục|trang sau|bước tiếp)/i, '›'], [/^(quay lại|trang trước)/i, '‹'],
+  [/^(lưu|áp dụng)/i, '✓'], [/^(thêm|tạo|mở hồ sơ mới)/i, '+'],
+  [/^(x[oó]a|xoá|bỏ lọc)/i, '×'], [/^bộ lọc/i, '≡'], [/^(sửa|chỉnh sửa)/i, '✎'],
+];
+
 function Action({
-  label, onPress, pending = false, disabled = false, secondary = false,
+  label, onPress, pending = false, disabled = false, secondary = false, muted = false,
 }: {
   label: string;
   onPress: () => void;
   pending?: boolean;
   disabled?: boolean;
   secondary?: boolean;
+  muted?: boolean;
 }) {
+  const icon = actionIcons.find(([pattern]) => pattern.test(label))?.[1];
+  const lightText = secondary || muted;
   return (
     <Pressable
       accessibilityRole="button"
+      accessibilityLabel={label}
       accessibilityState={{ disabled: disabled || pending, busy: pending }}
       disabled={disabled || pending}
       onPress={onPress}
       style={({ pressed }) => [
-        styles.button, secondary && styles.secondary, (pressed || disabled || pending) && styles.dim,
+        styles.button, secondary && styles.secondary, muted && (disabled ? styles.inactiveButton : styles.partialButton),
+        (pressed || disabled || pending) && styles.dim,
       ]}
     >
-      {pending && <ActivityIndicator color={secondary ? colors.accent : colors.surface} />}
-      <Text style={[styles.buttonText, secondary && styles.secondaryText]}>{label}</Text>
+      {pending && <ActivityIndicator color={lightText ? colors.accent : colors.surface} />}
+      {icon && !pending && <Text aria-hidden style={[styles.buttonText, lightText && styles.secondaryText]}>{icon}</Text>}
+      <Text style={[styles.buttonText, lightText && styles.secondaryText]}>{label}</Text>
     </Pressable>
   );
 }
@@ -334,7 +349,7 @@ function Login({
 }: { issue?: Issue; pending: boolean; online: boolean; cleanupFailed?: boolean }) {
   const [phone, setPhone] = useState('');
   const [password, setPassword] = useState('');
-  const passwordField = useRef<ComponentRef<typeof TextInput>>(null);
+  const passwordField = useRef<ComponentRef<typeof FocusedInput>>(null);
   let phoneError: string | undefined;
   if (issue === 'phoneFormat' || (issue === 'validation' && !phonePattern.test(phone.trim()))) {
     phoneError = phone.trim() ? messages.phoneFormat : 'Nhập số điện thoại.';
@@ -348,8 +363,25 @@ function Login({
   }, [issue]);
 
   const submit = () => {
-    if (!pending && !cleanupFailed) void auth.login({ phone, password });
+    if (pending || cleanupFailed) return;
+    const offline = () => Alert.alert('Không có kết nối mạng', 'Kiểm tra kết nối rồi thử đăng nhập lại.');
+    if (phonePattern.test(phone.trim()) && password.trim() && !auth.getSnapshot().online) {
+      offline();
+      return;
+    }
+    void auth.login({ phone, password }).then(async () => {
+      const result = auth.getSnapshot();
+      if (!('issue' in result)) return;
+      if (result.issue === 'offline') offline();
+      if (result.issue === 'network') {
+        const connection = await Network.getNetworkStateAsync().catch(() => undefined);
+        if (auth.getSnapshot() === result &&
+          (connection?.isConnected === false || connection?.isInternetReachable === false)) offline();
+      }
+    });
   };
+  const hasInput = Boolean(phone.trim() || password.trim());
+  const ready = phonePattern.test(phone.trim()) && Boolean(password.trim());
 
   return (
     <>
@@ -357,7 +389,7 @@ function Login({
       <View style={styles.card}>
         <View style={styles.field}>
           <Text style={styles.label}>Số điện thoại</Text>
-          <TextInput
+          <FocusedInput
             accessibilityLabel="Số điện thoại"
             autoFocus
             autoComplete="tel"
@@ -373,7 +405,7 @@ function Login({
         </View>
         <View style={styles.field}>
           <Text style={styles.label}>Mật khẩu</Text>
-          <TextInput
+          <FocusedInput
             ref={passwordField}
             accessibilityLabel="Mật khẩu"
             autoComplete="current-password"
@@ -393,7 +425,7 @@ function Login({
           <Feedback error>{messages[issue]}</Feedback>
         )}
         {!online && <Feedback>{messages.offline}</Feedback>}
-        <Action label="Đăng nhập" onPress={submit} pending={pending} disabled={cleanupFailed} />
+        <Action label="Đăng nhập" onPress={submit} pending={pending} disabled={cleanupFailed || !hasInput} muted={!ready} />
         {cleanupFailed && <Action label="Thử lại" secondary onPress={() => void auth.retryCleanup()} />}
       </View>
     </>
@@ -486,7 +518,7 @@ export default function App() {
     return () => back.remove();
   }, [goBack]);
 
-  const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
+  const { scroll, scrollOffset, revealInput, keyboardVisible } = useKeyboardScroll();
   const scrollContent = useRef<ComponentRef<typeof View>>(null);
   const scrollToField = (field: ComponentRef<typeof View>) => {
     const content = scrollContent.current;
@@ -818,7 +850,7 @@ export default function App() {
             {confirmed ? 'Đang xem thông tin đã tải.' : 'Bạn đang ngoại tuyến.'}
           </Feedback>}
           {confirmed && (
-            <Feedback>{`Tải lúc ${new Date(confirmed.fetchedAt).toLocaleString('vi-VN')}`}</Feedback>
+            <Feedback>{`Tải lúc ${formatVietnameseDateTime(confirmed.fetchedAt)}`}</Feedback>
           )}
           {!state.online && roleLabel && !confirmed && !pending && (
             <Feedback>Chưa có thông tin hồ sơ trên thiết bị.</Feedback>
@@ -930,13 +962,14 @@ export default function App() {
     <SafeAreaProvider>
       <SafeAreaView style={styles.safeArea}>
         <StatusBar style="dark" />
-        <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={styles.safeArea}>
+        <KeyboardAvoidingView behavior="padding" style={styles.safeArea}>
           <AppHeader title={recoveryOpen || inTriage ? 'DrMayDay' : route ? titles[route] : 'DrMayDay'}
             back={hasBack ? goBack : undefined} busy={busy} />
-          <ScrollView ref={scroll} contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled"
+          <ScrollView ref={scroll} contentContainerStyle={[styles.scroll, keyboardVisible && { paddingBottom: 64 }]} keyboardShouldPersistTaps="handled"
             scrollEventThrottle={32}
             onScrollBeginDrag={() => { restoreOffset.current = undefined; }}
             onScroll={({ nativeEvent }) => {
+              scrollOffset.current = nativeEvent.contentOffset.y;
               if (scrollKey && restoreOffset.current === undefined) offsets.current.set(scrollKey, Math.max(0, nativeEvent.contentOffset.y));
             }}
             onContentSizeChange={(_, height) => {
@@ -954,12 +987,12 @@ export default function App() {
                       if (route === 'notifications') void notifications.openPush(banner);
                       else auth.openContext('notifications', () => { void notifications.openPush(banner); });
                     }} />}
-                  {content}
+                  <InputFocus.Provider value={revealInput}>{content}</InputFocus.Provider>
                 </View>
               </ScreenMemory.Provider>
             </ScreenNavigation.Provider>
           </ScrollView>
-          {showTabs && route && <TabBar tabs={tabs} active={route} open={openTab} />}
+          {showTabs && route && !keyboardVisible && <TabBar tabs={tabs} active={route} open={openTab} />}
         </KeyboardAvoidingView>
       </SafeAreaView>
     </SafeAreaProvider>
@@ -994,6 +1027,8 @@ const styles = StyleSheet.create({
   },
   buttonText: { color: colors.surface, fontSize: 16, fontWeight: '700', textAlign: 'center', flexShrink: 1 },
   secondary: { backgroundColor: colors.surface, borderColor: colors.border, borderWidth: 1 },
+  inactiveButton: { backgroundColor: colors.divider },
+  partialButton: { backgroundColor: colors.accentTint },
   secondaryText: { color: colors.accent },
   dim: { opacity: 0.65 },
 });

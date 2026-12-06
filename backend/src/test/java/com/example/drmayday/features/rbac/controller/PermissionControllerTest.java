@@ -1,12 +1,14 @@
 package com.example.drmayday.features.rbac.controller;
 
-import com.example.drmayday.features.rbac.dto.EditPermissionRequest;
-import com.example.drmayday.features.rbac.dto.PermissionResponse;
-import com.example.drmayday.features.rbac.service.PermissionService;
+import com.example.drmayday.common.exception.AppException;
+import com.example.drmayday.common.exception.ErrorCode;
 import com.example.drmayday.common.exception.GlobalExceptionHandler;
-import com.example.drmayday.common.exception.ResourceNotFoundException;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import com.example.drmayday.features.rbac.dto.PermissionResponse;
+import com.example.drmayday.features.rbac.dto.PermissionUpdateResponse;
+import com.example.drmayday.features.rbac.dto.RbacPageResponse;
+import com.example.drmayday.features.rbac.service.PermissionService;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -17,10 +19,12 @@ import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
+import java.util.List;
+
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.*;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
+import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -29,90 +33,81 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class PermissionControllerTest {
 
     private MockMvc mockMvc;
-    private final ObjectMapper objectMapper = new ObjectMapper();
-
     @Mock
     private PermissionService permissionService;
-
     @InjectMocks
     private PermissionController permissionController;
 
     @BeforeEach
     void setUp() {
         mockMvc = MockMvcBuilders.standaloneSetup(permissionController)
-                .setControllerAdvice(new GlobalExceptionHandler())
-                .build();
+                .setControllerAdvice(new GlobalExceptionHandler()).build();
     }
 
-    @Test
-    @DisplayName("API 19: PUT /api/v1/permissions/{id} - Chỉnh sửa quyền hạn thành công (200 OK)")
-    void editPermission_success() throws Exception {
-        EditPermissionRequest request = EditPermissionRequest.builder()
-                .permissionName("manage_users_v2")
-                .description("Quản lý người dùng phiên bản 2")
-                .build();
 
-        PermissionResponse response = PermissionResponse.builder()
-                .permissionId("1")
-                .permissionName("manage_users_v2")
-                .description("Quản lý người dùng phiên bản 2")
-                .build();
+    @Nested
+    @DisplayName("RBAC_LIST_PERMISSIONS")
+    class Api_RBAC_LIST_PERMISSIONS_Tests {
 
-        when(permissionService.editPermission(eq("1"), any(EditPermissionRequest.class))).thenReturn(response);
-
-        mockMvc.perform(put("/api/v1/permissions/1")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(request)))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.code").value("1000"))
-                .andExpect(jsonPath("$.message").value("Thành công"))
-                .andExpect(jsonPath("$.data.permission_id").value("1"))
-                .andExpect(jsonPath("$.data.permission_name").value("manage_users_v2"))
-                .andExpect(jsonPath("$.data.description").value("Quản lý người dùng phiên bản 2"));
-
-        verify(permissionService, times(1)).editPermission(eq("1"), any(EditPermissionRequest.class));
+        @Test
+        @DisplayName("[Alternate Path] Exercises the permissions operation for the valid filters scenario")
+        void listPermissions_validFilters_returnsPage() throws Exception {
+            when(permissionService.listPermissions("CLINICAL", "record", 1, 10)).thenReturn(
+                    new RbacPageResponse<>(List.of(PermissionResponse.builder()
+                            .permissionId(8L).permissionName("read_records").permissionGroup("CLINICAL").build()),
+                            1, 10, 1, 1));
+            mockMvc.perform(get("/api/v1/permissions")
+                            .param("permission_group", "CLINICAL")
+                            .param("keyword", "record")
+                            .param("page", "1")
+                            .param("page_size", "10"))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.items[0].permission_id").value(8))
+                    .andExpect(jsonPath("$.data.items[0].permission_group").value("CLINICAL"));
+        }
     }
 
-    @Test
-    @DisplayName("API 19: PUT /api/v1/permissions/{id} - 404 khi quyền hạn không tồn tại")
-    void editPermission_notFound() throws Exception {
-        EditPermissionRequest request = EditPermissionRequest.builder()
-                .permissionName("unknown_perm")
-                .build();
+    @Nested
+    @DisplayName("RBAC_GET_PERMISSION_DETAIL")
+    class Api_RBAC_GET_PERMISSION_DETAIL_Tests {
 
-        when(permissionService.editPermission(eq("999"), any(EditPermissionRequest.class)))
-                .thenThrow(new ResourceNotFoundException("Không tìm thấy quyền hạn với id: 999"));
-
-        mockMvc.perform(put("/api/v1/permissions/999")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(request)))
-                .andExpect(status().isNotFound())
-                .andExpect(jsonPath("$.code").value("2006"))
-                .andExpect(jsonPath("$.message").value("Không tìm thấy quyền hạn với id: 999"));
+        @Test
+        @DisplayName("[Unhappy Path] Exercises the permission detail operation for the missing permission scenario")
+        void getPermissionDetail_missingPermission_returnsNotFound() throws Exception {
+            when(permissionService.getPermissionDetail(99L)).thenThrow(new AppException(ErrorCode.PERMISSION_NOT_FOUND));
+            mockMvc.perform(get("/api/v1/permissions/99"))
+                    .andExpect(status().isNotFound())
+                    .andExpect(jsonPath("$.code").value("3017"));
+        }
     }
 
-    @Test
-    @DisplayName("API 20: DELETE /api/v1/permissions/{id} - Xóa quyền hạn thành công (200 OK)")
-    void deletePermission_success() throws Exception {
-        doNothing().when(permissionService).deletePermission("1");
+    @Nested
+    @DisplayName("RBAC_UPDATE_PERMISSION")
+    class Api_RBAC_UPDATE_PERMISSION_Tests {
 
-        mockMvc.perform(delete("/api/v1/permissions/1"))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.code").value("1000"))
-                .andExpect(jsonPath("$.message").value("Thành công"));
+        @Test
+        @DisplayName("[Happy Path] Exercises the permission operation for valid metadata")
+        void updatePermission_validMetadata_returnsUpdatedPermission() throws Exception {
+            when(permissionService.updatePermission(eq(8L), any())).thenReturn(
+                    new PermissionUpdateResponse(8L, "read_records", "ADMIN", "Updated", null));
+            mockMvc.perform(put("/api/v1/permissions/8").contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"permission_group\":\"ADMIN\",\"description\":\"Updated\"}"))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.permission_name").value("read_records"))
+                    .andExpect(jsonPath("$.data.permission_group").value("ADMIN"))
+                    .andExpect(jsonPath("$.data.created_at").doesNotExist());
+        }
 
-        verify(permissionService, times(1)).deletePermission("1");
+        @Test
+        @DisplayName("[Unhappy Path] Exercises the permission operation for a permission-name mutation")
+        void updatePermission_nameMutation_returnsBadRequest() throws Exception {
+            when(permissionService.updatePermission(eq(8L), any()))
+                    .thenThrow(new AppException(ErrorCode.INVALID_PARAMETER_VALUE));
+            mockMvc.perform(put("/api/v1/permissions/8").contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"permission_name\":\"renamed\"}"))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.code").value("2003"));
+        }
     }
 
-    @Test
-    @DisplayName("API 20: DELETE /api/v1/permissions/{id} - 404 khi quyền hạn không tồn tại")
-    void deletePermission_notFound() throws Exception {
-        doThrow(new ResourceNotFoundException("Không tìm thấy quyền hạn với id: 999"))
-                .when(permissionService).deletePermission("999");
-
-        mockMvc.perform(delete("/api/v1/permissions/999"))
-                .andExpect(status().isNotFound())
-                .andExpect(jsonPath("$.code").value("2006"))
-                .andExpect(jsonPath("$.message").value("Không tìm thấy quyền hạn với id: 999"));
-    }
 }

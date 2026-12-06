@@ -77,7 +77,7 @@ export function validateChanges(changes: Fields, allowed: readonly Field[], now:
     if (field.required && !value) errors[key] = 'Nhập giá trị.';
     if (field.limit && value.length > field.limit) errors[key] = 'Tối đa ' + field.limit + ' ký tự.';
     if (field.phone && !/^[0-9]{10}$/.test(value)) errors[key] = 'Nhập đúng 10 chữ số.';
-    if (field.day && !calendarDate(value)) errors[key] = 'Nhập ngày theo dạng YYYY-MM-DD.';
+    if (field.day && !calendarDate(value)) errors[key] = 'Nhập ngày theo dạng DD/MM/YYYY.';
     if (key === 'date_of_birth' && value > localDate(now)) errors[key] = 'Ngày sinh không được ở tương lai.';
     if (field.options && !Object.hasOwn(field.options, value)) errors[key] = 'Chọn một giá trị hợp lệ.';
   }

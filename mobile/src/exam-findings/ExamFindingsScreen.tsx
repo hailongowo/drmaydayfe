@@ -1,8 +1,10 @@
+import { FocusedInput } from '../ui/FocusedInput';
+import { formatVietnameseDateTime } from '../ui/vietnameseDate';
 import { colors } from '../ui/theme';
 import { useScreenPanel } from '../ui/screenNavigation';
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import type { ComponentType, ReactNode } from 'react';
-import { ActivityIndicator, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 import {
   acuteRecordToInput, canManageExamFindings, chronicRecordToInput, emptyAcuteInput,
   emptyChronicInput, sanitizeAcuteInput, sanitizeChronicInput, validationMessage,
@@ -45,7 +47,7 @@ function Field({
   return (
     <View style={styles.field}>
       <Text style={styles.label}>{label}</Text>
-      <TextInput
+      <FocusedInput
         accessibilityLabel={label}
         style={[styles.input, multiline && styles.multiline, error && styles.invalid]}
         value={value}
@@ -188,10 +190,10 @@ export function ExamFindingsScreen({
               <Feedback>{state.confirmed ? 'Đang xem bản đã lưu.' : 'Bạn đang ngoại tuyến.'}</Feedback>
             )}
             {state.confirmed && (
-              <Feedback>{`Xác nhận lúc ${new Date(state.confirmed.fetchedAt).toLocaleString('vi-VN')}`}</Feedback>
+              <Feedback>{`Xác nhận lúc ${formatVietnameseDateTime(state.confirmed.fetchedAt)}`}</Feedback>
             )}
             {state.draft && (
-              <Feedback>{`Nháp trên máy lưu lúc ${new Date(state.draft.savedAt).toLocaleTimeString('vi-VN')}`}</Feedback>
+              <Feedback>{`Nháp trên máy lưu lúc ${formatVietnameseDateTime(state.draft.savedAt)}`}</Feedback>
             )}
             {state.reading && <ActivityIndicator accessibilityLabel="Đang tải thông tin phiên khám" />}
             {state.readIssue && <Feedback error>{issueMessages[state.readIssue]}</Feedback>}

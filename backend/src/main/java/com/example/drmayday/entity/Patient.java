@@ -26,9 +26,6 @@ public class Patient {
     @Column(name = "dan_toc", length = 50)
     private String ethnicity;
 
-    @Column(name = "noi_lam_viec", columnDefinition = "TEXT")
-    private String workplace;
-
     @Column(name = "bhyt_so_the", length = 30)
     private String healthInsuranceNumber;
 

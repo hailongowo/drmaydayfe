@@ -1,7 +1,9 @@
+import { FocusedInput } from '../ui/FocusedInput';
+import { formatVietnameseDateTime } from '../ui/vietnameseDate';
 import { useScreenPanel } from '../ui/screenNavigation';
 import { useState, useSyncExternalStore } from 'react';
 import type { ComponentType, ReactNode } from 'react';
-import { ActivityIndicator, Alert, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Alert, Pressable, StyleSheet, Text, View } from 'react-native';
 import { primaryDiagnosisLabels } from '../diagnoses/contracts';
 import type { ChronicDiagnosis } from '../diagnoses/contracts';
 import { changeFlag, changeType, measures, newRow, otherType, unitLabels, validationMessage } from './contracts';
@@ -35,7 +37,7 @@ function Field({ label, value, change, locked, numeric = false, invalid = false 
 }) {
   return <View style={styles.field}>
     <Text style={styles.label}>{label}</Text>
-    <TextInput accessibilityLabel={label} editable={!locked} style={[styles.input, invalid && styles.invalid]}
+    <FocusedInput accessibilityLabel={label} editable={!locked} style={[styles.input, invalid && styles.invalid]}
       keyboardType={numeric ? 'decimal-pad' : 'default'} value={value} onChangeText={change} />
   </View>;
 }
@@ -202,7 +204,7 @@ export function ProvocationTestsScreen({ feature, Action, Feedback }: Controls &
   return <View style={styles.screen}>
     <Text style={styles.title}>{target ? 'Nghiệm pháp kích thích' : 'Danh mục nghiệm pháp'}</Text>
     {target && verified && <Text style={styles.label}>{`Phiên mạn #${target.examId} · Hồ sơ #${target.recordId}`}</Text>}
-    {fetchedAt ? <Feedback>{`${online ? 'Tải lần cuối' : 'Đang xem bản đã lưu'} · ${new Date(fetchedAt).toLocaleString('vi-VN')}`}</Feedback> : null}
+    {fetchedAt ? <Feedback>{`${online ? 'Tải lần cuối' : 'Đang xem bản đã lưu'} · ${formatVietnameseDateTime(fetchedAt)}`}</Feedback> : null}
     {!online && !fetchedAt && <Feedback>Chưa có dữ liệu trên thiết bị.</Feedback>}
     {loading && <ActivityIndicator accessibilityLabel="Đang tải" />}
     {state.issue && <Feedback error>{errors[state.issue]}</Feedback>}

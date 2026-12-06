@@ -7,7 +7,6 @@ import com.example.drmayday.entity.Patient;
 import com.example.drmayday.entity.Person;
 import com.example.drmayday.entity.UserAccount;
 import com.example.drmayday.features.profile.dto.EmployeeProfileResponse;
-import com.example.drmayday.features.profile.dto.HisProfileResponse;
 import com.example.drmayday.features.profile.dto.PatientProfileResponse;
 import com.example.drmayday.features.profile.dto.PersonProfileResponse;
 import com.example.drmayday.features.profile.dto.UpdateEmployeeProfileRequest;
@@ -16,7 +15,6 @@ import com.example.drmayday.features.profile.dto.UpdatePersonProfileRequest;
 import com.example.drmayday.features.profile.service.ProfileService;
 import com.example.drmayday.repository.BranchRepository;
 import com.example.drmayday.repository.EmployeeRepository;
-import com.example.drmayday.repository.MedicalVisitRepository;
 import com.example.drmayday.repository.PatientRepository;
 import com.example.drmayday.repository.PersonRepository;
 import com.example.drmayday.repository.UserAccountRepository;
@@ -24,41 +22,40 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.OffsetDateTime;
-import java.util.Set;
 
 @Service
 public class ProfileServiceImpl implements ProfileService {
-
-    private static final Set<String> PATIENT_ROLES = Set.of("benh_nhan");
-    private static final Set<String> EMPLOYEE_ROLES = Set.of("bac_si", "dieu_duong");
 
     private final UserAccountRepository userAccountRepository;
     private final PersonRepository personRepository;
     private final PatientRepository patientRepository;
     private final EmployeeRepository employeeRepository;
     private final BranchRepository branchRepository;
-    private final MedicalVisitRepository medicalVisitRepository;
 
     public ProfileServiceImpl(UserAccountRepository userAccountRepository,
                               PersonRepository personRepository,
                               PatientRepository patientRepository,
                               EmployeeRepository employeeRepository,
-                              BranchRepository branchRepository,
-                              MedicalVisitRepository medicalVisitRepository) {
+                              BranchRepository branchRepository) {
         this.userAccountRepository = userAccountRepository;
         this.personRepository = personRepository;
         this.patientRepository = patientRepository;
         this.employeeRepository = employeeRepository;
         this.branchRepository = branchRepository;
-        this.medicalVisitRepository = medicalVisitRepository;
     }
 
+    /**
+     * PROFILE_PERSON_GET - Retrieves the person record linked to the authenticated account.
+     */
     @Override
     @Transactional(readOnly = true)
     public PersonProfileResponse getPersonProfile(Long accountId) {
         return PersonProfileResponse.from(findAuthenticatedPerson(accountId));
     }
 
+    /**
+     * PROFILE_PERSON_PUT - Updates the personal details of the person linked to the authenticated account.
+     */
     @Override
     @Transactional
     public PersonProfileResponse updatePersonProfile(Long accountId, UpdatePersonProfileRequest request) {
@@ -67,27 +64,17 @@ public class ProfileServiceImpl implements ProfileService {
         }
 
         Person person = findAuthenticatedPerson(accountId);
-        if (request.getPersonId() != null) {
-            requireOwner(person, request.getPersonId());
-        }
-        // Login and recovery both look up accounts through Person.phoneNumber.
-        if (request.getPhoneNumber() != null && !request.getPhoneNumber().equals(person.getPhoneNumber())) {
-            throw new AppException(ErrorCode.CANNOT_ACCESS_ANOTHER_USER_DATA);
-        }
-        if (patientRepository.findById(person.getPersonId()).filter(ProfileServiceImpl::hasHisLink).isPresent()) {
-            throw new AppException(ErrorCode.CANNOT_ACCESS_ANOTHER_USER_DATA);
-        }
         if (request.getFullName() != null) {
             person.setFullName(request.getFullName().trim());
         }
         if (request.getDateOfBirth() != null) {
             person.setBirthDate(request.getDateOfBirth());
-            if (person.getBirthYear() != null) {
-                person.setBirthYear(request.getDateOfBirth().getYear());
-            }
         }
         if (request.getGender() != null) {
             person.setGender(request.getGender());
+        }
+        if (request.getPhoneNumber() != null) {
+            person.setPhoneNumber(request.getPhoneNumber().trim());
         }
         if (request.getProvinceCity() != null) {
             person.setProvinceCity(request.getProvinceCity().trim());
@@ -95,61 +82,42 @@ public class ProfileServiceImpl implements ProfileService {
         if (request.getWardCommune() != null) {
             person.setCommuneWard(request.getWardCommune().trim());
         }
-        if (request.getAddressLine() != null) {
-            person.setStreetAddress(request.getAddressLine().trim());
+        if (request.getStreetAddress() != null) {
+            person.setStreetAddress(request.getStreetAddress().trim());
         }
         person.setUpdatedAt(OffsetDateTime.now());
 
         return PersonProfileResponse.from(personRepository.save(person));
     }
 
+    /**
+     * PROFILE_PATIENT_GET - Retrieves the patient record linked to the authenticated account.
+     */
     @Override
     @Transactional(readOnly = true)
     public PatientProfileResponse getPatientProfile(Long accountId) {
-        Person person = findPersonWithRole(accountId, PATIENT_ROLES);
+        Person person = findAuthenticatedPerson(accountId);
         return PatientProfileResponse.from(findPatient(person.getPersonId()));
     }
 
-    @Override
-    @Transactional(readOnly = true)
-    public HisProfileResponse getStoredHisProfile(Long accountId, Long patientId) {
-        if (patientId == null || patientId <= 0) {
-            throw new AppException(ErrorCode.INVALID_PARAMETER_VALUE);
-        }
-        UserAccount account = findAuthenticatedAccount(accountId);
-        Long personId = account.getPerson().getPersonId();
-        if (hasRole(account, PATIENT_ROLES)) {
-            requireOwner(account.getPerson(), patientId);
-        } else if (account.getRole() == null || !"bac_si".equals(account.getRole().getName())
-                || !medicalVisitRepository.existsByPatientAndPhysician(patientId, personId)) {
-            throw new AppException(ErrorCode.CANNOT_ACCESS_ANOTHER_USER_DATA);
-        }
-
-        Patient patient = findPatient(patientId);
-        if (!hasHisLink(patient)) {
-            throw new AppException(ErrorCode.HIS_PROFILE_UNLINKED);
-        }
-        Person person = patient.getPerson();
-        return new HisProfileResponse(patient.getHisCode(), person.getFullName(), person.getBirthDate(),
-                person.getGender(), patient.getWorkplace());
-    }
-
+    /**
+     * PROFILE_PATIENT_PUT - Updates the patient record linked to the authenticated account; the request's person ID must belong to that account.
+     */
     @Override
     @Transactional
     public PatientProfileResponse updatePatientProfile(Long accountId, UpdatePatientProfileRequest request) {
-        if (request == null || request.getPersonId() == null || !request.hasUpdates()) {
+        if (request == null || request.getPersonId() == null) {
             throw new AppException(ErrorCode.MISSING_REQUIRED_PARAMETER);
         }
 
-        Person person = findPersonWithRole(accountId, PATIENT_ROLES);
-        requireOwner(person, request.getPersonId());
-
-        Patient patient = findPatient(person.getPersonId());
-        if (request.getHisCode() != null || hasHisLink(patient)) {
+        Person person = findAuthenticatedPerson(accountId);
+        if (!person.getPersonId().equals(request.getPersonId())) {
             throw new AppException(ErrorCode.CANNOT_ACCESS_ANOTHER_USER_DATA);
         }
-        if (request.getHealthInsuranceNumber() != null && request.getHealthInsuranceNumber().isBlank()) {
-            throw new AppException(ErrorCode.INVALID_PARAMETER_VALUE);
+
+        Patient patient = findPatient(person.getPersonId());
+        if (request.getHisCode() != null) {
+            patient.setHisCode(request.getHisCode().trim());
         }
         if (request.getOccupation() != null) {
             patient.setOccupation(request.getOccupation());
@@ -163,23 +131,29 @@ public class ProfileServiceImpl implements ProfileService {
         if (request.getHealthInsuranceValidUntil() != null) {
             patient.setHealthInsuranceValidUntil(request.getHealthInsuranceValidUntil());
         }
-        if (request.getEmergencyContactNameAddress() != null) {
-            patient.setEmergencyContactNameAndAddress(request.getEmergencyContactNameAddress().trim());
+        if (request.getEmergencyContactNameAndAddress() != null) {
+            patient.setEmergencyContactNameAndAddress(request.getEmergencyContactNameAndAddress().trim());
         }
-        if (request.getEmergencyContactPhone() != null) {
-            patient.setEmergencyContactPhone(request.getEmergencyContactPhone().trim());
+        if (request.getEmergencyContactPhoneNumber() != null) {
+            patient.setEmergencyContactPhone(request.getEmergencyContactPhoneNumber().trim());
         }
 
         return PatientProfileResponse.from(patientRepository.save(patient));
     }
 
+    /**
+     * PROFILE_EMPLOYEE_GET - Retrieves the employee record linked to the authenticated account.
+     */
     @Override
     @Transactional(readOnly = true)
     public EmployeeProfileResponse getEmployeeProfile(Long accountId) {
-        Person person = findPersonWithRole(accountId, EMPLOYEE_ROLES);
+        Person person = findAuthenticatedPerson(accountId);
         return EmployeeProfileResponse.from(findEmployee(person.getPersonId()));
     }
 
+    /**
+     * PROFILE_EMPLOYEE_PUT - Updates the branch assignment on the employee record linked to the authenticated account; the request's person ID must belong to that account.
+     */
     @Override
     @Transactional
     public EmployeeProfileResponse updateEmployeeProfile(Long accountId, UpdateEmployeeProfileRequest request) {
@@ -187,12 +161,14 @@ public class ProfileServiceImpl implements ProfileService {
             throw new AppException(ErrorCode.MISSING_REQUIRED_PARAMETER);
         }
 
-        Person person = findPersonWithRole(accountId, EMPLOYEE_ROLES);
-        requireOwner(person, request.getPersonId());
+        Person person = findAuthenticatedPerson(accountId);
+        if (!person.getPersonId().equals(request.getPersonId())) {
+            throw new AppException(ErrorCode.CANNOT_ACCESS_ANOTHER_USER_DATA);
+        }
 
         Employee employee = findEmployee(person.getPersonId());
         if (!branchRepository.existsById(request.getBranchId())) {
-            throw new AppException(ErrorCode.INVALID_PARAMETER_VALUE);
+            throw new AppException(ErrorCode.BRANCH_NOT_FOUND);
         }
 
         employee.setBranchId(request.getBranchId());
@@ -200,33 +176,6 @@ public class ProfileServiceImpl implements ProfileService {
     }
 
     private Person findAuthenticatedPerson(Long accountId) {
-        return findAuthenticatedAccount(accountId).getPerson();
-    }
-
-    private Person findPersonWithRole(Long accountId, Set<String> roles) {
-        UserAccount account = findAuthenticatedAccount(accountId);
-        if (!hasRole(account, roles)) {
-            throw new AppException(ErrorCode.CANNOT_ACCESS_ANOTHER_USER_DATA);
-        }
-        return account.getPerson();
-    }
-
-    private static boolean hasRole(UserAccount account, Set<String> roles) {
-        return account.getRole() != null && account.getRole().getName() != null
-                && roles.contains(account.getRole().getName());
-    }
-
-    private static boolean hasHisLink(Patient patient) {
-        return patient.getHisCode() != null && !patient.getHisCode().isBlank();
-    }
-
-    private static void requireOwner(Person person, Long requestedPersonId) {
-        if (!person.getPersonId().equals(requestedPersonId)) {
-            throw new AppException(ErrorCode.CANNOT_ACCESS_ANOTHER_USER_DATA);
-        }
-    }
-
-    private UserAccount findAuthenticatedAccount(Long accountId) {
         if (accountId == null) {
             throw new AppException(ErrorCode.USER_ACCOUNT_NOT_FOUND);
         }
@@ -235,10 +184,7 @@ public class ProfileServiceImpl implements ProfileService {
         if (account.getPerson() == null) {
             throw new AppException(ErrorCode.USER_ACCOUNT_NOT_FOUND);
         }
-        if (!Boolean.TRUE.equals(account.getActive())) {
-            throw new AppException(ErrorCode.CANNOT_ACCESS_ANOTHER_USER_DATA);
-        }
-        return account;
+        return account.getPerson();
     }
 
     private Patient findPatient(Long personId) {

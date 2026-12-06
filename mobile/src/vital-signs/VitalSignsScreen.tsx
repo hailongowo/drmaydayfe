@@ -1,8 +1,10 @@
+import { FocusedInput } from '../ui/FocusedInput';
+import { formatVietnameseDateTime } from '../ui/vietnameseDate';
 import { colors } from '../ui/theme';
 import { useScreenPanel } from '../ui/screenNavigation';
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import type { ComponentType, ReactNode } from 'react';
-import { ActivityIndicator, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 import { canAddVitalSigns, validationMessage } from './contracts';
 import type { AddVitalSignInput, VitalSignEntry, VitalSignsIssue } from './contracts';
 import type { VitalSignsFeature } from './state';
@@ -46,7 +48,7 @@ function formatBloodPressure(sys: number | undefined, dia: number | undefined): 
 
 function formatTime(iso: string): string {
   const ts = Date.parse(iso);
-  return Number.isFinite(ts) ? new Date(ts).toLocaleString('vi-VN') : iso;
+  return Number.isFinite(ts) ? formatVietnameseDateTime(ts) : iso;
 }
 
 function Field({
@@ -64,7 +66,7 @@ function Field({
   return (
     <View style={styles.field}>
       <Text style={styles.label}>{label}</Text>
-      <TextInput
+      <FocusedInput
         accessibilityLabel={label}
         style={[styles.input, multiline && styles.multiline, error && styles.invalid]}
         value={value}
@@ -174,7 +176,7 @@ export function VitalSignsScreen({
       {state.notice && <Feedback>{state.notice}</Feedback>}
       {!state.online && <Feedback>{state.list ? 'Đang xem bản đã lưu.' : 'Bạn đang ngoại tuyến.'}</Feedback>}
       {state.online && state.cached && state.list && <Feedback>Đang xem bản đã lưu.</Feedback>}
-      {state.list && <Feedback>{`Tải lúc ${new Date(state.list.fetchedAt).toLocaleString('vi-VN')}`}</Feedback>}
+      {state.list && <Feedback>{`Tải lúc ${formatVietnameseDateTime(state.list.fetchedAt)}`}</Feedback>}
       {state.reading && <ActivityIndicator accessibilityLabel="Đang tải dấu hiệu sinh tồn" />}
       {!state.reading && !state.online && !state.list && !state.readIssue && (
         <Feedback>Chưa có dữ liệu trên thiết bị.</Feedback>
@@ -271,11 +273,11 @@ export function VitalSignsScreen({
                 }}
               />
               <Field
-                label="Thời điểm đo (ISO có múi giờ, bỏ trống dùng giờ server)"
+                label="Thời điểm đo (giờ Việt Nam, bỏ trống dùng giờ hệ thống)"
                 value={form.thoiDiemDo ?? ''}
                 error={state.fieldErrors?.thoiDiemDo}
                 disabled={writeBlocked}
-                placeholder="VD: 2026-11-27T08:30:00Z"
+                placeholder="VD: 27/11/2026 15:30"
                 onChange={(thoiDiemDo) => {
                   feature.clearFormFeedback();
                   setForm((prev) => ({ ...prev, thoiDiemDo }));

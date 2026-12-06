@@ -26,6 +26,7 @@ name: "F06 · patient-directory"
           timeout: 10000
 - tapOn:
     text: "Tìm bệnh nhân"
+- tapOn: "Bộ lọc"
 - extendedWaitUntil:
     visible:
       text: "Tên hoặc số điện thoại"
@@ -35,6 +36,8 @@ name: "F06 · patient-directory"
     below:
       text: "Tên hoặc số điện thoại"
 - inputText: "090000004"
+- hideKeyboard
+- tapOn: "Áp dụng"
 - extendedWaitUntil:
     visible:
       text: "Nguyễn An .* · 0900000041 · #42"

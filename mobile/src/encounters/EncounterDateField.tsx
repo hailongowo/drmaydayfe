@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { colors } from '../ui/theme';
+import { formatVietnameseDate } from '../ui/vietnameseDate';
 import { todayIsoDate, validIsoDate } from './contracts';
 
 const weekdays = ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'];
@@ -31,9 +32,10 @@ export function EncounterDateField({ label, value, onChange, disabled, clearable
 
   return <View style={styles.field}>
     <Text style={styles.label}>{label}</Text>
-    <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityValue={{ text: value || 'Chưa chọn' }}
+    <Pressable accessibilityRole="button" accessibilityLabel={label}
+      accessibilityValue={{ text: formatVietnameseDate(value) || 'Chưa chọn' }}
       disabled={disabled} onPress={open} style={[styles.trigger, disabled && styles.disabled]}>
-      <Text style={styles.text}>{validIsoDate(value) ? value.split('-').reverse().join('/') : value || 'Chọn ngày'}</Text>
+      <Text style={styles.text}>{formatVietnameseDate(value) || 'Chọn ngày'}</Text>
     </Pressable>
     {month && <Modal transparent animationType="fade" onRequestClose={close}>
       <ScrollView style={styles.overlay} contentContainerStyle={styles.overlayContent}>

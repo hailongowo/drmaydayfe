@@ -12,7 +12,7 @@ export const examTypeLabels: ReadonlyMap<string, string> = new Map<ExamType, str
   ['Tai kham', 'Tái khám'],
 ]);
 
-export const doctorTabs = ['A', 'B', 'D', 'C'] as const;
+export const doctorTabs = ['A', 'B', 'C', 'D'] as const;
 export type DoctorTab = typeof doctorTabs[number];
 
 export const adherenceOptions = [

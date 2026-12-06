@@ -1,10 +1,12 @@
+import { FocusedInput } from '../ui/FocusedInput';
 import { useScreenPanel } from '../ui/screenNavigation';
 import { colors } from '../ui/theme';
 import { useState } from 'react';
 import type { ComponentType, ReactNode } from 'react';
-import { StyleSheet, Text, TextInput, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 import type { TextInputProps } from 'react-native';
 import { messages } from '../auth/issues';
+import { phonePattern } from '../auth/contracts';
 import { genders } from './contracts';
 import type { Gender } from './contracts';
 import type { RecoveryFlow } from './state';
@@ -77,7 +79,7 @@ function RecoveryForm({ flow, state, screen, online, Action, Feedback }: {
   const field = (name: Field, label: string, options?: TextInputProps) => (
     <View style={styles.field}>
       <Text style={styles.label}>{label}</Text>
-      <TextInput
+      <FocusedInput
         testID={`${screen}-${name}`}
         accessibilityLabel={label} editable={!busy} autoCapitalize="none"
         autoCorrect={false} autoComplete="off" importantForAutofill="no"
@@ -98,6 +100,7 @@ function RecoveryForm({ flow, state, screen, online, Action, Feedback }: {
       <>
         {phone()}
         <Action label="Gửi mã SMS" disabled={disabled} pending={state.pending === 'forgot'}
+          secondary={!phonePattern.test(value('phone').trim())}
           onPress={() => void flow.forgot(value('phone'))} />
       </>
     );
@@ -116,6 +119,7 @@ function RecoveryForm({ flow, state, screen, online, Action, Feedback }: {
             onPress={() => setGender(gender === option ? undefined : option)} />
         ))}
         <Action label="Tạo tài khoản" disabled={disabled} pending={state.pending === 'signup'}
+          secondary={!value('name').trim() || !phonePattern.test(value('phone').trim()) || !value('password').trim()}
           onPress={() => void flow.signup({
             name: value('name'), phone: value('phone'), password: value('password'), year: value('year'), gender,
           })} />
@@ -143,7 +147,9 @@ function RecoveryForm({ flow, state, screen, online, Action, Feedback }: {
       ) : password('current', 'Mật khẩu hiện tại', true)}
       {password('password', 'Mật khẩu mới')}
       {password('confirm', 'Xác nhận mật khẩu mới')}
-      <Action label={titles[screen]} disabled={disabled} pending={state.pending === screen} onPress={submit} />
+      <Action label={titles[screen]} disabled={disabled} pending={state.pending === screen}
+        secondary={!value('password').trim() || value('password') !== value('confirm')
+          || (reset ? !/^\d{6}$/.test(otpValue) : !value('current').trim())} onPress={submit} />
       {reset && <Action label="Yêu cầu mã mới" secondary disabled={disabled} pending={state.pending === 'forgot'}
         onPress={() => void flow.forgot(state.phone ?? '')} />}
     </>

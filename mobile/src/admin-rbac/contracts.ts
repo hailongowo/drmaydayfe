@@ -348,7 +348,7 @@ export function validatePersonInput(
 
   if (dob) {
     if (!isoDatePattern.test(dob)) {
-      fieldErrors.dateOfBirth = 'Ngày sinh dùng định dạng YYYY-MM-DD.';
+      fieldErrors.dateOfBirth = 'Ngày sinh dùng định dạng DD/MM/YYYY.';
     } else if (todayIso && dob > todayIso) {
       fieldErrors.dateOfBirth = 'Ngày sinh không được ở tương lai.';
     }
@@ -406,7 +406,7 @@ export function validateCreatePatientInput(input: {
   }
   const validUntil = (input.healthInsuranceValidUntil ?? '').trim();
   if (validUntil && !isoDatePattern.test(validUntil)) {
-    fieldErrors.healthInsuranceValidUntil = 'Hạn BHYT dùng định dạng YYYY-MM-DD.';
+    fieldErrors.healthInsuranceValidUntil = 'Hạn BHYT dùng định dạng DD/MM/YYYY.';
   }
   const emPhone = (input.emergencyContactPhone ?? '').trim();
   if (emPhone && !personPhonePattern.test(emPhone)) {

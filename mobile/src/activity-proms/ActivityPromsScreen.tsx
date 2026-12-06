@@ -1,5 +1,7 @@
+import { FocusedInput } from '../ui/FocusedInput';
+import { formatVietnameseDateTime } from '../ui/vietnameseDate';
 import { useScreenPanel } from '../ui/screenNavigation';
-import { ActivityIndicator, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 import { useSyncExternalStore } from 'react';
 import type { ComponentType, ReactNode } from 'react';
 import type { Draft } from './cache';
@@ -49,7 +51,7 @@ export function ActivityPromsScreen({ feature, Action, Feedback }: {
     return <View key={key} style={styles.field}>
       <Text style={styles.label}>{label}</Text>
       <Text>{`Đã xác nhận: ${display(confirmed)}`}</Text>
-      {editing && <TextInput
+      {editing && <FocusedInput
         accessibilityLabel={accessibilityLabel}
         editable={!editDisabled && !entry?.pending[kind]}
         value={draft ?? (confirmed == null ? '' : String(confirmed))}
@@ -66,7 +68,7 @@ export function ActivityPromsScreen({ feature, Action, Feedback }: {
     return <>
       {issue && <Feedback error>{messages[issue]}</Feedback>}
       {result?.value === null && <Feedback>Chưa có dữ liệu.</Feedback>}
-      {result && <Text style={styles.label}>{`Tải lúc ${new Date(result.at).toLocaleString('vi-VN')}`}</Text>}
+      {result && <Text style={styles.label}>{`Tải lúc ${formatVietnameseDateTime(result.at)}`}</Text>}
       {entry?.drafts[kind] && <Feedback>Nháp trên máy</Feedback>}
       {entry?.pending[kind] && <Feedback>Chưa xác nhận. Tải lại để đối soát.</Feedback>}
       {writer && result && <Action label={kind === 'activity' ? 'Lưu đánh giá' : 'Lưu điểm PROMs'}
@@ -88,20 +90,20 @@ export function ActivityPromsScreen({ feature, Action, Feedback }: {
     {state.issue && <Feedback error>{messages[state.issue]}</Feedback>}
     {state.history.length > 1 && <View style={styles.section}>
       <Text accessibilityRole="header" style={styles.heading}>Lịch sử lần khám</Text>
-      {state.history.map((item) => <Action key={item.examId} label={`Phiên #${item.examId} · ${item.date}`}
+      {state.history.map((item) => <Action key={item.examId} label={`Phiên #${item.examId} · ${formatVietnameseDateTime(item.date)}`}
         disabled={item.examId === state.target?.examId || Boolean(state.busy)} secondary
         onPress={() => state.target && void feature.open({ recordId: state.target.recordId, examId: item.examId })} />)}
     </View>}
     {state.role === 'bac_si' && entry && <View style={styles.section}>
       <Text accessibilityRole="header" style={styles.heading}>Nhật ký người bệnh tự khai</Text>
-      {state.cycles.map((cycle) => <Action key={cycle.id} label={`${cycle.start} → ${cycle.end}`}
+      {state.cycles.map((cycle) => <Action key={cycle.id} label={`${formatVietnameseDateTime(cycle.start)} → ${formatVietnameseDateTime(cycle.end)}`}
         onPress={() => void feature.selectCycle(cycle.id)} disabled={!state.online || state.cycleId === cycle.id} secondary />)}
       {state.referenceIssue && <Feedback error>{messages[state.referenceIssue]}</Feedback>}
       {reference && <>
         <Text>{`${reference.validDays}/7 ngày hợp lệ${reference.total === null ? ' · Chưa đủ bảy ngày' : ''}`}</Text>
         {reference.days.map(({ date, log, valid }) => {
           const group = groups.find(([key]) => log?.medicine?.trim().toLowerCase() === key);
-          return <Text key={date}>{`${date}: ${log
+          return <Text key={date}>{`${formatVietnameseDateTime(date)}: ${log
             ? `${valid ? 'Đã ghi' : 'Ngày không hợp lệ'} · ${log.total} điểm · ${group?.[1] ?? log.medicine ?? 'Chưa rõ dùng thuốc'}`
             : 'Chưa ghi'}`}</Text>;
         })}
@@ -116,7 +118,7 @@ export function ActivityPromsScreen({ feature, Action, Feedback }: {
       <View style={styles.section}>
         <Text accessibilityRole="header" style={styles.heading}>Đánh giá hoạt động bệnh đã xác nhận</Text>
         {assessment && <>
-          <Text>{`Người đánh giá: ${display(assessment.assessor)} · ${new Date(assessment.at).toLocaleString('vi-VN')}`}</Text>
+          <Text>{`Người đánh giá: ${display(assessment.assessor)} · ${formatVietnameseDateTime(assessment.at)}`}</Text>
           <Text>{`Dữ liệu bảy ngày: ${assessment.complete == null ? 'Chưa xác định' : assessment.complete ? 'Đủ' : 'Thiếu'}`}</Text>
         </>}
         {writer && activity && <Action label={complete === true ? 'Đủ bảy ngày' : complete === false ? 'Thiếu ngày' : 'Xác nhận đủ bảy ngày'}

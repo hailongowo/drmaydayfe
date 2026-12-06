@@ -1,3 +1,4 @@
+import { formatVietnameseDateTime } from '../ui/vietnameseDate';
 import { useScreenPanel } from '../ui/screenNavigation';
 import { useSyncExternalStore } from 'react';
 import type { ComponentType, ReactNode } from 'react';
@@ -48,7 +49,7 @@ export function DailyScoresScreen({ feature, Action, Feedback }: Props) {
       {today && <Text>{`Hôm nay · ${today}`}</Text>}
       {(loading || writing) && <ActivityIndicator accessibilityLabel={writing ? 'Đang lưu' : 'Đang tải'} />}
       {confirmed && state.cached && <Feedback>Đang xem bản đã lưu.</Feedback>}
-      {confirmed && <Text>{`Tải lúc ${new Date(confirmed.at).toLocaleString('vi-VN')}`}</Text>}
+      {confirmed && <Text>{`Tải lúc ${formatVietnameseDateTime(confirmed.at)}`}</Text>}
       {state.issue && <Feedback error>{state.code === '5004' ? 'Bạn chưa có hồ sơ mạn đang theo dõi.'
         : state.code === '5006' ? 'Đã có chu kỳ hoạt động trùng ngày.'
         : state.code === '5007' ? 'Chu kỳ chưa thể chuyển sang trạng thái đã chọn.'
@@ -66,7 +67,7 @@ export function DailyScoresScreen({ feature, Action, Feedback }: Props) {
           {confirmed.cycles.length === 0 && <Feedback>Chưa có dữ liệu.</Feedback>}
           {confirmed.cycles.map((cycle) => (
             <Action key={cycle.id}
-              label={`${cycle.start} → ${cycle.end} · ${statusText[cycle.status]} · ${cycle.validDays}/7`}
+              label={`${formatVietnameseDateTime(cycle.start)} → ${formatVietnameseDateTime(cycle.end)} · ${statusText[cycle.status]} · ${cycle.validDays}/7`}
               secondary={cycle.id !== detail?.id} disabled={!state.online || loading || writing}
               onPress={() => void feature.selectCycle(cycle.id)} />
           ))}
@@ -74,7 +75,7 @@ export function DailyScoresScreen({ feature, Action, Feedback }: Props) {
             <View style={styles.stack}>
               <Text>{week.total === null ? `${week.validDays}/7 ngày hợp lệ` : `UAS7 · ${week.total}/42`}</Text>
               {week.days.map(({ date, log, valid }) => (
-                <Text key={date}>{`${date} · ${log ? `Đã ghi · ${log.total} điểm${valid ? '' : ' · Không tính vào UAS7'}` : 'Chưa ghi'}`}</Text>
+                <Text key={date}>{`${formatVietnameseDateTime(date)} · ${log ? `Đã ghi · ${log.total} điểm${valid ? '' : ' · Không tính vào UAS7'}` : 'Chưa ghi'}`}</Text>
               ))}
             </View>
           )}
@@ -85,11 +86,11 @@ export function DailyScoresScreen({ feature, Action, Feedback }: Props) {
           </>}
           {mayEdit && <Action label="Ghi UAS hôm nay" disabled={loading || writing || uncertain} onPress={() => void feature.beginToday()} />}
           {state.drafts.filter((item) => !draft || draftKey(item) !== draftKey(draft)).map((item) => (
-            <Action key={draftKey(item)} label={`Mở nháp · ${item.date}`} secondary disabled={writing || loading}
+            <Action key={draftKey(item)} label={`Mở nháp · ${formatVietnameseDateTime(item.date)}`} secondary disabled={writing || loading}
               onPress={() => feature.selectDraft(item)} />
           ))}
           {draft && <>
-            <Text accessibilityRole="header" style={styles.section}>{`Nháp trên máy · ${draft.date}`}</Text>
+            <Text accessibilityRole="header" style={styles.section}>{`Nháp trên máy · ${formatVietnameseDateTime(draft.date)}`}</Text>
             <Text>{`Hồ sơ #${draft.recordId} · Chu kỳ #${draft.cycleId}`}</Text>
             <Text>Số lượng sẩn phù (HSS)</Text>
             {hss.map((label, value) => <Action key={value} label={`${value} · ${label}`} secondary={draft.hss !== value}
@@ -97,19 +98,19 @@ export function DailyScoresScreen({ feature, Action, Feedback }: Props) {
             <Text>Mức độ ngứa (ISS)</Text>
             {iss.map((label, value) => <Action key={value} label={`${value} · ${label}`} secondary={draft.iss !== value}
               disabled={writing || loading || uncertain} onPress={() => void feature.answer('iss', value)} />)}
-            <Action label={`Gửi điểm ngày ${draft.date}`} disabled={blocked}
+            <Action label={`Gửi điểm ngày ${formatVietnameseDateTime(draft.date)}`} disabled={blocked}
               onPress={() => void feature.submit()} />
             <Action label="Bỏ nháp" secondary disabled={writing || loading || uncertain} onPress={() => void feature.discardDraft()} />
           </>}
           <Text accessibilityRole="header" style={styles.section}>Lịch sử UAS · Người bệnh tự khai</Text>
           {confirmed.history.length === 0 && <Feedback>Chưa có dữ liệu.</Feedback>}
           {confirmed.history.map((log) => <Text key={log.id}>
-            {`${log.date} · Chu kỳ #${log.cycleId} · ${log.total} điểm (HSS ${log.hss}, ISS ${log.iss})`}
+            {`${formatVietnameseDateTime(log.date)} · Chu kỳ #${log.cycleId} · ${log.total} điểm (HSS ${log.hss}, ISS ${log.iss})`}
           </Text>)}
           <Text accessibilityRole="header" style={styles.section}>Lịch sử AAS</Text>
           <Feedback>Bảng câu hỏi AAS đang chờ duyệt chuyên môn.</Feedback>
           {confirmed.aas.length === 0 && <Feedback>Chưa có dữ liệu.</Feedback>}
-          {confirmed.aas.map((row) => <Text key={row.id}>{`${row.date} · ${row.episode ? 'Có đợt' : 'Không có đợt'} · ${row.total} điểm ngày`}</Text>)}
+          {confirmed.aas.map((row) => <Text key={row.id}>{`${formatVietnameseDateTime(row.date)} · ${row.episode ? 'Có đợt' : 'Không có đợt'} · ${row.total} điểm ngày`}</Text>)}
         </>
       )}
     </View>

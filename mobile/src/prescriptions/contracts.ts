@@ -513,7 +513,7 @@ export function validatePrescriptionDraft(
 ): ValidationResult {
   const fieldErrors: Record<string, string> = {};
   if (draft.ngayKeDon.trim() !== '' && !isIsoDate(draft.ngayKeDon.trim())) {
-    fieldErrors.ngayKeDon = 'Ngày kê đơn phải theo định dạng YYYY-MM-DD.';
+    fieldErrors.ngayKeDon = 'Ngày kê đơn phải theo định dạng DD/MM/YYYY.';
   }
   if (!isPrescriptionStatus(draft.trangThaiDon)) {
     fieldErrors.trangThaiDon = 'Trạng thái đơn không hợp lệ.';
@@ -575,7 +575,7 @@ export function validateStopDraft(draft: StopDraft): ValidationResult {
     }
     const stopDate = row.ngungTuNgay.trim();
     if (stopDate !== '' && !isIsoDate(stopDate)) {
-      fieldErrors[`stop.${index}.ngungTuNgay`] = 'Ngày ngừng phải theo định dạng YYYY-MM-DD.';
+      fieldErrors[`stop.${index}.ngungTuNgay`] = 'Ngày ngừng phải theo định dạng DD/MM/YYYY.';
     }
     const daysRaw = row.thoiGianNgungNgay.trim();
     if (daysRaw !== '') {

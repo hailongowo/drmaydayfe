@@ -183,6 +183,13 @@ test('F05 validates required visible fields, shows exact message and fires 0 mut
   await auth.login({ phone: '0900000041', password: mockPassword });
   auth.open('patient-intake');
 
+  await feature.startNew('A');
+  assert.equal(feature.validateSection('A1'), false);
+  assert.deepEqual(feature.getSnapshot().missingRequiredIds, ['A1_KHOI_PHAT']);
+  feature.setText('A1_KHOI_PHAT', '2 ngày trước');
+  assert.equal(feature.validateSection('A1'), true);
+  assert.deepEqual(feature.getSnapshot().missingRequiredIds, []);
+
   await feature.startNew('B');
   feature.setText('B2_SO_TUAN', '8');
   feature.setRadio('B2_BIEU_HIEN', 'phu_mach', 2);

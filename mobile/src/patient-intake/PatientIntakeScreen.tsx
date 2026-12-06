@@ -1,8 +1,10 @@
+import { FocusedInput } from '../ui/FocusedInput';
+import { formatVietnameseDateTime } from '../ui/vietnameseDate';
 import { colors } from '../ui/theme';
 import { useRememberedState, useScreenPanel } from '../ui/screenNavigation';
 import { useRef, useSyncExternalStore } from 'react';
 import type { ComponentRef, ComponentType, ReactNode } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 import { canEditSection } from '../dynamic-forms/contracts';
 import type { IntakeProvenance, IntakeQuestion } from './contracts';
 import { intakeIssueMessage } from './state';
@@ -101,6 +103,15 @@ export function PatientIntakeScreen({
     }
   }
 
+  function next() {
+    if (!section || !editable || feature.validateSection(section.sectionId)) {
+      moveTo(index + 1);
+      return;
+    }
+    requestedField.current = feature.getSnapshot().missingRequiredIds[0];
+    scrollToMissing();
+  }
+
   const renderQuestion = (question: IntakeQuestion, sectionEditable: boolean) => {
     const entry = state.formAnswers[question.questionId];
     const missing = state.missingRequiredIds.includes(question.questionId);
@@ -122,9 +133,9 @@ export function PatientIntakeScreen({
       const simId = `qa-img-${question.questionId.toLowerCase()}`;
       const step3Id = state.step3AttachmentIds[0];
       return (
-        <View key={question.questionId} style={styles.questionBox}>
+        <View key={question.questionId} style={[styles.questionBox, missing && styles.invalidBox]}>
           {badge && <Text style={styles.badge}>{badge}</Text>}
-          <Text style={styles.questionLabel}>{question.questionText}</Text>
+          <Text style={styles.questionLabel}>{question.questionText}{question.isRequired ? ' *' : ''}</Text>
           {state.source === 'mock' && <Text style={styles.muted}>Ảnh minh họa.</Text>}
           {ids.length > 0 && <Text style={styles.body}>{`Đã đính kèm: ${ids.join(', ')}`}</Text>}
           <View style={styles.row}>
@@ -158,6 +169,7 @@ export function PatientIntakeScreen({
               />
             )}
           </View>
+          {missing && <Feedback error>Bắt buộc hoàn tất câu hỏi này.</Feedback>}
         </View>
       );
     }
@@ -175,16 +187,16 @@ export function PatientIntakeScreen({
           );
 
       return (
-        <View key={question.questionId} style={styles.questionBox}>
+        <View key={question.questionId} style={[styles.questionBox, missing && styles.invalidBox]}>
           {badge && <Text style={styles.badge}>{badge}</Text>}
-          <Text style={styles.questionLabel}>{question.questionText}</Text>
+          <Text style={styles.questionLabel}>{question.questionText}{question.isRequired ? ' *' : ''}</Text>
           {rows.map((row, rowIndex) => (
             <View key={`${question.questionId}-row-${rowIndex}`} style={styles.matrixRow}>
               <Text style={styles.matrixTitle}>{`Dòng ${rowIndex + 1}`}</Text>
               {columns.map((col) => (
                 <View key={col} style={styles.field}>
                   <Text style={styles.muted}>{col}</Text>
-                  <TextInput
+                  <FocusedInput
                     accessibilityLabel={`${question.questionText} - ${col} - dòng ${rowIndex + 1}`}
                     editable={!disabled}
                     value={row[col] ?? ''}
@@ -201,6 +213,7 @@ export function PatientIntakeScreen({
           {!disabled && !question.matrixRowLabels && (
             <Action label="+ Thêm dòng" secondary onPress={() => feature.addMatrixRow(question.questionId, columns)} />
           )}
+          {missing && <Feedback error>Bắt buộc hoàn tất câu hỏi này.</Feedback>}
         </View>
       );
     }
@@ -235,7 +248,7 @@ export function PatientIntakeScreen({
           />
         ))}
         {(question.typeQuestion === 'text' || question.typeQuestion === 'textarea' || question.typeQuestion === 'number') && (
-          <TextInput
+          <FocusedInput
             accessibilityLabel={question.questionText}
             editable={!disabled}
             multiline={question.typeQuestion === 'textarea'}
@@ -261,7 +274,7 @@ export function PatientIntakeScreen({
           </Feedback>
         )}
         {state.recordsFetchedAt && (
-          <Feedback>{`Cập nhật lúc ${new Date(state.recordsFetchedAt).toLocaleString('vi-VN')}`}</Feedback>
+          <Feedback>{`Cập nhật lúc ${formatVietnameseDateTime(state.recordsFetchedAt)}`}</Feedback>
         )}
         <Text style={styles.heading}>Mở hồ sơ mới theo nhánh</Text>
         <Action label="Nhánh A · Mày đay cấp (A.1–A.9 · <6 tuần)" onPress={() => void feature.startNew('A')} />
@@ -325,7 +338,7 @@ export function PatientIntakeScreen({
         <Text accessibilityRole="header" style={styles.title}>Đã gửi hồ sơ</Text>
         {state.notice && <Feedback>{state.notice}</Feedback>}
         {state.confirmedAnswers && (
-          <Feedback>{`Xác nhận lúc ${new Date(state.confirmedAnswers.fetchedAt).toLocaleString('vi-VN')}`}</Feedback>
+          <Feedback>{`Xác nhận lúc ${formatVietnameseDateTime(state.confirmedAnswers.fetchedAt)}`}</Feedback>
         )}
         {openHistory && <Action label="Xem lịch sử hồ sơ" onPress={openHistory} />}
         <Action label="Chọn hồ sơ khác" secondary onPress={() => { setSectionId(undefined); feature.backToSelect(); }} />
@@ -350,10 +363,10 @@ export function PatientIntakeScreen({
         </Feedback>
       )}
       {state.confirmedAnswers && (
-        <Feedback>{`Tải lúc ${new Date(state.confirmedAnswers.fetchedAt).toLocaleString('vi-VN')}`}</Feedback>
+        <Feedback>{`Tải lúc ${formatVietnameseDateTime(state.confirmedAnswers.fetchedAt)}`}</Feedback>
       )}
       {state.draft && (
-        <Feedback>{`Nháp trên máy · lưu lúc ${new Date(state.draft.savedAt).toLocaleString('vi-VN')}`}</Feedback>
+        <Feedback>{`Nháp trên máy · lưu lúc ${formatVietnameseDateTime(state.draft.savedAt)}`}</Feedback>
       )}
       {state.answersReading && <ActivityIndicator accessibilityLabel="Đang tải câu trả lời" color={colors.accent} />}
       {state.answersIssue && <Feedback error>{intakeIssueMessage(state.answersIssue)}</Feedback>}
@@ -383,9 +396,10 @@ export function PatientIntakeScreen({
       {state.unconfirmedSave ? (
         <Action label="Đối soát trạng thái" pending={state.busy} onPress={() => void feature.reconcileUnconfirmed()} />
       ) : index + 1 < visibleSections.length ? (
-        <Action label="Phần tiếp theo" disabled={state.busy} onPress={() => moveTo(index + 1)} />
+        <Action label="Phần tiếp theo" secondary={Boolean(section && feature.getMissingRequiredIds(section.sectionId).length)}
+          disabled={state.busy} onPress={next} />
       ) : editable ? (
-        <Action label="Xem lại trước khi gửi" disabled={state.busy} onPress={review} />
+        <Action label="Xem lại trước khi gửi" secondary={feature.getMissingRequiredIds().length > 0} disabled={state.busy} onPress={review} />
       ) : null}
       <Action label="Chọn hồ sơ khác" secondary disabled={Boolean(state.busy)} onPress={() => { setSectionId(undefined); feature.backToSelect(); }} />
     </View>

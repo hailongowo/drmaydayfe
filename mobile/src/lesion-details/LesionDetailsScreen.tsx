@@ -1,8 +1,10 @@
+import { FocusedInput } from '../ui/FocusedInput';
+import { formatVietnameseDateTime } from '../ui/vietnameseDate';
 import { colors } from '../ui/theme';
 import { useScreenPanel } from '../ui/screenNavigation';
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import type { ComponentType, ReactNode } from 'react';
-import { ActivityIndicator, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 import {
   canEditLesionDetails, canManageWhealCatalog, canViewLesionDetails, emptyRowInput,
   entryToRowInput, validationMessage,
@@ -47,7 +49,7 @@ function Field({
   return (
     <View style={styles.field}>
       <Text style={styles.label}>{label}</Text>
-      <TextInput
+      <FocusedInput
         accessibilityLabel={label}
         style={[styles.input, multiline && styles.multiline, error && styles.invalid]}
         value={value}
@@ -331,10 +333,10 @@ export function LesionDetailsScreen({
             )}
             {state.online && state.cached && state.list && <Feedback>Đang xem bản đã lưu.</Feedback>}
             {state.list && (
-              <Feedback>{`Tải lúc ${new Date(state.list.fetchedAt).toLocaleString('vi-VN')}`}</Feedback>
+              <Feedback>{`Tải lúc ${formatVietnameseDateTime(state.list.fetchedAt)}`}</Feedback>
             )}
             {state.catalog && (
-              <Feedback>{`Danh mục sẩn phù tải lúc ${new Date(state.catalog.fetchedAt).toLocaleString('vi-VN')}`}</Feedback>
+              <Feedback>{`Danh mục sẩn phù tải lúc ${formatVietnameseDateTime(state.catalog.fetchedAt)}`}</Feedback>
             )}
             {state.catalogUnsupported && (
               <Feedback>{issueMessages.unsupported}</Feedback>
@@ -445,7 +447,7 @@ export function LesionDetailsScreen({
                 {`Thêm nhiều dòng (${state.subtype})`}
               </Text>
               {state.draft && (
-                <Feedback>{`Nháp trên máy lưu lúc ${new Date(state.draft.savedAt).toLocaleTimeString('vi-VN')}`}</Feedback>
+                <Feedback>{`Nháp trên máy lưu lúc ${formatVietnameseDateTime(state.draft.savedAt)}`}</Feedback>
               )}
               {state.fieldErrors?.items && <Text style={styles.error}>{state.fieldErrors.items}</Text>}
               {bulkRows.map((row, index) => (

@@ -1,10 +1,11 @@
 package com.example.drmayday.repository;
 
 import com.example.drmayday.entity.Role;
-import jakarta.persistence.LockModeType;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
-import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 
 import java.util.Optional;
 
@@ -13,9 +14,11 @@ public interface RoleRepository extends JpaRepository<Role, Long> {
 
     boolean existsByName(String name);
 
-    boolean existsByNameIgnoreCase(String name);
-
-    @Lock(LockModeType.PESSIMISTIC_WRITE)
-    @Query("select r from Role r where r.roleId = :id")
-    Optional<Role> findForPermissionChange(Long id);
+    @Query("""
+            SELECT role FROM Role role
+            WHERE :keyword IS NULL
+               OR LOWER(role.name) LIKE LOWER(CONCAT('%', :keyword, '%'))
+               OR LOWER(role.displayName) LIKE LOWER(CONCAT('%', :keyword, '%'))
+            """)
+    Page<Role> searchRoles(@Param("keyword") String keyword, Pageable pageable);
 }

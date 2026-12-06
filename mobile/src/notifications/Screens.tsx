@@ -1,3 +1,4 @@
+import { formatVietnameseDate, formatVietnameseDateTime } from '../ui/vietnameseDate';
 import { colors } from '../ui/theme';
 import { useScreenPanel } from '../ui/screenNavigation';
 import type { ReactNode } from 'react';
@@ -43,7 +44,7 @@ export function InboxScreen(props: Props & {
   return <>
     <Text accessibilityRole="header" style={styles.heading}>Thông báo</Text>
     <Status {...props} />
-    {inbox && <Feedback>{`Tải lúc ${new Date(inbox.fetchedAt).toLocaleString('vi-VN')}`}</Feedback>}
+    {inbox && <Feedback>{`Tải lúc ${formatVietnameseDateTime(inbox.fetchedAt)}`}</Feedback>}
     {!opened && inbox?.done && inbox.rows.length === 0 && <Feedback>Chưa có dữ liệu.</Feedback>}
     {opened && <View style={styles.card}>
       <Text style={styles.title}>{opened.title}</Text>
@@ -72,7 +73,7 @@ export function InboxScreen(props: Props & {
     {!opened && inbox?.rows.map((row) => (
       <View style={styles.card} key={row.id}>
         <Text style={styles.title}>{row.title}</Text>
-        <Feedback>{row.is_read ? 'Đã đọc' : 'Chưa đọc'} · {new Date(row.created_at).toLocaleDateString('vi-VN')}</Feedback>
+        <Feedback>{row.is_read ? 'Đã đọc' : 'Chưa đọc'} · {formatVietnameseDate(row.created_at)}</Feedback>
         <Action label="Mở tin" disabled={disabled} onPress={() => void feature.openNotice(row.id)} />
         <Action label="Xóa tin" secondary disabled={!online || disabled || uncertain}
           onPress={() => void feature.delete(row.id)} />

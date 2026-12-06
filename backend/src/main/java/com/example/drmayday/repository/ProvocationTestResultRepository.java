@@ -6,5 +6,8 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import java.util.List;
 
 public interface ProvocationTestResultRepository extends JpaRepository<ProvocationTestResult, Long> {
-    List<ProvocationTestResult> findByProvocationTestSessionIdOrderByProvocationTestResultId(Long sessionId);
+
+    boolean existsByProvocationTestTypeId(Long provocationTestTypeId);
+
+    List<ProvocationTestResult> findByProvocationTestSessionIdOrderByProvocationTestResultIdAsc(Long provocationTestSessionId);
 }

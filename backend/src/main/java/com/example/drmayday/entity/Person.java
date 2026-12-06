@@ -25,10 +25,7 @@ public class Person {
     @Column(name = "ngay_sinh")
     private LocalDate birthDate;
 
-    @Column(name = "nam_sinh")
-    private Integer birthYear;
-
-    @Column(name = "gioi_tinh", length = 4)
+    @Column(name = "gioi_tinh", length = 3)
     private String gender;
 
     @Column(name = "so_dien_thoai", nullable = false, length = 10)

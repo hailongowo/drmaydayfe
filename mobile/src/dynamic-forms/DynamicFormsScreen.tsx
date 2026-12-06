@@ -1,15 +1,18 @@
+import { FocusedInput } from '../ui/FocusedInput';
+import { SectionTabs } from '../ui/Overlay';
+import { formatVietnameseDateTime } from '../ui/vietnameseDate';
 import { colors } from '../ui/theme';
 import { useRememberedState, useScreenPanel } from '../ui/screenNavigation';
 import { useState, useSyncExternalStore } from 'react';
 import type { ComponentRef, ComponentType, ReactNode } from 'react';
-import { ActivityIndicator, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 import {
-  canDesignTemplates, canEditSection, evaluateQuestionVisibility, filledByRoles, questionTypes,
+  canDesignTemplates, canEditSection, evaluateQuestionVisibility, filledByRoles, questionTypes, validateVisibleRequiredAnswers,
 } from './contracts';
 import type {
   DynamicFormIssue, FilledBy, FormQuestion, OptionWireBody, QuestionType,
 } from './contracts';
-import type { DynamicFormsFeature } from './state';
+import type { DynamicFormsFeature, DynamicFormsView } from './state';
 
 type ActionProps = { label: string; onPress: () => void; disabled?: boolean; pending?: boolean; secondary?: boolean };
 
@@ -46,7 +49,7 @@ function Field({
   return (
     <View style={styles.field}>
       <Text style={styles.label}>{label}</Text>
-      <TextInput
+      <FocusedInput
         accessibilityLabel={label}
         style={[styles.input, multiline && styles.multiline]}
         value={value}
@@ -223,14 +226,12 @@ export function DynamicFormsScreen({
         {openRecords && <Action label="Hồ sơ bệnh án" secondary onPress={openRecords} />}
       </View>
 
-      <View style={styles.row}>
-        <Action label="Chọn mẫu" secondary={state.view !== 'templates'} onPress={() => feature.setView('templates')} />
-        <Action label="Điền biểu mẫu" secondary={state.view !== 'form'} onPress={() => feature.setView('form')} />
-        <Action label="Lịch sử" secondary={state.view !== 'history'} onPress={() => feature.setView('history')} />
-        {isAdmin && (
-          <Action label="Thiết kế mẫu" secondary={state.view !== 'design'} onPress={() => feature.setView('design')} />
-        )}
-      </View>
+      <SectionTabs<DynamicFormsView> items={[
+        { id: 'templates', label: 'Chọn mẫu' },
+        { id: 'form', label: 'Điền biểu mẫu' },
+        { id: 'history', label: 'Lịch sử' },
+        ...(isAdmin ? [{ id: 'design' as const, label: 'Thiết kế mẫu' }] : []),
+      ]} selected={state.view} select={(view) => feature.setView(view)} />
 
       {state.view !== 'form' && state.notice && <Feedback>{state.notice}</Feedback>}
       {state.view !== 'form' && state.writeIssue && <Feedback error>{issueMessages[state.writeIssue]}</Feedback>}
@@ -253,7 +254,7 @@ export function DynamicFormsScreen({
             <Feedback>{state.templateList ? 'Đang xem bản đã lưu.' : 'Bạn đang ngoại tuyến.'}</Feedback>
           )}
           {state.templateList && (
-            <Feedback>{`Tải lúc ${new Date(state.templateList.fetchedAt).toLocaleString('vi-VN')}`}</Feedback>
+            <Feedback>{`Tải lúc ${formatVietnameseDateTime(state.templateList.fetchedAt)}`}</Feedback>
           )}
           {state.templateListReading && <ActivityIndicator accessibilityLabel="Đang tải danh sách mẫu" />}
           {state.templateListIssue && <Feedback error>{issueMessages[state.templateListIssue]}</Feedback>}
@@ -302,10 +303,10 @@ export function DynamicFormsScreen({
             <Feedback>{state.template ? 'Đang xem bản đã lưu.' : 'Bạn đang ngoại tuyến.'}</Feedback>
           )}
           {state.template && (
-            <Feedback>{`Tải mẫu lúc ${new Date(state.template.fetchedAt).toLocaleString('vi-VN')}`}</Feedback>
+            <Feedback>{`Tải mẫu lúc ${formatVietnameseDateTime(state.template.fetchedAt)}`}</Feedback>
           )}
           {state.draft && !state.migrationReport && (
-            <Feedback>{`Nháp trên máy (v${state.draft.templateVersion}) · lưu lúc ${new Date(state.draft.savedAt).toLocaleTimeString('vi-VN')}`}</Feedback>
+            <Feedback>{`Nháp trên máy (v${state.draft.templateVersion}) · lưu lúc ${formatVietnameseDateTime(state.draft.savedAt)}`}</Feedback>
           )}
           {(state.templateReading || state.answersReading) && (
             <ActivityIndicator accessibilityLabel="Đang tải biểu mẫu và câu trả lời" />
@@ -369,6 +370,9 @@ export function DynamicFormsScreen({
             <View style={styles.row}>
               <Action
                 label="Lưu câu trả lời"
+                secondary={Boolean(state.template && validateVisibleRequiredAnswers(
+                  state.template.sections, state.formAnswers, state.role, state.recordStatus,
+                ).length)}
                 pending={state.busy}
                 disabled={writeBlocked || !state.template || !state.recordId}
                 onPress={() => void feature.submitAnswers()}
@@ -393,7 +397,7 @@ export function DynamicFormsScreen({
           </Text>
           {state.answers && (
             <Text style={styles.meta}>
-              {`Phiên bản mẫu đã lưu: v${state.answers.templateVersion} · Tải lúc ${new Date(state.answers.fetchedAt).toLocaleString('vi-VN')}`}
+              {`Phiên bản mẫu đã lưu: v${state.answers.templateVersion} · Tải lúc ${formatVietnameseDateTime(state.answers.fetchedAt)}`}
             </Text>
           )}
           {state.historyTemplate && (
@@ -414,7 +418,7 @@ export function DynamicFormsScreen({
             <View key={item.id} style={styles.item}>
               <Text style={styles.itemTitle}>{item.questionId}</Text>
               <Text style={styles.meta}>
-                {`Người nhập: #${item.answeredBy} · Cập nhật: ${item.updatedAt}`}
+                {`Người nhập: #${item.answeredBy} · Cập nhật: ${formatVietnameseDateTime(item.updatedAt)}`}
               </Text>
               <Text style={styles.label}>
                 {item.answerText ??

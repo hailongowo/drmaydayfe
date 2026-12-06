@@ -1,8 +1,10 @@
+import { FocusedInput } from '../ui/FocusedInput';
+import { formatVietnameseDate, formatVietnameseDateTime } from '../ui/vietnameseDate';
 import { colors } from '../ui/theme';
 import { useRememberedState, useScreenPanel } from '../ui/screenNavigation';
 import { useEffect, useRef } from 'react';
 import type { ComponentRef, ComponentType, ReactNode } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 import type { Confirmed, Section } from './contracts';
 import { hisKeys, profileSection } from './contracts';
 import { fields } from './fields';
@@ -18,7 +20,7 @@ const hisLabels = {
   ma_benh_nhan: 'Mã bệnh nhân', ho_ten: 'Họ và tên', ngay_sinh: 'Ngày sinh',
   gioi_tinh: 'Giới', noi_lam_viec: 'Nơi làm việc',
 };
-const inputDateHint = 'YYYY-MM-DD';
+const inputDateHint = 'DD/MM/YYYY';
 
 export function ProfileScreen({ feature, state, accountId, role, source, openTopology, Action, Feedback }: {
   feature: ProfileFeature;
@@ -31,7 +33,7 @@ export function ProfileScreen({ feature, state, accountId, role, source, openTop
   Feedback: ComponentType<{ children: ReactNode; error?: boolean }>;
 }) {
   const [step, setStep] = useRememberedState<Step>('profile-step', 'profile');
-  const inputs = useRef<Record<string, ComponentRef<typeof TextInput> | null>>({});
+  const inputs = useRef<Record<string, ComponentRef<typeof FocusedInput> | null>>({});
   const extension = profileSection(role);
   const hisTitle = source === 'mock' ? 'HIS mô phỏng' : 'Hồ sơ HIS đã lưu';
   const sections = extension ? ['person', extension] as const : ['person'] as const;
@@ -82,7 +84,7 @@ export function ProfileScreen({ feature, state, accountId, role, source, openTop
         {record && (
           <>
             <Feedback>{(!state.online ? 'Đang xem bản đã lưu. ' : '') +
-              'Tải lúc ' + new Date(record.fetchedAt).toLocaleString('vi-VN')}</Feedback>
+              'Tải lúc ' + formatVietnameseDateTime(record.fetchedAt)}</Feedback>
             {section === 'person' && (
               <>
                 <Text style={styles.value}>{'Mã tài khoản ' + accountId}</Text>
@@ -93,7 +95,8 @@ export function ProfileScreen({ feature, state, accountId, role, source, openTop
               const saved = record.fields[field.key];
               if (field.key === 'year_of_birth' && (record.fields.date_of_birth || !saved)) return null;
               const display = field.key === 'gender' && saved === 'Khac' ? 'Khác'
-                : (saved && field.options?.[saved]) ?? (saved || 'Chưa nhập');
+                : (saved && field.options?.[saved]) ?? ((field.day ? formatVietnameseDate(saved)
+                  : field.key === 'updated_at' ? formatVietnameseDateTime(saved) : saved) || 'Chưa nhập');
               const value = state.draft?.edits[section]?.values[field.key] ?? saved ?? '';
               const editable = allowed.includes(field);
               const error = state.errors[field.key];
@@ -114,10 +117,11 @@ export function ProfileScreen({ feature, state, accountId, role, source, openTop
                     </View>
                   )}
                   {editable && !field.options && (
-                    <TextInput ref={(input) => { inputs.current[field.key] = input; }}
+                    <FocusedInput ref={(input) => { inputs.current[field.key] = input; }}
                       testID={`profile-${field.key}`}
                       accessibilityLabel={field.label} placeholder={field.day ? inputDateHint : undefined}
-                      accessibilityHint={field.day ? 'Nhập năm, tháng, ngày' : undefined}
+                      accessibilityHint={field.day ? 'Nhập ngày, tháng, năm' : undefined}
+                      calendarDate={field.day}
                       editable={!locked} keyboardType={field.phone ? 'phone-pad' : 'default'}
                       value={value} onChangeText={(text) => feature.setField(section, field.key, text)}
                       style={[styles.input, error && styles.invalid]} />
@@ -190,7 +194,9 @@ export function ProfileScreen({ feature, state, accountId, role, source, openTop
             <View style={styles.card}>
               <Text accessibilityRole="header" style={styles.heading}>{hisTitle}</Text>
               {hisKeys.map((key) => (
-                <Text key={key} style={styles.value}>{hisLabels[key] + ' · ' + (state.his?.[key] ?? 'Chưa nhập')}</Text>
+                <Text key={key} style={styles.value}>
+                  {hisLabels[key] + ' · ' + ((key === 'ngay_sinh' ? formatVietnameseDate(state.his?.[key]) : state.his?.[key]) || 'Chưa nhập')}
+                </Text>
               ))}
             </View>
           )}

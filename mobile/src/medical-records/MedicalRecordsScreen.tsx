@@ -1,8 +1,11 @@
+import { Overlay } from '../ui/Overlay';
+import { FocusedInput } from '../ui/FocusedInput';
+import { formatVietnameseDateTime } from '../ui/vietnameseDate';
 import { colors } from '../ui/theme';
 import { useRememberedState, useScreenPanel } from '../ui/screenNavigation';
 import { useState, useSyncExternalStore } from 'react';
 import type { ComponentType, ReactNode } from 'react';
-import { ActivityIndicator, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 import {
   canAcceptRecord, canClassifyRecord, canCompleteRecord, canCreateOrEditRecord, canDeleteRecord,
   canListRecords, familyHistoryLabels, familyHistoryValues, recordStatuses, recordTypes, treatmentOutcomes,
@@ -69,7 +72,7 @@ function Field({
   return (
     <View style={styles.field}>
       <Text style={styles.label}>{label}</Text>
-      <TextInput
+      <FocusedInput
         accessibilityLabel={label}
         style={[styles.input, multiline && styles.multiline]}
         value={value}
@@ -118,7 +121,7 @@ export function MedicalRecordsScreen({
   Feedback: ComponentType<{ children: ReactNode; error?: boolean }>;
 }) {
   const state = useSyncExternalStore(feature.subscribe, feature.getSnapshot);
-  const [filterPatient, setFilterPatient] = useState(state.query.patientId ?? '');
+  const [filters, setFilters] = useState<typeof state.query>();
   const [creating, setCreating] = useState(false);
   const [createForm, setCreateForm] = useState<CreateRecordInput>(() => emptyCreateForm(state.query.patientId ?? ''));
   const [editing, setEditing] = useState(false);
@@ -204,43 +207,48 @@ export function MedicalRecordsScreen({
                   <Action label="Xem lịch sử phiên khám" secondary
                     onPress={() => void feature.loadHistory(state.query.patientId!)} />
                 )}
-                <Action label="Xóa lọc bệnh nhân" secondary onPress={() => {
-                  feature.clearPatientHandoff();
-                  setFilterPatient('');
-                  applyFilter({ patientId: undefined });
-                }} />
               </View>
             </View>
           )}
 
-          <View style={styles.card}>
-            <Field label="Mã bệnh nhân" mode="numeric" value={filterPatient} onChange={(value) => {
-              setFilterPatient(value);
-              applyFilter({ patientId: value.trim() || undefined });
+          <View style={styles.row}>
+            <Action label="Bộ lọc" secondary onPress={() => setFilters(state.query)} />
+            <Action label="Xóa bộ lọc" secondary onPress={() => {
+              feature.clearPatientHandoff();
+              applyFilter({ patientId: undefined, loaiBenhAn: undefined, trangThai: undefined });
             }} />
+          </View>
+          {filters && <Overlay title="Bộ lọc bệnh án" close={() => setFilters(undefined)}>
+            <Field label="Mã bệnh nhân" mode="numeric" value={filters.patientId ?? ''}
+              onChange={(patientId) => setFilters({ ...filters, patientId: patientId.trim() || undefined })} />
             <Text style={styles.label}>Loại bệnh án</Text>
             <View style={styles.row}>
-              <Action label="Tất cả" secondary={state.query.loaiBenhAn !== undefined}
-                onPress={() => applyFilter({ loaiBenhAn: undefined })} />
+              <Action label="Tất cả" secondary={filters.loaiBenhAn !== undefined}
+                onPress={() => setFilters({ ...filters, loaiBenhAn: undefined })} />
               {recordTypes.map((type) => (
-                <Action key={type} label={type} secondary={state.query.loaiBenhAn !== type}
-                  onPress={() => applyFilter({ loaiBenhAn: type })} />
+                <Action key={type} label={type} secondary={filters.loaiBenhAn !== type}
+                  onPress={() => setFilters({ ...filters, loaiBenhAn: type })} />
               ))}
             </View>
             <Text style={styles.label}>Trạng thái</Text>
             <View style={styles.row}>
-              <Action label="Tất cả" secondary={state.query.trangThai !== undefined}
-                onPress={() => applyFilter({ trangThai: undefined })} />
+              <Action label="Tất cả" secondary={filters.trangThai !== undefined}
+                onPress={() => setFilters({ ...filters, trangThai: undefined })} />
               {recordStatuses.map((status) => (
-                <Action key={status} label={statusLabels[status]} secondary={state.query.trangThai !== status}
-                  onPress={() => applyFilter({ trangThai: status })} />
+                <Action key={status} label={statusLabels[status]} secondary={filters.trangThai !== status}
+                  onPress={() => setFilters({ ...filters, trangThai: status })} />
               ))}
             </View>
-          </View>
+            <Action label="Áp dụng" onPress={() => {
+              if (filters.patientId !== state.query.patientId) feature.clearPatientHandoff();
+              applyFilter({ ...filters, page: 1 });
+              setFilters(undefined);
+            }} />
+          </Overlay>}
 
           {!state.online && <Feedback>{state.page ? 'Đang xem bản đã lưu.' : 'Bạn đang ngoại tuyến.'}</Feedback>}
           {state.online && state.cached && state.page && <Feedback>Đang xem bản đã lưu.</Feedback>}
-          {state.page && <Feedback>{`Tải lúc ${new Date(state.page.fetchedAt).toLocaleString('vi-VN')}`}</Feedback>}
+          {state.page && <Feedback>{`Tải lúc ${formatVietnameseDateTime(state.page.fetchedAt)}`}</Feedback>}
           {state.reading && <ActivityIndicator accessibilityLabel="Đang tải danh sách hồ sơ" />}
           {state.issue && <Feedback error>{issueMessages[state.issue]}</Feedback>}
           {state.online && state.issue && state.issue !== 'validation' && (
@@ -351,7 +359,7 @@ export function MedicalRecordsScreen({
             {`Chi tiết hồ sơ #${state.detailRecordId ?? ''}`}
           </Text>
           {!state.online && <Feedback>{state.detail ? 'Đang xem bản đã lưu.' : 'Bạn đang ngoại tuyến.'}</Feedback>}
-          {state.detail && <Feedback>{`Tải lúc ${new Date(state.detail.fetchedAt).toLocaleString('vi-VN')}`}</Feedback>}
+          {state.detail && <Feedback>{`Tải lúc ${formatVietnameseDateTime(state.detail.fetchedAt)}`}</Feedback>}
           {state.detailReading && <ActivityIndicator accessibilityLabel="Đang tải chi tiết hồ sơ" />}
           {state.detailIssue && <Feedback error>{issueMessages[state.detailIssue]}</Feedback>}
           {state.online && state.detailIssue && state.detailRecordId && (
@@ -552,7 +560,7 @@ export function MedicalRecordsScreen({
             {`Lịch sử phiên khám${state.historyPatientId ? ` · Người bệnh #${state.historyPatientId}` : ''}`}
           </Text>
           {!state.online && <Feedback>{state.history ? 'Đang xem bản đã lưu.' : 'Bạn đang ngoại tuyến.'}</Feedback>}
-          {state.history && <Feedback>{`Tải lúc ${new Date(state.history.fetchedAt).toLocaleString('vi-VN')}`}</Feedback>}
+          {state.history && <Feedback>{`Tải lúc ${formatVietnameseDateTime(state.history.fetchedAt)}`}</Feedback>}
           {state.historyReading && <ActivityIndicator accessibilityLabel="Đang tải lịch sử phiên khám" />}
           {state.historyIssue && <Feedback error>{issueMessages[state.historyIssue]}</Feedback>}
           {state.online && state.historyIssue && state.historyPatientId && (
@@ -571,7 +579,7 @@ export function MedicalRecordsScreen({
                 {`Phiên #${item.examId} · Lần ${item.lanKhamThu} (${item.loaiPhienKham ? (examTypeLabels.get(item.loaiPhienKham) ?? item.loaiPhienKham) : item.loaiBenhAn})`}
               </Text>
               <Text style={styles.label}>
-                {`Hồ sơ #${item.recordId} · Ngày khám: ${item.ngayKham ?? '—'}${item.ngayHenTaiKham ? ` · Hẹn: ${item.ngayHenTaiKham}` : ''}`}
+                {`Hồ sơ #${item.recordId} · Ngày khám: ${formatVietnameseDateTime(item.ngayKham) || '—'}${item.ngayHenTaiKham ? ` · Hẹn: ${formatVietnameseDateTime(item.ngayHenTaiKham)}` : ''}`}
               </Text>
               <View style={styles.row}>
                 <Action label="Chọn phiên" secondary={state.selectedExam?.examId !== item.examId}
@@ -612,7 +620,7 @@ export function MedicalRecordsScreen({
                 {`Hồ sơ #${state.selectedExam.recordId} · ${typeLabels[state.selectedExam.loaiBenhAn]} · Lần ${state.selectedExam.lanKhamThu}`}
               </Text>
               <Text style={styles.label}>
-                {`Ngày khám: ${state.selectedExam.ngayKham ?? '—'} · Bác sĩ: ${state.selectedExam.maBacSi ?? '—'}`}
+                {`Ngày khám: ${formatVietnameseDateTime(state.selectedExam.ngayKham) || '—'} · Bác sĩ: ${state.selectedExam.maBacSi ?? '—'}`}
               </Text>
             </View>
           )}

@@ -12,8 +12,6 @@ SET LOCAL search_path = public;
 -- DDL tạo mới. Thứ tự chạy xem README.md; chạy 93 sau tất cả module.
 
 
-CREATE EXTENSION IF NOT EXISTS unaccent;
-
 CREATE TABLE public.chinhanh (
     ma_chi_nhanh  BIGINT GENERATED ALWAYS AS IDENTITY,
     ten_chi_nhanh VARCHAR(150) NOT NULL,
@@ -27,26 +25,12 @@ CREATE TABLE public.chinhanh (
     CONSTRAINT ck_chi_nhanh_sdt CHECK (btrim(so_dien_thoai) <> '')
 );
 
-CREATE TABLE public.khoa (
-    ma_khoa BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-    ma_chi_nhanh BIGINT NOT NULL REFERENCES public.chinhanh (ma_chi_nhanh) ON DELETE RESTRICT,
-    ten_khoa VARCHAR(150) NOT NULL CHECK (btrim(ten_khoa) <> ''),
-    mo_ta TEXT NOT NULL DEFAULT '',
-    CONSTRAINT uq_khoa_chi_nhanh_ten UNIQUE (ma_chi_nhanh, ten_khoa),
-    CONSTRAINT uq_khoa_chi_nhanh_ma UNIQUE (ma_chi_nhanh, ma_khoa)
-);
-
 CREATE TABLE public.phongkham (
     ma_phong_kham BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     ma_chi_nhanh BIGINT NOT NULL REFERENCES public.chinhanh (ma_chi_nhanh) ON DELETE RESTRICT,
     ten_phong_kham VARCHAR(150) NOT NULL CHECK (btrim(ten_phong_kham) <> ''),
-    ma_khoa BIGINT,
-    UNIQUE (ma_chi_nhanh, ten_phong_kham),
-    CONSTRAINT fk_phongkham_khoa FOREIGN KEY (ma_chi_nhanh, ma_khoa)
-        REFERENCES public.khoa (ma_chi_nhanh, ma_khoa) ON DELETE SET NULL (ma_khoa)
+    UNIQUE (ma_chi_nhanh, ten_phong_kham)
 );
-
-CREATE INDEX idx_phongkham_khoa ON public.phongkham (ma_khoa) WHERE ma_khoa IS NOT NULL;
 
 CREATE TABLE public.dacdiemsanphu (
     ma_dac_diem_san_phu BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
@@ -64,8 +48,7 @@ CREATE TABLE public.nguoi (
     ma_nguoi                  BIGINT GENERATED ALWAYS AS IDENTITY,
     ho_ten                    VARCHAR(150) NOT NULL,
     ngay_sinh                 DATE,
-    nam_sinh                  INTEGER,
-    gioi_tinh                 VARCHAR(4),
+    gioi_tinh                 VARCHAR(3),
     so_dien_thoai             VARCHAR(10) NOT NULL,
     dia_chi_tinh_tp           VARCHAR(100),
     dia_chi_xa_phuong         VARCHAR(100),
@@ -76,8 +59,7 @@ CREATE TABLE public.nguoi (
     CONSTRAINT pk_nguoi PRIMARY KEY (ma_nguoi),
     CONSTRAINT ck_nguoi_ho_ten CHECK (btrim(ho_ten) <> ''),
     CONSTRAINT ck_nguoi_ngay_sinh CHECK (ngay_sinh <= CURRENT_DATE),
-    CONSTRAINT ck_nguoi_nam_sinh CHECK (nam_sinh BETWEEN 1 AND EXTRACT(YEAR FROM CURRENT_DATE)),
-    CONSTRAINT ck_nguoi_gioi_tinh CHECK (gioi_tinh IN ('Nam', 'Nu', 'Khac')),
+    CONSTRAINT ck_nguoi_gioi_tinh CHECK (gioi_tinh IN ('Nam', 'Nu')),
     CONSTRAINT ck_nguoi_sdt CHECK (so_dien_thoai ~ '^[0-9]{10}$'),
     CONSTRAINT ck_nguoi_thoi_gian CHECK (thoi_diem_cap_nhat >= thoi_diem_tao)
 );
@@ -117,7 +99,6 @@ CREATE TABLE public.benhnhan (
     ma_his                    VARCHAR(50),
     nghe_nghiep               VARCHAR(40),
     dan_toc                   VARCHAR(50),
-    noi_lam_viec              TEXT,
     bhyt_so_the               VARCHAR(30),
     bhyt_gia_tri_den          DATE,
     nguoi_nha_ho_ten_dia_chi  TEXT,
@@ -187,7 +168,8 @@ CREATE TABLE public.sanglocbaodongdo (
         thoi_diem_hoan_tat >= thoi_diem_bat_dau
     ),
     CONSTRAINT ck_sanglocbaodongdo_xac_nhan CHECK (
-        co_nguy_co_phan_ve OR xac_nhan_muon_goi_cap_cuu IS NULL
+        (co_nguy_co_phan_ve AND xac_nhan_muon_goi_cap_cuu IS NOT NULL)
+        OR (NOT co_nguy_co_phan_ve AND xac_nhan_muon_goi_cap_cuu IS NULL)
     ),
     CONSTRAINT ck_sanglocbaodongdo_goi_cap_cuu CHECK (
         (
@@ -282,10 +264,6 @@ CREATE TABLE public.hosobenhan (
     ket_qua_dieu_tri_bao_hiem       TEXT,
     thoi_gian_khoi_phat_tuan        NUMERIC(12,2),
     trang_thai                       TEXT NOT NULL DEFAULT 'draft',
-    ma_tai_khoan_bac_si             BIGINT REFERENCES public.taikhoan (ma_tai_khoan) ON DELETE SET NULL,
-    thoi_diem_tao                   TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP,
-    thoi_diem_chot                  TIMESTAMPTZ,
-    loi_dan_bac_si                  TEXT,
     tien_su_gia_dinh                TEXT,
     tien_su_gia_dinh_ghi_ro         TEXT,
     da_dieu_tri_truoc_kham          BOOLEAN,
@@ -665,8 +643,6 @@ CREATE TABLE public.benhsucacdotbenhtruoc (
     so_lan_nhap_vien          INTEGER,
     thoi_gian_tu_dot_gan_nhat NUMERIC,
     dien_bien_cac_dot_truoc   TEXT,
-    bieu_hien_dot_truoc       TEXT,
-    dieu_tri_truoc_do         JSONB,
 
     CONSTRAINT pk_benhsucacdotbenhtruoc PRIMARY KEY (ma_tien_su),
     CONSTRAINT uq_benhsucacdotbenhtruoc_hoso UNIQUE (ma_ho_so),
@@ -1172,7 +1148,7 @@ CREATE TABLE public.nhatkyuashangngay (
     thoi_diem_cap_nhat         TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
 
     CONSTRAINT pk_nhatkyuashangngay PRIMARY KEY (ma_nhat_ky_uas),
-    CONSTRAINT uq_nhatkyuas_chuky_ngay UNIQUE (ma_chu_ky, ngay_cham_diem),
+    CONSTRAINT uq_nhatkyuas_benhnhan_ngay UNIQUE (ma_benh_nhan, ngay_cham_diem),
     CONSTRAINT fk_nhatkyuas_chuky FOREIGN KEY (ma_chu_ky)
         REFERENCES public.chukytheodoiuas7 (ma_chu_ky) ON DELETE RESTRICT,
     CONSTRAINT fk_nhatkyuas_benhanman FOREIGN KEY (ma_ho_so_man)
@@ -1827,296 +1803,5 @@ COMMENT ON COLUMN public.danhgiamucdohoatdongbenh.ma_nguoi_danh_gia IS 'Người
 COMMENT ON VIEW public.v_chukytheodoiuas7 IS 'Đọc chu kỳ kèm số ngày HOP_LE tính trực tiếp từ nhật ký. Không ghi so_ngay_hop_le vào bảng chu kỳ.';
 
 COMMENT ON COLUMN public.chitietketquanghiemphap.la_can_nguyen_khac IS 'Phải khớp danh mục loại nghiệm pháp; TRUE bắt buộc can_nguyen_khac_ten.';
-
--- F24: account administration, role hierarchy and staff placement.
-ALTER TABLE public.vaitro ADD COLUMN IF NOT EXISTS ma_vai_tro_cha BIGINT;
-ALTER TABLE public.nhanvien ADD COLUMN IF NOT EXISTS ma_khoa BIGINT;
-ALTER TABLE public.nhanvien ADD COLUMN IF NOT EXISTS ma_phong_kham BIGINT;
-
-DO $$
-BEGIN
-    IF NOT EXISTS (SELECT FROM pg_constraint WHERE conrelid = 'public.vaitro'::regclass
-                   AND conname = 'fk_vai_tro_cha') THEN
-        ALTER TABLE public.vaitro ADD CONSTRAINT fk_vai_tro_cha
-            FOREIGN KEY (ma_vai_tro_cha) REFERENCES public.vaitro (ma_vai_tro) ON DELETE RESTRICT;
-    END IF;
-    IF NOT EXISTS (SELECT FROM pg_constraint WHERE conrelid = 'public.phongkham'::regclass
-                   AND conname = 'uq_phongkham_vi_tri') THEN
-        ALTER TABLE public.phongkham ADD CONSTRAINT uq_phongkham_vi_tri
-            UNIQUE (ma_chi_nhanh, ma_khoa, ma_phong_kham);
-    END IF;
-    IF NOT EXISTS (SELECT FROM pg_constraint WHERE conrelid = 'public.nhanvien'::regclass
-                   AND conname = 'fk_nhan_vien_phong') THEN
-        ALTER TABLE public.nhanvien
-            ADD CONSTRAINT ck_nhan_vien_vi_tri CHECK ((ma_khoa IS NULL) = (ma_phong_kham IS NULL)),
-            ADD CONSTRAINT fk_nhan_vien_phong FOREIGN KEY (ma_chi_nhanh, ma_khoa, ma_phong_kham)
-                REFERENCES public.phongkham (ma_chi_nhanh, ma_khoa, ma_phong_kham)
-                ON DELETE SET NULL (ma_khoa, ma_phong_kham);
-    END IF;
-END $$;
-
-CREATE INDEX IF NOT EXISTS idx_nhan_vien_phong ON public.nhanvien (ma_phong_kham)
-    WHERE ma_phong_kham IS NOT NULL;
-
--- A legacy branch-only update clears the previous room and department.
-CREATE OR REPLACE FUNCTION public.clear_staff_room_on_branch_change() RETURNS trigger
-LANGUAGE plpgsql AS $$
-BEGIN
-    IF NEW.ma_chi_nhanh <> OLD.ma_chi_nhanh AND
-       (NEW.ma_khoa, NEW.ma_phong_kham) IS NOT DISTINCT FROM (OLD.ma_khoa, OLD.ma_phong_kham) THEN
-        NEW.ma_khoa := NULL;
-        NEW.ma_phong_kham := NULL;
-    END IF;
-    RETURN NEW;
-END $$;
-
-CREATE OR REPLACE TRIGGER trg_clear_staff_room_on_branch_change
-    BEFORE UPDATE OF ma_chi_nhanh ON public.nhanvien
-    FOR EACH ROW EXECUTE FUNCTION public.clear_staff_room_on_branch_change();
-
--- A room move clears the staff placement while retaining the employee's branch.
-CREATE OR REPLACE FUNCTION public.clear_staff_assignment_on_room_move() RETURNS trigger
-LANGUAGE plpgsql AS $$
-BEGIN
-    IF (NEW.ma_chi_nhanh, NEW.ma_khoa) IS DISTINCT FROM (OLD.ma_chi_nhanh, OLD.ma_khoa) THEN
-        UPDATE public.nhanvien SET ma_khoa = NULL, ma_phong_kham = NULL
-            WHERE ma_phong_kham = OLD.ma_phong_kham;
-    END IF;
-    RETURN NEW;
-END $$;
-
-CREATE OR REPLACE TRIGGER trg_clear_staff_assignment_on_room_move
-    BEFORE UPDATE OF ma_chi_nhanh, ma_khoa ON public.phongkham
-    FOR EACH ROW EXECUTE FUNCTION public.clear_staff_assignment_on_room_move();
-
--- Device-binding storage referenced by the admin design. Account deletion closes all bindings.
-CREATE TABLE IF NOT EXISTS public.user_fcm_tokens (
-    fcm_token TEXT PRIMARY KEY CHECK (btrim(fcm_token) <> ''),
-    user_id BIGINT NOT NULL REFERENCES public.taikhoan (ma_tai_khoan) ON DELETE CASCADE
-);
-CREATE INDEX IF NOT EXISTS idx_user_fcm_tokens_user_id ON public.user_fcm_tokens (user_id);
-
-WITH new_permission AS (
-    INSERT INTO public.quyenhan (ten_quyen_han, nhom_quyen, mo_ta)
-    VALUES ('view_medical_records', 'CLINICAL', 'Xem hồ sơ bệnh án')
-    ON CONFLICT (ten_quyen_han) DO NOTHING
-    RETURNING ma_quyen_han
-)
-INSERT INTO public.vaitroquyenhan (ma_vai_tro, ma_quyen_han)
-SELECT role.ma_vai_tro, new_permission.ma_quyen_han
-FROM public.vaitro role CROSS JOIN new_permission
-WHERE role.ten_vai_tro IN ('admin', 'bac_si', 'benh_nhan')
-ON CONFLICT (ma_vai_tro, ma_quyen_han) DO NOTHING;
-
-
-CREATE SEQUENCE IF NOT EXISTS public.dynamic_form_item_id;
-CREATE TABLE IF NOT EXISTS public.dynamic_form_template (
-    code TEXT PRIMARY KEY,
-    definition JSONB NOT NULL
-);
-CREATE TABLE IF NOT EXISTS public.dynamic_form_record (
-    record_id BIGINT PRIMARY KEY REFERENCES public.hosobenhan(ma_ho_so) ON DELETE RESTRICT,
-    template_code TEXT NOT NULL REFERENCES public.dynamic_form_template(code) ON DELETE RESTRICT,
-    snapshot JSONB NOT NULL
-);
-CREATE TABLE IF NOT EXISTS public.dynamic_form_answer (
-    id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-    record_id BIGINT NOT NULL REFERENCES public.dynamic_form_record(record_id) ON DELETE RESTRICT,
-    question_id TEXT NOT NULL,
-    answered_by BIGINT NOT NULL,
-    value JSONB NOT NULL,
-    created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    UNIQUE (record_id, question_id)
-);
-INSERT INTO public.dynamic_form_template (code, definition)
-SELECT v.code, jsonb_build_object(
-    'id',v.code,'code_template',v.code,'name',v.name,'description','','version','1','is_active','1',
-    'created_at',CURRENT_TIMESTAMP,'updated_at',CURRENT_TIMESTAMP,'sections',
-    jsonb_build_array(jsonb_build_object(
-        'section_id',v.code || '_MAIN','template_id',v.code,'title','Triệu chứng','order','1',
-        'is_required','0','filled_by','patdoc','questions',jsonb_build_array(jsonb_build_object(
-            'id',v.code || '_SYMPTOMS','section_id',v.code || '_MAIN','question_id','Q_MO_TA_TRIEU_CHUNG',
-            'question_text','Mô tả biểu hiện trong quá trình bệnh','type_question','textarea','order','1',
-            'is_required','0','parent_question_id',NULL,'show_if_answer',NULL,'allow_image','0',
-            'options',jsonb_build_array()
-        ))
-    ))
-) FROM (VALUES ('TMPL_URT_ACUTE','Phiếu mày đay cấp'),('TMPL_URT_CHRONIC','Phiếu mày đay mạn')) AS v(code,name)
-ON CONFLICT (code) DO NOTHING;
-
-CREATE TABLE IF NOT EXISTS public.attachment_content (
-    attachment_id BIGINT PRIMARY KEY REFERENCES public.tepdinhkem(ma_tep_dinh_kem) ON DELETE CASCADE,
-    content BYTEA NOT NULL CHECK (octet_length(content) BETWEEN 1 AND 10485760)
-);
-CREATE TABLE IF NOT EXISTS public.answer_image_link (
-    id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-    answer_id BIGINT NOT NULL REFERENCES public.dynamic_form_answer(id) ON DELETE RESTRICT,
-    attachment_id BIGINT NOT NULL REFERENCES public.tepdinhkem(ma_tep_dinh_kem) ON DELETE RESTRICT,
-    option_value TEXT NOT NULL,
-    UNIQUE (answer_id, attachment_id, option_value)
-);
--- Intake questionnaire version 1.0 from the shipped A/B forms.
-INSERT INTO public.dynamic_form_template (code, definition)
-SELECT t->>'code_template', t || jsonb_build_object('created_at',CURRENT_TIMESTAMP,'updated_at',CURRENT_TIMESTAMP)
-FROM jsonb_array_elements($intake$
-[{"id":"INTAKE_A","code_template":"INTAKE_A","name":"Hồ sơ tự khai mày đay cấp","description":"","version":"1.0","is_active":"1","sections":[{"section_id":"INTAKE_A_A1","template_id":"INTAKE_A","title":"A.1 · Thông điệp & Khởi phát đợt cấp","order":"1","is_required":"1","filled_by":"patient","questions":[{"id":"INTAKE_A_A1_SYS_HOME_CARE","section_id":"INTAKE_A_A1","question_id":"A1_SYS_HOME_CARE","question_text":"Khuyến nghị theo dõi tại nhà (MOI · chờ duyệt chuyên môn)","type_question":"text","order":"1","is_required":"0","parent_question_id":null,"show_if_answer":null,"allow_image":"0","intake_control":"system_output","options":[]},{"id":"INTAKE_A_A1_KHOI_PHAT","section_id":"INTAKE_A_A1","question_id":"A1_KHOI_PHAT","question_text":"Triệu chứng mày đay của bạn trong đợt này xuất hiện từ khi nào? (ví dụ: 2 ngày trước, 1 tuần trước...)","type_question":"text","order":"2","is_required":"1","parent_question_id":null,"show_if_answer":null,"allow_image":"0","options":[]}]},{"section_id":"INTAKE_A_A2","template_id":"INTAKE_A","title":"A.2 · Biểu hiện da & ảnh tổn thương","order":"2","is_required":"1","filled_by":"patient","questions":[{"id":"INTAKE_A_A2_DA_TRIEU_CHUNG","section_id":"INTAKE_A_A2","question_id":"A2_DA_TRIEU_CHUNG","question_text":"Trong đợt này, bạn đang có biểu hiện nào ở da? (Có thể chọn nhiều)","type_question":"checkbox","order":"1","is_required":"1","parent_question_id":null,"show_if_answer":null,"allow_image":"0","options":[{"id":"1","option_text":"Phù mạch (sưng nề)","option_value":"phu_mach","order":"1","trigger_image_upload":"0"},{"id":"2","option_text":"Sẩn phù lan rộng","option_value":"san_phu_lan_rong","order":"2","trigger_image_upload":"0"},{"id":"3","option_text":"Đỏ bừng da","option_value":"do_bung_da","order":"3","trigger_image_upload":"0"},{"id":"4","option_text":"Không có","option_value":"khong_co","order":"4","trigger_image_upload":"0"}]},{"id":"INTAKE_A_A2_DA_TIEN_SU","section_id":"INTAKE_A_A2","question_id":"A2_DA_TIEN_SU","question_text":"Bạn có tiền sử/bệnh nền nào sau đây liên quan đến da không?","type_question":"checkbox","order":"2","is_required":"0","parent_question_id":null,"show_if_answer":null,"allow_image":"0","options":[{"id":"1","option_text":"Mày đay mạn tính trước đây","option_value":"may_day_man_truoc","order":"1","trigger_image_upload":"0"},{"id":"2","option_text":"Phù mạch tái diễn","option_value":"phu_mach_tai_dien","order":"2","trigger_image_upload":"0"},{"id":"3","option_text":"Rối loạn tế bào mast","option_value":"roi_loan_mast","order":"3","trigger_image_upload":"0"},{"id":"4","option_text":"Viêm da cơ địa","option_value":"viem_da_co_dia","order":"4","trigger_image_upload":"0"},{"id":"5","option_text":"Không có","option_value":"khong_co","order":"5","trigger_image_upload":"0"}]},{"id":"INTAKE_A_A2_DA_SO_VOI_THUONG_NGAY","section_id":"INTAKE_A_A2","question_id":"A2_DA_SO_VOI_THUONG_NGAY","question_text":"So với tình trạng thường ngày của bạn, biểu hiện da hiện tại là?","type_question":"radio","order":"3","is_required":"1","parent_question_id":null,"show_if_answer":null,"allow_image":"0","options":[{"id":"1","option_text":"Mới xuất hiện","option_value":"moi_xuat_hien","order":"1","trigger_image_upload":"0"},{"id":"2","option_text":"Tăng nặng","option_value":"tang_nang","order":"2","trigger_image_upload":"0"},{"id":"3","option_text":"Không thay đổi","option_value":"khong_thay_doi","order":"3","trigger_image_upload":"0"}]},{"id":"INTAKE_A_A2_DA_ANH","section_id":"INTAKE_A_A2","question_id":"A2_DA_ANH","question_text":"Chụp/tải thêm ảnh cận cảnh tổn thương da hiện tại của bạn (mô phỏng · chờ tích hợp F19)","type_question":"text","order":"4","is_required":"0","parent_question_id":null,"show_if_answer":null,"allow_image":"1","intake_control":"photo_upload","options":[]}]},{"section_id":"INTAKE_A_A3","template_id":"INTAKE_A","title":"A.3 · Hô hấp","order":"3","is_required":"0","filled_by":"patient","questions":[{"id":"INTAKE_A_A3_HO_HAP_TRIEU_CHUNG","section_id":"INTAKE_A_A3","question_id":"A3_HO_HAP_TRIEU_CHUNG","question_text":"Bạn có triệu chứng hô hấp nào sau đây không?","type_question":"checkbox","order":"1","is_required":"0","parent_question_id":null,"show_if_answer":null,"allow_image":"0","options":[{"id":"1","option_text":"Tiếng rít thanh quản","option_value":"tieng_rit","order":"1","trigger_image_upload":"0"},{"id":"2","option_text":"Khó thở","option_value":"kho_tho","order":"2","trigger_image_upload":"0"},{"id":"3","option_text":"Thở khò khè","option_value":"kho_khe","order":"3","trigger_image_upload":"0"},{"id":"4","option_text":"Nghẹn họng","option_value":"nghen_hong","order":"4","trigger_image_upload":"0"},{"id":"5","option_text":"Không có","option_value":"khong_co","order":"5","trigger_image_upload":"0"}]},{"id":"INTAKE_A_A3_HO_HAP_TIEN_SU","section_id":"INTAKE_A_A3","question_id":"A3_HO_HAP_TIEN_SU","question_text":"Bạn có tiền sử bệnh hô hấp nào không?","type_question":"checkbox","order":"2","is_required":"0","parent_question_id":null,"show_if_answer":null,"allow_image":"0","options":[{"id":"1","option_text":"Hen phế quản","option_value":"hen_phe_quan","order":"1","trigger_image_upload":"0"},{"id":"2","option_text":"Bệnh phổi tắc nghẽn mạn tính","option_value":"copd","order":"2","trigger_image_upload":"0"},{"id":"3","option_text":"Viêm mũi dị ứng","option_value":"viem_mui_di_ung","order":"3","trigger_image_upload":"0"},{"id":"4","option_text":"Khác (ghi rõ)","option_value":"khac","order":"4","trigger_image_upload":"0"},{"id":"5","option_text":"Không có","option_value":"khong_co","order":"5","trigger_image_upload":"0"}]},{"id":"INTAKE_A_A3_HO_HAP_SO_VOI_THUONG_NGAY","section_id":"INTAKE_A_A3","question_id":"A3_HO_HAP_SO_VOI_THUONG_NGAY","question_text":"So với tình trạng thường ngày, triệu chứng hô hấp hiện tại là?","type_question":"radio","order":"3","is_required":"0","parent_question_id":null,"show_if_answer":null,"allow_image":"0","options":[{"id":"1","option_text":"Mới xuất hiện","option_value":"moi_xuat_hien","order":"1","trigger_image_upload":"0"},{"id":"2","option_text":"Tăng nặng","option_value":"tang_nang","order":"2","trigger_image_upload":"0"},{"id":"3","option_text":"Không thay đổi","option_value":"khong_thay_doi","order":"3","trigger_image_upload":"0"}]}]},{"section_id":"INTAKE_A_A4","template_id":"INTAKE_A","title":"A.4 · Tuần hoàn","order":"4","is_required":"0","filled_by":"patient","questions":[{"id":"INTAKE_A_A4_TUAN_HOAN_TRIEU_CHUNG","section_id":"INTAKE_A_A4","question_id":"A4_TUAN_HOAN_TRIEU_CHUNG","question_text":"Bạn có bị ngất hoặc chóng mặt trong đợt này không?","type_question":"checkbox","order":"1","is_required":"0","parent_question_id":null,"show_if_answer":null,"allow_image":"0","options":[{"id":"1","option_text":"Ngất","option_value":"ngat","order":"1","trigger_image_upload":"0"},{"id":"2","option_text":"Chóng mặt","option_value":"chong_mat","order":"2","trigger_image_upload":"0"},{"id":"3","option_text":"Không có","option_value":"khong_co","order":"3","trigger_image_upload":"0"}]},{"id":"INTAKE_A_A4_TUAN_HOAN_TIEN_SU","section_id":"INTAKE_A_A4","question_id":"A4_TUAN_HOAN_TIEN_SU","question_text":"Bạn có bệnh tim mạch hoặc từng ngất/choáng tái diễn trước đây không?","type_question":"text","order":"2","is_required":"0","parent_question_id":null,"show_if_answer":null,"allow_image":"0","options":[]},{"id":"INTAKE_A_A4_TUAN_HOAN_SO_VOI_THUONG_NGAY","section_id":"INTAKE_A_A4","question_id":"A4_TUAN_HOAN_SO_VOI_THUONG_NGAY","question_text":"So với tình trạng thường ngày, triệu chứng tuần hoàn hiện tại là?","type_question":"radio","order":"3","is_required":"0","parent_question_id":null,"show_if_answer":null,"allow_image":"0","options":[{"id":"1","option_text":"Mới xuất hiện","option_value":"moi_xuat_hien","order":"1","trigger_image_upload":"0"},{"id":"2","option_text":"Tăng nặng","option_value":"tang_nang","order":"2","trigger_image_upload":"0"},{"id":"3","option_text":"Không thay đổi","option_value":"khong_thay_doi","order":"3","trigger_image_upload":"0"}]}]},{"section_id":"INTAKE_A_A5","template_id":"INTAKE_A","title":"A.5 · Tiêu hoá","order":"5","is_required":"0","filled_by":"patient","questions":[{"id":"INTAKE_A_A5_TIEU_HOA_TRIEU_CHUNG","section_id":"INTAKE_A_A5","question_id":"A5_TIEU_HOA_TRIEU_CHUNG","question_text":"Bạn có triệu chứng tiêu hoá nào sau đây không?","type_question":"checkbox","order":"1","is_required":"0","parent_question_id":null,"show_if_answer":null,"allow_image":"0","options":[{"id":"1","option_text":"Nôn","option_value":"non","order":"1","trigger_image_upload":"0"},{"id":"2","option_text":"Đau bụng quặn thắt","option_value":"dau_bung_quan_that","order":"2","trigger_image_upload":"0"},{"id":"3","option_text":"Không có","option_value":"khong_co","order":"3","trigger_image_upload":"0"}]},{"id":"INTAKE_A_A5_TIEU_HOA_TIEN_SU","section_id":"INTAKE_A_A5","question_id":"A5_TIEU_HOA_TIEN_SU","question_text":"Bạn có bệnh tiêu hoá mạn tính nào không?","type_question":"text","order":"2","is_required":"0","parent_question_id":null,"show_if_answer":null,"allow_image":"0","options":[]},{"id":"INTAKE_A_A5_TIEU_HOA_SO_VOI_THUONG_NGAY","section_id":"INTAKE_A_A5","question_id":"A5_TIEU_HOA_SO_VOI_THUONG_NGAY","question_text":"So với tình trạng thường ngày, triệu chứng tiêu hoá hiện tại là?","type_question":"radio","order":"3","is_required":"0","parent_question_id":null,"show_if_answer":null,"allow_image":"0","options":[{"id":"1","option_text":"Mới xuất hiện","option_value":"moi_xuat_hien","order":"1","trigger_image_upload":"0"},{"id":"2","option_text":"Tăng nặng","option_value":"tang_nang","order":"2","trigger_image_upload":"0"},{"id":"3","option_text":"Không thay đổi","option_value":"khong_thay_doi","order":"3","trigger_image_upload":"0"}]}]},{"section_id":"INTAKE_A_A6","template_id":"INTAKE_A","title":"A.6 · Tình trạng nhiễm trùng liên quan","order":"6","is_required":"0","filled_by":"patient","questions":[{"id":"INTAKE_A_A6_NHIEM_TRUNG_HO_HAP","section_id":"INTAKE_A_A6","question_id":"A6_NHIEM_TRUNG_HO_HAP","question_text":"Gần đây bạn có bị ho, hắt hơi, đau họng hoặc sổ mũi không? (đồng thời/trước/sau bao lâu)","type_question":"text","order":"1","is_required":"0","parent_question_id":null,"show_if_answer":null,"allow_image":"0","options":[]},{"id":"INTAKE_A_A6_NHIEM_TRUNG_TIET_NIEU","section_id":"INTAKE_A_A6","question_id":"A6_NHIEM_TRUNG_TIET_NIEU","question_text":"Gần đây bạn có bị tiểu buốt hoặc tiểu rắt không? (thời điểm so với lúc nổi mày đay)","type_question":"text","order":"2","is_required":"0","parent_question_id":null,"show_if_answer":null,"allow_image":"0","options":[]},{"id":"INTAKE_A_A6_NHIEM_TRUNG_DA","section_id":"INTAKE_A_A6","question_id":"A6_NHIEM_TRUNG_DA","question_text":"Gần đây bạn có bị mụn hoặc nhọt không? (thời điểm so với lúc nổi mày đay)","type_question":"text","order":"3","is_required":"0","parent_question_id":null,"show_if_answer":null,"allow_image":"0","options":[]},{"id":"INTAKE_A_A6_NHIEM_TRUNG_KHAC","section_id":"INTAKE_A_A6","question_id":"A6_NHIEM_TRUNG_KHAC","question_text":"Bạn có dấu hiệu nhiễm trùng nào khác gần đây không?","type_question":"text","order":"4","is_required":"0","parent_question_id":null,"show_if_answer":null,"allow_image":"0","options":[]}]},{"section_id":"INTAKE_A_A7","template_id":"INTAKE_A","title":"A.7 · Điều trị đợt hiện tại","order":"7","is_required":"1","filled_by":"patient","questions":[{"id":"INTAKE_A_A7_DA_DUNG_THUOC","section_id":"INTAKE_A_A7","question_id":"A7_DA_DUNG_THUOC","question_text":"Bạn đã dùng thuốc gì để điều trị đợt mày đay này chưa?","type_question":"radio","order":"1","is_required":"1","parent_question_id":null,"show_if_answer":null,"allow_image":"0","options":[{"id":"1","option_text":"Có","option_value":"co","order":"1","trigger_image_upload":"0"},{"id":"2","option_text":"Không","option_value":"khong","order":"2","trigger_image_upload":"0"},{"id":"3","option_text":"Không rõ","option_value":"khong_ro","order":"3","trigger_image_upload":"0"}]},{"id":"INTAKE_A_A7_THUOC_CHI_TIET","section_id":"INTAKE_A_A7","question_id":"A7_THUOC_CHI_TIET","question_text":"Nếu có, ghi rõ: tên thuốc, liều dùng, thời gian dùng, tuân thủ và đáp ứng","type_question":"textarea","order":"2","is_required":"1","parent_question_id":"A7_DA_DUNG_THUOC","show_if_answer":"co","allow_image":"0","options":[]}]},{"section_id":"INTAKE_A_A8","template_id":"INTAKE_A","title":"A.8 · Tiền sử các đợt mày đay cấp trước đó","order":"8","is_required":"0","filled_by":"patdoc","questions":[{"id":"INTAKE_A_A8_SO_LAN_TRUOC","section_id":"INTAKE_A_A8","question_id":"A8_SO_LAN_TRUOC","question_text":"Trước đây bạn đã từng bị mày đay cấp bao nhiêu lần?","type_question":"text","order":"1","is_required":"0","parent_question_id":null,"show_if_answer":null,"allow_image":"0","options":[]},{"id":"INTAKE_A_A8_TUOI_LAN_DAU","section_id":"INTAKE_A_A8","question_id":"A8_TUOI_LAN_DAU","question_text":"Bạn bị mày đay lần đầu tiên khi bao nhiêu tuổi?","type_question":"text","order":"2","is_required":"0","parent_question_id":null,"show_if_answer":null,"allow_image":"0","options":[]},{"id":"INTAKE_A_A8_DOT_GAN_NHAT","section_id":"INTAKE_A_A8","question_id":"A8_DOT_GAN_NHAT","question_text":"Đợt mày đay gần nhất trước đợt này cách đây bao lâu?","type_question":"text","order":"3","is_required":"0","parent_question_id":null,"show_if_answer":null,"allow_image":"0","options":[]},{"id":"INTAKE_A_A8_THOI_GIAN_TRUNG_BINH","section_id":"INTAKE_A_A8","question_id":"A8_THOI_GIAN_TRUNG_BINH","question_text":"Mỗi đợt mày đay của bạn thường kéo dài trung bình bao lâu?","type_question":"text","order":"4","is_required":"0","parent_question_id":null,"show_if_answer":null,"allow_image":"0","options":[]}]},{"section_id":"INTAKE_A_A9","template_id":"INTAKE_A","title":"A.9 · Tiền sử gia đình","order":"9","is_required":"0","filled_by":"patdoc","questions":[{"id":"INTAKE_A_A9_GIA_DINH","section_id":"INTAKE_A_A9","question_id":"A9_GIA_DINH","question_text":"Trong gia đình bạn có ai từng mắc mày đay hoặc bệnh dị ứng/miễn dịch tương tự không?","type_question":"radio","order":"1","is_required":"0","parent_question_id":null,"show_if_answer":null,"allow_image":"0","options":[{"id":"1","option_text":"Có","option_value":"co","order":"1","trigger_image_upload":"0"},{"id":"2","option_text":"Không","option_value":"khong","order":"2","trigger_image_upload":"0"},{"id":"3","option_text":"Không rõ","option_value":"khong_ro","order":"3","trigger_image_upload":"0"}]},{"id":"INTAKE_A_A9_GIA_DINH_GHI_RO","section_id":"INTAKE_A_A9","question_id":"A9_GIA_DINH_GHI_RO","question_text":"Nếu có, ghi rõ: thành viên - bệnh lý - diễn biến","type_question":"textarea","order":"2","is_required":"1","parent_question_id":"A9_GIA_DINH","show_if_answer":"co","allow_image":"0","options":[]}]}]},{"id":"INTAKE_B","code_template":"INTAKE_B","name":"Hồ sơ tự khai mày đay mạn","description":"","version":"1.0","is_active":"1","sections":[{"section_id":"INTAKE_B_B1","template_id":"INTAKE_B","title":"B.1 · Hướng dẫn & Chẩn đoán trước khám","order":"1","is_required":"0","filled_by":"patient","questions":[{"id":"INTAKE_B_B1_SYS_GUIDANCE","section_id":"INTAKE_B_B1","question_id":"B1_SYS_GUIDANCE","question_text":"Định hướng quản lý mày đay mạn (APP)","type_question":"text","order":"1","is_required":"0","parent_question_id":null,"show_if_answer":null,"allow_image":"0","intake_control":"system_output","options":[]},{"id":"INTAKE_B_B1_CHAN_DOAN_TUYEN_TRUOC","section_id":"INTAKE_B_B1","question_id":"B1_CHAN_DOAN_TUYEN_TRUOC","question_text":"Trước khi đến khám tại đây, bạn đã từng khám và được chẩn đoán bệnh gì ở nơi khác chưa?","type_question":"text","order":"2","is_required":"0","parent_question_id":null,"show_if_answer":null,"allow_image":"0","options":[]},{"id":"INTAKE_B_B1_CHAN_DOAN_BAN_DAU","section_id":"INTAKE_B_B1","question_id":"B1_CHAN_DOAN_BAN_DAU","question_text":"Khi đăng ký khám tại phòng khám, bạn có được thông báo chẩn đoán ban đầu là gì không?","type_question":"text","order":"3","is_required":"0","parent_question_id":null,"show_if_answer":null,"allow_image":"0","options":[]}]},{"section_id":"INTAKE_B_B2","template_id":"INTAKE_B","title":"B.2 · Thời gian khởi phát & Biểu hiện chính","order":"2","is_required":"1","filled_by":"patient","questions":[{"id":"INTAKE_B_B2_SO_TUAN","section_id":"INTAKE_B_B2","question_id":"B2_SO_TUAN","question_text":"Bạn bắt đầu có các biểu hiện của bệnh này từ khi nào? (số tuần tính đến hôm nay)","type_question":"number","order":"1","is_required":"1","parent_question_id":null,"show_if_answer":null,"allow_image":"0","options":[]},{"id":"INTAKE_B_B2_BIEU_HIEN","section_id":"INTAKE_B_B2","question_id":"B2_BIEU_HIEN","question_text":"Trong suốt thời gian bị bệnh, bạn có biểu hiện nào dưới đây?","type_question":"radio","order":"2","is_required":"1","parent_question_id":null,"show_if_answer":null,"allow_image":"0","options":[{"id":"1","option_text":"Chỉ nổi sẩn phù (mẩn đỏ, ngứa, mất đi trong vòng 24 giờ)","option_value":"san_phu","order":"1","trigger_image_upload":"0"},{"id":"2","option_text":"Chỉ phù mạch (sưng ở mặt/môi/mí mắt/tay/chân...)","option_value":"phu_mach","order":"2","trigger_image_upload":"0"},{"id":"3","option_text":"Cả sẩn phù và phù mạch","option_value":"ca_hai","order":"3","trigger_image_upload":"0"}]}]},{"section_id":"INTAKE_B_B3","template_id":"INTAKE_B","title":"B.3 · Chi tiết sẩn phù","order":"3","is_required":"1","filled_by":"patient","questions":[{"id":"INTAKE_B_B3_HIEN_TAI_CO_SAN_PHU","section_id":"INTAKE_B_B3","question_id":"B3_HIEN_TAI_CO_SAN_PHU","question_text":"Hiện tại bạn có đang bị nổi sẩn phù không?","type_question":"radio","order":"1","is_required":"1","parent_question_id":"B2_BIEU_HIEN","show_if_answer":"{\"in\":[\"san_phu\",\"ca_hai\"]}","allow_image":"0","options":[{"id":"1","option_text":"Có","option_value":"co","order":"1","trigger_image_upload":"0"},{"id":"2","option_text":"Không","option_value":"khong","order":"2","trigger_image_upload":"0"}]},{"id":"INTAKE_B_B3_ANH_SAN_PHU","section_id":"INTAKE_B_B3","question_id":"B3_ANH_SAN_PHU","question_text":"Chụp và tải lên ảnh vùng da đang bị sẩn phù (mô phỏng · chờ tích hợp F19)","type_question":"text","order":"2","is_required":"0","parent_question_id":"B2_BIEU_HIEN","show_if_answer":"{\"in\":[\"san_phu\",\"ca_hai\"]}","allow_image":"1","intake_control":"photo_upload","options":[]},{"id":"INTAKE_B_B3_HOAN_CANH_SAN_PHU","section_id":"INTAKE_B_B3","question_id":"B3_HOAN_CANH_SAN_PHU","question_text":"Sẩn phù của bạn thường xuất hiện trong hoàn cảnh nào?","type_question":"radio","order":"3","is_required":"1","parent_question_id":"B2_BIEU_HIEN","show_if_answer":"{\"in\":[\"san_phu\",\"ca_hai\"]}","allow_image":"0","options":[{"id":"1","option_text":"Ngẫu nhiên, không rõ nguyên nhân","option_value":"ngau_nhien","order":"1","trigger_image_upload":"0"},{"id":"2","option_text":"Khi gãi, chà xát, lau khô người","option_value":"cha_xat","order":"2","trigger_image_upload":"0"},{"id":"3","option_text":"Khi tắm nước nóng, tập thể dục, ăn cay, xúc động","option_value":"nhiet_van_dong","order":"3","trigger_image_upload":"0"},{"id":"4","option_text":"Khi mang vật nặng, đi bộ/ngồi lâu, tì đè, mặc đồ chật","option_value":"ap_luc","order":"4","trigger_image_upload":"0"},{"id":"5","option_text":"Khi tiếp xúc lạnh","option_value":"tiep_xuc_lanh","order":"5","trigger_image_upload":"0"},{"id":"6","option_text":"Khi tiếp xúc nóng","option_value":"tiep_xuc_nong","order":"6","trigger_image_upload":"0"},{"id":"7","option_text":"Khi ra nắng","option_value":"ra_nang","order":"7","trigger_image_upload":"0"},{"id":"8","option_text":"Khi tiếp xúc nước","option_value":"tiep_xuc_nuoc","order":"8","trigger_image_upload":"0"},{"id":"9","option_text":"Cả ngẫu nhiên và có yếu tố kích thích","option_value":"ca_ngau_nhien_va_kich_thich","order":"9","trigger_image_upload":"0"},{"id":"10","option_text":"Hoàn cảnh khác (ghi rõ)","option_value":"khac","order":"10","trigger_image_upload":"0"}]},{"id":"INTAKE_B_B3_UU_THE_SAN_PHU","section_id":"INTAKE_B_B3","question_id":"B3_UU_THE_SAN_PHU","question_text":"Nếu bạn chọn \"cả hai\", trường hợp nào xảy ra thường xuyên hơn?","type_question":"checkbox","order":"4","is_required":"0","parent_question_id":"B3_HOAN_CANH_SAN_PHU","show_if_answer":"ca_ngau_nhien_va_kich_thich","allow_image":"0","options":[{"id":"1","option_text":"Ngẫu nhiên thường xuyên hơn","option_value":"ngau_nhien_hon","order":"1","trigger_image_upload":"0"},{"id":"2","option_text":"Có yếu tố kích thích thường xuyên hơn","option_value":"kich_thich_hon","order":"2","trigger_image_upload":"0"},{"id":"3","option_text":"Tương đương nhau","option_value":"tuong_duong","order":"3","trigger_image_upload":"0"},{"id":"4","option_text":"Không rõ","option_value":"khong_ro","order":"4","trigger_image_upload":"0"}]},{"id":"INTAKE_B_B3_DAC_DIEM_KHONG_THUOC","section_id":"INTAKE_B_B3","question_id":"B3_DAC_DIEM_KHONG_THUOC","question_text":"Khi KHÔNG dùng thuốc, các nốt sẩn phù trông như thế nào?","type_question":"text","order":"5","is_required":"0","parent_question_id":"B2_BIEU_HIEN","show_if_answer":"{\"in\":[\"san_phu\",\"ca_hai\"]}","allow_image":"0","intake_control":"matrix_table","options":[]},{"id":"INTAKE_B_B3_DAC_DIEM_CO_THUOC","section_id":"INTAKE_B_B3","question_id":"B3_DAC_DIEM_CO_THUOC","question_text":"Khi CÓ dùng thuốc, các nốt sẩn phù trông như thế nào?","type_question":"text","order":"6","is_required":"0","parent_question_id":"B2_BIEU_HIEN","show_if_answer":"{\"in\":[\"san_phu\",\"ca_hai\"]}","allow_image":"0","intake_control":"matrix_table","options":[]},{"id":"INTAKE_B_B3_VI_TRI_SAN_PHU","section_id":"INTAKE_B_B3","question_id":"B3_VI_TRI_SAN_PHU","question_text":"Sẩn phù của bạn thường xuất hiện ở đâu trên cơ thể?","type_question":"radio","order":"7","is_required":"1","parent_question_id":"B2_BIEU_HIEN","show_if_answer":"{\"in\":[\"san_phu\",\"ca_hai\"]}","allow_image":"0","options":[{"id":"1","option_text":"Khắp cơ thể, không cố định","option_value":"khap_co_the","order":"1","trigger_image_upload":"0"},{"id":"2","option_text":"Ở một vài vị trí đặc biệt","option_value":"vi_tri_dac_biet","order":"2","trigger_image_upload":"0"},{"id":"3","option_text":"Không rõ / không để ý","option_value":"khong_ro","order":"3","trigger_image_upload":"0"}]},{"id":"INTAKE_B_B3_YEU_TO_LAM_NANG","section_id":"INTAKE_B_B3","question_id":"B3_YEU_TO_LAM_NANG","question_text":"Điều gì khiến sẩn phù của bạn nặng hơn?","type_question":"radio","order":"8","is_required":"0","parent_question_id":"B2_BIEU_HIEN","show_if_answer":"{\"in\":[\"san_phu\",\"ca_hai\"]}","allow_image":"0","options":[{"id":"1","option_text":"Không nhận thấy yếu tố nào","option_value":"khong_co","order":"1","trigger_image_upload":"0"},{"id":"2","option_text":"Căng thẳng, stress","option_value":"stress","order":"2","trigger_image_upload":"0"},{"id":"3","option_text":"Trong kỳ kinh nguyệt","option_value":"kinh_nguyet","order":"3","trigger_image_upload":"0"},{"id":"4","option_text":"Khi bị nhiễm trùng","option_value":"nhiem_trung","order":"4","trigger_image_upload":"0"},{"id":"5","option_text":"Khi dùng thuốc giảm đau kháng viêm (NSAIDs)","option_value":"nsaids","order":"5","trigger_image_upload":"0"},{"id":"6","option_text":"Sau khi ăn thức ăn nào đó","option_value":"thuc_an","order":"6","trigger_image_upload":"0"},{"id":"7","option_text":"Sau khi dùng thuốc khác","option_value":"thuoc_khac","order":"7","trigger_image_upload":"0"},{"id":"8","option_text":"Yếu tố khác","option_value":"khac","order":"8","trigger_image_upload":"0"}]}]},{"section_id":"INTAKE_B_B4","template_id":"INTAKE_B","title":"B.4 · Chi tiết phù mạch (BAMAN_SL · chờ duyệt)","order":"4","is_required":"1","filled_by":"patient","questions":[{"id":"INTAKE_B_B4_TRONG_DOT_CO_PHU_MACH","section_id":"INTAKE_B_B4","question_id":"B4_TRONG_DOT_CO_PHU_MACH","question_text":"Trong đợt bệnh lần này, bạn có bị phù mạch (sưng) không?","type_question":"radio","order":"1","is_required":"1","parent_question_id":"B2_BIEU_HIEN","show_if_answer":"{\"in\":[\"phu_mach\",\"ca_hai\"]}","allow_image":"0","options":[{"id":"1","option_text":"Có","option_value":"co","order":"1","trigger_image_upload":"0"},{"id":"2","option_text":"Không","option_value":"khong","order":"2","trigger_image_upload":"0"}]},{"id":"INTAKE_B_B4_HIEN_TAI_CO_PHU_MACH","section_id":"INTAKE_B_B4","question_id":"B4_HIEN_TAI_CO_PHU_MACH","question_text":"Hiện tại bạn có đang bị phù mạch không?","type_question":"radio","order":"2","is_required":"1","parent_question_id":"B2_BIEU_HIEN","show_if_answer":"{\"in\":[\"phu_mach\",\"ca_hai\"]}","allow_image":"0","options":[{"id":"1","option_text":"Có","option_value":"co","order":"1","trigger_image_upload":"0"},{"id":"2","option_text":"Không","option_value":"khong","order":"2","trigger_image_upload":"0"}]},{"id":"INTAKE_B_B4_ANH_PHU_MACH","section_id":"INTAKE_B_B4","question_id":"B4_ANH_PHU_MACH","question_text":"Chụp và tải lên ảnh vùng bị phù mạch (mô phỏng · chờ tích hợp F19)","type_question":"text","order":"3","is_required":"0","parent_question_id":"B2_BIEU_HIEN","show_if_answer":"{\"in\":[\"phu_mach\",\"ca_hai\"]}","allow_image":"1","intake_control":"photo_upload","options":[]},{"id":"INTAKE_B_B4_HOAN_CANH_PHU_MACH","section_id":"INTAKE_B_B4","question_id":"B4_HOAN_CANH_PHU_MACH","question_text":"Phù mạch của bạn thường xuất hiện trong hoàn cảnh nào?","type_question":"radio","order":"4","is_required":"0","parent_question_id":"B2_BIEU_HIEN","show_if_answer":"{\"in\":[\"phu_mach\",\"ca_hai\"]}","allow_image":"0","options":[{"id":"1","option_text":"Ngẫu nhiên","option_value":"ngau_nhien","order":"1","trigger_image_upload":"0"},{"id":"2","option_text":"Sau áp lực, tì đè","option_value":"ap_luc","order":"2","trigger_image_upload":"0"},{"id":"3","option_text":"Sau khi ngủ dậy","option_value":"ngu_day","order":"3","trigger_image_upload":"0"},{"id":"4","option_text":"Sau khi tiếp xúc lạnh","option_value":"tiep_xuc_lanh","order":"4","trigger_image_upload":"0"},{"id":"5","option_text":"Sau khi dùng NSAIDs","option_value":"nsaids","order":"5","trigger_image_upload":"0"},{"id":"6","option_text":"Sau khi dùng thuốc ức chế men chuyển","option_value":"acei","order":"6","trigger_image_upload":"0"},{"id":"7","option_text":"Sau khi dùng Opioids","option_value":"opioids","order":"7","trigger_image_upload":"0"},{"id":"8","option_text":"Sau yếu tố/thuốc khác","option_value":"khac","order":"8","trigger_image_upload":"0"}]},{"id":"INTAKE_B_B4_VI_TRI_PHU_MACH","section_id":"INTAKE_B_B4","question_id":"B4_VI_TRI_PHU_MACH","question_text":"Phù mạch xuất hiện ở vị trí nào trên cơ thể bạn (và một bên hay hai bên)?","type_question":"checkbox","order":"5","is_required":"1","parent_question_id":"B2_BIEU_HIEN","show_if_answer":"{\"in\":[\"phu_mach\",\"ca_hai\"]}","allow_image":"0","options":[{"id":"1","option_text":"Mí mắt","option_value":"mi_mat","order":"1","trigger_image_upload":"0"},{"id":"2","option_text":"Lưỡi","option_value":"luoi","order":"2","trigger_image_upload":"0"},{"id":"3","option_text":"Môi","option_value":"moi","order":"3","trigger_image_upload":"0"},{"id":"4","option_text":"Vùng khác trên mặt","option_value":"mat_khac","order":"4","trigger_image_upload":"0"},{"id":"5","option_text":"Họng-thanh quản","option_value":"hong_thanh_quan","order":"5","trigger_image_upload":"0"},{"id":"6","option_text":"Bàn tay","option_value":"ban_tay","order":"6","trigger_image_upload":"0"},{"id":"7","option_text":"Bàn chân","option_value":"ban_chan","order":"7","trigger_image_upload":"0"},{"id":"8","option_text":"Bộ phận sinh dục","option_value":"sinh_duc","order":"8","trigger_image_upload":"0"},{"id":"9","option_text":"Một bên","option_value":"mot_ben","order":"9","trigger_image_upload":"0"},{"id":"10","option_text":"Hai bên","option_value":"hai_ben","order":"10","trigger_image_upload":"0"}]},{"id":"INTAKE_B_B4_SO_LAN_PHU_MACH","section_id":"INTAKE_B_B4","question_id":"B4_SO_LAN_PHU_MACH","question_text":"Từ đầu đợt bệnh này, bạn đã bị phù mạch bao nhiêu lần?","type_question":"number","order":"6","is_required":"0","parent_question_id":"B2_BIEU_HIEN","show_if_answer":"{\"in\":[\"phu_mach\",\"ca_hai\"]}","allow_image":"0","options":[]},{"id":"INTAKE_B_B4_SO_LAN_NHAP_VIEN","section_id":"INTAKE_B_B4","question_id":"B4_SO_LAN_NHAP_VIEN","question_text":"Trong đó có bao nhiêu lần phù mạch nặng phải đi khám/nhập viện/cấp cứu?","type_question":"number","order":"7","is_required":"0","parent_question_id":"B2_BIEU_HIEN","show_if_answer":"{\"in\":[\"phu_mach\",\"ca_hai\"]}","allow_image":"0","options":[]},{"id":"INTAKE_B_B4_THOI_GIAN_PHU_MACH","section_id":"INTAKE_B_B4","question_id":"B4_THOI_GIAN_PHU_MACH","question_text":"Mỗi lần phù mạch kéo dài bao lâu (Không dùng thuốc / Có dùng thuốc)?","type_question":"text","order":"8","is_required":"0","parent_question_id":"B2_BIEU_HIEN","show_if_answer":"{\"in\":[\"phu_mach\",\"ca_hai\"]}","allow_image":"0","intake_control":"matrix_table","options":[]},{"id":"INTAKE_B_B4_LIEN_QUAN_SAN_PHU","section_id":"INTAKE_B_B4","question_id":"B4_LIEN_QUAN_SAN_PHU","question_text":"Nếu bạn có cả sẩn phù và phù mạch: triệu chứng nào xuất hiện trước và cách nhau bao lâu?","type_question":"checkbox","order":"9","is_required":"0","parent_question_id":"B2_BIEU_HIEN","show_if_answer":"ca_hai","allow_image":"0","options":[{"id":"1","option_text":"Sẩn phù trước","option_value":"san_phu_truoc","order":"1","trigger_image_upload":"0"},{"id":"2","option_text":"Phù mạch trước","option_value":"phu_mach_truoc","order":"2","trigger_image_upload":"0"},{"id":"3","option_text":"Đồng thời","option_value":"dong_thoi","order":"3","trigger_image_upload":"0"},{"id":"4","option_text":"Cách nhau trong 3 tháng","option_value":"trong_3_thang","order":"4","trigger_image_upload":"0"},{"id":"5","option_text":"Cách nhau 4-12 tháng","option_value":"4_12_thang","order":"5","trigger_image_upload":"0"},{"id":"6","option_text":"Cách nhau trên 1 năm","option_value":"tren_1_nam","order":"6","trigger_image_upload":"0"},{"id":"7","option_text":"Không rõ","option_value":"khong_ro","order":"7","trigger_image_upload":"0"}]},{"id":"INTAKE_B_B4_PHU_MACH_1_TUAN","section_id":"INTAKE_B_B4","question_id":"B4_PHU_MACH_1_TUAN","question_text":"Trong 1 tuần gần đây, bạn có bị phù mạch không?","type_question":"radio","order":"10","is_required":"1","parent_question_id":"B2_BIEU_HIEN","show_if_answer":"{\"in\":[\"phu_mach\",\"ca_hai\"]}","allow_image":"0","options":[{"id":"1","option_text":"Có","option_value":"co","order":"1","trigger_image_upload":"0"},{"id":"2","option_text":"Không","option_value":"khong","order":"2","trigger_image_upload":"0"}]}]},{"section_id":"INTAKE_B_B5","template_id":"INTAKE_B","title":"B.5 · Các đợt bệnh tương tự trước đây (BAMAN_SL · chờ duyệt)","order":"5","is_required":"0","filled_by":"patdoc","questions":[{"id":"INTAKE_B_B5_TUNG_CO_DOT","section_id":"INTAKE_B_B5","question_id":"B5_TUNG_CO_DOT","question_text":"Trước đợt bệnh lần này, bạn đã từng bị đợt mày đay/phù mạch tương tự chưa?","type_question":"radio","order":"1","is_required":"0","parent_question_id":null,"show_if_answer":null,"allow_image":"0","options":[{"id":"1","option_text":"Có","option_value":"co","order":"1","trigger_image_upload":"0"},{"id":"2","option_text":"Không","option_value":"khong","order":"2","trigger_image_upload":"0"},{"id":"3","option_text":"Không rõ","option_value":"khong_ro","order":"3","trigger_image_upload":"0"}]},{"id":"INTAKE_B_B5_TUOI_KHOI_PHAT","section_id":"INTAKE_B_B5","question_id":"B5_TUOI_KHOI_PHAT","question_text":"Nếu có, lúc đó bạn bao nhiêu tuổi?","type_question":"number","order":"2","is_required":"0","parent_question_id":"B5_TUNG_CO_DOT","show_if_answer":"co","allow_image":"0","options":[]},{"id":"INTAKE_B_B5_SO_DOT_TRUOC","section_id":"INTAKE_B_B5","question_id":"B5_SO_DOT_TRUOC","question_text":"Bạn đã từng bị bao nhiêu đợt tương tự trước đây?","type_question":"number","order":"3","is_required":"0","parent_question_id":"B5_TUNG_CO_DOT","show_if_answer":"co","allow_image":"0","options":[]},{"id":"INTAKE_B_B5_KIEU_DIEN_BIEN","section_id":"INTAKE_B_B5","question_id":"B5_KIEU_DIEN_BIEN","question_text":"Bệnh của bạn diễn tiến theo kiểu nào?","type_question":"radio","order":"4","is_required":"0","parent_question_id":"B5_TUNG_CO_DOT","show_if_answer":"co","allow_image":"0","options":[{"id":"1","option_text":"Gần như liên tục, hiếm khi hết hẳn","option_value":"lien_tuc","order":"1","trigger_image_upload":"0"},{"id":"2","option_text":"Từng đợt, giữa các đợt hết hoàn toàn","option_value":"tung_dot","order":"2","trigger_image_upload":"0"},{"id":"3","option_text":"Không rõ","option_value":"khong_ro","order":"3","trigger_image_upload":"0"}]},{"id":"INTAKE_B_B5_BIEU_HIEN_TRUOC","section_id":"INTAKE_B_B5","question_id":"B5_BIEU_HIEN_TRUOC","question_text":"Ở những đợt trước đó, bạn có biểu hiện gì?","type_question":"checkbox","order":"5","is_required":"0","parent_question_id":"B5_TUNG_CO_DOT","show_if_answer":"co","allow_image":"0","options":[{"id":"1","option_text":"Sẩn phù","option_value":"san_phu","order":"1","trigger_image_upload":"0"},{"id":"2","option_text":"Phù mạch","option_value":"phu_mach","order":"2","trigger_image_upload":"0"},{"id":"3","option_text":"Cả sẩn phù và phù mạch","option_value":"ca_hai","order":"3","trigger_image_upload":"0"}]},{"id":"INTAKE_B_B5_TUNG_NHAP_VIEN","section_id":"INTAKE_B_B5","question_id":"B5_TUNG_NHAP_VIEN","question_text":"Bạn đã từng phải đi cấp cứu hoặc nhập viện vì mày đay/phù mạch chưa?","type_question":"radio","order":"6","is_required":"0","parent_question_id":"B5_TUNG_CO_DOT","show_if_answer":"co","allow_image":"0","options":[{"id":"1","option_text":"Có","option_value":"co","order":"1","trigger_image_upload":"0"},{"id":"2","option_text":"Không","option_value":"khong","order":"2","trigger_image_upload":"0"},{"id":"3","option_text":"Không rõ","option_value":"khong_ro","order":"3","trigger_image_upload":"0"}]},{"id":"INTAKE_B_B5_SO_LAN_NHAP_VIEN","section_id":"INTAKE_B_B5","question_id":"B5_SO_LAN_NHAP_VIEN","question_text":"Nếu có, bạn đã phải nhập viện/đi cấp cứu bao nhiêu lần?","type_question":"number","order":"7","is_required":"0","parent_question_id":"B5_TUNG_NHAP_VIEN","show_if_answer":"co","allow_image":"0","options":[]},{"id":"INTAKE_B_B5_DOT_GAN_NHAT","section_id":"INTAKE_B_B5","question_id":"B5_DOT_GAN_NHAT","question_text":"Đợt gần nhất trước đây cách đợt bệnh hiện tại khoảng bao lâu?","type_question":"text","order":"8","is_required":"0","parent_question_id":"B5_TUNG_CO_DOT","show_if_answer":"co","allow_image":"0","options":[]},{"id":"INTAKE_B_B5_MO_TA_DIEN_BIEN","section_id":"INTAKE_B_B5","question_id":"B5_MO_TA_DIEN_BIEN","question_text":"Mô tả thêm về diễn biến của (các) đợt bệnh trước đây","type_question":"textarea","order":"9","is_required":"0","parent_question_id":"B5_TUNG_CO_DOT","show_if_answer":"co","allow_image":"0","options":[]}]},{"section_id":"INTAKE_B_B6","template_id":"INTAKE_B","title":"B.6 · Điều trị trước khám (BAMAN_SL · chờ duyệt)","order":"6","is_required":"0","filled_by":"patdoc","questions":[{"id":"INTAKE_B_B6_DA_DIEU_TRI","section_id":"INTAKE_B_B6","question_id":"B6_DA_DIEU_TRI","question_text":"Trước khi đến khám lần này, bạn đã tự điều trị hoặc được điều trị mày đay/phù mạch chưa?","type_question":"radio","order":"1","is_required":"0","parent_question_id":null,"show_if_answer":null,"allow_image":"0","options":[{"id":"1","option_text":"Có","option_value":"co","order":"1","trigger_image_upload":"0"},{"id":"2","option_text":"Không","option_value":"khong","order":"2","trigger_image_upload":"0"},{"id":"3","option_text":"Không rõ","option_value":"khong_ro","order":"3","trigger_image_upload":"0"}]},{"id":"INTAKE_B_B6_BANG_THUOC","section_id":"INTAKE_B_B6","question_id":"B6_BANG_THUOC","question_text":"Bảng thuốc đã dùng trước khám (tên thuốc, liều, thời gian, tuân thủ, đáp ứng)","type_question":"text","order":"2","is_required":"0","parent_question_id":"B6_DA_DIEU_TRI","show_if_answer":"co","allow_image":"0","intake_control":"matrix_table","options":[]}]},{"section_id":"INTAKE_B_B7","template_id":"INTAKE_B","title":"B.7 · Tiền sử cá nhân (BAMAN_SL · chờ duyệt)","order":"7","is_required":"0","filled_by":"patdoc","questions":[{"id":"INTAKE_B_B7_CO_DIA","section_id":"INTAKE_B_B7","question_id":"B7_CO_DIA","question_text":"Tiền sử bệnh lý cơ địa (viêm da cơ địa, hen, viêm mũi dị ứng...)?","type_question":"radio","order":"1","is_required":"0","parent_question_id":null,"show_if_answer":null,"allow_image":"0","options":[{"id":"1","option_text":"Có","option_value":"co","order":"1","trigger_image_upload":"0"},{"id":"2","option_text":"Không","option_value":"khong","order":"2","trigger_image_upload":"0"},{"id":"3","option_text":"Không rõ","option_value":"khong_ro","order":"3","trigger_image_upload":"0"}]},{"id":"INTAKE_B_B7_CO_DIA_GHI_RO","section_id":"INTAKE_B_B7","question_id":"B7_CO_DIA_GHI_RO","question_text":"Ghi rõ chi tiết","type_question":"text","order":"2","is_required":"1","parent_question_id":"B7_CO_DIA","show_if_answer":"co","allow_image":"0","options":[]},{"id":"INTAKE_B_B7_TUYEN_GIAP","section_id":"INTAKE_B_B7","question_id":"B7_TUYEN_GIAP","question_text":"Tiền sử bệnh lý tuyến giáp?","type_question":"radio","order":"3","is_required":"0","parent_question_id":null,"show_if_answer":null,"allow_image":"0","options":[{"id":"1","option_text":"Có","option_value":"co","order":"1","trigger_image_upload":"0"},{"id":"2","option_text":"Không","option_value":"khong","order":"2","trigger_image_upload":"0"},{"id":"3","option_text":"Không rõ","option_value":"khong_ro","order":"3","trigger_image_upload":"0"}]},{"id":"INTAKE_B_B7_TUYEN_GIAP_GHI_RO","section_id":"INTAKE_B_B7","question_id":"B7_TUYEN_GIAP_GHI_RO","question_text":"Ghi rõ chi tiết","type_question":"text","order":"4","is_required":"1","parent_question_id":"B7_TUYEN_GIAP","show_if_answer":"co","allow_image":"0","options":[]},{"id":"INTAKE_B_B7_TU_MIEN","section_id":"INTAKE_B_B7","question_id":"B7_TU_MIEN","question_text":"Tiền sử bệnh tự miễn?","type_question":"radio","order":"5","is_required":"0","parent_question_id":null,"show_if_answer":null,"allow_image":"0","options":[{"id":"1","option_text":"Có","option_value":"co","order":"1","trigger_image_upload":"0"},{"id":"2","option_text":"Không","option_value":"khong","order":"2","trigger_image_upload":"0"},{"id":"3","option_text":"Không rõ","option_value":"khong_ro","order":"3","trigger_image_upload":"0"}]},{"id":"INTAKE_B_B7_TU_MIEN_GHI_RO","section_id":"INTAKE_B_B7","question_id":"B7_TU_MIEN_GHI_RO","question_text":"Ghi rõ chi tiết","type_question":"text","order":"6","is_required":"1","parent_question_id":"B7_TU_MIEN","show_if_answer":"co","allow_image":"0","options":[]},{"id":"INTAKE_B_B7_DI_UNG","section_id":"INTAKE_B_B7","question_id":"B7_DI_UNG","question_text":"Tiền sử dị ứng (thuốc, thức ăn hoặc dị nguyên khác)?","type_question":"radio","order":"7","is_required":"0","parent_question_id":null,"show_if_answer":null,"allow_image":"0","options":[{"id":"1","option_text":"Có","option_value":"co","order":"1","trigger_image_upload":"0"},{"id":"2","option_text":"Không","option_value":"khong","order":"2","trigger_image_upload":"0"},{"id":"3","option_text":"Không rõ","option_value":"khong_ro","order":"3","trigger_image_upload":"0"}]},{"id":"INTAKE_B_B7_DI_UNG_GHI_RO","section_id":"INTAKE_B_B7","question_id":"B7_DI_UNG_GHI_RO","question_text":"Ghi rõ dị nguyên / tác nhân","type_question":"text","order":"8","is_required":"1","parent_question_id":"B7_DI_UNG","show_if_answer":"co","allow_image":"0","options":[]},{"id":"INTAKE_B_B7_PHAN_VE","section_id":"INTAKE_B_B7","question_id":"B7_PHAN_VE","question_text":"Tiền sử phản vệ (dị ứng nặng, đe doạ tính mạng)?","type_question":"radio","order":"9","is_required":"0","parent_question_id":null,"show_if_answer":null,"allow_image":"0","options":[{"id":"1","option_text":"Có","option_value":"co","order":"1","trigger_image_upload":"0"},{"id":"2","option_text":"Không","option_value":"khong","order":"2","trigger_image_upload":"0"},{"id":"3","option_text":"Không rõ","option_value":"khong_ro","order":"3","trigger_image_upload":"0"}]},{"id":"INTAKE_B_B7_PHAN_VE_GHI_RO","section_id":"INTAKE_B_B7","question_id":"B7_PHAN_VE_GHI_RO","question_text":"Ghi rõ tác nhân gây phản vệ","type_question":"text","order":"10","is_required":"1","parent_question_id":"B7_PHAN_VE","show_if_answer":"co","allow_image":"0","options":[]},{"id":"INTAKE_B_B7_VIEM_NHIEM_MAN","section_id":"INTAKE_B_B7","question_id":"B7_VIEM_NHIEM_MAN","question_text":"Đang mắc bệnh viêm nhiễm mạn tính nào không?","type_question":"radio","order":"11","is_required":"0","parent_question_id":null,"show_if_answer":null,"allow_image":"0","options":[{"id":"1","option_text":"Có","option_value":"co","order":"1","trigger_image_upload":"0"},{"id":"2","option_text":"Không","option_value":"khong","order":"2","trigger_image_upload":"0"},{"id":"3","option_text":"Không rõ","option_value":"khong_ro","order":"3","trigger_image_upload":"0"}]},{"id":"INTAKE_B_B7_VIEM_NHIEM_MAN_GHI_RO","section_id":"INTAKE_B_B7","question_id":"B7_VIEM_NHIEM_MAN_GHI_RO","question_text":"Ghi rõ chi tiết","type_question":"text","order":"12","is_required":"1","parent_question_id":"B7_VIEM_NHIEM_MAN","show_if_answer":"co","allow_image":"0","options":[]},{"id":"INTAKE_B_B7_BENH_KHAC","section_id":"INTAKE_B_B7","question_id":"B7_BENH_KHAC","question_text":"Tiền sử bệnh lý nào khác không?","type_question":"radio","order":"13","is_required":"0","parent_question_id":null,"show_if_answer":null,"allow_image":"0","options":[{"id":"1","option_text":"Có","option_value":"co","order":"1","trigger_image_upload":"0"},{"id":"2","option_text":"Không","option_value":"khong","order":"2","trigger_image_upload":"0"},{"id":"3","option_text":"Không rõ","option_value":"khong_ro","order":"3","trigger_image_upload":"0"}]},{"id":"INTAKE_B_B7_BENH_KHAC_GHI_RO","section_id":"INTAKE_B_B7","question_id":"B7_BENH_KHAC_GHI_RO","question_text":"Ghi rõ chi tiết","type_question":"text","order":"14","is_required":"1","parent_question_id":"B7_BENH_KHAC","show_if_answer":"co","allow_image":"0","options":[]}]},{"section_id":"INTAKE_B_B8","template_id":"INTAKE_B","title":"B.8 · Tiền sử gia đình (BAMAN_SL · chờ duyệt)","order":"8","is_required":"0","filled_by":"patdoc","questions":[{"id":"INTAKE_B_B8_GIA_DINH","section_id":"INTAKE_B_B8","question_id":"B8_GIA_DINH","question_text":"Trong gia đình bạn có ai từng mắc mày đay mạn tính, bệnh tự miễn hoặc bệnh lý cơ địa không?","type_question":"radio","order":"1","is_required":"0","parent_question_id":null,"show_if_answer":null,"allow_image":"0","options":[{"id":"1","option_text":"Có","option_value":"co","order":"1","trigger_image_upload":"0"},{"id":"2","option_text":"Không","option_value":"khong","order":"2","trigger_image_upload":"0"},{"id":"3","option_text":"Không rõ","option_value":"khong_ro","order":"3","trigger_image_upload":"0"}]},{"id":"INTAKE_B_B8_GIA_DINH_GHI_RO","section_id":"INTAKE_B_B8","question_id":"B8_GIA_DINH_GHI_RO","question_text":"Nếu có, ghi rõ: người đó là ai (quan hệ) - mắc bệnh gì - diễn biến bệnh ra sao","type_question":"textarea","order":"2","is_required":"1","parent_question_id":"B8_GIA_DINH","show_if_answer":"co","allow_image":"0","options":[]}]}]}]
-$intake$::jsonb) AS t
-ON CONFLICT (code) DO NOTHING;
-
-
-CREATE TABLE IF NOT EXISTS public.patient_exam_follow_up (
-    exam_id BIGINT PRIMARY KEY REFERENCES public.phienkham(ma_phien_kham) ON DELETE RESTRICT,
-    response JSONB NOT NULL,
-    updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
-);
-CREATE TABLE IF NOT EXISTS public.patient_exam_follow_up_attachment (
-    exam_id BIGINT NOT NULL REFERENCES public.patient_exam_follow_up(exam_id) ON DELETE CASCADE,
-    attachment_id BIGINT NOT NULL REFERENCES public.tepdinhkem(ma_tep_dinh_kem) ON DELETE RESTRICT,
-    PRIMARY KEY (exam_id, attachment_id)
-);
-
-ALTER TABLE public.phienkhamcap
-    ADD COLUMN IF NOT EXISTS co_trieu_chung_da BOOLEAN,
-    ADD COLUMN IF NOT EXISTS co_trieu_chung_ho_hap BOOLEAN,
-    ADD COLUMN IF NOT EXISTS co_trieu_chung_tuan_hoan BOOLEAN,
-    ADD COLUMN IF NOT EXISTS co_trieu_chung_tieu_hoa BOOLEAN,
-    ADD COLUMN IF NOT EXISTS trieu_chung_khac TEXT;
-
-ALTER TABLE public.phienkhamman
-    ADD COLUMN IF NOT EXISTS co_anh_san_phu BOOLEAN,
-    ADD COLUMN IF NOT EXISTS co_anh_phu_mach BOOLEAN,
-    ADD COLUMN IF NOT EXISTS thoi_gian_ton_tai_san_phu TEXT;
-ALTER TABLE public.benhanmaydayman ADD COLUMN IF NOT EXISTS may_day_do_nong BOOLEAN;
-ALTER TABLE public.chitiettonthuongsanphu ADD COLUMN IF NOT EXISTS ghi_chu TEXT;
-
-CREATE UNIQUE INDEX IF NOT EXISTS uq_wheal_feature_normalized_name
-    ON public.dacdiemsanphu (lower(btrim(ten_dac_diem)));
-CREATE TABLE IF NOT EXISTS public.lab_request (
-    id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-    record_id BIGINT NOT NULL REFERENCES public.hosobenhan (ma_ho_so),
-    requested_by BIGINT NOT NULL REFERENCES public.taikhoan (ma_tai_khoan),
-    note TEXT NOT NULL DEFAULT '',
-    created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
-);
-
-CREATE TABLE IF NOT EXISTS public.lab_request_item (
-    id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-    request_id BIGINT NOT NULL REFERENCES public.lab_request (id) ON DELETE CASCADE,
-    test_name VARCHAR(200) NOT NULL CHECK (btrim(test_name) <> ''),
-    description TEXT NOT NULL DEFAULT ''
-);
-
-CREATE INDEX IF NOT EXISTS idx_lab_request_record ON public.lab_request (record_id, id DESC);
-CREATE INDEX IF NOT EXISTS idx_lab_request_item_request ON public.lab_request_item (request_id, id);
-
-CREATE TABLE IF NOT EXISTS public.lesion_photo_analysis (
-    photo_id BIGINT PRIMARY KEY REFERENCES public.anhchuptonthuong (ma_anh) ON DELETE CASCADE,
-    status VARCHAR(12) NOT NULL CHECK (status IN ('pending', 'processing', 'completed', 'failed')),
-    wheal_count INTEGER CHECK (wheal_count >= 0),
-    local_auas NUMERIC(5,2) CHECK (local_auas >= 0)
-);
-
-ALTER TABLE public.chukytheodoiuas7
-    ADD COLUMN IF NOT EXISTS ma_ho_so_man BIGINT REFERENCES public.benhanmaydayman (ma_ho_so);
-
-ALTER TABLE public.user_fcm_tokens
-    ADD COLUMN IF NOT EXISTS id UUID NOT NULL DEFAULT gen_random_uuid(),
-    ADD COLUMN IF NOT EXISTS installation_id UUID,
-    ADD COLUMN IF NOT EXISTS device_type VARCHAR(12),
-    ADD COLUMN IF NOT EXISTS created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP;
-
-CREATE UNIQUE INDEX IF NOT EXISTS uq_push_installation ON public.user_fcm_tokens (installation_id);
-CREATE UNIQUE INDEX IF NOT EXISTS uq_push_binding_id ON public.user_fcm_tokens (id);
-
-CREATE TABLE IF NOT EXISTS public.notification_preference (
-    user_id BIGINT PRIMARY KEY REFERENCES public.taikhoan (ma_tai_khoan) ON DELETE CASCADE,
-    push_enabled BOOLEAN NOT NULL DEFAULT TRUE,
-    sound_enabled BOOLEAN NOT NULL DEFAULT TRUE
-);
-
-CREATE TABLE IF NOT EXISTS public.notification_inbox (
-    id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-    user_id BIGINT NOT NULL REFERENCES public.taikhoan (ma_tai_khoan) ON DELETE CASCADE,
-    event_key TEXT NOT NULL,
-    type VARCHAR(50) NOT NULL,
-    reference_id TEXT NOT NULL,
-    title TEXT NOT NULL,
-    body TEXT NOT NULL,
-    is_read BOOLEAN NOT NULL DEFAULT FALSE,
-    created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    UNIQUE (user_id, event_key)
-);
-CREATE INDEX IF NOT EXISTS idx_notification_inbox_user ON public.notification_inbox (user_id, id DESC);
-
-CREATE TABLE IF NOT EXISTS public.notification_delivery (
-    notice_id BIGINT NOT NULL REFERENCES public.notification_inbox (id) ON DELETE CASCADE,
-    binding_id UUID NOT NULL REFERENCES public.user_fcm_tokens (id) ON DELETE CASCADE,
-    attempts INTEGER NOT NULL DEFAULT 0,
-    next_attempt_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    ticket_id TEXT,
-    PRIMARY KEY (notice_id, binding_id)
-);
-CREATE INDEX IF NOT EXISTS idx_notification_delivery_ready ON public.notification_delivery (next_attempt_at);
-
-CREATE OR REPLACE FUNCTION public.drmayday_notify_patient(
-    record_id BIGINT, event_key TEXT, event_type TEXT, exam_id BIGINT, notice_title TEXT, notice_body TEXT
-) RETURNS VOID LANGUAGE plpgsql AS $notice$
-DECLARE
-    inserted_id BIGINT;
-    owner_id BIGINT;
-BEGIN
-    SELECT a.ma_tai_khoan INTO owner_id
-      FROM public.hosobenhan r JOIN public.taikhoan a ON a.ma_nguoi = r.ma_benh_nhan
-     WHERE r.ma_ho_so = record_id AND a.trang_thai_hoat_dong;
-    IF owner_id IS NULL THEN RETURN; END IF;
-    INSERT INTO public.notification_inbox AS n (user_id, event_key, type, reference_id, title, body)
-    VALUES (owner_id, event_key, event_type, exam_id::text, notice_title, notice_body)
-    ON CONFLICT ON CONSTRAINT notification_inbox_user_id_event_key_key DO NOTHING RETURNING n.id INTO inserted_id;
-    IF inserted_id IS NOT NULL THEN
-        INSERT INTO public.notification_delivery (notice_id, binding_id)
-        SELECT inserted_id, b.id FROM public.user_fcm_tokens b
-        LEFT JOIN public.notification_preference p ON p.user_id = b.user_id
-        WHERE b.user_id = owner_id AND b.installation_id IS NOT NULL AND COALESCE(p.push_enabled, TRUE);
-    END IF;
-END;
-$notice$;
-
-CREATE OR REPLACE FUNCTION public.drmayday_notify_clinical_event()
-RETURNS TRIGGER LANGUAGE plpgsql AS $notice$
-DECLARE
-    record_id BIGINT;
-BEGIN
-    IF TG_TABLE_NAME = 'phienkham' THEN
-        IF NEW.ngay_hen_tai_kham IS NULL THEN RETURN NEW; END IF;
-        IF TG_OP = 'UPDATE' AND NEW.ngay_hen_tai_kham IS NOT DISTINCT FROM OLD.ngay_hen_tai_kham THEN RETURN NEW; END IF;
-        PERFORM public.drmayday_notify_patient(NEW.ma_ho_so,
-            'appointment:' || NEW.ma_phien_kham || ':' || NEW.ngay_hen_tai_kham,
-            'appointment', NEW.ma_phien_kham, 'Lịch tái khám', 'Lịch tái khám đã được cập nhật.');
-    ELSIF TG_TABLE_NAME = 'ketquacanlamsang' THEN
-        SELECT v.ma_ho_so INTO record_id FROM public.phienkham v WHERE v.ma_phien_kham = NEW.ma_phien_kham;
-        PERFORM public.drmayday_notify_patient(record_id, 'lab_result:' || NEW.ma_ket_qua_can_lam_sang,
-            'lab_result', NEW.ma_phien_kham, 'Kết quả xét nghiệm', 'Bạn có kết quả xét nghiệm mới.');
-    ELSIF TG_TABLE_NAME = 'donthuoc' THEN
-        PERFORM public.drmayday_notify_patient(NEW.ma_ho_so, 'prescription:' || NEW.ma_don_thuoc,
-            'prescription', NEW.ma_phien_kham, 'Đơn thuốc', 'Bạn có đơn thuốc mới.');
-    END IF;
-    RETURN NEW;
-END;
-$notice$;
-
-DROP TRIGGER IF EXISTS drmayday_appointment_notice ON public.phienkham;
-CREATE TRIGGER drmayday_appointment_notice AFTER INSERT OR UPDATE OF ngay_hen_tai_kham ON public.phienkham
-    FOR EACH ROW EXECUTE FUNCTION public.drmayday_notify_clinical_event();
-
-DROP TRIGGER IF EXISTS drmayday_lab_notice ON public.ketquacanlamsang;
-CREATE TRIGGER drmayday_lab_notice AFTER INSERT ON public.ketquacanlamsang
-    FOR EACH ROW EXECUTE FUNCTION public.drmayday_notify_clinical_event();
-
-DROP TRIGGER IF EXISTS drmayday_prescription_notice ON public.donthuoc;
-CREATE TRIGGER drmayday_prescription_notice AFTER INSERT ON public.donthuoc
-    FOR EACH ROW EXECUTE FUNCTION public.drmayday_notify_clinical_event();
 
 COMMIT;

@@ -1,9 +1,13 @@
+import { Overlay } from '../ui/Overlay';
+import { FocusedInput } from '../ui/FocusedInput';
+import { formatVietnameseDateTime } from '../ui/vietnameseDate';
 import { colors } from '../ui/theme';
 import { confirmDiscard, useScreenPanel } from '../ui/screenNavigation';
 import { useState, useSyncExternalStore } from 'react';
 import type { ComponentType, ReactNode } from 'react';
-import { ActivityIndicator, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 import { genders, optionalFields, yearValue } from './contracts';
+import { phonePattern } from '../auth/contracts';
 import type { DirectoryIssue, Form, Gender, OptionalField, Patient } from './contracts';
 import type { DirectoryFeature } from './state';
 
@@ -23,14 +27,14 @@ const errors: Record<DirectoryIssue, string> = {
 };
 const emptyForm: Form = { full_name: '', phone: '', password: '', year: '' };
 
-function Field({ label, value, onChange, mode = 'text', secret = false, disabled = false }: {
+function Field({ label, value, onChange, mode = 'text', secret = false, disabled = false, calendarDate }: {
   label: string; value: string; onChange: (value: string) => void; mode?: 'text' | 'tel' | 'numeric';
-  secret?: boolean; disabled?: boolean;
+  secret?: boolean; disabled?: boolean; calendarDate?: boolean;
 }) {
   return <View style={styles.field}>
     <Text style={styles.label}>{label}</Text>
-    <TextInput accessibilityLabel={label} style={styles.input} value={value} onChangeText={onChange}
-      inputMode={mode} secureTextEntry={secret} editable={!disabled} autoCorrect={false}
+    <FocusedInput accessibilityLabel={label} style={styles.input} value={value} onChangeText={onChange}
+      inputMode={mode} secureTextEntry={secret} editable={!disabled} autoCorrect={false} calendarDate={calendarDate}
       autoComplete="off" textContentType="none" />
   </View>;
 }
@@ -58,6 +62,7 @@ export function DirectoryScreen({ feature, openRecords, Action, Feedback }: {
   const [filters, setFilters] = useState(() => ({ keyword: state.query.keyword ?? '', gender: state.query.gender,
     min: state.query.min_year?.toString() ?? '',
     max: state.query.max_year === state.query.min_year ? '' : state.query.max_year?.toString() ?? '' }));
+  const [filterOpen, setFilterOpen] = useState(false);
   const [forming, setForming] = useState(false);
   const [showOptional, setShowOptional] = useState(false);
   const [form, setForm] = useState<Form>(emptyForm);
@@ -71,12 +76,11 @@ export function DirectoryScreen({ feature, openRecords, Action, Feedback }: {
   });
   const updateForm = (change: Partial<Form>) => setForm((value) => ({ ...value, ...change }));
 
-  function filter(change: Partial<typeof filters>) {
-    const next = { ...filters, ...change };
-    setFilters(next);
+  function applyFilters() {
     const year = (value: string) => { try { return yearValue(value); } catch { return NaN; } };
-    void feature.search({ keyword: next.keyword, gender: next.gender, min_year: year(next.min), max_year: year(next.max),
+    void feature.search({ keyword: filters.keyword, gender: filters.gender, min_year: year(filters.min), max_year: year(filters.max),
       page: 1, limit: state.query.limit });
+    setFilterOpen(false);
   }
 
   const row = (patient: Patient) => <View key={patient.userId} style={styles.field}>
@@ -93,16 +97,25 @@ export function DirectoryScreen({ feature, openRecords, Action, Feedback }: {
     <Text accessibilityRole="header" style={styles.title}>Tìm bệnh nhân</Text>
     {!forming && !state.selected && <>
     {!denied && <View style={styles.card}>
-      <Field label="Tên hoặc số điện thoại" value={filters.keyword} onChange={(keyword) => filter({ keyword })} />
-      <GenderPicker value={filters.gender} onChange={(gender) => filter({ gender })} Action={Action} showAll />
       <View style={styles.row}>
-        <Field label="Từ năm sinh" mode="numeric" value={filters.min} onChange={(min) => filter({ min })} />
-        <Field label="Đến năm sinh" mode="numeric" value={filters.max} onChange={(max) => filter({ max })} />
+        <Action label="Bộ lọc" secondary onPress={() => {
+          setFilters({ keyword: query.keyword ?? '', gender: query.gender,
+            min: query.min_year?.toString() ?? '', max: query.max_year?.toString() ?? '' });
+          setFilterOpen(true);
+        }} />
+        <Action label="Xóa bộ lọc" secondary onPress={() => void feature.search({ page: 1, limit: query.limit })} />
       </View>
+      {filterOpen && <Overlay title="Bộ lọc bệnh nhân" close={() => setFilterOpen(false)}>
+        <Field label="Tên hoặc số điện thoại" value={filters.keyword} onChange={(keyword) => setFilters({ ...filters, keyword })} />
+        <GenderPicker value={filters.gender} onChange={(gender) => setFilters({ ...filters, gender })} Action={Action} showAll />
+        <Field label="Từ năm sinh" mode="numeric" value={filters.min} onChange={(min) => setFilters({ ...filters, min })} />
+        <Field label="Đến năm sinh" mode="numeric" value={filters.max} onChange={(max) => setFilters({ ...filters, max })} />
+        <Action label="Áp dụng" onPress={applyFilters} />
+      </Overlay>}
     </View>}
     {!online && <Feedback>{page ? 'Đang xem bản đã lưu.' : 'Bạn đang ngoại tuyến.'}</Feedback>}
     {online && state.cached && page && <Feedback>Đang xem bản đã lưu.</Feedback>}
-    {page && <Feedback>{`Tải lúc ${new Date(page.fetchedAt).toLocaleString('vi-VN')}`}</Feedback>}
+    {page && <Feedback>{`Tải lúc ${formatVietnameseDateTime(page.fetchedAt)}`}</Feedback>}
     {reading && <ActivityIndicator accessibilityLabel="Đang tải danh sách" />}
     {state.issue && <Feedback error>{state.issue === 'validation' ? 'Kiểm tra khoảng năm sinh và trang.' : errors[state.issue]}</Feedback>}
     {online && !denied && state.issue && state.issue !== 'validation' &&
@@ -153,8 +166,10 @@ export function DirectoryScreen({ feature, openRecords, Action, Feedback }: {
       <Action label={showOptional ? 'Ẩn thông tin hành chính' : 'Thêm thông tin hành chính'} secondary
         onPress={() => setShowOptional(!showOptional)} />
       {showOptional && (Object.keys(optionalFields) as OptionalField[]).map((key) => <Field key={key}
-        label={optionalFields[key]} value={form[key] ?? ''} disabled={blocked} onChange={(value) => updateForm({ [key]: value })} />)}
+        label={optionalFields[key]} value={form[key] ?? ''} disabled={blocked} calendarDate={key === 'health_insurance_valid_until'}
+        onChange={(value) => updateForm({ [key]: value })} />)}
       <Action label="Lưu bệnh nhân" pending={busy} disabled={blocked}
+        secondary={!form.full_name.trim() || !phonePattern.test(form.phone.trim()) || !form.password.trim()}
         onPress={() => void feature.create(form).then((saved) => {
           if (saved) { setForm(emptyForm); setForming(false); }
           else if (feature.getSnapshot().unconfirmed) updateForm({ password: '' });

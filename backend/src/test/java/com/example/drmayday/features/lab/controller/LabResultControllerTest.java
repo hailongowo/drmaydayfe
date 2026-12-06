@@ -62,17 +62,17 @@ class LabResultControllerTest {
     // ── LAB_UPSERT_LAB_RESULTS ──
 
     @Nested
-    @DisplayName("PUT /api/v1/lab-results")
+    @DisplayName("LAB_UPSERT_LAB_RESULTS")
     class UpsertLabResults {
 
         @Test
-        @DisplayName("[Happy Path] Nhập kết quả lần đầu trả về 201 và mã 1001")
-        void returnsCreated() throws Exception {
+        @DisplayName("[Happy Path] Returns created")
+        void upsertLabResults_returns_created() throws Exception {
             when(labResultService.upsertLabResults(any(UpsertLabResultsRequest.class))).thenReturn(acuteResponse(true));
 
             mockMvc.perform(put(BASE).contentType(MediaType.APPLICATION_JSON).content("""
-                            {"record_id": 1, "phien_kham_id": 10, "wbc": 8.1, "neu": 4, "lym": 2,
-                             "thoi_diem_thuc_hien": "2026-11-24T08:30:00+07:00"}
+                            {"record_id": 1, "exam_id": 10, "wbc": 8.1, "neutrophils": 4, "lymphocytes": 2,
+                             "performed_at": "2026-11-24T08:30:00+07:00"}
                             """))
                     .andExpect(status().isCreated())
                     .andExpect(jsonPath("$.code").value("1001"))
@@ -88,58 +88,58 @@ class LabResultControllerTest {
         }
 
         @Test
-        @DisplayName("[Happy Path] Nhập lại kết quả đã có trả về 200 và mã 1000")
-        void returnsOk() throws Exception {
+        @DisplayName("[Happy Path] Returns ok")
+        void upsertLabResults_returns_ok() throws Exception {
             when(labResultService.upsertLabResults(any())).thenReturn(acuteResponse(false));
 
             mockMvc.perform(put(BASE).contentType(MediaType.APPLICATION_JSON)
-                            .content("{\"record_id\": 1, \"phien_kham_id\": 10, \"crp\": 12.5}"))
+                            .content("{\"record_id\": 1, \"exam_id\": 10, \"crp\": 12.5}"))
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.code").value("1000"));
         }
 
         @Test
-        @DisplayName("[Unhappy Path] Field không khớp loại phiên trả về 400 và mã 8103")
-        void fieldTypeMismatch() throws Exception {
+        @DisplayName("[Unhappy Path] Field type mismatch")
+        void upsertLabResults_field_type_mismatch() throws Exception {
             when(labResultService.upsertLabResults(any()))
                     .thenThrow(new AppException(ErrorCode.LAB_RESULT_FIELD_TYPE_MISMATCH));
 
             mockMvc.perform(put(BASE).contentType(MediaType.APPLICATION_JSON)
-                            .content("{\"record_id\": 1, \"phien_kham_id\": 10, \"lym\": 2}"))
+                            .content("{\"record_id\": 1, \"exam_id\": 10, \"lymphocytes\": 2}"))
                     .andExpect(status().isBadRequest())
                     .andExpect(jsonPath("$.code").value("8103"));
         }
 
         @Test
-        @DisplayName("[Unhappy Path] asst_duong_kinh_mm khi test huyết thanh không dương tính trả về 400 và mã 8105")
-        void asstWithoutPositiveSerumTest() throws Exception {
+        @DisplayName("[Unhappy Path] Asst without positive serum test")
+        void upsertLabResults_asst_without_positive_serum_test() throws Exception {
             when(labResultService.upsertLabResults(any()))
                     .thenThrow(new AppException(ErrorCode.ASST_REQUIRES_POSITIVE_SERUM_TEST));
 
             mockMvc.perform(put(BASE).contentType(MediaType.APPLICATION_JSON)
-                            .content("{\"record_id\": 1, \"phien_kham_id\": 10, \"asst_duong_kinh_mm\": 5}"))
+                            .content("{\"record_id\": 1, \"exam_id\": 10, \"asst_wheal_diameter_mm\": 5}"))
                     .andExpect(status().isBadRequest())
                     .andExpect(jsonPath("$.code").value("8105"));
         }
 
         @Test
-        @DisplayName("[Unhappy Path] Chỉ số không phải số trả về 400 và mã 2003")
-        void nonNumericValue() throws Exception {
+        @DisplayName("[Unhappy Path] Non numeric value")
+        void upsertLabResults_non_numeric_value() throws Exception {
             mockMvc.perform(put(BASE).contentType(MediaType.APPLICATION_JSON)
-                            .content("{\"record_id\": 1, \"phien_kham_id\": 10, \"wbc\": \"cao\"}"))
+                            .content("{\"record_id\": 1, \"exam_id\": 10, \"wbc\": \"cao\"}"))
                     .andExpect(status().isBadRequest())
-                    .andExpect(jsonPath("$.code").value("2003"))
+                    .andExpect(jsonPath("$.code").value("2002"))
                     .andExpect(jsonPath("$.message").value("Giá trị của trường wbc không đúng kiểu dữ liệu"));
             verify(labResultService, never()).upsertLabResults(any());
         }
 
         @Test
-        @DisplayName("[Exception Path] Hồ sơ bệnh án không tồn tại trả về 404 và mã 4001")
-        void recordNotFound() throws Exception {
+        @DisplayName("[Exception Path] Record not found")
+        void upsertLabResults_record_not_found() throws Exception {
             when(labResultService.upsertLabResults(any())).thenThrow(new AppException(ErrorCode.MEDICAL_RECORD_NOT_FOUND));
 
             mockMvc.perform(put(BASE).contentType(MediaType.APPLICATION_JSON)
-                            .content("{\"record_id\": 999, \"phien_kham_id\": 10}"))
+                            .content("{\"record_id\": 999, \"exam_id\": 10}"))
                     .andExpect(status().isNotFound())
                     .andExpect(jsonPath("$.code").value("4001"));
         }
@@ -148,36 +148,36 @@ class LabResultControllerTest {
     // ── LAB_GET_LAB_RESULTS ──
 
     @Nested
-    @DisplayName("GET /api/v1/lab-results")
+    @DisplayName("LAB_GET_LAB_RESULTS")
     class GetLabResults {
 
         @Test
-        @DisplayName("[Happy Path] Phiên đã có kết quả trả về 200 và mã 1000")
-        void returnsResult() throws Exception {
+        @DisplayName("[Happy Path] Returns result")
+        void getLabResults_returns_result() throws Exception {
             when(labResultService.getLabResults(10L)).thenReturn(acuteResponse(false));
 
-            mockMvc.perform(get(BASE).param("phien_kham_id", "10"))
+            mockMvc.perform(get(BASE).param("exam_id", "10"))
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.code").value("1000"))
-                    .andExpect(jsonPath("$.data.phien_kham_id").value("10"))
-                    .andExpect(jsonPath("$.data.neu").value(4));
+                    .andExpect(jsonPath("$.data.exam_id").value("10"))
+                    .andExpect(jsonPath("$.data.neutrophils").value(4));
         }
 
         @Test
-        @DisplayName("[Exception Path] Phiên chưa có kết quả trả về 404 và mã 8104")
-        void resultNotFound() throws Exception {
+        @DisplayName("[Exception Path] Result not found")
+        void getLabResults_result_not_found() throws Exception {
             when(labResultService.getLabResults(10L)).thenThrow(new AppException(ErrorCode.LAB_RESULT_NOT_FOUND));
 
-            mockMvc.perform(get(BASE).param("phien_kham_id", "10"))
+            mockMvc.perform(get(BASE).param("exam_id", "10"))
                     .andExpect(status().isNotFound())
                     .andExpect(jsonPath("$.code").value("8104"));
         }
 
         @Test
-        @DisplayName("[Unhappy Path] Thiếu phien_kham_id trả về 400 và mã 2001")
-        void missingVisitId() throws Exception {
+        @DisplayName("[Unhappy Path] Missing visit id")
+        void getLabResults_missing_visit_id() throws Exception {
             when(labResultService.getLabResults(null))
-                    .thenThrow(new AppException(ErrorCode.MISSING_REQUIRED_PARAMETER, "Thiếu tham số bắt buộc: phien_kham_id"));
+                    .thenThrow(new AppException(ErrorCode.MISSING_REQUIRED_PARAMETER, "Thiếu tham số bắt buộc: exam_id"));
 
             mockMvc.perform(get(BASE))
                     .andExpect(status().isBadRequest())

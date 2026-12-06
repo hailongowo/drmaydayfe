@@ -1,9 +1,11 @@
+import { FocusedInput } from '../ui/FocusedInput';
+import { formatVietnameseDateTime } from '../ui/vietnameseDate';
 import { colors } from '../ui/theme';
 import { useScreenPanel } from '../ui/screenNavigation';
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import type { ComponentType, ReactNode } from 'react';
 import {
-  ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View,
+  ActivityIndicator, Pressable, StyleSheet, Text, View,
 } from 'react-native';
 import {
   acuteInputFromRecord, chronicInputFromRecord, csuSubtypeLabels, csuSubtypeValues,
@@ -115,7 +117,7 @@ function Field({
   return (
     <View style={styles.field}>
       <Text style={styles.label}>{label}</Text>
-      <TextInput
+      <FocusedInput
         accessibilityLabel={label}
         editable={!disabled}
         keyboardType={keyboardType ?? 'default'}
@@ -234,13 +236,13 @@ export function DiagnosesScreen({
         <Text style={styles.sectionTitle}>2. Kết luận đã xác nhận (A0)</Text>
         {state.confirmed && (
           <Text style={styles.meta}>
-            {`${state.cached ? 'Đang xem bản đã lưu · ' : ''}Tải lúc ${new Date(state.confirmed.fetchedAt).toLocaleString('vi-VN')}`}
+            {`${state.cached ? 'Đang xem bản đã lưu · ' : ''}Tải lúc ${formatVietnameseDateTime(state.confirmed.fetchedAt)}`}
           </Text>
         )}
         {state.draft && (
           <View style={styles.draftBadge}>
             <Text style={styles.draftBadgeText}>
-              {`Nháp trên máy (chưa gửi) · lưu lúc ${new Date(state.draft.savedAt).toLocaleTimeString('vi-VN')}`}
+              {`Nháp trên máy (chưa gửi) · lưu lúc ${formatVietnameseDateTime(state.draft.savedAt)}`}
             </Text>
           </View>
         )}

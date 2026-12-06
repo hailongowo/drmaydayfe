@@ -2,7 +2,7 @@ package com.example.drmayday.features.medicalrecord.service.impl;
 
 import com.example.drmayday.common.exception.AppException;
 import com.example.drmayday.common.exception.ErrorCode;
-import com.example.drmayday.common.security.ClinicalAccess;
+import com.example.drmayday.common.security.SecurityUtils;
 import com.example.drmayday.entity.MedicalRecord;
 import com.example.drmayday.entity.MedicalVisit;
 import com.example.drmayday.entity.VitalSign;
@@ -26,18 +26,16 @@ public class VitalSignsServiceImpl implements VitalSignsService {
     private final MedicalVisitRepository medicalVisitRepository;
     private final MedicalRecordRepository medicalRecordRepository;
     private final VitalSignRepository vitalSignRepository;
-    private final ClinicalAccess clinicalAccess;
 
     public VitalSignsServiceImpl(MedicalVisitRepository medicalVisitRepository,
                                  MedicalRecordRepository medicalRecordRepository,
-                                 VitalSignRepository vitalSignRepository,
-                                 ClinicalAccess clinicalAccess) {
+                                 VitalSignRepository vitalSignRepository) {
         this.medicalVisitRepository = medicalVisitRepository;
         this.medicalRecordRepository = medicalRecordRepository;
         this.vitalSignRepository = vitalSignRepository;
-        this.clinicalAccess = clinicalAccess;
     }
 
+    /** MEDICAL_RECORDS_ADD_VITAL_SIGNS - Adds an exam-linked measurement of vital signs and physical-organ findings for CAP monitoring or MAN examination. */
     @Override
     @Transactional
     public VitalSignsResponse addVitalSigns(AddVitalSignsRequest req) {
@@ -52,7 +50,9 @@ public class VitalSignsServiceImpl implements VitalSignsService {
             throw new AppException(ErrorCode.INVALID_PARAMETER_VALUE, "exam_id phải là giá trị số");
         }
 
-        requireExam(examIdLong, true);
+        if (!medicalVisitRepository.existsById(examIdLong)) {
+            throw new AppException(ErrorCode.EXAM_NOT_FOUND, "Phiên khám không tìm thấy: " + examIdLong);
+        }
 
         if (req.getMachLanPhut() != null && req.getMachLanPhut() <= 0) {
             throw new AppException(ErrorCode.INVALID_PARAMETER_VALUE, "Mạch/phút phải là một giá trị dương");
@@ -83,14 +83,13 @@ public class VitalSignsServiceImpl implements VitalSignsService {
         VitalSign entity = VitalSign.builder()
                 .medicalVisitId(examIdLong)
                 .timestamp(req.getThoiDiemDo() != null ? req.getThoiDiemDo() : OffsetDateTime.now())
+                .consciousness(req.getConsciousnessLevel())
+                .temperature(req.getTemperature())
                 .pulse(req.getMachLanPhut() != null ? BigDecimal.valueOf(req.getMachLanPhut()) : null)
                 .systolicBloodPressure(req.getHuyetApTamThu() != null ? BigDecimal.valueOf(req.getHuyetApTamThu()) : null)
                 .diastolicBloodPressure(req.getHuyetApTamTruong() != null ? BigDecimal.valueOf(req.getHuyetApTamTruong()) : null)
                 .respiratoryRate(req.getNhipThoLanPhut() != null ? BigDecimal.valueOf(req.getNhipThoLanPhut()) : null)
                 .oxygenSaturation(req.getSpo2PhanTram())
-                .otherOrganAbnormality(req.getCoBatThuongCoQuan())
-                .otherOrganAbnormalityDescription(Boolean.TRUE.equals(req.getCoBatThuongCoQuan())
-                        ? req.getBatThuongCoQuanGhiRo().strip() : null)
                 .build();
 
         VitalSign saved = vitalSignRepository.save(entity);
@@ -98,6 +97,7 @@ public class VitalSignsServiceImpl implements VitalSignsService {
         return mapToResponse(saved);
     }
 
+    /** MEDICAL_RECORDS_GET_LIST_VITAL_SIGNS - Returns vital-signs and physical-examination entries for an exam, ordered by measurement time. */
     @Override
     @Transactional(readOnly = true)
     public List<VitalSignsResponse> getListVitalSigns(String examId) {
@@ -112,32 +112,38 @@ public class VitalSignsServiceImpl implements VitalSignsService {
             throw new AppException(ErrorCode.INVALID_PARAMETER_VALUE, "exam_id phải là một giá trị số");
         }
 
-        requireExam(examIdLong, false);
+        MedicalVisit visit = medicalVisitRepository.findById(examIdLong)
+                .orElseThrow(() -> new AppException(ErrorCode.EXAM_NOT_FOUND, "Phiên khám không tìm thấy: " + examIdLong));
+
+        // Verify ownership when the caller is a patient.
+        if (SecurityUtils.hasRole("patient") && !SecurityUtils.hasRole("doctor") && !SecurityUtils.hasRole("admin")) {
+            MedicalRecord record = medicalRecordRepository.findById(visit.getMedicalRecordId())
+                    .orElseThrow(() -> new AppException(ErrorCode.RESOURCE_NOT_FOUND, "Hồ sơ bệnh án không tìm thấy"));
+
+            if (!record.getPatientId().equals(SecurityUtils.getCurrentPersonId())) {
+                throw new AppException(ErrorCode.CANNOT_ACCESS_ANOTHER_USER_DATA, "Không thể truy cập dữ liệu của người dùng khác");
+            }
+        }
 
         List<VitalSign> list = vitalSignRepository.findByMedicalVisitIdOrderByTimestampAsc(examIdLong);
         return list.stream().map(this::mapToResponse).collect(Collectors.toList());
     }
 
-    private void requireExam(Long id, boolean write) {
-        MedicalVisit visit = medicalVisitRepository.findById(id)
-                .orElseThrow(() -> new AppException(ErrorCode.EXAM_NOT_FOUND));
-        MedicalRecord record = medicalRecordRepository.findById(visit.getMedicalRecordId())
-                .orElseThrow(() -> new AppException(ErrorCode.MEDICAL_RECORD_NOT_FOUND));
-        clinicalAccess.requireExam(visit, record, write);
-    }
-
     private VitalSignsResponse mapToResponse(VitalSign entity) {
         return VitalSignsResponse.builder()
-                .vitalSignId(entity.getVitalSignId() != null ? String.valueOf(entity.getVitalSignId()) : null)
-                .examId(entity.getMedicalVisitId() != null ? String.valueOf(entity.getMedicalVisitId()) : null)
+                .vitalSignId(entity.getVitalSignId())
+                .examId(entity.getMedicalVisitId())
                 .thoiDiemDo(entity.getTimestamp())
+                .doctorId(entity.getPhysicianId())
+                .consciousnessLevel(entity.getConsciousness())
+                .temperature(entity.getTemperature())
                 .machLanPhut(entity.getPulse() != null ? entity.getPulse().intValue() : null)
                 .huyetApTamThu(entity.getSystolicBloodPressure() != null ? entity.getSystolicBloodPressure().intValue() : null)
                 .huyetApTamTruong(entity.getDiastolicBloodPressure() != null ? entity.getDiastolicBloodPressure().intValue() : null)
                 .nhipThoLanPhut(entity.getRespiratoryRate() != null ? entity.getRespiratoryRate().intValue() : null)
                 .spo2PhanTram(entity.getOxygenSaturation())
-                .coBatThuongCoQuan(entity.getOtherOrganAbnormality())
-                .batThuongCoQuanGhiRo(entity.getOtherOrganAbnormalityDescription())
+                .createdAt(entity.getCreatedAt())
+                .updatedAt(entity.getUpdatedAt())
                 .build();
     }
 }

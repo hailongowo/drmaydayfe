@@ -532,6 +532,29 @@ export class PatientIntakeFeature {
     return items;
   }
 
+  getMissingRequiredIds(sectionId?: string): string[] {
+    const ctx = this.currentContext();
+    if (!ctx) return [];
+    const missing = validateIntakeRequiredAnswers(
+      this.state.template.sections, this.state.formAnswers, ctx.scope.role, this.state.recordStatus,
+    );
+    if (sectionId === undefined) return missing;
+    const section = this.state.template.sections.find((item) => item.sectionId === sectionId);
+    return missing.filter((id) => section?.questions.some((question) => question.questionId === id));
+  }
+
+  validateSection(sectionId: string): boolean {
+    const missing = this.getMissingRequiredIds(sectionId);
+    if (!missing.length && this.state.writeIssue !== 'required-answers') return true;
+    this.update({
+      ...this.state,
+      missingRequiredIds: missing,
+      writeIssue: missing.length ? 'required-answers' : undefined,
+      errorMessage: missing.length ? incompleteVisibleMessage : undefined,
+    });
+    return missing.length === 0;
+  }
+
   goToReview(): boolean {
     const ctx = this.currentContext();
     if (!ctx || this.state.busy) return false;
@@ -539,12 +562,7 @@ export class PatientIntakeFeature {
       this.update({ ...this.state, writeIssue: 'forbidden', errorMessage: intakeIssueMessage('forbidden') });
       return false;
     }
-    const missing = validateIntakeRequiredAnswers(
-      this.state.template.sections,
-      this.state.formAnswers,
-      ctx.scope.role,
-      this.state.recordStatus,
-    );
+    const missing = this.getMissingRequiredIds();
     if (missing.length > 0) {
       this.update({
         ...this.state,
