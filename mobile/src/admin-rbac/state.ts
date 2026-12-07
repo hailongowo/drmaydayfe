@@ -882,6 +882,40 @@ export class AdminRbacFeature {
     }
   }
 
+  async updateStaffBranch(userId: string, branchId: string): Promise<boolean> {
+    const personId = this.state.usersPage?.content.find(user => user.userId === userId)?.personId;
+    if (this.source !== 'remote' || !personId) return false;
+    const check = validateCreateStaffInput({ personId, branchId }, this.state.branches);
+    if (!check.ok) {
+      this.emit({ error: check.message, fieldErrors: check.fieldErrors, notice: undefined });
+      return false;
+    }
+    const ctx = this.guardAdminWrite('update-staff-branch');
+    if (!ctx) return false;
+    const controller = this.trackController();
+    try {
+      const staff = await this.repository.updateStaffBranch(
+        ctx.access, ctx.scope, personId, parsePositiveIntId(branchId)!, controller.signal,
+      );
+      if (!this.isActive(ctx.gen)) return false;
+      const previous = this.state.onboarding;
+      const onboarding = previous.staffProfile?.personId === staff.personId ? { ...previous, staffProfile: staff } : previous;
+      this.cacheData = { ...this.cacheData, onboarding };
+      this.emit({
+        onboarding,
+        busyAction: undefined,
+        notice: `Đã chuyển nhân viên #${staff.personId} sang chi nhánh #${staff.branchId}.`,
+      });
+      this.persistCache(ctx.gen);
+      return true;
+    } catch (error) {
+      this.handleMutationError(ctx.gen, error);
+      return false;
+    } finally {
+      this.releaseController(controller);
+    }
+  }
+
   // Step 4: POST /api/v1/admin/users/assign (online-only)
   async assignUser(input: {
     userId: string;

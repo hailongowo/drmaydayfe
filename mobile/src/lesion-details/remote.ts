@@ -52,7 +52,7 @@ export class RemoteLesionDetailsSource implements LesionDetailsSource {
   ) {
     return this.send(
       access,
-      `/api/v1/lesion-details/${encodeURIComponent(id)}?loai_benh_an=${encodeURIComponent(loaiBenhAn)}`,
+      `/api/v1/lesion-details/${encodeURIComponent(loaiBenhAn)}/${encodeURIComponent(id)}`,
       'PUT',
       signal,
       body,
@@ -68,7 +68,7 @@ export class RemoteLesionDetailsSource implements LesionDetailsSource {
   ) {
     return this.send(
       access,
-      `/api/v1/lesion-details/${encodeURIComponent(id)}?loai_benh_an=${encodeURIComponent(loaiBenhAn)}`,
+      `/api/v1/lesion-details/${encodeURIComponent(loaiBenhAn)}/${encodeURIComponent(id)}`,
       'DELETE',
       signal,
     );
@@ -81,14 +81,18 @@ export class RemoteLesionDetailsSource implements LesionDetailsSource {
   createWhealCharacteristic(
     access: LesionDetailsAccess, _scope: LesionDetailsScope, body: WhealCharacteristicWireBody, signal: AbortSignal,
   ) {
-    return this.send(access, '/api/v1/wheal-characteristics', 'POST', signal, body);
+    return this.send(access, '/api/v1/wheal-characteristics', 'POST', signal, {
+      characteristic_name: body.ten_dac_diem, description: body.mo_ta,
+    });
   }
 
   updateWhealCharacteristic(
     access: LesionDetailsAccess, _scope: LesionDetailsScope, id: string,
     body: WhealCharacteristicWireBody, signal: AbortSignal,
   ) {
-    return this.send(access, `/api/v1/wheal-characteristics/${encodeURIComponent(id)}`, 'PUT', signal, body);
+    return this.send(access, `/api/v1/wheal-characteristics/${encodeURIComponent(id)}`, 'PUT', signal, {
+      characteristic_name: body.ten_dac_diem, description: body.mo_ta,
+    });
   }
 
   deleteWhealCharacteristic(

@@ -283,6 +283,7 @@ export function VitalSignsScreen({
                   setForm((prev) => ({ ...prev, thoiDiemDo }));
                 }}
               />
+              {state.source === 'mock' && <>
               <Text style={styles.label}>Bất thường cơ quan, bộ phận khác</Text>
               <View style={styles.row}>
                 <Action
@@ -318,6 +319,7 @@ export function VitalSignsScreen({
                   }}
                 />
               )}
+              </>}
               <Action
                 label="Lưu lần đo"
                 pending={state.submitting}

@@ -34,17 +34,26 @@ export class AuthRepository {
     this.source = source;
   }
 
+  get supportsUsername() {
+    return this.source.supportsUsername === true;
+  }
+
   async login(credentials: Credentials, signal: AbortSignal): Promise<LoginResult> {
     const data = readReply(await this.source.login(credentials, signal), 'login');
-    if (!isObject(data) || typeof data.token !== 'string' || !isObject(data.user_info)) {
-      throw new AuthError('data');
-    }
-    const { user_id, full_name, phone, role_id } = data.user_info;
+    if (!isObject(data)) throw new AuthError('data');
+    const token = data.access_token ?? data.token;
+    const user = data.user ?? data.user_info;
+    if (typeof token !== 'string' || !isObject(user)) throw new AuthError('data');
+    const { user_id, full_name, role_id, username } = user;
+    const rawPhone = user.phone_number ?? user.phone;
+    const phone = typeof rawPhone === 'string' && phonePattern.test(rawPhone) ? rawPhone : undefined;
+    const loginName = this.supportsUsername && typeof username === 'string' && username.trim() ? username : undefined;
     if (!isId(user_id) || typeof full_name !== 'string' || !full_name.trim() ||
-        typeof phone !== 'string' || !phonePattern.test(phone) || !isId(role_id)) {
+        (!phone && !loginName) || !isId(role_id)) {
       throw new AuthError('data');
     }
-    return { token: data.token, user: { accountId: user_id, fullName: full_name, phone, roleId: role_id } };
+    return { token, user: { accountId: user_id, fullName: full_name, ...(phone && { phone }),
+      ...(loginName && { username: loginName }), roleId: role_id } };
   }
 
   async logout(token: string): Promise<void> {

@@ -152,9 +152,9 @@ export function MedicalRecordsScreen({
   });
   const canWrite = canCreateOrEditRecord(state.role);
   const canDelete = canDeleteRecord(state.role);
-  const canAccept = canAcceptRecord(state.role);
-  const canComplete = canCompleteRecord(state.role);
-  const canClassify = canClassifyRecord(state.role);
+  const canAccept = state.source === 'mock' && canAcceptRecord(state.role);
+  const canComplete = state.source === 'mock' && canCompleteRecord(state.role);
+  const canClassify = state.source === 'mock' && canClassifyRecord(state.role);
   const writeBlocked = !state.online || Boolean(state.busy);
 
   const applyFilter = (change: Partial<typeof state.query>) => {

@@ -88,7 +88,7 @@ test('F17 source resolution, RBAC helpers, STT 137-156 metadata and 0 vs empty f
   assert.equal(canWriteLabResults('admin'), true);
   assert.equal(canWriteLabResults('benh_nhan'), false);
   assert.equal(canCreateLabRequests('bac_si', 'mock'), true);
-  assert.equal(canCreateLabRequests('bac_si', 'remote'), true);
+  assert.equal(canCreateLabRequests('bac_si', 'remote'), false);
   assert.equal(canCreateLabRequests('admin', 'mock'), false);
 
   const stts = labFields.map((f) => f.stt).filter((n) => n !== undefined).sort((a, b) => a - b);
@@ -181,7 +181,7 @@ test('QA mock handles 404/8104 empty -> 201/1001 first upsert -> 200/1000 update
   assert.equal(feature.getSnapshot().result.plr, null);
 });
 
-test('multi-item lab requests work for assigned doctor in QA mock and send create and list requests remotely', async () => {
+test('multi-item lab requests work for assigned doctor in QA mock and remain unavailable remotely', async () => {
   const { feature, clock } = qaHarness();
   feature.activate(makeAccess({ accountId: '42', role: 'bac_si', expiresAt: clock.now + 3_600_000 }, clock), keyA, true);
   await feature.open({ examId: '82', recordId: '61', subtype: 'MAN', origin: 'encounters' });
@@ -213,12 +213,9 @@ test('multi-item lab requests work for assigned doctor in QA mock and send creat
   const scope = { accountId: '42', role: 'bac_si', source: 'remote', environment: 'https://api.example.invalid' };
   const signal = new AbortController().signal;
   const body = { medical_record_id: '61', items: [{ test_name: 'IgE' }] };
-  await remote.createLabRequest(access, scope, body, signal);
-  await remote.listLabRequests(access, scope, '61', signal);
-  assert.deepEqual(calls, [
-    ['/api/v1/lab-requests', 'POST', body],
-    ['/api/v1/lab-requests?medical_record_id=61', 'GET', undefined],
-  ]);
+  await assert.rejects(() => remote.createLabRequest(access, scope, body, signal), { issue: 'forbidden' });
+  await assert.rejects(() => remote.listLabRequests(access, scope, '61', signal), { issue: 'forbidden' });
+  assert.deepEqual(calls, []);
 });
 
 test('remote HTTP adapter sends Long IDs, verifies patient via F07 history with personId !== accountId, and never falls back to mock', async () => {
@@ -226,13 +223,13 @@ test('remote HTTP adapter sends Long IDs, verifies patient via F07 history with 
   const calls = [];
   const fakeFetch = async (url, init = {}) => {
     calls.push({ url, method: init.method ?? 'GET', body: init.body ? JSON.parse(init.body) : undefined });
-    if (url.includes('/medical-records/by-patient/1041/history')) {
+    if (url.includes('/patients/1041/medical-records/history')) {
       return new Response(JSON.stringify({
         code: '1000', message: 'OK',
         data: [{ record_id: 61, loai_benh_an: 'MAN', exam_id: 82, lan_kham_thu: 2, ngay_kham: '2026-11-25', ma_bac_si: 42, loai_phien_kham: 'Tai kham' }],
       }), { status: 200, headers: { 'content-type': 'application/json' } });
     }
-    if (url.endsWith('/api/v1/lab-results?phien_kham_id=82') && (init.method ?? 'GET') === 'GET') {
+    if (url.endsWith('/api/v1/lab-results?exam_id=82') && (init.method ?? 'GET') === 'GET') {
       return new Response(JSON.stringify({
         code: '1000', message: 'OK',
         data: { lab_result_id: '1', record_id: '61', phien_kham_id: '82', loai: 'MAN', wbc: 6.1, thoi_diem_thuc_hien: '2026-11-25T02:00:00Z' },
@@ -248,7 +245,7 @@ test('remote HTTP adapter sends Long IDs, verifies patient via F07 history with 
         data: { lab_result_id: '1', record_id: '61', phien_kham_id: '82', loai: 'MAN', wbc: 6.1, xet_nghiem_khac: body.xet_nghiem_khac },
       }), { status: 200, headers: { 'content-type': 'application/json' } });
     }
-    if (url.endsWith('/api/v1/lab-results?phien_kham_id=84')) {
+    if (url.endsWith('/api/v1/lab-results?exam_id=84')) {
       return new Response(JSON.stringify({ code: '8103', message: 'Sai subtype' }), { status: 400, headers: { 'content-type': 'application/json' } });
     }
     return new Response(JSON.stringify({ code: '9999', message: 'Internal' }), { status: 500, headers: { 'content-type': 'application/json' } });
@@ -266,14 +263,14 @@ test('remote HTTP adapter sends Long IDs, verifies patient via F07 history with 
   feature.setPersonId('1041');
   await feature.open({ examId: '82', recordId: '61', subtype: 'MAN', origin: 'medical-records' });
   assert.equal(feature.getSnapshot().result.wbc, 6.1);
-  assert.ok(calls.some((c) => c.url.includes('/by-patient/1041/history')));
+  assert.ok(calls.some((c) => c.url.includes('/patients/1041/medical-records/history')));
 
   // Patient 41 tries foreign exam 84 -> blocked by F07 history proof before calling GET /lab-results!
   const beforeCount = calls.length;
   await feature.open({ examId: '84', recordId: '70', subtype: 'CAP', origin: 'link' });
   assert.equal(feature.getSnapshot().issue, 'forbidden');
   assert.equal(feature.getSnapshot().result, undefined);
-  assert.equal(calls.slice(beforeCount).some((c) => c.url.includes('/lab-results?phien_kham_id=84')), false);
+  assert.equal(calls.slice(beforeCount).some((c) => c.url.includes('/lab-results?exam_id=84')), false);
 
   // Doctor remote PUT sends Long record_id & phien_kham_id and echoes HIS wbc
   feature.activate(makeAccess({ accountId: '42', role: 'bac_si', expiresAt: clock.now + 3_600_000 }, clock), keyB, true);

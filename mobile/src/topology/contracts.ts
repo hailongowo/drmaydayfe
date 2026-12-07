@@ -308,19 +308,21 @@ function readIdString(value: unknown): string | undefined {
 export function parseBranch(raw: unknown): Branch {
   if (!isObject(raw)) throw new TopologyError('data');
   const branchId = readIdString(raw.branch_id);
-  if (!branchId || typeof raw.name !== 'string' || typeof raw.address !== 'string' || typeof raw.status !== 'boolean') {
+  const name = raw.branch_name ?? raw.name;
+  const status = raw.is_active ?? raw.status;
+  if (!branchId || typeof name !== 'string' || typeof raw.address !== 'string' || typeof status !== 'boolean') {
     throw new TopologyError('data');
   }
-  const phoneRaw = raw.phone;
+  const phoneRaw = raw.phone_number ?? raw.phone;
   if (phoneRaw !== undefined && phoneRaw !== null && typeof phoneRaw !== 'string') {
     throw new TopologyError('data');
   }
   return {
     branchId,
-    name: raw.name,
+    name,
     address: raw.address,
     phone: typeof phoneRaw === 'string' && phoneRaw.trim() ? phoneRaw.trim() : null,
-    status: raw.status,
+    status,
   };
 }
 
@@ -331,9 +333,10 @@ export function parseBranchList(raw: unknown): Branch[] {
 
 export function parseRoom(raw: unknown): Room {
   if (!isObject(raw)) throw new TopologyError('data');
-  const roomId = readIdString(raw.room_id);
+  const roomId = readIdString(raw.clinic_id ?? raw.room_id);
   const branchId = readIdString(raw.branch_id);
-  if (!roomId || !branchId || typeof raw.branch_name !== 'string' || typeof raw.name !== 'string') {
+  const name = raw.clinic_name ?? raw.name;
+  if (!roomId || !branchId || typeof name !== 'string') {
     throw new TopologyError('data');
   }
   const deptRaw = raw.department_id;
@@ -345,8 +348,8 @@ export function parseRoom(raw: unknown): Room {
   return {
     roomId,
     branchId,
-    branchName: raw.branch_name,
-    name: raw.name,
+    branchName: typeof raw.branch_name === 'string' ? raw.branch_name : '',
+    name,
     ...(departmentId ? { departmentId } : {}),
   };
 }

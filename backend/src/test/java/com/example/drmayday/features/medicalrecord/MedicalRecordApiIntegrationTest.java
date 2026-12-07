@@ -122,18 +122,18 @@ class MedicalRecordApiIntegrationTest {
     // ── API 30: create_medical_record ──
 
     @Nested
-    @DisplayName("API 30 POST /medical-records")
+    @DisplayName("API 30 POST /patients/{patient_id}/medical-records")
     class CreateMedicalRecord {
 
         @Test
         @DisplayName("1. Valid MAN record returns 1001 and creates the man subtype")
         void createsChronicRecordWithSubtype() throws Exception {
-            ResultActions result = send(post(RECORDS), doctorToken, """
+            ResultActions result = send(post("/api/v1/patients/" + PATIENT_ID + "/medical-records"), doctorToken, """
                     {"patient_id": %d, "loai_benh_an": "MAN", "trang_thai": "draft"}
                     """.formatted(PATIENT_ID));
 
             expect(result, 201, "1001");
-            result.andExpect(jsonPath("$.data.loai_benh_an").value("MAN"))
+            result.andExpect(jsonPath("$.data.record_type").value("MAN"))
                     .andExpect(jsonPath("$.data.patient_id").value((int) PATIENT_ID))
                     .andExpect(jsonPath("$.data.record_id").exists());
         }
@@ -141,7 +141,7 @@ class MedicalRecordApiIntegrationTest {
         @Test
         @DisplayName("2. loai_benh_an outside {CAP,MAN} returns 2003")
         void rejectsUnknownRecordType() throws Exception {
-            expect(send(post(RECORDS), doctorToken, """
+            expect(send(post("/api/v1/patients/" + PATIENT_ID + "/medical-records"), doctorToken, """
                     {"patient_id": %d, "loai_benh_an": "X"}
                     """.formatted(PATIENT_ID)), 400, "2003");
         }
@@ -149,7 +149,7 @@ class MedicalRecordApiIntegrationTest {
         @Test
         @DisplayName("3. Unknown patient_id returns 3007")
         void rejectsMissingPatient() throws Exception {
-            expect(send(post(RECORDS), doctorToken, """
+            expect(send(post("/api/v1/patients/" + MISSING_ID + "/medical-records"), doctorToken, """
                     {"patient_id": %d, "loai_benh_an": "CAP"}
                     """.formatted(MISSING_ID)), 404, "3007");
         }
@@ -157,7 +157,7 @@ class MedicalRecordApiIntegrationTest {
         @Test
         @DisplayName("4. tien_su_gia_dinh=Co without ghi_ro returns 2003")
         void rejectsFamilyHistoryWithoutDetail() throws Exception {
-            expect(send(post(RECORDS), doctorToken, """
+            expect(send(post("/api/v1/patients/" + PATIENT_ID + "/medical-records"), doctorToken, """
                     {"patient_id": %d, "loai_benh_an": "CAP", "tien_su_gia_dinh": "Co"}
                     """.formatted(PATIENT_ID)), 400, "2003");
         }
@@ -167,7 +167,7 @@ class MedicalRecordApiIntegrationTest {
         void rejectsSecondActiveRecord() throws Exception {
             givenRecord("MAN", "in_progress");
 
-            expect(send(post(RECORDS), doctorToken, """
+            expect(send(post("/api/v1/patients/" + PATIENT_ID + "/medical-records"), doctorToken, """
                     {"patient_id": %d, "loai_benh_an": "CAP"}
                     """.formatted(PATIENT_ID)), 409, "4006");
         }
@@ -175,7 +175,7 @@ class MedicalRecordApiIntegrationTest {
         @Test
         @DisplayName("6. A patient may not create records")
         void forbidsPatientRole() throws Exception {
-            send(post(RECORDS), ownerPatientToken, """
+            send(post("/api/v1/patients/" + PATIENT_ID + "/medical-records"), ownerPatientToken, """
                     {"patient_id": %d, "loai_benh_an": "CAP"}
                     """.formatted(PATIENT_ID)).andExpect(status().isForbidden());
         }
@@ -204,11 +204,11 @@ class MedicalRecordApiIntegrationTest {
         void filtersByRecordType() throws Exception {
             givenRecord("MAN");
 
-            ResultActions result = send(get(RECORDS + "?loai_benh_an=MAN"), adminToken, null);
+            ResultActions result = send(get(RECORDS + "?record_type=MAN"), adminToken, null);
 
             expect(result, 200, "1000");
             result.andExpect(jsonPath("$.data.content.length()").value(1))
-                    .andExpect(jsonPath("$.data.content[0].loai_benh_an").value("MAN"));
+                    .andExpect(jsonPath("$.data.content[0].record_type").value("MAN"));
         }
 
         @Test
@@ -225,7 +225,7 @@ class MedicalRecordApiIntegrationTest {
         @Test
         @DisplayName("4. An unknown trang_thai returns 2003")
         void rejectsUnknownStatusFilter() throws Exception {
-            expect(send(get(RECORDS + "?trang_thai=active"), adminToken, null), 400, "2003");
+            expect(send(get(RECORDS + "?status=active"), adminToken, null), 400, "2003");
         }
     }
 
@@ -243,8 +243,8 @@ class MedicalRecordApiIntegrationTest {
             ResultActions result = send(get(RECORDS + "/" + id), doctorToken, null);
 
             expect(result, 200, "1000");
-            result.andExpect(jsonPath("$.data.record.loai_benh_an").value("MAN"))
-                    .andExpect(jsonPath("$.data.diagnosis.loai_benh_an").value("MAN"));
+            result.andExpect(jsonPath("$.data.record_type").value("MAN"))
+                    .andExpect(jsonPath("$.data.diagnosis.record_type").value("MAN"));
         }
 
         @Test
@@ -286,7 +286,7 @@ class MedicalRecordApiIntegrationTest {
                     """);
 
             expect(result, 200, "1000");
-            result.andExpect(jsonPath("$.data.trang_thai").value("in_progress"));
+            result.andExpect(jsonPath("$.data.status").value("in_progress"));
         }
 
         @Test
@@ -358,7 +358,7 @@ class MedicalRecordApiIntegrationTest {
     class PatientRecordHistory {
 
         private String historyUrl(long patientId) {
-            return RECORDS + "/by-patient/" + patientId + "/history";
+            return "/api/v1/patients/" + patientId + "/medical-records/history";
         }
 
         @Test
@@ -372,8 +372,8 @@ class MedicalRecordApiIntegrationTest {
 
             expect(result, 200, "1000");
             result.andExpect(jsonPath("$.data.length()").value(2))
-                    .andExpect(jsonPath("$.data[0].ngay_kham").value("2026-03-20"))
-                    .andExpect(jsonPath("$.data[1].ngay_kham").value("2026-01-10"));
+                    .andExpect(jsonPath("$.data[0].exam_date").value("2026-03-20"))
+                    .andExpect(jsonPath("$.data[1].exam_date").value("2026-01-10"));
         }
 
         @Test
@@ -406,9 +406,9 @@ class MedicalRecordApiIntegrationTest {
                     """.formatted(id));
 
             expect(result, 200, "1000");
-            result.andExpect(jsonPath("$.data.loai_benh_an").value("CAP"))
-                    .andExpect(jsonPath("$.data.cd_phan_ve").value(true))
-                    .andExpect(jsonPath("$.data.tuoi_lan_dau_bi_benh").value(30));
+            result.andExpect(jsonPath("$.data.record_type").value("CAP"))
+                    .andExpect(jsonPath("$.data.diagnosed_anaphylaxis").value(true))
+                    .andExpect(jsonPath("$.data.age_at_first_onset").value(30));
         }
 
         @Test
@@ -457,9 +457,9 @@ class MedicalRecordApiIntegrationTest {
                     """.formatted(id));
 
             expect(result, 200, "1000");
-            result.andExpect(jsonPath("$.data.loai_benh_an").value("MAN"))
-                    .andExpect(jsonPath("$.data.chan_doan_chinh").value("CSU"))
-                    .andExpect(jsonPath("$.data.phan_nhom_csu").value("CSU Type I"));
+            result.andExpect(jsonPath("$.data.record_type").value("MAN"))
+                    .andExpect(jsonPath("$.data.primary_diagnosis").value("CSU"))
+                    .andExpect(jsonPath("$.data.csu_subtype").value("CSU Type I"));
         }
 
         @Test
@@ -499,50 +499,48 @@ class MedicalRecordApiIntegrationTest {
     @DisplayName("API 38 PUT /medical-records/{record_id}/self-history")
     class UpsertSelfHistory {
 
-        private String selfHistoryUrl(long recordId) {
-            return RECORDS + "/" + recordId + "/self-history";
-        }
+        private static final String SELF_HISTORY = "/api/v1/self-history";
 
         @Test
         @DisplayName("1. First write creates the row and returns 1001")
         void createsSelfHistory() throws Exception {
             long id = givenRecord("MAN");
 
-            ResultActions result = send(put(selfHistoryUrl(id)), doctorToken, """
-                    {"tien_su_di_ung": "CO", "di_ung_thuoc": true,
+            ResultActions result = send(put(SELF_HISTORY), doctorToken, """
+                    {"record_id": %d, "tien_su_di_ung": "CO", "di_ung_thuoc": true,
                      "di_ung_thuoc_ghi_ro": "Kháng sinh Penicillin"}
-                    """);
+                    """.formatted(id));
 
             expect(result, 201, "1001");
-            result.andExpect(jsonPath("$.data.tien_su_di_ung").value("CO"))
-                    .andExpect(jsonPath("$.data.di_ung_thuoc").value(true))
-                    .andExpect(jsonPath("$.data.di_ung_thuoc_ghi_ro").value("Kháng sinh Penicillin"));
+            result.andExpect(jsonPath("$.data.allergy_history").value("CO"))
+                    .andExpect(jsonPath("$.data.drug_allergy").value(true))
+                    .andExpect(jsonPath("$.data.drug_allergy_details").value("Kháng sinh Penicillin"));
         }
 
         @Test
         @DisplayName("2. A second write updates the same row and returns 1000")
         void updatesExistingSelfHistory() throws Exception {
             long id = givenRecord("MAN");
-            send(put(selfHistoryUrl(id)), doctorToken, """
-                    {"tien_su_di_ung": "CO", "di_ung_thuoc": true,
+            send(put(SELF_HISTORY), doctorToken, """
+                    {"record_id": %d, "tien_su_di_ung": "CO", "di_ung_thuoc": true,
                      "di_ung_thuoc_ghi_ro": "Kháng sinh Penicillin"}
-                    """).andExpect(status().isCreated());
+                    """.formatted(id)).andExpect(status().isCreated());
 
-            ResultActions result = send(put(selfHistoryUrl(id)), doctorToken, """
-                    {"tien_su_tuyen_giap": true, "tien_su_tuyen_giap_ghi_ro": "Basedow"}
-                    """);
+            ResultActions result = send(put(SELF_HISTORY), doctorToken, """
+                    {"record_id": %d, "tien_su_tuyen_giap": true, "tien_su_tuyen_giap_ghi_ro": "Basedow"}
+                    """.formatted(id));
 
             expect(result, 200, "1000");
-            result.andExpect(jsonPath("$.data.tien_su_tuyen_giap").value(true))
-                    .andExpect(jsonPath("$.data.tien_su_tuyen_giap_ghi_ro").value("Basedow"));
+            result.andExpect(jsonPath("$.data.thyroid_disease_history").value(true))
+                    .andExpect(jsonPath("$.data.thyroid_disease_details").value("Basedow"));
         }
 
         @Test
         @DisplayName("3. Unknown record_id returns 4001")
         void rejectsMissingRecord() throws Exception {
-            expect(send(put(selfHistoryUrl(MISSING_ID)), doctorToken, """
-                    {"tien_su_di_ung": "CO"}
-                    """), 404, "4001");
+            expect(send(put(SELF_HISTORY), doctorToken, """
+                    {"record_id": %d, "tien_su_di_ung": "CO"}
+                    """.formatted(MISSING_ID)), 404, "4001");
         }
 
         @Test
@@ -550,9 +548,9 @@ class MedicalRecordApiIntegrationTest {
         void rejectsUnknownTriState() throws Exception {
             long id = givenRecord("MAN");
 
-            expect(send(put(selfHistoryUrl(id)), doctorToken, """
-                    {"tien_su_co_dia": "MAYBE"}
-                    """), 400, "2003");
+            expect(send(put(SELF_HISTORY), doctorToken, """
+                    {"record_id": %d, "tien_su_co_dia": "MAYBE"}
+                    """.formatted(id)), 400, "2003");
         }
 
         @Test
@@ -560,9 +558,9 @@ class MedicalRecordApiIntegrationTest {
         void rejectsFlagWithoutDetail() throws Exception {
             long id = givenRecord("MAN");
 
-            expect(send(put(selfHistoryUrl(id)), doctorToken, """
-                    {"tien_su_phan_ve": true}
-                    """), 400, "2003");
+            expect(send(put(SELF_HISTORY), doctorToken, """
+                    {"record_id": %d, "tien_su_phan_ve": true}
+                    """.formatted(id)), 400, "2003");
         }
 
         @Test
@@ -570,9 +568,9 @@ class MedicalRecordApiIntegrationTest {
         void rejectsDetailWithoutFlag() throws Exception {
             long id = givenRecord("MAN");
 
-            expect(send(put(selfHistoryUrl(id)), doctorToken, """
-                    {"tien_su_tu_mien": false, "tien_su_tu_mien_ghi_ro": "Lupus"}
-                    """), 400, "2003");
+            expect(send(put(SELF_HISTORY), doctorToken, """
+                    {"record_id": %d, "tien_su_tu_mien": false, "tien_su_tu_mien_ghi_ro": "Lupus"}
+                    """.formatted(id)), 400, "2003");
         }
     }
 }

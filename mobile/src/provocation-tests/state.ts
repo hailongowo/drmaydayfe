@@ -47,7 +47,7 @@ export class ProvocationFeature {
   private readonly verify: VerifyExam;
   private readonly runtime: string;
   private readonly environment: string;
-  private readonly source: 'mock' | 'remote';
+  readonly source: 'mock' | 'remote';
   private readonly readDiagnosis?: DiagnosisReader;
 
   constructor(
@@ -309,7 +309,10 @@ export class ProvocationFeature {
       this.update({ issue: 'validation' });
       return false;
     }
-    return this.write(result ? { kind: 'updateSession', target, id: String(result.ma_phien_nghiem_phap), body }
+    return this.write(result ? {
+      kind: 'updateSession', target, id: String(result.ma_phien_nghiem_phap), body,
+      ...(this.source === 'remote' ? { previousResultIds: result.results.flatMap(row => row.resultId ?? []) } : {}),
+    }
       : { kind: 'createSession', target, body });
   }
 
@@ -417,6 +420,13 @@ export class ProvocationFeature {
   private matches(saved: SessionDto | TypeDto, operation: Extract<Mutation, { body: unknown }>) {
     if ('ma_phien_nghiem_phap' in saved) {
       const { ma_phien_nghiem_phap: _id, ...body } = saved;
+      if (this.source === 'remote' && 'results' in operation.body) {
+        const normalize = (value: typeof body) => ({
+          ...value,
+          results: value.results.map(({ resultId: _resultId, ...row }) => JSON.stringify(row)).sort(),
+        });
+        return same(normalize(body), normalize(operation.body));
+      }
       return same(body, operation.body);
     }
     const { ma_nghiem_phap: _id, ...body } = saved;
@@ -461,10 +471,12 @@ export class ProvocationFeature {
       const applied = sameRuntime && comparable && wasChanged && ('body' in operation
         ? Boolean(value && this.matches(value, operation) && (operation.kind !== 'createType' || !beforeValue))
         : !value && Boolean(beforeValue));
-      if (applied) this.apply(operation, value, entry, active.access.now()!);
+      const reconciledPartial = this.source === 'remote' && Boolean(entry && value) && wasChanged && !applied;
+      if (applied || reconciledPartial) this.apply(operation, value, entry, active.access.now()!);
       else if (sameRuntime && comparable && !wasChanged &&
           (operation.kind !== 'createType' || !beforeValue)) this.setPending(entry);
       this.publish(target);
+      if (reconciledPartial) this.update({ issue: 'conflict' });
       await this.persist(active);
       return work.current() && !this.view.uncertain;
     } catch (error) {

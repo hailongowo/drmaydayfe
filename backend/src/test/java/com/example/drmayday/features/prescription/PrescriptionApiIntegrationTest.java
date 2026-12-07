@@ -41,7 +41,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class PrescriptionApiIntegrationTest {
 
     private static final String BASE = "/api/v1/prescriptions";
-    private static final String STOP = BASE + "/stop-instructions";
+    private static final String STOP = "/api/v1/stop-instructions";
 
     /** Patient and employee seeded by DatabaseSeeder. */
     private static final long PATIENT_ID = 2L;
@@ -157,13 +157,13 @@ class PrescriptionApiIntegrationTest {
                     """.formatted(CATALOG_MEDICATION)));
 
             expect(result, 201, "1001");
-            result.andExpect(jsonPath("$.data.trang_thai_don").value("DANG_DIEU_TRI"))
-                    .andExpect(jsonPath("$.data.ngay_ke_don").value(LocalDate.now().toString()))
+            result.andExpect(jsonPath("$.data.prescription_status").value("DANG_DIEU_TRI"))
+                    .andExpect(jsonPath("$.data.prescribed_date").value(LocalDate.now().toString()))
                     .andExpect(jsonPath("$.data.items.length()").value(2))
-                    .andExpect(jsonPath("$.data.items[0].chi_tiet_id").exists());
-            assertEquals(1, count("SELECT count(*) FROM donthuoc WHERE ma_phien_kham = ?", visitId));
+                    .andExpect(jsonPath("$.data.items[0].prescription_item_id").exists());
+            assertEquals(1, count("SELECT count(*) FROM donthuoc WHERE ma_ho_so = ?", recordId));
             assertEquals(2, count("SELECT count(*) FROM chitietdonthuoc c JOIN donthuoc d USING (ma_don_thuoc) "
-                    + "WHERE d.ma_phien_kham = ?", visitId));
+                    + "WHERE d.ma_ho_so = ?", recordId));
         }
 
         @Test
@@ -189,13 +189,11 @@ class PrescriptionApiIntegrationTest {
         }
 
         @Test
-        @DisplayName("[Exception Path] phien_kham_id không thuộc record_id trả về 5008")
-        void visitNotInRecord() throws Exception {
-            long otherRecord = givenRecord();
+        @DisplayName("A prescription requires an existing medical record")
+        void recordNotFound() throws Exception {
             expect(send(post(BASE), doctorToken, """
-                    {"record_id": %d, "phien_kham_id": %d,
-                     "items": [{"ten_thuoc_bo_sung": "B", "lieu_dung": "1", "thoi_gian_dung": "1"}]}
-                    """.formatted(otherRecord, visitId)), 404, "5008");
+                    {"record_id": 9999999, "items": [{"custom_medicine_name": "QA", "dosage": "1", "duration": "1"}]}
+                    """), 404, "4001");
         }
 
         @Test
@@ -204,15 +202,6 @@ class PrescriptionApiIntegrationTest {
             expectMissing(send(post(BASE), doctorToken, """
                     {"phien_kham_id": %d, "items": [{"ten_thuoc_bo_sung": "B", "lieu_dung": "1", "thoi_gian_dung": "1"}]}
                     """.formatted(visitId)), "Thiếu tham số bắt buộc: record_id");
-            assertEquals(0, prescriptionCount());
-        }
-
-        @Test
-        @DisplayName("[Unhappy Path] Thiếu phien_kham_id trả về 2001, nêu tên field và không tạo đơn")
-        void missingVisitId() throws Exception {
-            expectMissing(send(post(BASE), doctorToken, """
-                    {"record_id": %d, "items": [{"ten_thuoc_bo_sung": "B", "lieu_dung": "1", "thoi_gian_dung": "1"}]}
-                    """.formatted(recordId)), "Thiếu tham số bắt buộc: phien_kham_id");
             assertEquals(0, prescriptionCount());
         }
 
@@ -271,21 +260,6 @@ class PrescriptionApiIntegrationTest {
     class GetPrescriptions {
 
         @Test
-        @DisplayName("[Happy Path] Lọc theo phien_kham_id trả về các đơn của phiên")
-        void filtersByVisit() throws Exception {
-            long prescriptionId = givenPrescription();
-            long otherVisit = givenVisit(recordId, 2);
-            jdbcTemplate.update("INSERT INTO donthuoc (ma_ho_so, ma_phien_kham) VALUES (?, ?)", recordId, otherVisit);
-
-            ResultActions result = send(get(BASE).param("phien_kham_id", String.valueOf(visitId)), doctorToken, null);
-
-            expect(result, 200, "1000");
-            result.andExpect(jsonPath("$.data.length()").value(1))
-                    .andExpect(jsonPath("$.data[0].prescription_id").value(String.valueOf(prescriptionId)))
-                    .andExpect(jsonPath("$.data[0].items[0].ma_thuoc").value(CATALOG_MEDICATION));
-        }
-
-        @Test
         @DisplayName("[Happy Path] Lọc theo record_id trả về tất cả đơn của hồ sơ")
         void filtersByRecord() throws Exception {
             givenPrescription();
@@ -333,7 +307,7 @@ class PrescriptionApiIntegrationTest {
             ResultActions result = send(put(BASE + "/" + id), doctorToken, "{\"trang_thai_don\": \"HOAN_THANH\"}");
 
             expect(result, 200, "1000");
-            result.andExpect(jsonPath("$.data.trang_thai_don").value("HOAN_THANH"))
+            result.andExpect(jsonPath("$.data.prescription_status").value("HOAN_THANH"))
                     .andExpect(jsonPath("$.data.items.length()").value(1));
             assertEquals("HOAN_THANH", query(
                     "SELECT trang_thai_don FROM donthuoc WHERE ma_don_thuoc = ?", String.class, id));
@@ -402,9 +376,9 @@ class PrescriptionApiIntegrationTest {
                     """.formatted(id));
 
             expect(result, 200, "1000");
-            result.andExpect(jsonPath("$.data.ngung_thuoc_lan_sau").value(true))
+            result.andExpect(jsonPath("$.data.stop_medication_next_time").value(true))
                     .andExpect(jsonPath("$.data.instructions.length()").value(2))
-                    .andExpect(jsonPath("$.data.instructions[1].ngung_tu_ngay").value("2026-12-01"));
+                    .andExpect(jsonPath("$.data.instructions[1].stop_from_date").value("2026-12-01"));
             assertTrue(query(
                     "SELECT ngung_thuoc_lan_sau FROM donthuoc WHERE ma_don_thuoc = ?", Boolean.class, id));
             assertEquals("Cetirizin, Loratadin", query(
@@ -431,7 +405,7 @@ class PrescriptionApiIntegrationTest {
             ResultActions result = send(put(STOP), doctorToken, "{\"don_thuoc_id\": %d, \"instructions\": []}".formatted(id));
 
             expect(result, 200, "1000");
-            result.andExpect(jsonPath("$.data.ngung_thuoc_lan_sau").value(false));
+            result.andExpect(jsonPath("$.data.stop_medication_next_time").value(false));
             assertEquals(0, count("SELECT count(*) FROM chidanngungthuoc WHERE ma_don_thuoc = ?", id));
             assertFalse(query(
                     "SELECT ngung_thuoc_lan_sau FROM donthuoc WHERE ma_don_thuoc = ?", Boolean.class, id));
@@ -447,11 +421,11 @@ class PrescriptionApiIntegrationTest {
         }
 
         @Test
-        @DisplayName("[Unhappy Path] Thiếu don_thuoc_id trả về 2001 và nêu tên field")
+        @DisplayName("[Unhappy Path] Thiếu prescription_id trả về 2001 và nêu tên field")
         void missingPrescriptionId() throws Exception {
             expectMissing(send(put(STOP), doctorToken,
                     "{\"instructions\": [{\"thuoc_can_ngung\": \"A\", \"muc_dich\": \"Test kich thich\"}]}"),
-                    "Thiếu tham số bắt buộc: don_thuoc_id");
+                    "Thiếu tham số bắt buộc: prescription_id");
         }
 
         @Test
@@ -495,11 +469,11 @@ class PrescriptionApiIntegrationTest {
             long id = givenPrescription();
             jdbcTemplate.update("INSERT INTO chidanngungthuoc (ma_don_thuoc, thuoc_can_ngung) VALUES (?, 'A'), (?, 'B')", id, id);
 
-            ResultActions result = send(get(STOP).param("don_thuoc_id", String.valueOf(id)), doctorToken, null);
+            ResultActions result = send(get(STOP).param("prescription_id", String.valueOf(id)), doctorToken, null);
 
             expect(result, 200, "1000");
             result.andExpect(jsonPath("$.data.instructions.length()").value(2))
-                    .andExpect(jsonPath("$.data.instructions[0].thuoc_can_ngung").value("A"));
+                    .andExpect(jsonPath("$.data.instructions[0].medication_to_stop").value("A"));
         }
 
         @Test
@@ -507,7 +481,7 @@ class PrescriptionApiIntegrationTest {
         void returnsEmptyList() throws Exception {
             long id = givenPrescription();
 
-            ResultActions result = send(get(STOP).param("don_thuoc_id", String.valueOf(id)), doctorToken, null);
+            ResultActions result = send(get(STOP).param("prescription_id", String.valueOf(id)), doctorToken, null);
 
             expect(result, 200, "1000");
             result.andExpect(jsonPath("$.data.instructions.length()").value(0));
@@ -516,7 +490,7 @@ class PrescriptionApiIntegrationTest {
         @Test
         @DisplayName("[Exception Path] don_thuoc_id không tồn tại trả về 8003")
         void prescriptionNotFound() throws Exception {
-            expect(send(get(STOP).param("don_thuoc_id", String.valueOf(MISSING_ID)), doctorToken, null), 404, "8003");
+            expect(send(get(STOP).param("prescription_id", String.valueOf(MISSING_ID)), doctorToken, null), 404, "8003");
         }
 
         @Test

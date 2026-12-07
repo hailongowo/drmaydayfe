@@ -27,7 +27,7 @@ export class DailyScoresFeature {
   private readonly cache: DailyScoresCache;
   private readonly runtime: string;
   private readonly environment: string;
-  private readonly source: 'mock' | 'remote';
+  readonly source: 'mock' | 'remote';
 
   constructor(repo: DailyScoresRepository, cache: DailyScoresCache, runtime: string,
     source: 'mock' | 'remote' = 'mock', environment = 'qa',
@@ -182,7 +182,7 @@ export class DailyScoresFeature {
       const [cycles, history, aas, eligibility] = await Promise.all([
         this.repo.cycles(active.access, patientId, signal, fence),
         this.repo.history(active.access, patientId, {}, signal, fence),
-        this.repo.aasFixture(active.access, patientId, signal, fence),
+        this.source === 'mock' ? this.repo.aasFixture(active.access, patientId, signal, fence) : [],
         doctor ? undefined : this.repo.eligibility(active.access, signal),
       ]);
       if (!work.current()) return;

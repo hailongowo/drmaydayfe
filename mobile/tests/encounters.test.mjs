@@ -84,6 +84,23 @@ function harness(scenario = 'happy', { delay = 0, source = new MockEncountersSou
   };
 }
 
+test('F08 reads the official detail DTO and older visits without a type or clinic', async () => {
+  const { readExamDetail } = await import('../src/encounters/repository.ts');
+  const visit = {
+    exam_id: 19, record_id: 13, record_type: 'CAP', visit_number: 1, exam_date: '2026-02-03',
+    doctor: { doctor_id: 4, doctor_name: 'Bác sĩ QA' },
+  };
+  const detail = readExamDetail({
+    ...visit, clinic_id: 8, exam_session_type: 'Kham lan dau', serum_sample_collected: true, has_fever: false,
+  });
+  assert.equal(detail.phongKham.maPhongKham, '8');
+  assert.equal(detail.loaiPhienKham, 'Kham lan dau');
+  assert.equal(detail.luuHuyetThanh, true);
+  const older = readExamDetail({ ...visit, clinic: null, exam_session_type: null });
+  assert.equal(older.phongKham, undefined);
+  assert.equal(older.loaiPhienKham, undefined);
+});
+
 test('F08 is available remotely and requires explicit QA opt-in in mock mode', () => {
   assert.equal(encountersEnabled('mock', '1'), true);
   assert.equal(encountersEnabled('mock', '0'), false);

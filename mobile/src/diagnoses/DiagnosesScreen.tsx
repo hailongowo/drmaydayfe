@@ -258,7 +258,7 @@ export function DiagnosesScreen({
         )}
       </View>
 
-      <View style={styles.card}>
+      {state.source === 'mock' && <View style={styles.card}>
         <Text style={styles.sectionTitle}>3. Gợi ý hỗ trợ quyết định (CDSS)</Text>
         <Field
           label="Mã phiên khám"
@@ -283,7 +283,7 @@ export function DiagnosesScreen({
             <Text style={styles.summaryLine}>{`Phân nhóm CSU: ${state.decisionSupport.phanNhomCsu}`}</Text>
           </View>
         )}
-      </View>
+      </View>}
 
       {state.loaiBenhAn === 'MAN' && (
         <View style={styles.card}>

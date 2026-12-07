@@ -56,9 +56,32 @@ function deferred() {
 
 const settled = () => new Promise((resolve) => setImmediate(resolve));
 
+test('remote username sign-in accepts accounts without a phone and checks the returned identity', async () => {
+  const username = 'clinic.qa';
+  const fixture = environment({
+    supportsUsername: true,
+    login: async () => loginReply(jwt(), { username, phone: undefined }),
+  });
+  await fixture.auth.start();
+  await fixture.auth.login({ phone: username, password: 'fixture-password' });
+  assert.equal(fixture.auth.getSnapshot().phase, 'private');
+  const mismatch = environment({
+    supportsUsername: true,
+    login: async () => loginReply(jwt(), { username: 'another-account', phone: undefined }),
+  });
+  await mismatch.auth.start();
+  await mismatch.auth.login({ phone: username, password: 'fixture-password' });
+  assert.equal(mismatch.auth.getSnapshot().issue, 'data');
+});
+
 test('real HTTP adapter sends the backend DTO and Bearer headers to the correct routes', async () => {
   const calls = [];
-  const replies = [loginReply(), profile(), success()];
+  const fixture = loginReply();
+  const user = fixture.body.data.user_info;
+  const replies = [{ ...fixture, body: { ...fixture.body, data: {
+    access_token: fixture.body.data.token,
+    user: { user_id: user.user_id, full_name: user.full_name, phone_number: user.phone, role_id: user.role_id },
+  } } }, profile(), success()];
   const source = new RemoteDataSource('https://api.example.invalid/', async (url, options) => {
     calls.push({ url, ...options });
     const reply = replies.shift();
@@ -75,7 +98,7 @@ test('real HTTP adapter sends the backend DTO and Bearer headers to the correct 
     ['https://api.example.invalid/api/v1/profile/person', 'GET'],
     ['https://api.example.invalid/api/v1/auth/logout', 'POST'],
   ]);
-  assert.deepEqual(JSON.parse(calls[0].body), credentials);
+  assert.deepEqual(JSON.parse(calls[0].body), { login_identifier: credentials.phone, password: credentials.password });
   assert.equal(calls[0].headers['Content-Type'], 'application/json');
   assert.equal(calls[0].headers.Authorization, undefined);
   assert.equal(calls[0].redirect, 'error');

@@ -165,16 +165,16 @@ export function parseEpisode(raw: unknown): LesionEpisode {
   return {
     episodeId: asIdString(raw.episode_id),
     patientId: asIdString(raw.patient_id),
-    hoSoManId: asNullableIdString(raw.ho_so_man_id),
-    tenDotTonThuongDa: asString(raw.ten_dot_ton_thuong_da),
-    thoiDiemXuatHien: asNullableTimestamp(raw.thoi_diem_xuat_hien),
-    hoanCanhXuatHien: asNullableString(raw.hoan_canh_xuat_hien),
-    hoanCanhXuatHienKhac: asNullableString(raw.hoan_canh_xuat_hien_khac),
-    tenThuocDungGanThoiDiemXuatHien: asNullableString(raw.ten_thuoc_dung_gan_thoi_diem_xuat_hien),
-    thoiGianDungThuocTruocKhiXuatHien: asNullableString(raw.thoi_gian_dung_thuoc_truoc_khi_xuat_hien),
-    donViThoiGian: asNullableDurationUnit(raw.don_vi_thoi_gian),
-    chiTietDotTonThuong: asNullableString(raw.chi_tiet_dot_ton_thuong),
-    thoiDiemTao: asTimestamp(raw.thoi_diem_tao),
+    hoSoManId: asNullableIdString((raw.chronic_record_id ?? raw.ho_so_man_id)),
+    tenDotTonThuongDa: asString((raw.lesion_episode_name ?? raw.ten_dot_ton_thuong_da)),
+    thoiDiemXuatHien: asNullableTimestamp((raw.onset_at ?? raw.thoi_diem_xuat_hien)),
+    hoanCanhXuatHien: asNullableString((raw.occurrence_context ?? raw.hoan_canh_xuat_hien)),
+    hoanCanhXuatHienKhac: asNullableString((raw.other_occurrence_context ?? raw.hoan_canh_xuat_hien_khac)),
+    tenThuocDungGanThoiDiemXuatHien: asNullableString((raw.medication_used_near_onset ?? raw.ten_thuoc_dung_gan_thoi_diem_xuat_hien)),
+    thoiGianDungThuocTruocKhiXuatHien: asNullableString((raw.medication_duration_before_onset ?? raw.thoi_gian_dung_thuoc_truoc_khi_xuat_hien)),
+    donViThoiGian: asNullableDurationUnit((raw.time_unit ?? raw.don_vi_thoi_gian)),
+    chiTietDotTonThuong: asNullableString((raw.episode_details ?? raw.chi_tiet_dot_ton_thuong)),
+    thoiDiemTao: asTimestamp((raw.created_at ?? raw.thoi_diem_tao)),
   };
 }
 
@@ -183,14 +183,14 @@ export function parseLocation(raw: unknown): LesionLocation {
   return {
     locationId: asIdString(raw.location_id),
     episodeId: asIdString(raw.episode_id),
-    viTriCoThe: asString(raw.vi_tri_co_the),
-    thoiDiemXuatHien: asNullableTimestamp(raw.thoi_diem_xuat_hien),
-    tenThuocLienQuan: asNullableString(raw.ten_thuoc_lien_quan),
-    thoiGianDungThuocTruocKhiXuatHien: asNullableString(raw.thoi_gian_dung_thuoc_truoc_khi_xuat_hien),
-    hoanCanhXuatHien: asNullableString(raw.hoan_canh_xuat_hien),
-    hoanCanhXuatHienKhac: asNullableString(raw.hoan_canh_xuat_hien_khac),
-    donViThoiGian: asNullableDurationUnit(raw.don_vi_thoi_gian),
-    thoiDiemTao: asTimestamp(raw.thoi_diem_tao),
+    viTriCoThe: asString((raw.body_location ?? raw.vi_tri_co_the)),
+    thoiDiemXuatHien: asNullableTimestamp((raw.onset_at ?? raw.thoi_diem_xuat_hien)),
+    tenThuocLienQuan: asNullableString((raw.related_medicine_name ?? raw.ten_thuoc_lien_quan)),
+    thoiGianDungThuocTruocKhiXuatHien: asNullableString((raw.medication_duration_before_onset ?? raw.thoi_gian_dung_thuoc_truoc_khi_xuat_hien)),
+    hoanCanhXuatHien: asNullableString((raw.occurrence_context ?? raw.hoan_canh_xuat_hien)),
+    hoanCanhXuatHienKhac: asNullableString((raw.other_occurrence_context ?? raw.hoan_canh_xuat_hien_khac)),
+    donViThoiGian: asNullableDurationUnit((raw.time_unit ?? raw.don_vi_thoi_gian)),
+    thoiDiemTao: asTimestamp((raw.created_at ?? raw.thoi_diem_tao)),
   };
 }
 
@@ -201,7 +201,7 @@ export function parsePhoto(raw: unknown): LesionPhoto {
     if (!isObject(raw.attachment)) bad();
     attachment = {
       attachmentId: asIdString(raw.attachment.attachment_id),
-      duongDanUrl: asString(raw.attachment.duong_dan_url),
+      duongDanUrl: asString((raw.attachment.file_url ?? raw.attachment.duong_dan_url)),
     };
   }
   return {
@@ -209,15 +209,15 @@ export function parsePhoto(raw: unknown): LesionPhoto {
     attachmentId: asIdString(raw.attachment_id),
     episodeId: asNullableIdString(raw.episode_id),
     locationId: asNullableIdString(raw.location_id),
-    thoiDiemChup: asTimestamp(raw.thoi_diem_chup),
-    mocTienTrien: asNullableMilestone(raw.moc_tien_trien),
+    thoiDiemChup: asTimestamp((raw.captured_at ?? raw.thoi_diem_chup)),
+    mocTienTrien: asNullableMilestone((raw.progression_stage ?? raw.moc_tien_trien)),
     diemNguaNrs: asNullableNrs(raw.diem_ngua_nrs),
     diemDauNrs: asNullableNrs(raw.diem_dau_nrs),
     diemBongRatNrs: asNullableNrs(raw.diem_bong_rat_nrs),
-    soLuongNotSan: asNullableWhealCount(raw.so_luong_not_san),
-    chiSoAuasCucBo: asNullableNumber(raw.chi_so_auas_cuc_bo),
-    urlAnh: asNullableString(raw.url_anh),
-    thoiDiemTao: asNullableTimestamp(raw.thoi_diem_tao),
+    soLuongNotSan: asNullableWhealCount((raw.wheal_count ?? raw.so_luong_not_san)),
+    chiSoAuasCucBo: asNullableNumber((raw.local_auas_index ?? raw.chi_so_auas_cuc_bo)),
+    urlAnh: asNullableString((raw.photo_url ?? raw.url_anh)),
+    thoiDiemTao: asNullableTimestamp((raw.created_at ?? raw.thoi_diem_tao)),
     ...(attachment ? { attachment } : {}),
   };
 }

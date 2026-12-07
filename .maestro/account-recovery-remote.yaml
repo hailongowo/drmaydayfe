@@ -1,37 +1,14 @@
-# Dedicated remote test APK, isolated QA backend and an unused synthetic PHONE.
+# Remote QA APK and a synthetic patient provisioned by an administrator. Supply PHONE.
 # INITIAL_PASSWORD and NEXT_PASSWORD must be disposable fixture strings.
 appId: com.drmayday.mobile
-name: "F02 · remote signup, password change, offline logout"
+name: "F02 · remote password change and offline logout"
 ---
 - launchApp:
     clearState: true
-- scrollUntilVisible:
-    element:
-      text: "Đăng ký bệnh nhân"
-    direction: DOWN
-- tapOn: "Đăng ký bệnh nhân"
-- tapOn:
-    id: "signup-name"
-- inputText: "Synthetic F02"
-- tapOn:
-    id: "signup-phone"
-- inputText: "${PHONE}"
-- tapOn:
-    id: "signup-password"
-- inputText: "${INITIAL_PASSWORD}"
-- hideKeyboard
-- tapOn:
-    text: "(?iu)Tiếp tục chỉnh sửa"
-    optional: true
-- scrollUntilVisible:
-    element:
-      text: "Tạo tài khoản"
-    direction: DOWN
-- tapOn: "Tạo tài khoản"
 - extendedWaitUntil:
-    visible:
-      text: "Đã tạo tài khoản bệnh nhân.*"
+    visible: "Quên mật khẩu"
     timeout: 15000
+- assertNotVisible: "Đăng ký bệnh nhân"
 - runFlow:
     file: flows/sign-in.yaml
     env:

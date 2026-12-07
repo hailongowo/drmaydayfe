@@ -42,11 +42,8 @@ function makeAuth(source, lifecycle = []) {
 test('remote sends the approved paths, OTP string and JWT only on change', async () => {
   const sent = [];
   const signup = { full_name: 'Synthetic Patient', phone: '+84900000041', password: secret };
-  const receipt = { user_id: 87, full_name: signup.full_name, phone, role_id: 19,
-    gender: null, is_active: 1, created_at: '2026-11-25T02:00:00Z' };
   const source = new RemoteRecoverySource('https://example.invalid', async (url, request) => {
     sent.push({ url, ...request });
-    if (url.endsWith('/signup')) return { status: 201, json: async () => ({ ...ok.body, code: '1001', data: receipt }) };
     const data = url.endsWith('/reset-password') ? {} : undefined;
     return { status: 200, json: async () => ({ ...ok.body, data }) };
   });
@@ -54,20 +51,18 @@ test('remote sends the approved paths, OTP string and JWT only on change', async
   await repository.forgot({ phone }, signal);
   await repository.reset({ phone, reset_token: '012345', ...nextPassword }, signal);
   await repository.change({ current_password: mockPassword, ...nextPassword }, 'qa-token', signal);
-  assert.equal(repository.signupAvailable, true);
-  assert.deepEqual(await repository.signup(signup, signal), receipt);
+  assert.equal(repository.signupAvailable, false);
+  await assert.rejects(() => repository.signup(signup, signal), { issue: 'forbidden' });
   assert.deepEqual(sent.map(({ url, method }) => [new URL(url).pathname, method]), [
     ['/api/v1/auth/forgot-password', 'POST'],
     ['/api/v1/auth/reset-password', 'POST'],
     ['/api/v1/auth/change-password', 'PUT'],
-    ['/api/v1/auth/signup', 'POST'],
   ]);
-  assert.deepEqual(sent.map(({ headers }) => headers.Authorization), [undefined, undefined, 'Bearer qa-token', undefined]);
-  assert.deepEqual(Object.keys(JSON.parse(sent[0].body)), ['phone']);
+  assert.deepEqual(sent.map(({ headers }) => headers.Authorization), [undefined, undefined, 'Bearer qa-token']);
+  assert.deepEqual(Object.keys(JSON.parse(sent[0].body)), ['phone_number']);
   assert.equal(JSON.parse(sent[1].body).reset_token === '012345', true);
   assert.deepEqual(Object.keys(JSON.parse(sent[2].body)), ['current_password', 'new_password', 'confirm_password']);
-  assert.deepEqual(Object.keys(JSON.parse(sent[3].body)), ['full_name', 'phone', 'password']);
-  assert.equal(sent.length, 4);
+  assert.equal(sent.length, 3);
 });
 
 test('signup validates fields and handles offline, duplicate, and unconfirmed writes', async () => {

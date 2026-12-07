@@ -161,8 +161,8 @@ export function PrescriptionsScreen({
           <Text style={styles.title}>Chưa có dữ liệu</Text>
           <Feedback>
             {canWrite
-              ? 'Phiên khám chưa có đơn thuốc. Bạn có thể kê đơn mới bên dưới.'
-              : 'Chưa có đơn thuốc nào được xác nhận cho phiên khám này.'}
+              ? 'Chưa có đơn thuốc. Bạn có thể kê đơn mới bên dưới.'
+              : 'Chưa có đơn thuốc nào được xác nhận.'}
           </Feedback>
         </View>
       )}

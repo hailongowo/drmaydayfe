@@ -27,6 +27,7 @@ export function apiOrigin(value: string | undefined, allowLocalHttp: boolean): s
 }
 
 export class RemoteDataSource implements AuthDataSource {
+  readonly supportsUsername = true;
   private readonly origin: string | undefined;
   private readonly fetch: Fetch;
   private readonly allowLocalHttp: boolean;
@@ -38,7 +39,9 @@ export class RemoteDataSource implements AuthDataSource {
   }
 
   login(credentials: Credentials, signal: AbortSignal) {
-    return this.request('/api/v1/auth/login', 'POST', 10_000, { signal, body: credentials });
+    return this.request('/api/v1/auth/login', 'POST', 10_000, {
+      signal, body: { login_identifier: credentials.phone, password: credentials.password },
+    });
   }
 
   logout(token: string) {
@@ -53,7 +56,7 @@ export class RemoteDataSource implements AuthDataSource {
     path: string,
     method: 'GET' | 'POST',
     timeoutMs: number,
-    options: { signal?: AbortSignal; body?: Credentials; token?: string },
+    options: { signal?: AbortSignal; body?: object; token?: string },
   ): Promise<Reply> {
     const url = apiOrigin(this.origin, this.allowLocalHttp) + path;
     return requestApi(this.fetch, url, timeoutMs, { ...options, method });

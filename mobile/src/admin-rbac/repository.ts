@@ -192,6 +192,21 @@ export class AdminRbacRepository {
     return parseEmployeeProfile(readEnvelope(access, reply, [201, 200], ['1001', '1000']));
   }
 
+  async updateStaffBranch(
+    access: AdminRbacAccess,
+    scope: AdminRbacScope,
+    personId: string,
+    branchId: number,
+    signal: AbortSignal,
+  ): Promise<EmployeeProfile> {
+    ensureAdmin(scope);
+    if (!this.source.updateStaffBranch) throw new AdminRbacError('forbidden');
+    const reply = await this.source.updateStaffBranch(access, personId, branchId, signal);
+    const staff = parseEmployeeProfile(readEnvelope(access, reply, [200], ['1000']));
+    if (staff.personId !== personId || staff.branchId !== String(branchId)) throw new AdminRbacError('data');
+    return staff;
+  }
+
   // 7. PUT /api/v1/admin/users/{id}
   async editUser(
     access: AdminRbacAccess,

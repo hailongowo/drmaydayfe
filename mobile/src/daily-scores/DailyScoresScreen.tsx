@@ -107,10 +107,12 @@ export function DailyScoresScreen({ feature, Action, Feedback }: Props) {
           {confirmed.history.map((log) => <Text key={log.id}>
             {`${formatVietnameseDateTime(log.date)} · Chu kỳ #${log.cycleId} · ${log.total} điểm (HSS ${log.hss}, ISS ${log.iss})`}
           </Text>)}
-          <Text accessibilityRole="header" style={styles.section}>Lịch sử AAS</Text>
-          <Feedback>Bảng câu hỏi AAS đang chờ duyệt chuyên môn.</Feedback>
-          {confirmed.aas.length === 0 && <Feedback>Chưa có dữ liệu.</Feedback>}
-          {confirmed.aas.map((row) => <Text key={row.id}>{`${formatVietnameseDateTime(row.date)} · ${row.episode ? 'Có đợt' : 'Không có đợt'} · ${row.total} điểm ngày`}</Text>)}
+          {feature.source === 'mock' && <>
+            <Text accessibilityRole="header" style={styles.section}>Lịch sử AAS</Text>
+            <Feedback>Bảng câu hỏi AAS đang chờ duyệt chuyên môn.</Feedback>
+            {confirmed.aas.length === 0 && <Feedback>Chưa có dữ liệu.</Feedback>}
+            {confirmed.aas.map((row) => <Text key={row.id}>{`${formatVietnameseDateTime(row.date)} · ${row.episode ? 'Có đợt' : 'Không có đợt'} · ${row.total} điểm ngày`}</Text>)}
+          </>}
         </>
       )}
     </View>

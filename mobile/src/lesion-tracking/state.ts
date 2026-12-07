@@ -107,7 +107,7 @@ export class LesionTrackingFeature {
   private readonly listeners = new Set<() => void>();
   private readonly repository: LesionTrackingRepository;
   private readonly cache: LesionTrackingCache;
-  private readonly sourceKind: 'mock' | 'remote';
+  readonly sourceKind: 'mock' | 'remote';
   private readonly environment: string;
   private readonly preview?: (access: ProfileAccess, attachmentId: string, signal: AbortSignal) => Promise<string | undefined>;
   private access?: ProfileAccess;
@@ -369,7 +369,7 @@ export class LesionTrackingFeature {
 
       const analyses: Record<string, LesionPhotoAnalysis> = {};
       const analysisErrors: Record<string, LesionTrackingIssue> = {};
-      for (const photo of photos) {
+      for (const photo of this.sourceKind === 'mock' ? photos : []) {
         try {
           const analysis = await this.repository.getPhotoAnalysis(access, photo.photoId, controller.signal);
           if (gen !== this.generation || this.access !== access) return;
@@ -484,7 +484,7 @@ export class LesionTrackingFeature {
       };
       const analyses: Record<string, LesionPhotoAnalysis> = {};
       const analysisErrors: Record<string, LesionTrackingIssue> = {};
-      for (const photo of photos) {
+      for (const photo of this.sourceKind === 'mock' ? photos : []) {
         try {
           const analysis = await this.repository.getPhotoAnalysis(access, photo.photoId, controller.signal);
           if (gen !== this.generation || this.access !== access) return;
@@ -537,7 +537,7 @@ export class LesionTrackingFeature {
       };
       const analyses: Record<string, LesionPhotoAnalysis> = {};
       const analysisErrors: Record<string, LesionTrackingIssue> = {};
-      for (const photo of photos) {
+      for (const photo of this.sourceKind === 'mock' ? photos : []) {
         try {
           const analysis = await this.repository.getPhotoAnalysis(access, photo.photoId, controller.signal);
           if (gen !== this.generation || this.access !== access) return;

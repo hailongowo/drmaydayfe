@@ -127,58 +127,27 @@ test('mapper keeps nullable fields, calendar date and IDs and rejects malformed 
   assert.throws(() => readProfile('employee', { person_id: 1042, branch_id: '1' }), { kind: 'data' });
 });
 
-test('remote HIS panel uses authenticated patient PK and displays only the stored snapshot', async () => {
+test('remote profile reads official fields and hides the retired HIS endpoint', async () => {
   const calls = [];
-  const stored = {
-    ma_benh_nhan: '000042', ho_ten: 'Synthetic F03', ngay_sinh: null,
-    gioi_tinh: null, noi_lam_viec: 'Synthetic QA workplace',
-  };
-  let reply = ok(stored);
   const source = new RemoteProfileSource('https://qa.example.invalid', async (url, request) => {
-    const section = url.split('/').at(-1);
-    if (section === 'his-profile') calls.push({ url, ...request });
-    const result = section === 'his-profile' ? reply : ok(
-      section === 'person' ? { person_id: 1041, full_name: 'Synthetic F03' } : { person_id: 1041 },
-    );
+    calls.push({ url, ...request });
+    const result = ok(url.endsWith('/person')
+      ? { person_id: 1041, full_name: 'Synthetic F03', street_address: 'QA address' }
+      : { person_id: 1041, his_code: '000042' });
     return { status: result.status, json: async () => result.body };
   });
-  const storage = memoryStorage();
-  const feature = new ProfileFeature('remote', 'qa', new ProfileRepository(source), new ProfileCache(storage),
+  const feature = new ProfileFeature('remote', 'qa', new ProfileRepository(source), new ProfileCache(memoryStorage()),
     new MockProfileSource('happy', allow));
-  const access = owner();
-  feature.activate(access, key, true);
+  feature.activate(owner(), key, true);
   feature.open();
   await ready(feature);
-  assert.equal(feature.canOpenHis(), true);
-  await feature.openHis();
-  assert.equal(calls[0].url, 'https://qa.example.invalid/api/v1/patients/1041/his-profile');
-  assert.equal(calls[0].method, 'GET');
-  assert.equal(calls[0].headers.Authorization, 'Bearer qa-token');
-  assert.equal(calls[0].body, undefined);
-  assert.deepEqual(feature.getSnapshot().his, { ...stored, fetchedAt: time });
-  assert.ok(!storage.entry.value.includes('Synthetic QA workplace'));
-
-  for (const [status, code, message] of [
-    [404, '3016', 'Hồ sơ chưa liên kết HIS.'],
-    [404, '3009', 'Không có hồ sơ HIS đã lưu.'],
-    [403, '3106', 'Bạn không có quyền truy cập phần này.'],
-    [500, '9999', 'Dịch vụ tạm thời gián đoạn.'],
-  ]) {
-    reply = { status, body: { code, message: 'Synthetic QA error' } };
-    await feature.openHis();
-    assert.equal(feature.getSnapshot().his, undefined);
-    assert.equal(hisProfileMessage(feature.getSnapshot().hisIssue), message);
-  }
-  reply = ok({ ...stored, ngay_sinh: '1989' });
-  await feature.openHis();
-  assert.equal(feature.getSnapshot().hisIssue.kind, 'data');
-  reply = { status: 401, body: { code: '3002' } };
-  await feature.openHis();
-  assert.deepEqual(access.invalidations, ['expired']);
-  feature.setOnline(false);
   assert.equal(feature.canOpenHis(), false);
-  assert.equal(calls.length, 7);
+  await feature.openHis();
+  assert.deepEqual(calls.map(call => new URL(call.url).pathname).sort(),
+    ['/api/v1/profile/patient', '/api/v1/profile/person']);
+  assert.equal(feature.getSnapshot().his, undefined);
 });
+
 
 test('year-only signup profile round-trips the cache and old cache entries stay readable', async () => {
   const wire = { person_id: 1041, full_name: 'Synthetic F03', gender: 'Khac', year_of_birth: 1989 };

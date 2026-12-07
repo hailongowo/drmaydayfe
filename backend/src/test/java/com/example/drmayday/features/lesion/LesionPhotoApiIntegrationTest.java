@@ -266,7 +266,7 @@ class LesionPhotoApiIntegrationTest {
                     + past(1) + "\"}").andExpect(jsonPath("$.code").value("7008"));
             call(post(BASE), owner, "{\"attachment_id\":\"" + attachmentId
                     + "\",\"captured_at\":\"2026-01-02T10:00:00\"," + inEpisode() + "}")
-                    .andExpect(jsonPath("$.code").value("2003"));
+                    .andExpect(jsonPath("$.code").value("2002"));
             call(post(BASE), owner, body(999_999_999L, inEpisode(), ""))
                     .andExpect(status().isNotFound())
                     .andExpect(jsonPath("$.code").value("6005"));

@@ -27,7 +27,8 @@ export function issueOf(error: unknown): DailyError {
 const bad = (): never => { throw new DailyError('data'); };
 const object = (raw: unknown) => isObject(raw) ? raw : bad();
 const array = (raw: unknown): unknown[] => Array.isArray(raw) ? raw : bad();
-const id = (raw: unknown) => typeof raw === 'string' && /^[1-9][0-9]*$/.test(raw) ? raw : bad();
+const id = (raw: unknown) => typeof raw === 'number' && Number.isSafeInteger(raw) && raw > 0 ? String(raw)
+  : typeof raw === 'string' && /^[1-9][0-9]*$/.test(raw) ? raw : bad();
 const nullableId = (raw: unknown) => raw === undefined || raw === null ? null : id(raw);
 const date = (raw: unknown) => calendar(raw) ? raw : bad();
 const number = (raw: unknown, min: number, max: number) => integer(raw, min, max) ? raw : bad();
@@ -40,31 +41,35 @@ const optionalTimestamp = (raw: unknown) => raw == null ? undefined : timestamp(
 
 function readEligibility(raw: unknown): Eligibility {
   const row = object(raw);
-  const value = { eligible: bool(row.is_eligible), recordId: nullableId(row.active_record_id), cycleId: nullableId(row.active_cycle_id),
+  const recordId = nullableId(row.active_record_id);
+  const canScore = bool(row.is_eligible);
+  const value = { eligible: recordId !== null, recordId, cycleId: nullableId(row.active_cycle_id),
     day: row.current_day_in_cycle == null ? null : number(row.current_day_in_cycle, 1, 7),
     scored: bool(row.scored_today), scoreId: nullableId(row.today_score_id) };
-  if (value.eligible !== Boolean(value.recordId) || Boolean(value.cycleId) !== Boolean(value.day) ||
-      (!value.eligible && value.cycleId) || value.scored !== Boolean(value.scoreId)) bad();
+  if ((!recordId && canScore) || Boolean(value.cycleId) !== Boolean(value.day) ||
+      (value.cycleId && (!recordId || !canScore)) || value.scored !== Boolean(value.scoreId)) bad();
   return value;
 }
 function readUas(raw: unknown): Uas {
   const row = object(raw);
   const hss = number(row.hss_score, 0, 3);
   const iss = number(row.iss_score, 0, 3);
-  if (row.total_score !== hss + iss) bad();
-  return { id: id(row.uas7_id), recordId: nullableId(row.record_id), cycleId: id(row.cycle_id), date: date(row.ngay_cham_diem),
-    day: number(row.ngay_thu_may_trong_chu_ky, 1, 7), hss, iss, total: hss + iss,
-    status: str(row.trang_thai_ngay), medicine: shortText(row.trang_thai_dung_thuoc), createdAt: optionalTimestamp(row.created_at) };
+  if ((row.total_score ?? row.daily_uas_score) !== hss + iss) bad();
+  return { id: id(row.uas7_id ?? row.uas7_score_id), recordId: nullableId(row.record_id ?? row.chronic_record_id),
+    cycleId: id(row.cycle_id), date: date(row.score_date ?? row.ngay_cham_diem),
+    day: number(row.cycle_day_number ?? row.ngay_thu_may_trong_chu_ky, 1, 7), hss, iss, total: hss + iss,
+    status: str(row.daily_status ?? row.trang_thai_ngay), medicine: shortText(row.medication_adherence_status ?? row.trang_thai_dung_thuoc),
+    createdAt: optionalTimestamp(row.created_at) };
 }
 function readCycle(raw: unknown): Cycle {
   const row = object(raw);
-  const start = date(row.ngay_bat_dau);
-  const end = date(row.ngay_ket_thuc);
-  const status = statuses.find((value) => value === row.trang_thai_chu_ky);
+  const start = date(row.start_date ?? row.ngay_bat_dau);
+  const end = date(row.end_date ?? row.ngay_ket_thuc);
+  const status = statuses.find((value) => value === (row.cycle_status ?? row.trang_thai_chu_ky));
   if (end !== plusDays(start, 6) || !status) return bad();
   return { id: id(row.cycle_id), patientId: id(row.patient_id), start, end, status,
-    validDays: row.so_ngay_hop_le === undefined ? undefined : number(row.so_ngay_hop_le, 0, 7),
-    createdAt: optionalTimestamp(row.thoi_diem_tao), updatedAt: optionalTimestamp(row.thoi_diem_cap_nhat) };
+    validDays: row.eligible_day_count == null && row.so_ngay_hop_le == null ? undefined : number(row.eligible_day_count ?? row.so_ngay_hop_le, 0, 7),
+    createdAt: optionalTimestamp(row.created_at ?? row.thoi_diem_tao), updatedAt: optionalTimestamp(row.updated_at ?? row.thoi_diem_cap_nhat) };
 }
 function readDetail(raw: unknown, cycleId: string, patientId: string, recordId?: string): Detail {
   const row = object(raw);
@@ -127,7 +132,8 @@ export class DailyScoresRepository {
     const grant = await this.verify(access, signal, recordId);
     if (access.owner.role === 'benh_nhan') {
       if (!grant.personId || (recordId && !grant.records.some((record) => record.recordId === recordId))) throw new DailyError('forbidden');
-      return { patientId: grant.personId, activeRecordId: eligibleRecord(grant)?.recordId };
+      const activeRecordId = grant.activeRecordId === undefined ? eligibleRecord(grant)?.recordId : grant.activeRecordId ?? undefined;
+      return { patientId: grant.personId, activeRecordId };
     }
     const record = grant.records.find((item) => item.recordId === recordId);
     if (!record) throw new DailyError('forbidden');
@@ -147,7 +153,14 @@ export class DailyScoresRepository {
   }
 
   async eligibility(access: ProfileAccess, signal: AbortSignal) {
-    return readEligibility(await this.request(access, { kind: 'eligibility' }, signal));
+    try {
+      return readEligibility(await this.request(access, { kind: 'eligibility' }, signal));
+    } catch (error) {
+      if (error instanceof DailyError && error.issue === 'validation' && error.code === '5004') {
+        return { eligible: false, recordId: null, cycleId: null, day: null, scored: false, scoreId: null };
+      }
+      throw error;
+    }
   }
   async score(access: ProfileAccess, input: ScoreInput, cycleId: string, signal: AbortSignal) {
     if (!calendar(input.date) || !integer(input.hss, 0, 3) || !integer(input.iss, 0, 3)) throw new DailyError('validation');

@@ -3,7 +3,8 @@ export type Credentials = { phone: string; password: string };
 export type UserInfo = {
   accountId: number;
   fullName: string;
-  phone: string;
+  phone?: string;
+  username?: string;
   roleId: number;
 };
 
@@ -12,6 +13,7 @@ export type LoginResult = { token: string; user: UserInfo };
 export type Reply = { status: number; body: unknown };
 
 export interface AuthDataSource {
+  readonly supportsUsername?: boolean;
   login(credentials: Credentials, signal: AbortSignal): Promise<Reply>;
   logout(token: string): Promise<Reply>;
   profile(token: string, signal: AbortSignal): Promise<Reply>;

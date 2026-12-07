@@ -44,7 +44,7 @@ export function readVitalSign(raw: unknown, cached = false): VitalSignEntry {
   if (!isObject(raw)) throw new VitalSignsError('data');
   const vitalSignId = normalizeId(cached ? raw.vitalSignId : raw.vital_sign_id);
   const examId = normalizeId(cached ? raw.examId : raw.exam_id);
-  const timestamp = cached ? raw.thoiDiemDo : raw.thoi_diem_do;
+  const timestamp = cached ? raw.thoiDiemDo : raw.measured_at ?? raw.thoi_diem_do;
   if (typeof timestamp !== 'string' || !isValidIsoOffsetDateTime(timestamp)) {
     throw new VitalSignsError('data');
   }

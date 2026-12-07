@@ -336,7 +336,7 @@ test('remote HTTP source handles 201/1001 and 200/1000 self-history, reports ser
         },
       }), { status: 200, headers: { 'content-type': 'application/json' } });
     }
-    if (url.endsWith('/api/v1/medical-records/61/self-history') && init?.method === 'PUT') {
+    if (url.endsWith('/api/v1/self-history') && init?.method === 'PUT') {
       selfSaves += 1;
       const isCreate = selfSaves === 1;
       return new Response(JSON.stringify({
@@ -363,10 +363,10 @@ test('remote HTTP source handles 201/1001 and 200/1000 self-history, reports ser
   await feature.openForRecord('61');
   assert.equal(snap().history?.recordId, '61');
 
-  // 1st PUT -> 201/1001, record_id is in path, NOT in body
+  // 1st PUT -> 201/1001, record_id is sent in the DTO
   assert.equal(await feature.saveSelfHistory({ tienSuCoDia: 'KHONG_RO' }), true);
   const firstPut = requests.find((r) => r.url.endsWith('/self-history'));
-  assert.equal(firstPut.body.record_id, undefined);
+  assert.equal(firstPut.body.record_id, '61');
   assert.equal(snap().history?.selfHistory?.data.tienSuCoDia, 'KHONG_RO');
 
   // 2nd PUT -> 200/1000

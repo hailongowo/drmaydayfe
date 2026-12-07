@@ -41,8 +41,8 @@ export function canWriteLabResults(role: string): boolean {
   return role === 'bac_si' || role === 'admin';
 }
 
-export function canCreateLabRequests(role: string, _source: 'remote' | 'mock'): boolean {
-  return role === 'bac_si';
+export function canCreateLabRequests(role: string, source: 'remote' | 'mock'): boolean {
+  return source === 'mock' && role === 'bac_si';
 }
 
 export function validPositiveId(value: unknown): value is string {
@@ -561,13 +561,13 @@ function optionalBinary(raw: unknown): BinaryLabValue | null {
 export function parseLabResult(raw: unknown): LabResult {
   if (!isObject(raw)) throw new LabsError('data');
   const labResultId = normalizeId(raw.lab_result_id);
-  const phienKhamId = normalizeId(raw.phien_kham_id);
+  const phienKhamId = normalizeId((raw.exam_id ?? raw.phien_kham_id));
   const recordId = raw.record_id === undefined || raw.record_id === null ? null : normalizeId(raw.record_id);
   const loai = raw.loai;
   if (!labResultId || !phienKhamId || (raw.record_id != null && !recordId) || !isLabSubtype(loai)) {
     throw new LabsError('data');
   }
-  const thoiDiemThucHien = optionalString(raw.thoi_diem_thuc_hien);
+  const thoiDiemThucHien = optionalString((raw.performed_at ?? raw.thoi_diem_thuc_hien));
   if (thoiDiemThucHien !== null && !Number.isFinite(Date.parse(thoiDiemThucHien))) {
     throw new LabsError('data');
   }
@@ -579,32 +579,32 @@ export function parseLabResult(raw: unknown): LabResult {
     loai,
     wbc: optionalNonNegativeNumber(raw.wbc),
     crp: optionalNonNegativeNumber(raw.crp),
-    igeToanPhan: optionalNonNegativeNumber(raw.ige_toan_phan),
-    xetNghiemKhac: optionalString(raw.xet_nghiem_khac),
-    canLamSangKhacGhiChu: optionalString(raw.can_lam_sang_khac_ghi_chu),
+    igeToanPhan: optionalNonNegativeNumber((raw.total_ige ?? raw.ige_toan_phan)),
+    xetNghiemKhac: optionalString((raw.other_tests ?? raw.xet_nghiem_khac)),
+    canLamSangKhacGhiChu: optionalString((raw.other_lab_notes ?? raw.can_lam_sang_khac_ghi_chu)),
     thoiDiemThucHien,
-    lym: optionalNonNegativeNumber(raw.lym),
-    neu: optionalNonNegativeNumber(raw.neu),
-    plt: optionalNonNegativeNumber(raw.plt),
-    tryptaseCap: optionalNonNegativeNumber(raw.tryptase_cap),
-    tryptaseNen: optionalNonNegativeNumber(raw.tryptase_nen),
+    lym: optionalNonNegativeNumber((raw.lymphocytes ?? raw.lym)),
+    neu: optionalNonNegativeNumber((raw.neutrophils ?? raw.neu)),
+    plt: optionalNonNegativeNumber((raw.platelets ?? raw.plt)),
+    tryptaseCap: optionalNonNegativeNumber((raw.acute_tryptase ?? raw.tryptase_cap)),
+    tryptaseNen: optionalNonNegativeNumber((raw.baseline_tryptase ?? raw.tryptase_nen)),
     nlr: optionalNonNegativeNumber(raw.nlr),
     plr: optionalNonNegativeNumber(raw.plr),
-    testHuyetThanhTuThan: optionalTriState(raw.test_huyet_thanh_tu_than),
-    igeKhangTpoKetQua: optionalTriState(raw.ige_khang_tpo_ket_qua),
-    batKetQua: optionalTriState(raw.bat_ket_qua),
-    igeKhangIl24KetQua: optionalTriState(raw.ige_khang_il24_ket_qua),
-    anaHep2: optionalBinary(raw.ana_hep2),
-    asstDuongKinhMm: optionalNonNegativeNumber(raw.asst_duong_kinh_mm),
-    eo: optionalNonNegativeNumber(raw.eo),
-    baBachCau: optionalNonNegativeNumber(raw.ba_bach_cau),
+    testHuyetThanhTuThan: optionalTriState((raw.autologous_serum_skin_test_result ?? raw.test_huyet_thanh_tu_than)),
+    igeKhangTpoKetQua: optionalTriState((raw.anti_tpo_ige_result ?? raw.ige_khang_tpo_ket_qua)),
+    batKetQua: optionalTriState((raw.basophil_activation_test_result ?? raw.bat_ket_qua)),
+    igeKhangIl24KetQua: optionalTriState((raw.anti_il24_ige_result ?? raw.ige_khang_il24_ket_qua)),
+    anaHep2: optionalBinary((raw.ana_hep2_result ?? raw.ana_hep2)),
+    asstDuongKinhMm: optionalNonNegativeNumber((raw.asst_wheal_diameter_mm ?? raw.asst_duong_kinh_mm)),
+    eo: optionalNonNegativeNumber((raw.eosinophils ?? raw.eo)),
+    baBachCau: optionalNonNegativeNumber((raw.basophils ?? raw.ba_bach_cau)),
     antiTpo: optionalNonNegativeNumber(raw.anti_tpo),
     tsh: optionalNonNegativeNumber(raw.tsh),
     ft4: optionalNonNegativeNumber(raw.ft4),
     ft3: optionalNonNegativeNumber(raw.ft3),
-    mauLang2h: optionalNonNegativeNumber(raw.mau_lang_2h),
-    mauLang1h: optionalNonNegativeNumber(raw.mau_lang_1h),
-    sieuAmTuyenGiap: optionalString(raw.sieu_am_tuyen_giap),
+    mauLang2h: optionalNonNegativeNumber((raw.esr_2h ?? raw.mau_lang_2h)),
+    mauLang1h: optionalNonNegativeNumber((raw.esr_1h ?? raw.mau_lang_1h)),
+    sieuAmTuyenGiap: optionalString((raw.thyroid_ultrasound ?? raw.sieu_am_tuyen_giap)),
   };
 }
 

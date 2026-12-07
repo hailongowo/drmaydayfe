@@ -15,19 +15,19 @@ public interface PatientRepository extends JpaRepository<Patient, Long> {
     @Query(value = """
             SELECT pt FROM Patient pt
             JOIN FETCH pt.person p
-            WHERE (:keyword IS NULL
-                OR LOWER(p.fullName) LIKE LOWER(CONCAT('%', :keyword, '%'))
-                OR p.phoneNumber LIKE CONCAT('%', :keyword, '%')
-                OR LOWER(pt.hisCode) LIKE LOWER(CONCAT('%', :keyword, '%')))
+            WHERE (cast(:keyword as String) IS NULL
+                OR LOWER(p.fullName) LIKE LOWER(CONCAT('%', cast(:keyword as String), '%'))
+                OR p.phoneNumber LIKE CONCAT('%', cast(:keyword as String), '%')
+                OR LOWER(pt.hisCode) LIKE LOWER(CONCAT('%', cast(:keyword as String), '%')))
               AND (:occupation IS NULL OR pt.occupation = :occupation)
             """,
             countQuery = """
             SELECT COUNT(pt) FROM Patient pt
             JOIN pt.person p
-            WHERE (:keyword IS NULL
-                OR LOWER(p.fullName) LIKE LOWER(CONCAT('%', :keyword, '%'))
-                OR p.phoneNumber LIKE CONCAT('%', :keyword, '%')
-                OR LOWER(pt.hisCode) LIKE LOWER(CONCAT('%', :keyword, '%')))
+            WHERE (cast(:keyword as String) IS NULL
+                OR LOWER(p.fullName) LIKE LOWER(CONCAT('%', cast(:keyword as String), '%'))
+                OR p.phoneNumber LIKE CONCAT('%', cast(:keyword as String), '%')
+                OR LOWER(pt.hisCode) LIKE LOWER(CONCAT('%', cast(:keyword as String), '%')))
               AND (:occupation IS NULL OR pt.occupation = :occupation)
             """)
     Page<Patient> searchAdminPatients(

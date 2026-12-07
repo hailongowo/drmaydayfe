@@ -1,4 +1,5 @@
 import { isObject } from '../auth/contracts.ts';
+import { allergyFields, fromClinicalWire, infectionFields, previousEpisodeFields } from './wire.ts';
 import type { Reply } from '../auth/contracts.ts';
 import {
   buildAllergyContextBody, buildFamilyHistoryBody, buildInfectionStatusBody,
@@ -70,36 +71,36 @@ function optId(value: unknown): string | undefined {
 export function readSelfHistory(raw: unknown, cached = false): SelfHistory {
   if (!isObject(raw)) throw new ClinicalHistoryError('data');
   const recordId = normalizeId(raw[cached ? 'recordId' : 'record_id']);
-  const maTienSuBanThan = optId(raw[cached ? 'maTienSuBanThan' : 'ma_tien_su_ban_than']);
-  const tienSuCoDia = optString(raw[cached ? 'tienSuCoDia' : 'tien_su_co_dia']);
+  const maTienSuBanThan = optId((cached ? raw.maTienSuBanThan : raw.personal_history_id ?? raw.ma_tien_su_ban_than));
+  const tienSuCoDia = optString((cached ? raw.tienSuCoDia : raw.atopic_history ?? raw.tien_su_co_dia));
   if (tienSuCoDia !== undefined && !isTriState(tienSuCoDia)) throw new ClinicalHistoryError('data');
-  const tienSuDiUng = optString(raw[cached ? 'tienSuDiUng' : 'tien_su_di_ung']);
+  const tienSuDiUng = optString((cached ? raw.tienSuDiUng : raw.allergy_history ?? raw.tien_su_di_ung));
   if (tienSuDiUng !== undefined && !isTriState(tienSuDiUng)) throw new ClinicalHistoryError('data');
 
-  const coDiaViemDaCoDia = optBoolean(raw[cached ? 'coDiaViemDaCoDia' : 'co_dia_viem_da_co_dia']);
-  const coDiaHen = optBoolean(raw[cached ? 'coDiaHen' : 'co_dia_hen']);
-  const coDiaViemMuiDiUng = optBoolean(raw[cached ? 'coDiaViemMuiDiUng' : 'co_dia_viem_mui_di_ung']);
-  const coDiaKhac = optBoolean(raw[cached ? 'coDiaKhac' : 'co_dia_khac']);
-  const coDiaKhacGhiRo = optString(raw[cached ? 'coDiaKhacGhiRo' : 'co_dia_khac_ghi_ro']);
+  const coDiaViemDaCoDia = optBoolean((cached ? raw.coDiaViemDaCoDia : raw.atopic_dermatitis ?? raw.co_dia_viem_da_co_dia));
+  const coDiaHen = optBoolean((cached ? raw.coDiaHen : raw.asthma ?? raw.co_dia_hen));
+  const coDiaViemMuiDiUng = optBoolean((cached ? raw.coDiaViemMuiDiUng : raw.allergic_rhinitis ?? raw.co_dia_viem_mui_di_ung));
+  const coDiaKhac = optBoolean((cached ? raw.coDiaKhac : raw.other_atopic_condition ?? raw.co_dia_khac));
+  const coDiaKhacGhiRo = optString((cached ? raw.coDiaKhacGhiRo : raw.other_atopic_condition_details ?? raw.co_dia_khac_ghi_ro));
 
-  const tienSuTuyenGiap = optBoolean(raw[cached ? 'tienSuTuyenGiap' : 'tien_su_tuyen_giap']);
-  const tienSuTuyenGiapGhiRo = optString(raw[cached ? 'tienSuTuyenGiapGhiRo' : 'tien_su_tuyen_giap_ghi_ro']);
-  const tienSuTuMien = optBoolean(raw[cached ? 'tienSuTuMien' : 'tien_su_tu_mien']);
-  const tienSuTuMienGhiRo = optString(raw[cached ? 'tienSuTuMienGhiRo' : 'tien_su_tu_mien_ghi_ro']);
+  const tienSuTuyenGiap = optBoolean((cached ? raw.tienSuTuyenGiap : raw.thyroid_disease_history ?? raw.tien_su_tuyen_giap));
+  const tienSuTuyenGiapGhiRo = optString((cached ? raw.tienSuTuyenGiapGhiRo : raw.thyroid_disease_details ?? raw.tien_su_tuyen_giap_ghi_ro));
+  const tienSuTuMien = optBoolean((cached ? raw.tienSuTuMien : raw.autoimmune_disease_history ?? raw.tien_su_tu_mien));
+  const tienSuTuMienGhiRo = optString((cached ? raw.tienSuTuMienGhiRo : raw.autoimmune_disease_details ?? raw.tien_su_tu_mien_ghi_ro));
 
-  const diUngThuoc = optBoolean(raw[cached ? 'diUngThuoc' : 'di_ung_thuoc']);
-  const diUngThuocGhiRo = optString(raw[cached ? 'diUngThuocGhiRo' : 'di_ung_thuoc_ghi_ro']);
-  const diUngThucAn = optBoolean(raw[cached ? 'diUngThucAn' : 'di_ung_thuc_an']);
-  const diUngThucAnGhiRo = optString(raw[cached ? 'diUngThucAnGhiRo' : 'di_ung_thuc_an_ghi_ro']);
-  const diUngDiNguyenKhac = optBoolean(raw[cached ? 'diUngDiNguyenKhac' : 'di_ung_di_nguyen_khac']);
-  const diUngDiNguyenKhacGhiRo = optString(raw[cached ? 'diUngDiNguyenKhacGhiRo' : 'di_ung_di_nguyen_khac_ghi_ro']);
+  const diUngThuoc = optBoolean((cached ? raw.diUngThuoc : raw.drug_allergy ?? raw.di_ung_thuoc));
+  const diUngThuocGhiRo = optString((cached ? raw.diUngThuocGhiRo : raw.drug_allergy_details ?? raw.di_ung_thuoc_ghi_ro));
+  const diUngThucAn = optBoolean((cached ? raw.diUngThucAn : raw.food_allergy ?? raw.di_ung_thuc_an));
+  const diUngThucAnGhiRo = optString((cached ? raw.diUngThucAnGhiRo : raw.food_allergy_details ?? raw.di_ung_thuc_an_ghi_ro));
+  const diUngDiNguyenKhac = optBoolean((cached ? raw.diUngDiNguyenKhac : raw.other_allergen_allergy ?? raw.di_ung_di_nguyen_khac));
+  const diUngDiNguyenKhacGhiRo = optString((cached ? raw.diUngDiNguyenKhacGhiRo : raw.other_allergen_allergy_details ?? raw.di_ung_di_nguyen_khac_ghi_ro));
 
-  const tienSuPhanVe = optBoolean(raw[cached ? 'tienSuPhanVe' : 'tien_su_phan_ve']);
-  const tienSuPhanVeGhiRo = optString(raw[cached ? 'tienSuPhanVeGhiRo' : 'tien_su_phan_ve_ghi_ro']);
-  const tienSuViemNhiemMan = optBoolean(raw[cached ? 'tienSuViemNhiemMan' : 'tien_su_viem_nhiem_man']);
-  const tienSuViemNhiemManGhiRo = optString(raw[cached ? 'tienSuViemNhiemManGhiRo' : 'tien_su_viem_nhiem_man_ghi_ro']);
-  const tienSuBenhKhac = optBoolean(raw[cached ? 'tienSuBenhKhac' : 'tien_su_benh_khac']);
-  const tienSuBenhKhacGhiRo = optString(raw[cached ? 'tienSuBenhKhacGhiRo' : 'tien_su_benh_khac_ghi_ro']);
+  const tienSuPhanVe = optBoolean((cached ? raw.tienSuPhanVe : raw.anaphylaxis_history ?? raw.tien_su_phan_ve));
+  const tienSuPhanVeGhiRo = optString((cached ? raw.tienSuPhanVeGhiRo : raw.anaphylaxis_history_details ?? raw.tien_su_phan_ve_ghi_ro));
+  const tienSuViemNhiemMan = optBoolean((cached ? raw.tienSuViemNhiemMan : raw.chronic_infection_history ?? raw.tien_su_viem_nhiem_man));
+  const tienSuViemNhiemManGhiRo = optString((cached ? raw.tienSuViemNhiemManGhiRo : raw.chronic_infection_history_details ?? raw.tien_su_viem_nhiem_man_ghi_ro));
+  const tienSuBenhKhac = optBoolean((cached ? raw.tienSuBenhKhac : raw.other_disease_history ?? raw.tien_su_benh_khac));
+  const tienSuBenhKhacGhiRo = optString((cached ? raw.tienSuBenhKhacGhiRo : raw.other_disease_history_details ?? raw.tien_su_benh_khac_ghi_ro));
 
   return {
     recordId,
@@ -130,8 +131,10 @@ export function readSelfHistory(raw: unknown, cached = false): SelfHistory {
   };
 }
 
-export function readAllergyContext(raw: unknown, cached = false): AllergyContext {
-  if (!isObject(raw)) throw new ClinicalHistoryError('data');
+export function readAllergyContext(input: unknown, cached = false): AllergyContext {
+  if (!isObject(input)) throw new ClinicalHistoryError('data');
+  let raw: Record<string, unknown> = input;
+  if (!cached) raw = fromClinicalWire(raw, { ...allergyFields, ma_hoan_canh: 'allergy_context_id' });
   const recordId = normalizeId(raw[cached ? 'recordId' : 'record_id']);
   const maHoanCanhKhoiPhat = optId(raw[cached ? 'maHoanCanhKhoiPhat' : 'ma_hoan_canh_khoi_phat']);
 
@@ -208,8 +211,20 @@ function readPriorMedicationRows(raw: unknown, cached: boolean): PriorMedication
   });
 }
 
-export function readPreviousEpisodes(raw: unknown, cached = false): PreviousEpisodes {
-  if (!isObject(raw)) throw new ClinicalHistoryError('data');
+export function readPreviousEpisodes(input: unknown, cached = false): PreviousEpisodes {
+  if (!isObject(input)) throw new ClinicalHistoryError('data');
+  let raw: Record<string, unknown> = input;
+  if (!cached) {
+    const manifestation = raw.wheal_manifestation && raw.angioedema_manifestation ? 'San phu + phu mach'
+      : raw.wheal_manifestation ? 'San phu' : raw.angioedema_manifestation ? 'Phu mach'
+      : raw.other_manifestation_details ? 'Khac' : undefined;
+    raw = {
+      ...fromClinicalWire(raw, { ...previousEpisodeFields, ma_tien_su: 'previous_episode_history_id' }),
+      bieu_hien_dot_truoc: manifestation ?? raw.bieu_hien_dot_truoc,
+      da_tung_nhap_vien: raw.previous_hospitalization === 'Có' ? true
+        : raw.previous_hospitalization === 'Không' ? false : raw.da_tung_nhap_vien,
+    };
+  }
   const recordId = normalizeId(raw[cached ? 'recordId' : 'record_id']);
   const maTienSu = optId(raw[cached ? 'maTienSu' : 'ma_tien_su']);
   const tungCoDotTuongTu = optBoolean(raw[cached ? 'tungCoDotTuongTu' : 'tung_co_dot_tuong_tu']);
@@ -243,8 +258,10 @@ export function readPreviousEpisodes(raw: unknown, cached = false): PreviousEpis
   };
 }
 
-export function readInfectionStatus(raw: unknown, cached = false): InfectionStatus {
-  if (!isObject(raw)) throw new ClinicalHistoryError('data');
+export function readInfectionStatus(input: unknown, cached = false): InfectionStatus {
+  if (!isObject(input)) throw new ClinicalHistoryError('data');
+  let raw: Record<string, unknown> = input;
+  if (!cached) raw = fromClinicalWire(raw, { ...infectionFields, ma_tinh_trang_nhiem_trung: 'infection_status_id' });
   const recordId = normalizeId(raw[cached ? 'recordId' : 'record_id']);
   const maTinhTrangNhiemTrung = optId(raw[cached ? 'maTinhTrangNhiemTrung' : 'ma_tinh_trang_nhiem_trung']);
 
@@ -295,10 +312,10 @@ export function readInfectionStatus(raw: unknown, cached = false): InfectionStat
 export function readFamilyHistoryGroup(raw: unknown, cached = false): FamilyHistoryGroup {
   if (!isObject(raw)) throw new ClinicalHistoryError('data');
   const recordId = normalizeId(raw[cached ? 'recordId' : 'record_id']);
-  const tienSuGiaDinh = optString(raw[cached ? 'tienSuGiaDinh' : 'tien_su_gia_dinh']);
+  const tienSuGiaDinh = optString(cached ? raw.tienSuGiaDinh : raw.family_history ?? raw.tien_su_gia_dinh);
   if (tienSuGiaDinh !== undefined && !isFamilyHistory(tienSuGiaDinh)) throw new ClinicalHistoryError('data');
-  const tienSuGiaDinhGhiRo = optString(raw[cached ? 'tienSuGiaDinhGhiRo' : 'tien_su_gia_dinh_ghi_ro']);
-  const daDieuTriTruocKham = optBoolean(raw[cached ? 'daDieuTriTruocKham' : 'da_dieu_tri_truoc_kham']);
+  const tienSuGiaDinhGhiRo = optString(cached ? raw.tienSuGiaDinhGhiRo : raw.family_history_details ?? raw.tien_su_gia_dinh_ghi_ro);
+  const daDieuTriTruocKham = optBoolean(cached ? raw.daDieuTriTruocKham : raw.treated_before_first_visit ?? raw.da_dieu_tri_truoc_kham);
   return {
     recordId,
     ...(tienSuGiaDinh !== undefined && { tienSuGiaDinh }),
@@ -308,13 +325,13 @@ export function readFamilyHistoryGroup(raw: unknown, cached = false): FamilyHist
 }
 
 export function readClinicalHistoryBundle(raw: unknown): ClinicalHistoryBundle {
-  if (!isObject(raw) || !isObject(raw.record)) throw new ClinicalHistoryError('data');
-  const rec = raw.record;
+  if (!isObject(raw)) throw new ClinicalHistoryError('data');
+  const rec = isObject(raw.record) ? raw.record : raw;
   const recordId = normalizeId(rec.record_id);
   const patientId = normalizeId(rec.patient_id);
-  const loaiBenhAn = rec.loai_benh_an;
+  const loaiBenhAn = rec.record_type ?? rec.loai_benh_an;
   if (!isRecordType(loaiBenhAn)) throw new ClinicalHistoryError('data');
-  const hoTen = optString(rec.ho_ten);
+  const hoTen = optString(rec.full_name ?? rec.ho_ten);
   const familyHistory = readFamilyHistoryGroup(rec, false);
 
   const selfHistory = raw.self_history !== undefined && raw.self_history !== null
@@ -411,7 +428,7 @@ export class ClinicalHistoryRepository {
     signal: AbortSignal,
   ): Promise<PreviousEpisodes> {
     if (!canEditClinicalHistory(scope.role)) throw new ClinicalHistoryError('forbidden');
-    const payload = buildPreviousEpisodesBody(recordId, input, true);
+    const payload = buildPreviousEpisodesBody(recordId, input, scope.source === 'mock');
     const reply = await this.source.upsertPreviousEpisodes(access, scope, payload, signal);
     const { body } = envelope(reply, true);
     return readPreviousEpisodes(body.data, false);

@@ -44,7 +44,7 @@ function readLocalDraft(raw: unknown): LocalDraft {
   if (raw.kind === 'exam') {
     if (typeof raw.recordId !== 'string' || typeof raw.maPhongKham !== 'string' ||
         typeof raw.ngayKham !== 'string' || typeof raw.lanKhamThu !== 'string' ||
-        !isExamType(raw.loaiPhienKham) || typeof raw.luuHuyetThanh !== 'boolean' ||
+        (raw.loaiPhienKham !== undefined && !isExamType(raw.loaiPhienKham)) || typeof raw.luuHuyetThanh !== 'boolean' ||
         typeof raw.sot !== 'boolean' || typeof raw.sotNhietDoC !== 'string' ||
         typeof raw.ngayHenTaiKham !== 'string' || typeof raw.tomTatBuoiKham !== 'string' ||
         typeof raw.huongXuTriLanSau !== 'string' || typeof raw.danDo !== 'string') {

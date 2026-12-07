@@ -312,27 +312,27 @@ test('AES-256-GCM cache isolates account/role/source, supports offline read, enf
   assert.equal(await cache.loadDetail(testKey, doctorScope, '61', time.now), undefined);
 });
 
-test('RemoteMedicalRecordsSource maps record and workflow endpoints and propagates backend errors without mock fallback', async () => {
+test('RemoteMedicalRecordsSource maps official record endpoints and never calls retired workflow endpoints', async () => {
   const requests = [];
   const fakeFetch = async (url, options) => {
     requests.push({ url, method: options.method, body: options.body ? JSON.parse(options.body) : undefined, auth: options.headers.Authorization });
-    if (options.method === 'POST' && url.endsWith('/api/v1/medical-records')) {
-      return { status: 201, json: async () => ({ code: '1001', message: 'Tạo thành công', data: { record_id: 70, patient_id: 52, loai_benh_an: 'MAN', trang_thai: 'draft', ho_ten: 'Nguyễn An (QA)' } }) };
+    if (options.method === 'POST' && url.endsWith('/api/v1/patients/52/medical-records')) {
+      return { status: 201, json: async () => ({ code: '1001', message: 'Tạo thành công', data: { record_id: 70, patient_id: 52, record_type: 'MAN', status: 'draft', full_name: 'Nguyễn An (QA)' } }) };
     }
     if (options.method === 'GET' && url.includes('/api/v1/medical-records?')) {
-      return { status: 200, json: async () => ({ code: '1000', message: 'Thành công', data: { content: [{ record_id: 70, patient_id: 52, loai_benh_an: 'MAN', trang_thai: 'draft', ho_ten: 'Nguyễn An (QA)' }], number: 0, totalElements: 1, totalPages: 1 } }) };
+      return { status: 200, json: async () => ({ code: '1000', message: 'Thành công', data: { content: [{ record_id: 70, patient_id: 52, record_type: 'MAN', status: 'draft', full_name: 'Nguyễn An (QA)' }], number: 0, totalElements: 1, totalPages: 1 } }) };
     }
     if (options.method === 'GET' && url.endsWith('/api/v1/medical-records/70')) {
-      return { status: 200, json: async () => ({ code: '1000', message: 'Thành công', data: { record: { record_id: 70, patient_id: 52, loai_benh_an: 'MAN', trang_thai: 'draft' } } }) };
+      return { status: 200, json: async () => ({ code: '1000', message: 'Thành công', data: { record: { record_id: 70, patient_id: 52, record_type: 'MAN', status: 'draft' } } }) };
     }
     if (options.method === 'PUT' && url.endsWith('/api/v1/medical-records/70')) {
-      return { status: 200, json: async () => ({ code: '1000', message: 'Thành công', data: { record_id: 70, patient_id: 52, loai_benh_an: 'MAN', trang_thai: 'in_progress' } }) };
+      return { status: 200, json: async () => ({ code: '1000', message: 'Thành công', data: { record_id: 70, patient_id: 52, record_type: 'MAN', status: 'in_progress' } }) };
     }
     if (options.method === 'DELETE' && url.endsWith('/api/v1/medical-records/70')) {
       return { status: 200, json: async () => ({ code: '1000', message: 'Thành công' }) };
     }
-    if (options.method === 'GET' && url.endsWith('/api/v1/medical-records/by-patient/52/history')) {
-      return { status: 200, json: async () => ({ code: '1000', message: 'Thành công', data: [{ record_id: 70, loai_benh_an: 'MAN', exam_id: 90, lan_kham_thu: 1, ngay_kham: '2026-11-25', ma_bac_si: 1, loai_phien_kham: 'Tai kham' }] }) };
+    if (options.method === 'GET' && url.endsWith('/api/v1/patients/52/medical-records/history')) {
+      return { status: 200, json: async () => ({ code: '1000', message: 'Thành công', data: [{ record_id: 70, record_type: 'MAN', exam_id: 90, visit_number: 1, exam_date: '2026-11-25', doctor_id: 1, exam_session_type: 'Tai kham' }] }) };
     }
     return { status: 500, json: async () => ({ code: '9999', message: 'Lỗi' }) };
   };
@@ -364,19 +364,13 @@ test('RemoteMedicalRecordsSource maps record and workflow endpoints and propagat
   await repo.remove(access, remoteAdmin, '70', signal());
   assert.equal(requests.at(-1).method, 'DELETE');
 
-  // Backend failures reach the caller without mock fallback.
-  await assert.rejects(repo.classifyQuestions(access, remoteAdmin, signal()), { issue: 'server' });
-  await assert.rejects(repo.classify(access, remoteAdmin, [{ question_id: 'Q', option_value: '1' }], signal()), { issue: 'server' });
-  await assert.rejects(repo.summary(access, remoteAdmin, '70', signal()), { issue: 'server' });
-  await assert.rejects(repo.accept(access, { ...doctorScope, source: 'remote' }, '70', signal()), { issue: 'server' });
-  await assert.rejects(repo.complete(access, remoteAdmin, '70', 'Dặn dò', signal()), { issue: 'server' });
-  assert.deepEqual(requests.slice(-5).map(({ url, method }) => [new URL(url).pathname, method]), [
-    ['/api/v1/medical-records/classify-questions', 'GET'],
-    ['/api/v1/medical-records/classify', 'POST'],
-    ['/api/v1/medical-records/70/summary', 'GET'],
-    ['/api/v1/medical-records/70/accept', 'POST'],
-    ['/api/v1/medical-records/70/completion', 'PUT'],
-  ]);
+  // The retired workflow is available only in the internal fixture.
+  await assert.rejects(repo.classifyQuestions(access, remoteAdmin, signal()), { issue: 'forbidden' });
+  await assert.rejects(repo.classify(access, remoteAdmin, [{ question_id: 'Q', option_value: '1' }], signal()), { issue: 'forbidden' });
+  await assert.rejects(repo.summary(access, remoteAdmin, '70', signal()), { issue: 'forbidden' });
+  await assert.rejects(repo.accept(access, { ...doctorScope, source: 'remote' }, '70', signal()), { issue: 'forbidden' });
+  await assert.rejects(repo.complete(access, remoteAdmin, '70', 'Dặn dò', signal()), { issue: 'forbidden' });
+  assert.equal(requests.length, 6);
 });
 
 test('Auth guards F07 route and deep link by role, supports F06 handoff and clears F07 cache/RAM on offline logout', async () => {

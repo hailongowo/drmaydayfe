@@ -78,24 +78,24 @@ export function readMedicalRecord(raw: unknown, cached = false): MedicalRecord {
   if (!isObject(raw)) throw new MedicalRecordError('data');
   const recordId = normalizeId(raw[cached ? 'recordId' : 'record_id']);
   const patientId = normalizeId(raw[cached ? 'patientId' : 'patient_id']);
-  const loaiBenhAn = raw[cached ? 'loaiBenhAn' : 'loai_benh_an'];
-  const trangThai = raw[cached ? 'trangThai' : 'trang_thai'];
+  const loaiBenhAn = (cached ? raw.loaiBenhAn : raw.record_type ?? raw.loai_benh_an);
+  const trangThai = (cached ? raw.trangThai : raw.status ?? raw.trang_thai);
   if (!isRecordType(loaiBenhAn) || !isRecordStatus(trangThai)) throw new MedicalRecordError('data');
 
-  const outcome = optionalString(raw[cached ? 'ketQuaDieuTriBaoHiem' : 'ket_qua_dieu_tri_bao_hiem']);
+  const outcome = optionalString((cached ? raw.ketQuaDieuTriBaoHiem : raw.insurance_treatment_outcome ?? raw.ket_qua_dieu_tri_bao_hiem));
   if (outcome !== undefined && !isTreatmentOutcome(outcome)) throw new MedicalRecordError('data');
-  const family = optionalString(raw[cached ? 'tienSuGiaDinh' : 'tien_su_gia_dinh']);
+  const family = optionalString((cached ? raw.tienSuGiaDinh : raw.family_history ?? raw.tien_su_gia_dinh));
   if (family !== undefined && !isFamilyHistory(family)) throw new MedicalRecordError('data');
 
-  const hoTen = optionalString(raw[cached ? 'hoTen' : 'ho_ten']);
-  const chanDoanTuyenTruoc = optionalString(raw[cached ? 'chanDoanTuyenTruoc' : 'chan_doan_tuyen_truoc']);
-  const chanDoanBanDauPhongKham = optionalString(raw[cached ? 'chanDoanBanDauPhongKham' : 'chan_doan_ban_dau_phong_kham']);
-  const thoiGianKhoiPhatTuan = optionalNumber(raw[cached ? 'thoiGianKhoiPhatTuan' : 'thoi_gian_khoi_phat_tuan']);
-  const thoiDiemKhamLanDau = optionalString(raw[cached ? 'thoiDiemKhamLanDau' : 'thoi_diem_kham_lan_dau']);
-  const ngayBatDauDieuTriNgoaiTru = optionalString(raw[cached ? 'ngayBatDauDieuTriNgoaiTru' : 'ngay_bat_dau_dieu_tri_ngoai_tru']);
-  const ngayKetThucDieuTriNgoaiTru = optionalString(raw[cached ? 'ngayKetThucDieuTriNgoaiTru' : 'ngay_ket_thuc_dieu_tri_ngoai_tru']);
-  const tienSuGiaDinhGhiRo = optionalString(raw[cached ? 'tienSuGiaDinhGhiRo' : 'tien_su_gia_dinh_ghi_ro']);
-  const daDieuTriTruocKham = optionalBoolean(raw[cached ? 'daDieuTriTruocKham' : 'da_dieu_tri_truoc_kham']);
+  const hoTen = optionalString((cached ? raw.hoTen : raw.full_name ?? raw.ho_ten));
+  const chanDoanTuyenTruoc = optionalString((cached ? raw.chanDoanTuyenTruoc : raw.referral_diagnosis ?? raw.chan_doan_tuyen_truoc));
+  const chanDoanBanDauPhongKham = optionalString((cached ? raw.chanDoanBanDauPhongKham : raw.initial_clinic_diagnosis ?? raw.chan_doan_ban_dau_phong_kham));
+  const thoiGianKhoiPhatTuan = optionalNumber((cached ? raw.thoiGianKhoiPhatTuan : raw.onset_duration_weeks ?? raw.thoi_gian_khoi_phat_tuan));
+  const thoiDiemKhamLanDau = optionalString((cached ? raw.thoiDiemKhamLanDau : raw.first_examination_at ?? raw.thoi_diem_kham_lan_dau));
+  const ngayBatDauDieuTriNgoaiTru = optionalString((cached ? raw.ngayBatDauDieuTriNgoaiTru : raw.outpatient_treatment_start_date ?? raw.ngay_bat_dau_dieu_tri_ngoai_tru));
+  const ngayKetThucDieuTriNgoaiTru = optionalString((cached ? raw.ngayKetThucDieuTriNgoaiTru : raw.outpatient_treatment_end_date ?? raw.ngay_ket_thuc_dieu_tri_ngoai_tru));
+  const tienSuGiaDinhGhiRo = optionalString((cached ? raw.tienSuGiaDinhGhiRo : raw.family_history_details ?? raw.tien_su_gia_dinh_ghi_ro));
+  const daDieuTriTruocKham = optionalBoolean((cached ? raw.daDieuTriTruocKham : raw.treated_before_first_visit ?? raw.da_dieu_tri_truoc_kham));
   const assignedDoctorRaw = raw[cached ? 'assignedDoctorId' : 'assigned_doctor_id'];
   const assignedDoctorId = assignedDoctorRaw === undefined || assignedDoctorRaw === null
     ? undefined
@@ -127,7 +127,7 @@ export function readMedicalRecord(raw: unknown, cached = false): MedicalRecord {
 
 export function readMedicalRecordDetail(raw: unknown, cached = false): MedicalRecordDetail {
   if (!isObject(raw)) throw new MedicalRecordError('data');
-  const record = readMedicalRecord(raw.record, cached);
+  const record = readMedicalRecord(raw.record ?? raw, cached);
   const optionalObj = (value: unknown) => {
     if (value === undefined || value === null) return undefined;
     if (!isObject(value)) throw new MedicalRecordError('data');
@@ -152,16 +152,16 @@ export function readExamHistoryItem(raw: unknown, cached = false): ExamHistoryIt
   if (!isObject(raw)) throw new MedicalRecordError('data');
   const recordId = normalizeId(raw[cached ? 'recordId' : 'record_id']);
   const examId = normalizeId(raw[cached ? 'examId' : 'exam_id']);
-  const loaiBenhAn = raw[cached ? 'loaiBenhAn' : 'loai_benh_an'];
-  const lanKhamThu = raw[cached ? 'lanKhamThu' : 'lan_kham_thu'];
+  const loaiBenhAn = (cached ? raw.loaiBenhAn : raw.record_type ?? raw.loai_benh_an);
+  const lanKhamThu = (cached ? raw.lanKhamThu : raw.visit_number ?? raw.lan_kham_thu);
   if (!isRecordType(loaiBenhAn) || typeof lanKhamThu !== 'number' || !Number.isSafeInteger(lanKhamThu) || lanKhamThu <= 0) {
     throw new MedicalRecordError('data');
   }
-  const maBacSiRaw = raw[cached ? 'maBacSi' : 'ma_bac_si'];
+  const maBacSiRaw = (cached ? raw.maBacSi : raw.doctor_id ?? raw.ma_bac_si);
   const maBacSi = maBacSiRaw === undefined || maBacSiRaw === null ? undefined : normalizeId(maBacSiRaw);
-  const ngayKham = optionalString(raw[cached ? 'ngayKham' : 'ngay_kham']);
-  const loaiPhienKham = optionalString(raw[cached ? 'loaiPhienKham' : 'loai_phien_kham']);
-  const ngayHenTaiKham = optionalString(raw[cached ? 'ngayHenTaiKham' : 'ngay_hen_tai_kham']);
+  const ngayKham = optionalString((cached ? raw.ngayKham : raw.exam_date ?? raw.ngay_kham));
+  const loaiPhienKham = optionalString((cached ? raw.loaiPhienKham : raw.exam_session_type ?? raw.loai_phien_kham));
+  const ngayHenTaiKham = optionalString((cached ? raw.ngayHenTaiKham : raw.follow_up_date ?? raw.ngay_hen_tai_kham));
   return {
     recordId,
     loaiBenhAn,

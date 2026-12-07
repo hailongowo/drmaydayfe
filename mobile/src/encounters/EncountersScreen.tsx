@@ -8,7 +8,7 @@ import type { ComponentType, ReactNode } from 'react';
 import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 import {
   adherenceOptions, canManageEncounters, canSubmitPatientFollowUp, doctorTabs,
-  examTypeLabels, examTypes, nonAdherenceReasons, responseOptions, todayIsoDate,
+  examTypeLabels, examTypes, isExamType, nonAdherenceReasons, responseOptions, todayIsoDate,
 } from './contracts';
 import type {
   AdherenceOption, CreateExamInput, DoctorTab, EncounterIssue, ExamType,
@@ -191,7 +191,7 @@ export function EncountersScreen({
 }) {
   const state = useSyncExternalStore(feature.subscribe, feature.getSnapshot);
   const isDoctor = canManageEncounters(state.role);
-  const isPatient = canSubmitPatientFollowUp(state.role);
+  const isPatient = state.source === 'mock' && canSubmitPatientFollowUp(state.role);
   const writeBlocked = !state.online || Boolean(state.busy);
 
   const [recordInput, setRecordInput] = useState(state.recordId);
@@ -255,7 +255,7 @@ export function EncountersScreen({
     } else if (state.detail) {
       loadEditForm({
         recordId: state.detail.recordId,
-        maPhongKham: state.detail.phongKham.maPhongKham,
+        maPhongKham: state.detail.phongKham?.maPhongKham,
         ngayKham: state.detail.ngayKham,
         lanKhamThu: String(state.detail.lanKhamThu),
         loaiPhienKham: state.detail.loaiPhienKham,
@@ -359,10 +359,10 @@ export function EncountersScreen({
               {state.list.items.map((item) => (
                 <View key={item.examId} style={styles.item}>
                   <Text style={styles.itemTitle}>
-                    {`Phiên #${item.examId} · Lần ${item.lanKhamThu} (${examTypeLabels.get(item.loaiPhienKham)})`}
+                    {`Phiên #${item.examId} · Lần ${item.lanKhamThu} (${item.loaiPhienKham ? examTypeLabels.get(item.loaiPhienKham) : 'Chưa có loại phiên'})`}
                   </Text>
                   <Text style={styles.label}>
-                    {`Ngày khám: ${formatVietnameseDateTime(item.ngayKham)} · BS: ${item.bacSi.hoTen} · ${item.phongKham.tenPhongKham}`}
+                    {`Ngày khám: ${formatVietnameseDateTime(item.ngayKham)} · BS: ${item.bacSi.hoTen} · ${item.phongKham?.tenPhongKham ?? 'Chưa phân phòng'}`}
                   </Text>
                   {item.ngayHenTaiKham && (
                     <Text style={styles.label}>{`Hẹn tái khám: ${formatVietnameseDateTime(item.ngayHenTaiKham)}`}</Text>
@@ -667,10 +667,10 @@ export function EncountersScreen({
                   onPress={() => void feature.saveExamDraft(editDraftKey(state.detail!.examId), {
                     recordId: state.detail!.recordId,
                     examId: state.detail!.examId,
-                    maPhongKham: editForm.maPhongKham ?? state.detail!.phongKham.maPhongKham,
+                    maPhongKham: editForm.maPhongKham ?? state.detail!.phongKham?.maPhongKham ?? '',
                     ngayKham: editForm.ngayKham ?? state.detail!.ngayKham,
                     lanKhamThu: String(state.detail!.lanKhamThu),
-                    loaiPhienKham: (editForm.loaiPhienKham as ExamType) ?? state.detail!.loaiPhienKham,
+                    loaiPhienKham: isExamType(editForm.loaiPhienKham) ? editForm.loaiPhienKham : state.detail!.loaiPhienKham,
                     luuHuyetThanh: Boolean(editForm.luuHuyetThanh),
                     sot: Boolean(editForm.sot),
                     sotNhietDoC: editForm.sot ? (editForm.sotNhietDoC ?? '') : '',
@@ -694,10 +694,10 @@ export function EncountersScreen({
             <>
               <View style={styles.item}>
                 <Text style={styles.itemTitle}>
-                  {`Lần ${state.detail.lanKhamThu} · ${examTypeLabels.get(state.detail.loaiPhienKham)}`}
+                  {`Lần ${state.detail.lanKhamThu} · ${state.detail.loaiPhienKham ? examTypeLabels.get(state.detail.loaiPhienKham) : 'Chưa có loại phiên'}`}
                 </Text>
                 <Text style={styles.label}>{`Ngày khám: ${formatVietnameseDateTime(state.detail.ngayKham)}`}</Text>
-                <Text style={styles.label}>{`Bác sĩ: ${state.detail.bacSi.hoTen} · ${state.detail.phongKham.tenPhongKham}`}</Text>
+                <Text style={styles.label}>{`Bác sĩ: ${state.detail.bacSi.hoTen} · ${state.detail.phongKham?.tenPhongKham ?? 'Chưa phân phòng'}`}</Text>
                 <Text style={styles.label}>
                   {`Ngày hẹn tái khám: ${formatVietnameseDateTime(state.detail.ngayHenTaiKham) || 'Chưa có lịch hẹn'}`}
                 </Text>

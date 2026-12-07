@@ -1,5 +1,6 @@
 import { AuthError } from '../auth/issues.ts';
 import { apiOrigin, requestApi } from '../auth/remote.ts';
+import { allergyFields, infectionFields, previousEpisodeFields, toClinicalWire } from './wire.ts';
 import { ClinicalHistoryError } from './contracts.ts';
 import type {
   ClinicalHistoryAccess, ClinicalHistoryScope, ClinicalHistorySource,
@@ -38,10 +39,10 @@ export class RemoteClinicalHistorySource implements ClinicalHistorySource {
   ) {
     return this.send(
       access,
-      `/api/v1/medical-records/${encodeURIComponent(recordId)}/self-history`,
+      '/api/v1/self-history',
       'PUT',
       signal,
-      body,
+      { ...body, record_id: recordId },
     );
   }
 
@@ -62,15 +63,24 @@ export class RemoteClinicalHistorySource implements ClinicalHistorySource {
   }
 
   upsertAllergyContext(access: ClinicalHistoryAccess, _scope: ClinicalHistoryScope, body: UpsertAllergyContextWireBody, signal: AbortSignal) {
-    return this.send(access, '/api/v1/allergy-context', 'PUT', signal, body);
+    return this.send(access, '/api/v1/allergy-context', 'PUT', signal, toClinicalWire(body, allergyFields));
   }
 
   upsertPreviousEpisodes(access: ClinicalHistoryAccess, _scope: ClinicalHistoryScope, body: UpsertPreviousEpisodesWireBody, signal: AbortSignal) {
-    return this.send(access, '/api/v1/previous-episodes', 'PUT', signal, body);
+    const manifestation = body.bieu_hien_dot_truoc;
+    return this.send(access, '/api/v1/previous-episodes', 'PUT', signal, {
+      ...toClinicalWire(body, previousEpisodeFields),
+      ...(manifestation && {
+        wheal_manifestation: manifestation === 'San phu' || manifestation === 'San phu + phu mach',
+        angioedema_manifestation: manifestation === 'Phu mach' || manifestation === 'San phu + phu mach',
+        other_manifestation_details: manifestation === 'Khac' ? 'Khác' : null,
+      }),
+      previous_hospitalization: body.da_tung_nhap_vien === undefined ? undefined : body.da_tung_nhap_vien ? 'Có' : 'Không',
+    });
   }
 
   upsertInfectionStatus(access: ClinicalHistoryAccess, _scope: ClinicalHistoryScope, body: UpsertInfectionStatusWireBody, signal: AbortSignal) {
-    return this.send(access, '/api/v1/infection-status', 'PUT', signal, body);
+    return this.send(access, '/api/v1/infection-status', 'PUT', signal, toClinicalWire(body, infectionFields));
   }
 
   private async send(

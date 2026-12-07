@@ -81,9 +81,9 @@ export type ExamListItem = {
   recordId: string;
   lanKhamThu: number;
   ngayKham: string;
-  loaiPhienKham: ExamType;
+  loaiPhienKham?: ExamType;
   bacSi: ExamActor;
-  phongKham: ExamRoom;
+  phongKham?: ExamRoom;
   luuHuyetThanh: boolean;
   sot: boolean;
   sotNhietDoC?: number;
@@ -97,9 +97,9 @@ export type ExamDetail = {
   loaiBenhAn: RecordType;
   lanKhamThu: number;
   ngayKham: string;
-  loaiPhienKham: ExamType;
+  loaiPhienKham?: ExamType;
   bacSi: ExamActor;
-  phongKham: ExamRoom;
+  phongKham?: ExamRoom;
   luuHuyetThanh: boolean;
   sot: boolean;
   sotNhietDoC?: number;
@@ -180,7 +180,7 @@ export type ExamDraft = {
   maPhongKham: string;
   ngayKham: string;
   lanKhamThu: string;
-  loaiPhienKham: ExamType;
+  loaiPhienKham?: ExamType;
   luuHuyetThanh: boolean;
   sot: boolean;
   sotNhietDoC: string;

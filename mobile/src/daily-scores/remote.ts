@@ -12,9 +12,9 @@ function route(operation: Operation) {
     case 'start': return `/patients/${encodeURIComponent(operation.patientId)}/uas7-cycles`;
     case 'detail':
     case 'status': return `/uas7-cycles/${encodeURIComponent(operation.id)}`;
-    case 'aasFixture': return `/aas7-scores/patient/${encodeURIComponent(operation.patientId)}`;
-    case 'aasCreate': return '/aas7-scores';
-    case 'aasUpdate': return `/aas7-scores/${encodeURIComponent(operation.id)}`;
+    case 'aasFixture':
+    case 'aasCreate':
+    case 'aasUpdate': throw new DailyError('forbidden');
   }
 }
 
@@ -23,18 +23,24 @@ export function remoteDailyScores(
 ): DataSource {
   return {
     async request(access, operation, signal, recordId) {
+      const body = operation.kind === 'status' ? { cycle_status: operation.body.trang_thai_chu_ky }
+        : operation.kind === 'score' ? {
+          ...operation.body,
+          medication_adherence_status: operation.body.trang_thai_dung_thuoc,
+          trang_thai_dung_thuoc: undefined,
+        } : 'body' in operation ? operation.body : undefined;
       const query = new URLSearchParams();
       if (recordId) query.set('record_id', recordId);
       if (operation.kind === 'history') {
         for (const [key, value] of Object.entries(operation.query)) if (value) query.set(key, value);
       }
       const suffix = query.toString();
-      const method = operation.kind === 'status' || operation.kind === 'aasUpdate' ? 'PUT'
+      const method = operation.kind === 'status' ? 'PUT'
         : 'body' in operation ? 'POST' : 'GET';
       try {
         return await access.authorize(token => requestApi(fetch,
           apiOrigin(origin, allowLocalHttp) + '/api/v1' + route(operation) + (suffix ? '?' + suffix : ''),
-          10_000, { method, token, signal, body: 'body' in operation ? operation.body : undefined }), signal);
+          10_000, { method, token, signal, body }), signal);
       } catch (error) {
         if (error instanceof AuthError && (error.issue === 'offline' || error.issue === 'timeout')) {
           throw new DailyError('offline');

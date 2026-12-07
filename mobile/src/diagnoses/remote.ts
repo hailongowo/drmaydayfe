@@ -47,8 +47,8 @@ export class RemoteDiagnosesSource implements DiagnosesSource {
     return this.send(access, 'PUT', '/api/v1/chronic-diagnosis', body, signal);
   }
 
-  getDecisionSupport(access: DiagnosesAccess, _scope: DiagnosesScope, examId: string, signal: AbortSignal): Promise<Reply> {
-    return this.send(access, 'GET', `/api/v1/exams/${encodeURIComponent(examId)}/decision-support`, undefined, signal);
+  async getDecisionSupport(): Promise<Reply> {
+    throw new DiagnosesError('unsupported');
   }
 
   private async send(

@@ -229,7 +229,7 @@ export type PrescriptionItem = {
 export type Prescription = {
   prescriptionId: string;
   recordId: string;
-  phienKhamId: string;
+  phienKhamId?: string;
   ngayKeDon: string;
   trangThaiDon: PrescriptionStatus;
   ghiChuDieuTri: string | null;
@@ -736,36 +736,42 @@ function optionalString(value: unknown): string | null | undefined {
 
 export function parsePrescriptionItem(raw: unknown): PrescriptionItem | undefined {
   if (!isObject(raw)) return undefined;
-  const chiTietId = normalizeId(raw.chi_tiet_id);
-  const maThuoc = raw.ma_thuoc === undefined || raw.ma_thuoc === null
+  const medicineIdWire = raw.medicine_id ?? raw.ma_thuoc;
+  const dosageWire = raw.dosage ?? raw.lieu_dung;
+  const durationWire = raw.duration ?? raw.thoi_gian_dung;
+  const chiTietId = normalizeId((raw.prescription_item_id ?? raw.chi_tiet_id));
+  const maThuoc = medicineIdWire === undefined || medicineIdWire === null
     ? null
-    : typeof raw.ma_thuoc === 'string' ? raw.ma_thuoc : undefined;
-  const tenThuocBoSung = optionalString(raw.ten_thuoc_bo_sung);
-  const maKeHoachDieuTri = optionalString(raw.ma_ke_hoach_dieu_tri);
+    : typeof medicineIdWire === 'string' ? medicineIdWire : undefined;
+  const tenThuocBoSung = optionalString((raw.custom_medicine_name ?? raw.ten_thuoc_bo_sung));
+  const maKeHoachDieuTri = optionalString((raw.treatment_plan_id ?? raw.ma_ke_hoach_dieu_tri));
   if (!chiTietId || maThuoc === undefined || tenThuocBoSung === undefined || maKeHoachDieuTri === undefined) {
     return undefined;
   }
-  if (typeof raw.lieu_dung !== 'string' || typeof raw.thoi_gian_dung !== 'string') return undefined;
+  if (typeof dosageWire !== 'string' || typeof durationWire !== 'string') return undefined;
   return {
     chiTietId,
     maThuoc,
     tenThuocBoSung,
-    lieuDung: raw.lieu_dung,
-    thoiGianDung: raw.thoi_gian_dung,
+    lieuDung: dosageWire,
+    thoiGianDung: durationWire,
     maKeHoachDieuTri,
   };
 }
 
 export function parsePrescription(raw: unknown): Prescription | undefined {
   if (!isObject(raw)) return undefined;
+  const prescribedDateWire = raw.prescribed_date ?? raw.ngay_ke_don;
+  const prescriptionStatusWire = raw.prescription_status ?? raw.trang_thai_don;
+  const stopMedicationNextTimeWire = raw.stop_medication_next_time ?? raw.ngung_thuoc_lan_sau;
   const prescriptionId = normalizeId(raw.prescription_id);
   const recordId = normalizeId(raw.record_id);
   const phienKhamId = normalizeId(raw.phien_kham_id);
-  const ghiChuDieuTri = optionalString(raw.ghi_chu_dieu_tri);
-  if (!prescriptionId || !recordId || !phienKhamId || ghiChuDieuTri === undefined) return undefined;
-  if (typeof raw.ngay_ke_don !== 'string' || !isIsoDate(raw.ngay_ke_don)) return undefined;
-  if (!isPrescriptionStatus(raw.trang_thai_don)) return undefined;
-  if (typeof raw.ngung_thuoc_lan_sau !== 'boolean') return undefined;
+  const ghiChuDieuTri = optionalString((raw.treatment_notes ?? raw.ghi_chu_dieu_tri));
+  if (!prescriptionId || !recordId || ghiChuDieuTri === undefined) return undefined;
+  if (typeof prescribedDateWire !== 'string' || !isIsoDate(prescribedDateWire)) return undefined;
+  if (!isPrescriptionStatus(prescriptionStatusWire)) return undefined;
+  if (typeof stopMedicationNextTimeWire !== 'boolean') return undefined;
   if (!Array.isArray(raw.items)) return undefined;
   const items: PrescriptionItem[] = [];
   for (const row of raw.items) {
@@ -777,10 +783,10 @@ export function parsePrescription(raw: unknown): Prescription | undefined {
     prescriptionId,
     recordId,
     phienKhamId,
-    ngayKeDon: raw.ngay_ke_don,
-    trangThaiDon: raw.trang_thai_don,
+    ngayKeDon: prescribedDateWire,
+    trangThaiDon: prescriptionStatusWire,
     ghiChuDieuTri,
-    ngungThuocLanSau: raw.ngung_thuoc_lan_sau,
+    ngungThuocLanSau: stopMedicationNextTimeWire,
     items,
   };
 }
@@ -798,28 +804,32 @@ export function parsePrescriptionList(raw: unknown): Prescription[] | undefined 
 
 export function parseStopInstruction(raw: unknown): StopInstruction | undefined {
   if (!isObject(raw)) return undefined;
-  const chiDanId = normalizeId(raw.chi_dan_id);
-  if (!chiDanId || typeof raw.thuoc_can_ngung !== 'string' || raw.thuoc_can_ngung.trim() === '') {
+  const medicationToStopWire = raw.medication_to_stop ?? raw.thuoc_can_ngung;
+  const stopFromDateWire = raw.stop_from_date ?? raw.ngung_tu_ngay;
+  const durationOffDaysWire = raw.duration_off_days ?? raw.thoi_gian_ngung_ngay;
+  const purposeWire = raw.purpose ?? raw.muc_dich;
+  const chiDanId = normalizeId((raw.stop_instruction_id ?? raw.chi_dan_id));
+  if (!chiDanId || typeof medicationToStopWire !== 'string' || medicationToStopWire.trim() === '') {
     return undefined;
   }
-  const ngungTuNgay = raw.ngung_tu_ngay === undefined || raw.ngung_tu_ngay === null
+  const ngungTuNgay = stopFromDateWire === undefined || stopFromDateWire === null
     ? null
-    : typeof raw.ngung_tu_ngay === 'string' && isIsoDate(raw.ngung_tu_ngay) ? raw.ngung_tu_ngay : undefined;
-  const thoiGianNgungNgay = raw.thoi_gian_ngung_ngay === undefined || raw.thoi_gian_ngung_ngay === null
+    : typeof stopFromDateWire === 'string' && isIsoDate(stopFromDateWire) ? stopFromDateWire : undefined;
+  const thoiGianNgungNgay = durationOffDaysWire === undefined || durationOffDaysWire === null
     ? null
-    : typeof raw.thoi_gian_ngung_ngay === 'number' && Number.isSafeInteger(raw.thoi_gian_ngung_ngay) && raw.thoi_gian_ngung_ngay >= 0
-      ? raw.thoi_gian_ngung_ngay
+    : typeof durationOffDaysWire === 'number' && Number.isSafeInteger(durationOffDaysWire) && durationOffDaysWire >= 0
+      ? durationOffDaysWire
       : undefined;
-  const mucDich = raw.muc_dich === undefined || raw.muc_dich === null
+  const mucDich = purposeWire === undefined || purposeWire === null
     ? null
-    : isStopPurpose(raw.muc_dich) ? raw.muc_dich : undefined;
-  const mucDichKhacGhiRo = optionalString(raw.muc_dich_khac_ghi_ro);
+    : isStopPurpose(purposeWire) ? purposeWire : undefined;
+  const mucDichKhacGhiRo = optionalString((raw.other_purpose_details ?? raw.muc_dich_khac_ghi_ro));
   if (ngungTuNgay === undefined || thoiGianNgungNgay === undefined || mucDich === undefined || mucDichKhacGhiRo === undefined) {
     return undefined;
   }
   return {
     chiDanId,
-    thuocCanNgung: raw.thuoc_can_ngung,
+    thuocCanNgung: medicationToStopWire,
     ngungTuNgay,
     thoiGianNgungNgay,
     mucDich,
@@ -829,8 +839,9 @@ export function parseStopInstruction(raw: unknown): StopInstruction | undefined 
 
 export function parseStopMedication(raw: unknown): StopMedication | undefined {
   if (!isObject(raw)) return undefined;
-  const donThuocId = normalizeId(raw.don_thuoc_id);
-  if (!donThuocId || typeof raw.ngung_thuoc_lan_sau !== 'boolean' || !Array.isArray(raw.instructions)) {
+  const stopMedicationNextTimeWire = raw.stop_medication_next_time ?? raw.ngung_thuoc_lan_sau;
+  const donThuocId = normalizeId((raw.prescription_id ?? raw.don_thuoc_id));
+  if (!donThuocId || typeof stopMedicationNextTimeWire !== 'boolean' || !Array.isArray(raw.instructions)) {
     return undefined;
   }
   const instructions: StopInstruction[] = [];
@@ -841,29 +852,33 @@ export function parseStopMedication(raw: unknown): StopMedication | undefined {
   }
   return {
     donThuocId,
-    ngungThuocLanSau: raw.ngung_thuoc_lan_sau,
+    ngungThuocLanSau: stopMedicationNextTimeWire,
     instructions,
   };
 }
 
 export function parseMedicine(raw: unknown): Medicine | undefined {
   if (!isObject(raw)) return undefined;
+  const medicineNameWire = raw.medicine_name ?? raw.ten_thuoc;
+  const treatmentGroupWire = raw.treatment_group ?? raw.nhom_dieu_tri;
+  const createdAtWire = raw.created_at ?? raw.thoi_diem_tao;
+  const updatedAtWire = raw.updated_at ?? raw.thoi_diem_cap_nhat;
   // Preserve leading zeros — only accept non-empty string for ma_thuoc.
-  const maThuoc = normalizeMedicineCode(raw.ma_thuoc);
-  if (!maThuoc || typeof raw.ten_thuoc !== 'string' || raw.ten_thuoc.trim() === '') return undefined;
-  const hoatChat = optionalString(raw.hoat_chat);
-  const nhomDieuTri = raw.nhom_dieu_tri === undefined || raw.nhom_dieu_tri === null
+  const maThuoc = normalizeMedicineCode((raw.medicine_id ?? raw.ma_thuoc));
+  if (!maThuoc || typeof medicineNameWire !== 'string' || medicineNameWire.trim() === '') return undefined;
+  const hoatChat = optionalString((raw.active_ingredient ?? raw.hoat_chat));
+  const nhomDieuTri = treatmentGroupWire === undefined || treatmentGroupWire === null
     ? null
-    : isMedicineGroup(raw.nhom_dieu_tri) ? raw.nhom_dieu_tri : undefined;
+    : isMedicineGroup(treatmentGroupWire) ? treatmentGroupWire : undefined;
   if (hoatChat === undefined || nhomDieuTri === undefined) return undefined;
-  if (typeof raw.thoi_diem_tao !== 'string' || typeof raw.thoi_diem_cap_nhat !== 'string') return undefined;
+  if (typeof createdAtWire !== 'string' || typeof updatedAtWire !== 'string') return undefined;
   return {
     maThuoc,
-    tenThuoc: raw.ten_thuoc,
+    tenThuoc: medicineNameWire,
     hoatChat,
     nhomDieuTri,
-    thoiDiemTao: raw.thoi_diem_tao,
-    thoiDiemCapNhat: raw.thoi_diem_cap_nhat,
+    thoiDiemTao: createdAtWire,
+    thoiDiemCapNhat: updatedAtWire,
   };
 }
 

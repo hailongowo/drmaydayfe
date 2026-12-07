@@ -2,7 +2,7 @@ import { AuthError } from '../auth/issues.ts';
 import { apiOrigin, requestApi } from '../auth/remote.ts';
 import { MedicalRecordError } from './contracts.ts';
 import type {
-  ClassifyAnswer, CreateRecordWireBody, MedicalRecordsAccess, MedicalRecordsScope,
+  CreateRecordWireBody, MedicalRecordsAccess, MedicalRecordsScope,
   MedicalRecordsSource, RecordQuery, UpdateRecordWireBody,
 } from './contracts.ts';
 
@@ -22,8 +22,8 @@ export class RemoteMedicalRecordsSource implements MedicalRecordsSource {
   list(access: MedicalRecordsAccess, _scope: MedicalRecordsScope, query: RecordQuery, signal: AbortSignal) {
     const params = new URLSearchParams({ page: String(query.page), size: String(query.size) });
     if (query.patientId) params.set('patient_id', query.patientId);
-    if (query.loaiBenhAn) params.set('loai_benh_an', query.loaiBenhAn);
-    if (query.trangThai) params.set('trang_thai', query.trangThai);
+    if (query.loaiBenhAn) params.set('record_type', query.loaiBenhAn);
+    if (query.trangThai) params.set('status', query.trangThai);
     return this.send(access, `/api/v1/medical-records?${params.toString()}`, 'GET', signal);
   }
 
@@ -32,7 +32,7 @@ export class RemoteMedicalRecordsSource implements MedicalRecordsSource {
   }
 
   create(access: MedicalRecordsAccess, _scope: MedicalRecordsScope, body: CreateRecordWireBody, signal: AbortSignal) {
-    return this.send(access, '/api/v1/medical-records', 'POST', signal, body);
+    return this.send(access, `/api/v1/patients/${encodeURIComponent(body.patient_id)}/medical-records`, 'POST', signal, body);
   }
 
   update(
@@ -50,27 +50,27 @@ export class RemoteMedicalRecordsSource implements MedicalRecordsSource {
   }
 
   history(access: MedicalRecordsAccess, _scope: MedicalRecordsScope, patientId: string, signal: AbortSignal) {
-    return this.send(access, `/api/v1/medical-records/by-patient/${encodeURIComponent(patientId)}/history`, 'GET', signal);
+    return this.send(access, `/api/v1/patients/${encodeURIComponent(patientId)}/medical-records/history`, 'GET', signal);
   }
 
-  classifyQuestions(access: MedicalRecordsAccess, _scope: MedicalRecordsScope, signal: AbortSignal) {
-    return this.send(access, '/api/v1/medical-records/classify-questions', 'GET', signal);
+  async classifyQuestions(): Promise<never> {
+    throw new MedicalRecordError('forbidden');
   }
 
-  classify(access: MedicalRecordsAccess, _scope: MedicalRecordsScope, answers: ClassifyAnswer[], signal: AbortSignal) {
-    return this.send(access, '/api/v1/medical-records/classify', 'POST', signal, { answers });
+  async classify(): Promise<never> {
+    throw new MedicalRecordError('forbidden');
   }
 
-  summary(access: MedicalRecordsAccess, _scope: MedicalRecordsScope, recordId: string, signal: AbortSignal) {
-    return this.send(access, `/api/v1/medical-records/${encodeURIComponent(recordId)}/summary`, 'GET', signal);
+  async summary(): Promise<never> {
+    throw new MedicalRecordError('forbidden');
   }
 
-  accept(access: MedicalRecordsAccess, _scope: MedicalRecordsScope, recordId: string, signal: AbortSignal) {
-    return this.send(access, `/api/v1/medical-records/${encodeURIComponent(recordId)}/accept`, 'POST', signal);
+  async accept(): Promise<never> {
+    throw new MedicalRecordError('forbidden');
   }
 
-  complete(access: MedicalRecordsAccess, _scope: MedicalRecordsScope, recordId: string, instructions: string, signal: AbortSignal) {
-    return this.send(access, `/api/v1/medical-records/${encodeURIComponent(recordId)}/completion`, 'PUT', signal, { instructions });
+  async complete(): Promise<never> {
+    throw new MedicalRecordError('forbidden');
   }
 
   private async send(

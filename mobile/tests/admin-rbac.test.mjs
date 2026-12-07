@@ -348,10 +348,10 @@ test('remote admin loads departments and rooms for the selected branch', async (
   assert.deepEqual(feature.getSnapshot().rooms, [room]);
 });
 
-test('remote mode uses the API for all F24 endpoints and propagates server errors', async () => {
+test('remote mode uses the official F24 endpoints and propagates server errors', async () => {
   const calls = [];
   const assignment = { user_id: '41', branch_id: '1', department_id: '101', room_id: '11' };
-  const role = { role_id: '88', role_name: 'qa_role', description: null, parent_role_id: '2' };
+  const role = { role_id: '88', role_name: 'qa_role', role_description: null, display_name: 'QA Role' };
   const permission = { permission_id: '89', permission_name: 'view_medical_records', description: null };
   const fakeFetch = async (url, options) => {
     calls.push({ url, method: options.method, body: options.body ? JSON.parse(options.body) : undefined });
@@ -362,10 +362,10 @@ test('remote mode uses the API for all F24 endpoints and propagates server error
       status, json: async () => ({ code: status === 201 ? '1001' : '1000', data }),
     });
     if (path === '/api/v1/admin/users/41' && method === 'DELETE') return respond({});
-    if (path === '/api/v1/admin/users/assign' && method === 'POST') return respond({ ...assignment, staff_id: '52' });
-    if (path === '/api/v1/roles') return method === 'POST' ? respond(role, 201) : respond([role]);
-    if (path === '/api/v1/permissions') return method === 'POST' ? respond(permission, 201) : respond([permission]);
-    if (path === '/api/v1/permissions/me') return respond([permission]);
+    if (path === '/api/v1/roles') return method === 'POST' ? respond(role, 201) : respond({ items: [role], page: 1, total_pages: 1 });
+    if (path === '/api/v1/permissions') return method === 'POST' ? respond(permission, 201) : respond({ items: [permission], page: 1, total_pages: 1 });
+    if (path === '/api/v1/roles/1/permissions') return respond({ permissions: [permission] });
+    if (path === '/api/v1/admin/users/41/role' && method === 'PUT') return respond({});
     if (path === '/api/v1/admin/users' && options.method === 'GET') {
       return {
         status: 200,
@@ -373,10 +373,10 @@ test('remote mode uses the API for all F24 endpoints and propagates server error
           code: '1000',
           message: 'Thành công',
           data: {
-            content: [{ user_id: '41', full_name: 'Nguyễn An', phone: '0900000041', role_id: '4', is_active: '1', created_at: '2026-11-25 02:00:00', updated_at: '2026-11-25 02:00:00' }],
-            number: 0,
-            totalElements: 1,
-            totalPages: 1,
+            items: [{ user_id: '41', full_name: 'Nguyễn An', phone: '0900000041', role_id: '4', is_active: '1', created_at: '2026-11-25 02:00:00', updated_at: '2026-11-25 02:00:00' }],
+            page: 1,
+            total_items: 1,
+            total_pages: 1,
           },
         }),
       };
@@ -442,7 +442,7 @@ test('remote mode uses the API for all F24 endpoints and propagates server error
     if (path === '/api/v1/permissions/1' && options.method === 'DELETE') {
       return { status: 200, json: async () => ({ code: '1000', message: 'Thành công' }) };
     }
-    if (path === '/api/v1/roles/4/permissions' && options.method === 'POST') {
+    if (path === '/api/v1/roles/4/permissions' && options.method === 'PUT') {
       return { status: 200, json: async () => ({ code: '1000', message: 'Thành công' }) };
     }
     if (path === '/api/v1/roles/4/permissions' && options.method === 'GET') {
@@ -472,24 +472,25 @@ test('remote mode uses the API for all F24 endpoints and propagates server error
   assert.equal(typeof calls.at(-1).body.is_active, 'boolean');
   assert.equal((await repo.createPatient(access, scope, { person_id: 52, his_code: 'HIS-52' }, signal)).personId, '52');
   assert.equal((await repo.createStaff(access, scope, { person_id: 52, branch_id: 1 }, signal)).branchId, '1');
-  assert.equal((await repo.editUser(access, scope, '41', { full_name: 'Updated', is_active: '1' }, signal)).fullName, 'Updated');
+  assert.equal((await repo.editUser(access, scope, '41', { role_id: '4', is_active: '1' }, signal)).fullName, 'Nguyễn An');
+  assert.ok(calls.some(call => call.url.endsWith('/users/41/role') && call.method === 'PUT'));
+  assert.ok(calls.some(call => call.url.endsWith('/users/41') && call.method === 'PUT' && call.body.is_active === true));
   assert.equal((await repo.editPermission(access, scope, '1', { permission_name: 'view_v2' }, signal)).permissionName, 'view_v2');
-  await repo.deletePermission(access, scope, '1', signal);
+  await assert.rejects(() => repo.deletePermission(access, scope, '1', signal), { issue: 'forbidden' });
   await repo.setRolePermissions(access, scope, '4', { permission_ids: ['1'] }, signal);
   assert.equal((await repo.getRolePermissions(access, scope, '4', signal)).length, 1);
   await repo.deleteRolePermission(access, scope, '4', '1', signal);
 
   await repo.deleteUser(access, scope, '41', signal);
-  assert.equal((await repo.assignUser(access, scope, assignment, signal)).staffId, '52');
-  assert.deepEqual(calls.at(-1).body, assignment);
-  assert.equal((await repo.createRole(access, scope, { role_name: role.role_name, parent_role_id: '2' }, signal)).parentRoleId, '2');
+  await assert.rejects(() => repo.assignUser(access, scope, assignment, signal), { issue: 'forbidden' });
+  assert.equal((await repo.createRole(access, scope, { role_name: role.role_name, parent_role_id: '2' }, signal)).parentRoleId, null);
   assert.equal((await repo.listRoles(access, scope, signal))[0].roleId, '88');
-  assert.equal((await repo.createPermission(access, scope, { permission_name: permission.permission_name }, signal)).permissionId, '89');
+  await assert.rejects(() => repo.createPermission(access, scope, { permission_name: permission.permission_name }, signal), { issue: 'forbidden' });
   assert.equal((await repo.listPermissions(access, scope, signal))[0].permissionId, '89');
   assert.equal((await repo.getOwnPermissions(access, scope, signal))[0].permissionName, 'view_medical_records');
-  assert.equal(calls.length, 19);
+  assert.equal(calls.length, 18);
   await assert.rejects(() => repo.deleteUser(access, scope, '99', signal), (e) => e.issue === 'server');
-  assert.equal(calls.length, 20);
+  assert.equal(calls.length, 19);
 });
 
 test('BE error codes 3007/3011-3015/malformed preserve cache and 401 locks session', async () => {
