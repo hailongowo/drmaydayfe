@@ -36,7 +36,7 @@ function optionalNonNegativeInt(value: unknown, max?: number): number | undefine
 export function readAcuteFindings(raw: unknown, cached = false): AcuteExamFindings {
   if (!isObject(raw)) throw new ExamFindingsError('data');
   const examId = normalizeId(cached ? raw.examId : raw.exam_id);
-  const subtype = cached ? raw.loaiBenhAn : raw.loai_benh_an;
+  const subtype = cached ? raw.loaiBenhAn : raw.record_type ?? raw.loai_benh_an;
   if (subtype !== undefined && subtype !== 'CAP') {
     throw new ExamFindingsError('data');
   }
@@ -75,7 +75,7 @@ export function readAcuteFindings(raw: unknown, cached = false): AcuteExamFindin
 export function readChronicFindings(raw: unknown, cached = false): ChronicExamFindings {
   if (!isObject(raw)) throw new ExamFindingsError('data');
   const examId = normalizeId(cached ? raw.examId : raw.exam_id);
-  const subtype = cached ? raw.loaiBenhAn : raw.loai_benh_an;
+  const subtype = cached ? raw.loaiBenhAn : raw.record_type ?? raw.loai_benh_an;
   if (subtype !== undefined && subtype !== 'MAN') {
     throw new ExamFindingsError('data');
   }
@@ -180,14 +180,16 @@ export class ExamFindingsRepository {
       throw readReplyError(reply);
     }
     const data = reply.body.data;
-    if (!isObject(data) || !isExamSubtype(data.loai_benh_an)) {
+    if (!isObject(data)) {
       throw new ExamFindingsError('data');
     }
     const id = normalizeId(data.exam_id);
-    const subtype = data.loai_benh_an;
-    const findings = data.findings === null || data.findings === undefined
+    const subtype = data.record_type ?? data.loai_benh_an;
+    if (!isExamSubtype(subtype)) throw new ExamFindingsError('data');
+    const readback = data.clinical_findings ?? data.findings;
+    const findings = readback == null
       ? null
-      : readExamFindings(data.findings, subtype, false);
+      : readExamFindings({ ...(isObject(readback) ? readback : {}), exam_id: id, loai_benh_an: subtype }, subtype, false);
     return { examId: id, loaiBenhAn: subtype, findings };
   }
 

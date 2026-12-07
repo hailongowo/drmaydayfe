@@ -1,16 +1,13 @@
 appId: com.drmayday.mobile
 ---
 - tapOn:
-    text: "Số điện thoại"
-    focused: true
+    id: "login-identifier"
 - inputText: ${QA_PHONE}
 - tapOn:
-    text: "Mật khẩu"
-    below: "Số điện thoại"
+    id: "login-password"
 - inputText: ${QA_PASSWORD}
 - tapOn:
-    text: "Đăng nhập"
-    below: "Mật khẩu"
+    id: "login-submit"
 - extendedWaitUntil:
     visible: ${QA_ROLE}
     timeout: 15000

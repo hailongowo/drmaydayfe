@@ -393,6 +393,7 @@ export class TopologyFeature {
   }
 
   private async fetchDepartments(gen: number, branchId: string | undefined): Promise<void> {
+    if (this.source === 'remote') return;
     const access = this.access;
     const scope = this.scope();
     if (!access || !scope) return;
@@ -571,7 +572,8 @@ export class TopologyFeature {
     if (!this.access) return undefined;
     const scope = this.scope();
     if (!scope) return undefined;
-    if (this.source !== 'mock' || !canManageTopology(this.access.owner.role)) {
+    if (!canManageTopology(this.access.owner.role) ||
+      (this.source === 'remote' && actionName.endsWith('-department'))) {
       this.emit({ error: topologyErrorMessage('forbidden'), fieldErrors: {}, notice: undefined });
       return undefined;
     }

@@ -104,14 +104,14 @@ export function parseAttachment(raw: unknown): Attachment {
   return {
     attachmentId: asIdString(raw.attachment_id),
     recordId: asIdString(raw.record_id),
-    tenTepGoc: asString(raw.ten_tep_goc),
-    duongDanUrl: asString(raw.duong_dan_url),
-    dinhDangTep: asString(raw.dinh_dang_tep),
-    loaiPhuongTien: asString(raw.loai_phuong_tien),
-    dungLuongByte: asPositiveInt(raw.dung_luong_byte),
-    phanLoaiMucDich: asOptionalString(raw.phan_loai_muc_dich),
-    moTaTep: asOptionalString(raw.mo_ta_tep),
-    thoiDiemTao: asTimestamp(raw.thoi_diem_tao),
+    tenTepGoc: asString(raw.original_file_name ?? raw.ten_tep_goc),
+    duongDanUrl: asString(raw.file_url ?? raw.duong_dan_url),
+    dinhDangTep: asString(raw.file_format ?? raw.dinh_dang_tep),
+    loaiPhuongTien: asString(raw.media_type ?? raw.loai_phuong_tien),
+    dungLuongByte: asPositiveInt(raw.file_size_bytes ?? raw.dung_luong_byte),
+    phanLoaiMucDich: asOptionalString(raw.purpose_category ?? raw.phan_loai_muc_dich),
+    moTaTep: asOptionalString(raw.file_description ?? raw.mo_ta_tep),
+    thoiDiemTao: asTimestamp(raw.created_at ?? raw.thoi_diem_tao),
   };
 }
 

@@ -85,7 +85,7 @@ export class ProvocationRepository {
   async mutate(scope: Scope, op: Mutation, signal: AbortSignal) {
     const raw = await this.data(scope, op, signal);
     if (op.kind === 'deleteSession' || op.kind === 'deleteType') {
-      if (!isObject(raw) || Array.isArray(raw) || Object.keys(raw).length) throw new ProvocationError('data');
+      if (raw != null && (!isObject(raw) || Array.isArray(raw) || Object.keys(raw).length)) throw new ProvocationError('data');
       return;
     }
     if ('target' in op) {

@@ -24,17 +24,23 @@ public class ExamServiceImpl implements ExamService {
     private final EmployeeRepository employeeRepository;
     private final ClinicRoomRepository clinicRoomRepository;
     private final ExamFindingsService examFindingsService;
+    private final AcuteVisitRepository acuteVisitRepository;
+    private final ChronicVisitRepository chronicVisitRepository;
 
     public ExamServiceImpl(MedicalVisitRepository visitRepository,
                            MedicalRecordRepository recordRepository,
                            EmployeeRepository employeeRepository,
                            ClinicRoomRepository clinicRoomRepository,
-                           ExamFindingsService examFindingsService) {
+                           ExamFindingsService examFindingsService,
+                           AcuteVisitRepository acuteVisitRepository,
+                           ChronicVisitRepository chronicVisitRepository) {
         this.visitRepository = visitRepository;
         this.recordRepository = recordRepository;
         this.employeeRepository = employeeRepository;
         this.clinicRoomRepository = clinicRoomRepository;
         this.examFindingsService = examFindingsService;
+        this.acuteVisitRepository = acuteVisitRepository;
+        this.chronicVisitRepository = chronicVisitRepository;
     }
 
     /** MEDICAL_RECORDS_CREATE_EXAM - Creates an exam under a medical record and initializes the matching empty CAP or MAN exam subtype. */
@@ -79,7 +85,11 @@ public class ExamServiceImpl implements ExamService {
                 .instructions(request.getInstructions())
                 .build();
         visit = visitRepository.saveAndFlush(visit);
-
+        if ("CAP".equals(record.getMedicalRecordType())) {
+            acuteVisitRepository.save(AcuteVisit.builder().medicalVisitId(visit.getMedicalVisitId()).build());
+        } else if ("MAN".equals(record.getMedicalRecordType())) {
+            chronicVisitRepository.save(ChronicVisit.builder().medicalVisitId(visit.getMedicalVisitId()).build());
+        }
         return ExamResponse.from(visit);
     }
 

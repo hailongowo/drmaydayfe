@@ -169,6 +169,7 @@ export class TopologyRepository {
     branchId: string | undefined,
     signal: AbortSignal,
   ): Promise<Room[]> {
+    if (scope.source === 'remote' && !branchId) return [];
     const reply = await this.source.listRooms(access, scope, branchId, signal);
     const entries = parseRoomList(readEnvelope(access, reply, [200], ['1000']));
     if (branchId && entries.some((entry) => entry.branchId !== branchId)) {

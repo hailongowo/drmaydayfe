@@ -347,7 +347,9 @@ export class MedicalRecordsFeature {
       this.update({ detail, detailCached: false });
       await this.cache.saveDetail(active.key, active.scope, id, detail, current).catch(() => undefined);
       if (current()) {
-        const summary = await this.repository.summary(active.access, active.scope, id, request.signal).catch(() => undefined);
+        const summary = this.sourceMode === 'mock'
+          ? await this.repository.summary(active.access, active.scope, id, request.signal).catch(() => undefined)
+          : undefined;
         if (current() && summary) this.update({ summary });
       }
     } catch (error) {

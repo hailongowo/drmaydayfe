@@ -22,7 +22,7 @@ export function TopologyScreen({
   Feedback: ComponentType<{ children: ReactNode; error?: boolean }>;
 }) {
   const state = useSyncExternalStore(feature.subscribe, feature.getSnapshot);
-  const isAdmin = state.source === 'mock' && canManageTopology(state.role);
+  const isAdmin = canManageTopology(state.role);
   const busy = Boolean(state.busyAction);
   useScreenPanel({ busy });
   const loading = state.restoring || state.loadingBranches || state.loadingRooms || state.loadingDepartments;
@@ -192,7 +192,7 @@ export function TopologyScreen({
         <Text style={styles.value}>
           {`Chi nhánh: ${selectedBranch ? selectedBranch.name : 'Chưa chọn (đang xem tất cả)'}`}
         </Text>
-        <Text style={styles.value}>{`Khoa: ${selectedDepartment?.name ?? 'Chưa chọn'}`}</Text>
+        {state.source === 'mock' && <Text style={styles.value}>{`Khoa: ${selectedDepartment?.name ?? 'Chưa chọn'}`}</Text>}
         <Text style={styles.value}>
           {`Phòng khám: ${selectedRoom ? `${selectedRoom.name} (${selectedRoom.branchName})` : 'Chưa chọn'}`}
         </Text>
@@ -212,6 +212,7 @@ export function TopologyScreen({
         <Action label="Tất cả chi nhánh" secondary={Boolean(filters.branchId)} onPress={() => setFilters({})} />
         {branches.map((branch) => <Action key={branch.branchId} label={branch.name}
           secondary={filters.branchId !== branch.branchId} onPress={() => setFilters({ branchId: branch.branchId })} />)}
+        {state.source === 'mock' && <>
         <Text style={styles.heading}>Khoa</Text>
         <Action label="Tất cả khoa" secondary={Boolean(filters.departmentId)}
           onPress={() => setFilters({ branchId: filters.branchId })} />
@@ -219,6 +220,7 @@ export function TopologyScreen({
           .map((department) => <Action key={department.departmentId} label={department.name}
             secondary={filters.departmentId !== department.departmentId}
             onPress={() => setFilters({ ...filters, departmentId: department.departmentId })} />)}
+        </>}
         <Action label="Áp dụng" onPress={() => {
           setFilters(undefined);
           if (filters.branchId === state.selection.branchId) feature.selectDepartment(filters.departmentId);
@@ -280,7 +282,7 @@ export function TopologyScreen({
       </View>
 
       {/* Departments section */}
-      <View style={styles.card}>
+      {state.source === 'mock' && <View style={styles.card}>
         <Text accessibilityRole="header" style={styles.heading}>2. Khoa</Text>
         {state.departments?.length === 0 && !loading ? (
           <Feedback>Chưa có dữ liệu</Feedback>
@@ -323,12 +325,12 @@ export function TopologyScreen({
             })}
           </View>
         )}
-      </View>
+      </View>}
 
       {/* Rooms list */}
       <View style={styles.card}>
         <Text accessibilityRole="header" style={styles.heading}>
-          {selectedDepartment ? '3. Phòng khám theo khoa đã chọn' :
+          {state.source === 'remote' ? 'Phòng khám theo chi nhánh' : selectedDepartment ? '3. Phòng khám theo khoa đã chọn' :
             state.selection.branchId ? '3. Phòng khám theo chi nhánh đã chọn' : '3. Tất cả phòng khám'}
         </Text>
         {state.rooms && rooms.length === 0 && !loading ? (
@@ -452,6 +454,7 @@ export function TopologyScreen({
                 {activeBranches.map((branch) => (
                   <Pressable
                     key={branch.branchId}
+                    disabled={state.source === 'remote' && Boolean(editingRoomId)}
                     onPress={() => {
                       setRoomBranchId(branch.branchId);
                       setRoomDepartmentId('');

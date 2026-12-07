@@ -499,7 +499,6 @@ export class ProfileFeature {
     const { person, details, online } = this.state;
     if (!run || !online || !person || details?.personId !== person.personId) return;
     if (this.source === 'mock') return this.mock && mockHisTarget(run.access.owner);
-    if (run.extension === 'patient') return details.personId;
   }
 
   canOpenHis() {

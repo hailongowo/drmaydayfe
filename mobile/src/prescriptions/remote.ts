@@ -26,7 +26,8 @@ export class RemotePrescriptionsSource implements PrescriptionsSource {
     body: CreatePrescriptionWireBody,
     signal: AbortSignal,
   ) {
-    return this.send(access, '/api/v1/prescriptions', 'POST', signal, body);
+    const { phien_kham_id: _exam, ...recordPrescription } = body;
+    return this.send(access, '/api/v1/prescriptions', 'POST', signal, recordPrescription);
   }
 
   listPrescriptions(
@@ -36,8 +37,8 @@ export class RemotePrescriptionsSource implements PrescriptionsSource {
     signal: AbortSignal,
   ) {
     const params: string[] = [];
-    if (query.examId) params.push(`phien_kham_id=${encodeURIComponent(query.examId)}`);
-    if (query.recordId) params.push(`record_id=${encodeURIComponent(query.recordId)}`);
+    if (!query.recordId) throw new PrescriptionsError('validation');
+    params.push(`record_id=${encodeURIComponent(query.recordId)}`);
     const suffix = params.length > 0 ? `?${params.join('&')}` : '';
     return this.send(access, `/api/v1/prescriptions${suffix}`, 'GET', signal);
   }
@@ -58,7 +59,14 @@ export class RemotePrescriptionsSource implements PrescriptionsSource {
     body: UpsertStopMedicationWireBody,
     signal: AbortSignal,
   ) {
-    return this.send(access, '/api/v1/prescriptions/stop-instructions', 'PUT', signal, body);
+    return this.send(access, '/api/v1/stop-instructions', 'PUT', signal, {
+      prescription_id: body.don_thuoc_id,
+      instructions: body.instructions.map(item => ({
+        medication_to_stop: item.thuoc_can_ngung, stop_from_date: item.ngung_tu_ngay,
+        duration_off_days: item.thoi_gian_ngung_ngay, purpose: item.muc_dich,
+        other_purpose_details: item.muc_dich_khac_ghi_ro,
+      })),
+    });
   }
 
   getStopMedication(
@@ -69,7 +77,7 @@ export class RemotePrescriptionsSource implements PrescriptionsSource {
   ) {
     return this.send(
       access,
-      `/api/v1/prescriptions/stop-instructions?don_thuoc_id=${encodeURIComponent(prescriptionId)}`,
+      `/api/v1/stop-instructions?prescription_id=${encodeURIComponent(prescriptionId)}`,
       'GET',
       signal,
     );
@@ -77,12 +85,15 @@ export class RemotePrescriptionsSource implements PrescriptionsSource {
 
   createMedicine(access: PrescriptionsAccess, _scope: PrescriptionsScope,
     body: CreateMedicineWireBody, signal: AbortSignal) {
-    return this.send(access, '/api/v1/medicines', 'POST', signal, body);
+    return this.send(access, '/api/v1/medicines', 'POST', signal, {
+      medicine_id: body.ma_thuoc, medicine_name: body.ten_thuoc,
+      active_ingredient: body.hoat_chat, treatment_group: body.nhom_dieu_tri,
+    });
   }
 
   listMedicines(access: PrescriptionsAccess, _scope: PrescriptionsScope,
     group: MedicineGroup | undefined, signal: AbortSignal) {
-    const query = group ? `?nhom_dieu_tri=${encodeURIComponent(group)}` : '';
+    const query = group ? `?treatment_group=${encodeURIComponent(group)}` : '';
     return this.send(access, '/api/v1/medicines' + query, 'GET', signal);
   }
 
@@ -92,7 +103,9 @@ export class RemotePrescriptionsSource implements PrescriptionsSource {
 
   updateMedicine(access: PrescriptionsAccess, _scope: PrescriptionsScope,
     code: string, body: UpdateMedicineWireBody, signal: AbortSignal) {
-    return this.send(access, `/api/v1/medicines/${encodeURIComponent(code)}`, 'PUT', signal, body);
+    return this.send(access, `/api/v1/medicines/${encodeURIComponent(code)}`, 'PUT', signal, {
+      medicine_name: body.ten_thuoc, active_ingredient: body.hoat_chat, treatment_group: body.nhom_dieu_tri,
+    });
   }
 
   deleteMedicine(access: PrescriptionsAccess, _scope: PrescriptionsScope, code: string, signal: AbortSignal) {

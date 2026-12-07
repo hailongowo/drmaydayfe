@@ -1,7 +1,7 @@
 # Requires a current remote APK and a linked synthetic QA patient.
-# Supply PHONE and PASSWORD via Maestro env. The fixture's workplace is Synthetic QA workplace.
+# Supply PHONE and PASSWORD via Maestro env.
 appId: com.drmayday.mobile
-name: "F03 · stored HIS profile"
+name: "F03 · remote profile without the old HIS view"
 ---
 - launchApp:
     clearState: true
@@ -15,18 +15,5 @@ name: "F03 · stored HIS profile"
       QA_PASSWORD: "${PASSWORD}"
       QA_ROLE: "Bệnh nhân"
 - runFlow: flows/profile-patient-detail.yaml
-- scrollUntilVisible:
-    element:
-      text: "Xem Hồ sơ HIS đã lưu"
-    direction: DOWN
-- tapOn: "Xem Hồ sơ HIS đã lưu"
-- scrollUntilVisible:
-    element:
-      text: "Hồ sơ HIS đã lưu"
-    direction: DOWN
-- assertVisible: "Hồ sơ HIS đã lưu"
-- scrollUntilVisible:
-    element:
-      text: "Nơi làm việc · Synthetic QA workplace"
-    direction: DOWN
-- assertVisible: "Nơi làm việc · Synthetic QA workplace"
+- assertVisible: "Chi tiết bệnh nhân"
+- assertNotVisible: "Xem Hồ sơ HIS đã lưu"

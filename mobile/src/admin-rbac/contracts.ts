@@ -54,6 +54,7 @@ export function resolveOwnRoleId(role: string, explicitRoleId?: number): string 
 
 export type AdminUser = {
   userId: string;
+  personId?: string;
   fullName: string;
   phone: string;
   roleId: string;
@@ -258,6 +259,7 @@ export interface AdminRbacSource {
   createUser(access: AdminRbacAccess, scope: AdminRbacScope, body: CreateUserWireBody, signal: AbortSignal): Promise<Reply>;
   createPatient(access: AdminRbacAccess, scope: AdminRbacScope, body: CreatePatientWireBody, signal: AbortSignal): Promise<Reply>;
   createStaff(access: AdminRbacAccess, scope: AdminRbacScope, body: CreateStaffWireBody, signal: AbortSignal): Promise<Reply>;
+  updateStaffBranch?(access: AdminRbacAccess, personId: string, branchId: number, signal: AbortSignal): Promise<Reply>;
   editUser(access: AdminRbacAccess, scope: AdminRbacScope, id: string, body: EditUserWireBody, signal: AbortSignal): Promise<Reply>;
   // Admin Users (2)
   deleteUser(access: AdminRbacAccess, scope: AdminRbacScope, id: string, signal: AbortSignal): Promise<Reply>;
@@ -572,13 +574,16 @@ export function parseUser(raw: unknown): AdminUser {
   if (!isObject(raw)) throw new AdminRbacError('data');
   const userId = readIdString(raw.user_id);
   const roleId = readIdString(raw.role_id);
-  if (!userId || !roleId || typeof raw.full_name !== 'string' || typeof raw.phone !== 'string') {
+  const phone = raw.phone_number ?? raw.phone ?? '';
+  if (!userId || !roleId || typeof raw.full_name !== 'string' || typeof phone !== 'string') {
     throw new AdminRbacError('data');
   }
+  const personId = readIdString(raw.person_id);
   return {
     userId,
+    ...(personId && { personId }),
     fullName: raw.full_name,
-    phone: raw.phone,
+    phone,
     roleId,
     isActive: readActiveFlag(raw.is_active),
     createdAt: readOptionalString(raw.created_at),
@@ -587,17 +592,21 @@ export function parseUser(raw: unknown): AdminUser {
 }
 
 export function parseUsersPage(raw: unknown, requestedPage: number): AdminUsersPage {
-  if (!isObject(raw) || !Array.isArray(raw.content)) throw new AdminRbacError('data');
-  if (typeof raw.totalElements !== 'number' || typeof raw.totalPages !== 'number') {
+  if (!isObject(raw)) throw new AdminRbacError('data');
+  const items = raw.items ?? raw.content;
+  const totalElements = raw.total_items ?? raw.totalElements;
+  const totalPages = raw.total_pages ?? raw.totalPages;
+  if (!Array.isArray(items) || typeof totalElements !== 'number' || typeof totalPages !== 'number') {
     throw new AdminRbacError('data');
   }
-  const number = typeof raw.number === 'number' ? raw.number : Math.max(requestedPage - 1, 0);
+  const number = typeof raw.page === 'number' ? raw.page - 1
+    : typeof raw.number === 'number' ? raw.number : Math.max(requestedPage - 1, 0);
   return {
-    content: raw.content.map(parseUser),
+    content: items.map(parseUser),
     page: number + 1,
     number,
-    totalElements: raw.totalElements,
-    totalPages: raw.totalPages,
+    totalElements,
+    totalPages,
   };
 }
 
@@ -617,7 +626,7 @@ export function parsePersonProfile(raw: unknown): PersonProfile {
     gender,
     provinceCity: readOptionalString(raw.province_city),
     wardCommune: readOptionalString(raw.ward_commune),
-    addressLine: readOptionalString(raw.address_line),
+    addressLine: readOptionalString(raw.street_address ?? raw.address_line),
     createdAt: readOptionalString(raw.created_at),
     updatedAt: readOptionalString(raw.updated_at),
   };
@@ -692,7 +701,7 @@ export function parseRole(raw: unknown): RoleItem {
   return {
     roleId,
     roleName: raw.role_name,
-    description: readOptionalString(raw.description) ?? '',
+    description: readOptionalString(raw.role_description ?? raw.description) ?? '',
     parentRoleId,
   };
 }
@@ -710,13 +719,14 @@ export function parsePermission(raw: unknown): PermissionItem {
     permissionId,
     permissionName: raw.permission_name,
     description: readOptionalString(raw.description) ?? '',
-    groupName: readOptionalString(raw.group_name),
+    groupName: readOptionalString(raw.permission_group ?? raw.group_name),
   };
 }
 
 export function parsePermissionList(raw: unknown): PermissionItem[] {
-  if (!Array.isArray(raw)) throw new AdminRbacError('data');
-  return raw.map(parsePermission);
+  const items = isObject(raw) ? raw.permissions : raw;
+  if (!Array.isArray(items)) throw new AdminRbacError('data');
+  return items.map(parsePermission);
 }
 
 export function adminRbacErrorMessage(issue: AdminRbacIssue, code?: string): string {

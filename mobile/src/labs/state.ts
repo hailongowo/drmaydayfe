@@ -241,7 +241,7 @@ export class LabsFeature {
         await this.persist(active);
       }
 
-      if (latestProof.recordId) {
+      if (this.source === 'mock' && latestProof.recordId) {
         const staleReq = !entry?.requests || force || (now - entry.requests.fetchedAt >= labsFreshness);
         if (staleReq) {
           const orders = await this.repo.listRequests(active.access, active.scope, latestProof.recordId, controller.signal);

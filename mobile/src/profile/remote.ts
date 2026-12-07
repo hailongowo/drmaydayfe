@@ -21,11 +21,14 @@ export class RemoteProfileSource implements ProfileSource {
   }
 
   request(access: ProfileAccess, { section, body }: ProfileRequest, signal: AbortSignal) {
-    return this.send(access, paths[section], signal, body);
-  }
-
-  requestHis(access: ProfileAccess, patientId: string, signal: AbortSignal) {
-    return this.send(access, `/api/v1/patients/${encodeURIComponent(patientId)}/his-profile`, signal);
+    if (!body) return this.send(access, paths[section], signal);
+    const { address_line, emergency_contact_name_address, emergency_contact_phone, ...fields } = body;
+    return this.send(access, paths[section], signal, {
+      ...fields,
+      street_address: address_line,
+      emergency_contact_name_and_address: emergency_contact_name_address,
+      emergency_contact_phone_number: emergency_contact_phone,
+    });
   }
 
   private async send(access: ProfileAccess, path: string, signal: AbortSignal, body?: ProfileRequest['body']) {

@@ -46,7 +46,7 @@ export function readLesionDetail(raw: unknown, cached = false): LesionDetailEntr
   if (!isObject(raw)) throw new LesionDetailsError('data');
   const lesionDetailId = normalizeId(cached ? raw.lesionDetailId : raw.lesion_detail_id);
   const examId = normalizeId(cached ? raw.examId : raw.exam_id);
-  const subtypeRaw = cached ? raw.loaiBenhAn : raw.loai_benh_an;
+  const subtypeRaw = cached ? raw.loaiBenhAn : raw.record_type ?? raw.loai_benh_an;
   if (typeof subtypeRaw !== 'string') throw new LesionDetailsError('data');
   const upper = subtypeRaw.trim().toUpperCase();
   if (upper !== 'CAP' && upper !== 'MAN') throw new LesionDetailsError('data');
@@ -85,10 +85,10 @@ export function readLesionDetail(raw: unknown, cached = false): LesionDetailEntr
 
 export function readWhealCharacteristic(raw: unknown, cached = false): WhealCharacteristic {
   if (!isObject(raw)) throw new LesionDetailsError('data');
-  const maDacDiemSanPhu = normalizeId(cached ? raw.maDacDiemSanPhu : raw.ma_dac_diem_san_phu);
-  const tenRaw = cached ? raw.tenDacDiem : raw.ten_dac_diem;
+  const maDacDiemSanPhu = normalizeId(cached ? raw.maDacDiemSanPhu : raw.wheal_characteristic_id ?? raw.ma_dac_diem_san_phu);
+  const tenRaw = cached ? raw.tenDacDiem : raw.characteristic_name ?? raw.ten_dac_diem;
   if (typeof tenRaw !== 'string' || !tenRaw.trim()) throw new LesionDetailsError('data');
-  const moTa = optionalString(cached ? raw.moTa : raw.mo_ta);
+  const moTa = optionalString(cached ? raw.moTa : raw.description ?? raw.mo_ta);
   return {
     maDacDiemSanPhu,
     tenDacDiem: tenRaw.trim(),

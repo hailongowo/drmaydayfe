@@ -33,6 +33,8 @@ class ExamServiceImplTest {
     @Mock private EmployeeRepository employeeRepository;
     @Mock private ClinicRoomRepository clinicRoomRepository;
     @Mock private ExamFindingsService examFindingsService;
+    @Mock private AcuteVisitRepository acuteVisitRepository;
+    @Mock private ChronicVisitRepository chronicVisitRepository;
     @InjectMocks private ExamServiceImpl examService;
 
     @AfterEach
@@ -67,6 +69,7 @@ class ExamServiceImplTest {
             assertEquals(12L, response.getExamId());
             assertEquals(Integer.valueOf(3), response.getVisitNumber());
             assertEquals(42L, response.getDoctorId());
+            verify(acuteVisitRepository).save(argThat(visit -> Long.valueOf(12L).equals(visit.getMedicalVisitId())));
         }
 
         @Test

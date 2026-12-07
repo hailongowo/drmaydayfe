@@ -1,5 +1,7 @@
 # Đối chiếu API và chiến lược mock
 
+> Bảng dưới ghi lại đối chiếu đặc tả gốc. Xem [kế hoạch và kết quả chuyển API](../plans/backend-api-cutover.md) để biết hợp đồng đang dùng, các thao tác remote đã ẩn và trạng thái nghiệm thu.
+
 **Cách đọc.** Bảng chính kiểm từng dòng có method/path ở sheet **ĐẶC TẢ API** của [API Design - IT4788.xlsx](<../docs/API Design - IT4788.xlsx>) với Spring MVC. Bảng bổ sung kiểm các biến thể và nghiệp vụ riêng trong PDF/BA. Nhãn có phạm vi là **thao tác và nguồn ở dòng đó**. Ví dụ đăng nhập điện thoại có hợp đồng trong Excel, còn đăng nhập email ở 1.pdf là một khả năng riêng đang thiếu. Cột Done của Excel, bảng SQL và lời gọi trong HTTP mẫu đều không chứng minh có handler.
 
 - **[MATCH]** dùng hợp đồng HTTP thật ở dòng đó. Field trả thêm, nội dung message được bản địa hóa và data tùy chọn được mapper chấp nhận. Lỗi chung của filter/JSON áp dụng cho mọi endpoint.

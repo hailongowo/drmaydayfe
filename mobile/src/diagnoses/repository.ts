@@ -68,42 +68,42 @@ export function readDiagnosis(
 ): DiagnosisRecord {
   if (!isObject(raw)) throw new DiagnosesError('data');
   const recordId = normalizeId(raw[cached ? 'recordId' : 'record_id']);
-  const wireType = raw[cached ? 'loaiBenhAn' : 'loai_benh_an'];
+  const wireType = (cached ? raw.loaiBenhAn : raw.record_type ?? raw.loai_benh_an);
   if (wireType !== undefined && wireType !== expectedType) {
     throw new DiagnosesError('data');
   }
 
   if (expectedType === 'CAP') {
     const out: AcuteDiagnosis = { recordId, loaiBenhAn: 'CAP' };
-    const nhapVien = optionalBool(raw[cached ? 'nhapVien' : 'nhap_vien']);
-    const cdSocPhanVe = optionalBool(raw[cached ? 'cdSocPhanVe' : 'cd_soc_phan_ve']);
-    const cdPhanVe = optionalBool(raw[cached ? 'cdPhanVe' : 'cd_phan_ve']);
-    const cdMayDayCapNang = optionalBool(raw[cached ? 'cdMayDayCapNang' : 'cd_may_day_cap_nang']);
-    const cdMayDayCapThongThuong = optionalBool(raw[cached ? 'cdMayDayCapThongThuong' : 'cd_may_day_cap_thong_thuong']);
-    const tienSuBenhNenDa = optionalString(raw[cached ? 'tienSuBenhNenDa' : 'tien_su_benh_nen_da']);
-    const tienSuBenhNenHoHap = optionalString(raw[cached ? 'tienSuBenhNenHoHap' : 'tien_su_benh_nen_ho_hap']);
-    const tienSuBenhNenTuanHoan = optionalString(raw[cached ? 'tienSuBenhNenTuanHoan' : 'tien_su_benh_nen_tuan_hoan']);
-    const tienSuBenhTimMachGhiRo = optionalString(raw[cached ? 'tienSuBenhTimMachGhiRo' : 'tien_su_benh_tim_mach_ghi_ro']);
+    const nhapVien = optionalBool((cached ? raw.nhapVien : raw.hospitalized ?? raw.nhap_vien));
+    const cdSocPhanVe = optionalBool((cached ? raw.cdSocPhanVe : raw.diagnosed_anaphylactic_shock ?? raw.cd_soc_phan_ve));
+    const cdPhanVe = optionalBool((cached ? raw.cdPhanVe : raw.diagnosed_anaphylaxis ?? raw.cd_phan_ve));
+    const cdMayDayCapNang = optionalBool((cached ? raw.cdMayDayCapNang : raw.diagnosed_severe_acute_urticaria ?? raw.cd_may_day_cap_nang));
+    const cdMayDayCapThongThuong = optionalBool((cached ? raw.cdMayDayCapThongThuong : raw.diagnosed_common_acute_urticaria ?? raw.cd_may_day_cap_thong_thuong));
+    const tienSuBenhNenDa = optionalString((cached ? raw.tienSuBenhNenDa : raw.underlying_skin_disease_history ?? raw.tien_su_benh_nen_da));
+    const tienSuBenhNenHoHap = optionalString((cached ? raw.tienSuBenhNenHoHap : raw.underlying_respiratory_disease_history ?? raw.tien_su_benh_nen_ho_hap));
+    const tienSuBenhNenTuanHoan = optionalString((cached ? raw.tienSuBenhNenTuanHoan : raw.underlying_circulatory_disease_history ?? raw.tien_su_benh_nen_tuan_hoan));
+    const tienSuBenhTimMachGhiRo = optionalString((cached ? raw.tienSuBenhTimMachGhiRo : raw.cardiovascular_history_details ?? raw.tien_su_benh_tim_mach_ghi_ro));
     const tienSuBenhTieuHoaManTinhGhiRo = optionalString(
-      raw[cached ? 'tienSuBenhTieuHoaManTinhGhiRo' : 'tien_su_benh_tieu_hoa_man_tinh_ghi_ro'],
+      (cached ? raw.tienSuBenhTieuHoaManTinhGhiRo : raw.chronic_gastrointestinal_history_details ?? raw.tien_su_benh_tieu_hoa_man_tinh_ghi_ro),
     );
-    const tienSuBenhNenTieuHoa = optionalString(raw[cached ? 'tienSuBenhNenTieuHoa' : 'tien_su_benh_nen_tieu_hoa']);
-    const nhomYeuToNghiNgo = optionalString(raw[cached ? 'nhomYeuToNghiNgo' : 'nhom_yeu_to_nghi_ngo']);
-    const coNghiNgoDotNay = optionalBool(raw[cached ? 'coNghiNgoDotNay' : 'co_nghi_ngo_dot_nay']);
-    const tenYeuToNghiNgo = optionalString(raw[cached ? 'tenYeuToNghiNgo' : 'ten_yeu_to_nghi_ngo']);
-    const loaiTienSu = optionalString(raw[cached ? 'loaiTienSu' : 'loai_tien_su']);
-    const daTungPhanUngTruocDay = optionalBool(raw[cached ? 'daTungPhanUngTruocDay' : 'da_tung_phan_ung_truoc_day']);
+    const tienSuBenhNenTieuHoa = optionalString((cached ? raw.tienSuBenhNenTieuHoa : raw.underlying_gastrointestinal_disease_history ?? raw.tien_su_benh_nen_tieu_hoa));
+    const nhomYeuToNghiNgo = optionalString((cached ? raw.nhomYeuToNghiNgo : raw.suspected_trigger_group ?? raw.nhom_yeu_to_nghi_ngo));
+    const coNghiNgoDotNay = optionalBool((cached ? raw.coNghiNgoDotNay : raw.suspected_trigger_this_episode ?? raw.co_nghi_ngo_dot_nay));
+    const tenYeuToNghiNgo = optionalString((cached ? raw.tenYeuToNghiNgo : raw.suspected_trigger_name ?? raw.ten_yeu_to_nghi_ngo));
+    const loaiTienSu = optionalString((cached ? raw.loaiTienSu : raw.history_type ?? raw.loai_tien_su));
+    const daTungPhanUngTruocDay = optionalBool((cached ? raw.daTungPhanUngTruocDay : raw.previous_reaction ?? raw.da_tung_phan_ung_truoc_day));
     const thoiGianTiepXucDenKhoiPhat = optionalString(
-      raw[cached ? 'thoiGianTiepXucDenKhoiPhat' : 'thoi_gian_tiep_xuc_den_khoi_phat'],
+      (cached ? raw.thoiGianTiepXucDenKhoiPhat : raw.exposure_to_onset_duration ?? raw.thoi_gian_tiep_xuc_den_khoi_phat),
     );
-    const thoiGianKeoDaiTb = optionalString(raw[cached ? 'thoiGianKeoDaiTb' : 'thoi_gian_keo_dai_tb']);
-    const dotGanNhatCach = optionalString(raw[cached ? 'dotGanNhatCach' : 'dot_gan_nhat_cach']);
-    const tienSuPhanVeGhiRo = optionalString(raw[cached ? 'tienSuPhanVeGhiRo' : 'tien_su_phan_ve_ghi_ro']);
-    const tienSuDiUngGhiRo = optionalString(raw[cached ? 'tienSuDiUngGhiRo' : 'tien_su_di_ung_ghi_ro']);
-    const daDieuTriBenhDotNay = optionalBool(raw[cached ? 'daDieuTriBenhDotNay' : 'da_dieu_tri_benh_dot_nay']);
-    const tuoiLanDauBiBenh = optionalInt(raw[cached ? 'tuoiLanDauBiBenh' : 'tuoi_lan_dau_bi_benh']);
-    const soLanMayDayCapTruoc = optionalInt(raw[cached ? 'soLanMayDayCapTruoc' : 'so_lan_may_day_cap_truoc']);
-    const benhPhu = optionalString(raw[cached ? 'benhPhu' : 'benh_phu']);
+    const thoiGianKeoDaiTb = optionalString((cached ? raw.thoiGianKeoDaiTb : raw.average_duration ?? raw.thoi_gian_keo_dai_tb));
+    const dotGanNhatCach = optionalString((cached ? raw.dotGanNhatCach : raw.time_since_last_episode ?? raw.dot_gan_nhat_cach));
+    const tienSuPhanVeGhiRo = optionalString((cached ? raw.tienSuPhanVeGhiRo : raw.anaphylaxis_history_details ?? raw.tien_su_phan_ve_ghi_ro));
+    const tienSuDiUngGhiRo = optionalString((cached ? raw.tienSuDiUngGhiRo : raw.allergy_history_details ?? raw.tien_su_di_ung_ghi_ro));
+    const daDieuTriBenhDotNay = optionalBool((cached ? raw.daDieuTriBenhDotNay : raw.treated_for_current_episode ?? raw.da_dieu_tri_benh_dot_nay));
+    const tuoiLanDauBiBenh = optionalInt((cached ? raw.tuoiLanDauBiBenh : raw.age_at_first_onset ?? raw.tuoi_lan_dau_bi_benh));
+    const soLanMayDayCapTruoc = optionalInt((cached ? raw.soLanMayDayCapTruoc : raw.previous_acute_urticaria_episode_count ?? raw.so_lan_may_day_cap_truoc));
+    const benhPhu = optionalString((cached ? raw.benhPhu : raw.comorbid_conditions ?? raw.benh_phu));
 
     if (nhapVien !== undefined) out.nhapVien = nhapVien;
     if (cdSocPhanVe !== undefined) out.cdSocPhanVe = cdSocPhanVe;
@@ -134,26 +134,26 @@ export function readDiagnosis(
   }
 
   const out: ChronicDiagnosis = { recordId, loaiBenhAn: 'MAN' };
-  const chanDoanChinh = optionalString(raw[cached ? 'chanDoanChinh' : 'chan_doan_chinh']);
+  const chanDoanChinh = optionalString((cached ? raw.chanDoanChinh : raw.primary_diagnosis ?? raw.chan_doan_chinh));
   if (chanDoanChinh !== undefined) {
     if (!isPrimaryDiagnosis(chanDoanChinh)) throw new DiagnosesError('data');
     out.chanDoanChinh = chanDoanChinh;
   }
-  const phanNhomCsu = optionalString(raw[cached ? 'phanNhomCsu' : 'phan_nhom_csu']);
+  const phanNhomCsu = optionalString((cached ? raw.phanNhomCsu : raw.csu_subtype ?? raw.phan_nhom_csu));
   if (phanNhomCsu !== undefined) {
     if (!isCsuSubtype(phanNhomCsu)) throw new DiagnosesError('data');
     out.phanNhomCsu = phanNhomCsu;
   }
-  const chungDaVeNoi = optionalBool(raw[cached ? 'chungDaVeNoi' : 'chung_da_ve_noi']);
-  const mayDayCholinergic = optionalBool(raw[cached ? 'mayDayCholinergic' : 'may_day_cholinergic']);
-  const mayDayDoLanh = optionalBool(raw[cached ? 'mayDayDoLanh' : 'may_day_do_lanh']);
+  const chungDaVeNoi = optionalBool((cached ? raw.chungDaVeNoi : raw.dermographism ?? raw.chung_da_ve_noi));
+  const mayDayCholinergic = optionalBool((cached ? raw.mayDayCholinergic : raw.cholinergic_urticaria ?? raw.may_day_cholinergic));
+  const mayDayDoLanh = optionalBool((cached ? raw.mayDayDoLanh : raw.cold_urticaria ?? raw.may_day_do_lanh));
   const mayDayDoNong = optionalBool(raw[cached ? 'mayDayDoNong' : 'may_day_do_nong']);
-  const mayDayAdrenergic = optionalBool(raw[cached ? 'mayDayAdrenergic' : 'may_day_adrenergic']);
-  const mayDayDoNuoc = optionalBool(raw[cached ? 'mayDayDoNuoc' : 'may_day_do_nuoc']);
-  const mayDayDoAnhSang = optionalBool(raw[cached ? 'mayDayDoAnhSang' : 'may_day_do_anh_sang']);
-  const mayDayCamUngKhac = optionalBool(raw[cached ? 'mayDayCamUngKhac' : 'may_day_cam_ung_khac']);
-  const mayDayCamUngKhacGhiRo = optionalString(raw[cached ? 'mayDayCamUngKhacGhiRo' : 'may_day_cam_ung_khac_ghi_ro']);
-  const bieuHienQuaTrinhBenh = optionalString(raw[cached ? 'bieuHienQuaTrinhBenh' : 'bieu_hien_qua_trinh_benh']);
+  const mayDayAdrenergic = optionalBool((cached ? raw.mayDayAdrenergic : raw.adrenergic_urticaria ?? raw.may_day_adrenergic));
+  const mayDayDoNuoc = optionalBool((cached ? raw.mayDayDoNuoc : raw.aquagenic_urticaria ?? raw.may_day_do_nuoc));
+  const mayDayDoAnhSang = optionalBool((cached ? raw.mayDayDoAnhSang : raw.solar_urticaria ?? raw.may_day_do_anh_sang));
+  const mayDayCamUngKhac = optionalBool((cached ? raw.mayDayCamUngKhac : raw.other_inducible_urticaria ?? raw.may_day_cam_ung_khac));
+  const mayDayCamUngKhacGhiRo = optionalString((cached ? raw.mayDayCamUngKhacGhiRo : raw.other_inducible_urticaria_details ?? raw.may_day_cam_ung_khac_ghi_ro));
+  const bieuHienQuaTrinhBenh = optionalString((cached ? raw.bieuHienQuaTrinhBenh : raw.disease_course_manifestation ?? raw.bieu_hien_qua_trinh_benh));
   if (bieuHienQuaTrinhBenh !== undefined) {
     if (!isDiseaseCourse(bieuHienQuaTrinhBenh)) throw new DiagnosesError('data');
     out.bieuHienQuaTrinhBenh = bieuHienQuaTrinhBenh;
@@ -192,9 +192,10 @@ export class DiagnosesRepository {
   ): Promise<LoadedRecordDiagnosis> {
     const reply = await this.source.getRecordDetail(access, scope, recordId, signal);
     const data = checkReply(reply);
-    if (!isObject(data) || !isObject(data.record)) throw new DiagnosesError('data');
-    const resolvedId = normalizeId(data.record.record_id);
-    const loaiBenhAn = data.record.loai_benh_an;
+    if (!isObject(data)) throw new DiagnosesError('data');
+    const record = isObject(data.record) ? data.record : data;
+    const resolvedId = normalizeId(record.record_id);
+    const loaiBenhAn = record.record_type ?? record.loai_benh_an;
     if (!isDiagnosisRecordType(loaiBenhAn)) throw new DiagnosesError('data');
 
     let diagnosis: DiagnosisRecord | undefined;

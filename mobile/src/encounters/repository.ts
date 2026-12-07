@@ -59,8 +59,8 @@ function optionalPositiveNumber(value: unknown): number | undefined {
 
 function readActor(value: unknown, fallbackId?: unknown) {
   if (isObject(value)) {
-    const maBacSi = normalizeId(value.ma_bac_si ?? value.maBacSi);
-    const name = value.ho_ten_bac_si ?? value.ho_ten ?? value.hoTen;
+    const maBacSi = normalizeId(value.doctor_id ?? value.ma_bac_si ?? value.maBacSi);
+    const name = value.doctor_name ?? value.ho_ten_bac_si ?? value.ho_ten ?? value.hoTen;
     if (typeof name !== 'string' || !name.trim()) throw new EncounterError('data');
     return { maBacSi, hoTen: name };
   }
@@ -73,47 +73,48 @@ function readActor(value: unknown, fallbackId?: unknown) {
 
 function readRoom(value: unknown, fallbackId?: unknown) {
   if (isObject(value)) {
-    const maPhongKham = normalizeId(value.ma_phong_kham ?? value.maPhongKham);
-    const name = value.ten_phong_kham ?? value.tenPhongKham;
+    const maPhongKham = normalizeId(value.clinic_id ?? value.ma_phong_kham ?? value.maPhongKham);
+    const name = value.clinic_name ?? value.ten_phong_kham ?? value.tenPhongKham;
     if (typeof name !== 'string' || !name.trim()) throw new EncounterError('data');
     return { maPhongKham, tenPhongKham: name };
   }
-  if (fallbackId !== undefined) {
+  if (fallbackId != null) {
     const maPhongKham = normalizeId(fallbackId);
     return { maPhongKham, tenPhongKham: `Phòng #${maPhongKham}` };
   }
-  throw new EncounterError('data');
+  if (value != null) throw new EncounterError('data');
+  return undefined;
 }
 
 export function readExamListItem(raw: unknown, camel = false): ExamListItem {
   if (!isObject(raw)) throw new EncounterError('data');
   const examId = normalizeId(camel ? raw.examId : raw.exam_id);
   const recordId = normalizeId(camel ? raw.recordId : raw.record_id);
-  const lanKhamThu = camel ? raw.lanKhamThu : raw.lan_kham_thu;
-  const ngayKham = camel ? raw.ngayKham : raw.ngay_kham;
-  const loaiPhienKham = camel ? raw.loaiPhienKham : raw.loai_phien_kham;
-  const luuHuyetThanh = camel ? raw.luuHuyetThanh : raw.luu_huyet_thanh;
-  const sot = raw.sot;
+  const lanKhamThu = camel ? raw.lanKhamThu : (raw.visit_number ?? raw.lan_kham_thu);
+  const ngayKham = camel ? raw.ngayKham : (raw.exam_date ?? raw.ngay_kham);
+  const loaiPhienKham = camel ? raw.loaiPhienKham : (raw.exam_session_type ?? raw.loai_phien_kham);
+  const luuHuyetThanh = camel ? raw.luuHuyetThanh : (raw.serum_sample_collected ?? raw.luu_huyet_thanh ?? false);
+  const sot = camel ? raw.sot : (raw.has_fever ?? raw.sot ?? false);
 
   if (typeof lanKhamThu !== 'number' || !Number.isSafeInteger(lanKhamThu) || lanKhamThu <= 0) {
     throw new EncounterError('data');
   }
   if (typeof ngayKham !== 'string' || !validIsoDate(ngayKham)) throw new EncounterError('data');
-  if (!isExamType(loaiPhienKham)) throw new EncounterError('data');
+  if (loaiPhienKham != null && !isExamType(loaiPhienKham)) throw new EncounterError('data');
   if (typeof luuHuyetThanh !== 'boolean' || typeof sot !== 'boolean') throw new EncounterError('data');
 
-  const sotNhietDoC = optionalPositiveNumber(camel ? raw.sotNhietDoC : raw.sot_nhiet_do_c);
-  const ngayHenTaiKham = optionalDate(camel ? raw.ngayHenTaiKham : raw.ngay_hen_tai_kham);
-  const tomTatBuoiKham = optionalString(camel ? raw.tomTatBuoiKham : raw.tom_tat_buoi_kham);
+  const sotNhietDoC = optionalPositiveNumber(camel ? raw.sotNhietDoC : (raw.fever_temperature_c ?? raw.sot_nhiet_do_c));
+  const ngayHenTaiKham = optionalDate(camel ? raw.ngayHenTaiKham : (raw.follow_up_date ?? raw.ngay_hen_tai_kham));
+  const tomTatBuoiKham = optionalString(camel ? raw.tomTatBuoiKham : (raw.visit_summary ?? raw.tom_tat_buoi_kham));
 
   return {
     examId,
     recordId,
     lanKhamThu,
     ngayKham,
-    loaiPhienKham,
-    bacSi: readActor(camel ? raw.bacSi : raw.bac_si),
-    phongKham: readRoom(camel ? raw.phongKham : raw.phong_kham),
+    loaiPhienKham: loaiPhienKham ?? undefined,
+    bacSi: readActor(camel ? raw.bacSi : raw.doctor ?? raw.bac_si, camel ? undefined : raw.doctor_id ?? raw.ma_bac_si),
+    phongKham: readRoom(camel ? raw.phongKham : raw.clinic ?? raw.phong_kham, camel ? undefined : raw.clinic_id ?? raw.ma_phong_kham),
     luuHuyetThanh,
     sot,
     ...(sotNhietDoC !== undefined ? { sotNhietDoC } : {}),
@@ -124,45 +125,17 @@ export function readExamListItem(raw: unknown, camel = false): ExamListItem {
 
 export function readExamDetail(raw: unknown, camel = false): ExamDetail {
   if (!isObject(raw)) throw new EncounterError('data');
-  const examId = normalizeId(camel ? raw.examId : raw.exam_id);
-  const recordId = normalizeId(camel ? raw.recordId : raw.record_id);
-  const loaiBenhAn = camel ? raw.loaiBenhAn : raw.loai_benh_an;
-  const lanKhamThu = camel ? raw.lanKhamThu : raw.lan_kham_thu;
-  const ngayKham = camel ? raw.ngayKham : raw.ngay_kham;
-  const loaiPhienKham = camel ? raw.loaiPhienKham : raw.loai_phien_kham;
-  const luuHuyetThanh = camel ? raw.luuHuyetThanh : raw.luu_huyet_thanh;
-  const sot = raw.sot;
-
+  const core = readExamListItem(raw, camel);
+  const loaiBenhAn = camel ? raw.loaiBenhAn : (raw.record_type ?? raw.loai_benh_an);
   if (!isRecordType(loaiBenhAn)) throw new EncounterError('data');
-  if (typeof lanKhamThu !== 'number' || !Number.isSafeInteger(lanKhamThu) || lanKhamThu <= 0) {
-    throw new EncounterError('data');
-  }
-  if (typeof ngayKham !== 'string' || !validIsoDate(ngayKham)) throw new EncounterError('data');
-  if (!isExamType(loaiPhienKham)) throw new EncounterError('data');
-  if (typeof luuHuyetThanh !== 'boolean' || typeof sot !== 'boolean') throw new EncounterError('data');
-
-  const sotNhietDoC = optionalPositiveNumber(camel ? raw.sotNhietDoC : raw.sot_nhiet_do_c);
-  const ngayHenTaiKham = optionalDate(camel ? raw.ngayHenTaiKham : raw.ngay_hen_tai_kham);
-  const tomTatBuoiKham = optionalString(camel ? raw.tomTatBuoiKham : raw.tom_tat_buoi_kham);
-  const huongXuTriLanSau = optionalString(camel ? raw.huongXuTriLanSau : raw.huong_xu_tri_lan_sau);
-  const danDo = optionalString(camel ? raw.danDo : raw.dan_do);
-  const clinical = camel ? raw.chiTietLamSang : raw.chi_tiet_lam_sang;
+  const huongXuTriLanSau = optionalString(camel ? raw.huongXuTriLanSau : (raw.next_visit_plan ?? raw.huong_xu_tri_lan_sau));
+  const danDo = optionalString(camel ? raw.danDo : (raw.instructions ?? raw.dan_do));
+  const clinical = camel ? raw.chiTietLamSang : (raw.clinical_findings ?? raw.chi_tiet_lam_sang);
   if (clinical !== undefined && clinical !== null && !isObject(clinical)) throw new EncounterError('data');
 
   return {
-    examId,
-    recordId,
+    ...core,
     loaiBenhAn,
-    lanKhamThu,
-    ngayKham,
-    loaiPhienKham,
-    bacSi: readActor(camel ? raw.bacSi : raw.bac_si, camel ? undefined : raw.ma_bac_si),
-    phongKham: readRoom(camel ? raw.phongKham : raw.phong_kham, camel ? undefined : raw.ma_phong_kham),
-    luuHuyetThanh,
-    sot,
-    ...(sotNhietDoC !== undefined ? { sotNhietDoC } : {}),
-    ...(ngayHenTaiKham !== undefined ? { ngayHenTaiKham } : {}),
-    ...(tomTatBuoiKham !== undefined ? { tomTatBuoiKham } : {}),
     ...(huongXuTriLanSau !== undefined ? { huongXuTriLanSau } : {}),
     ...(danDo !== undefined ? { danDo } : {}),
     ...(isObject(clinical) ? { chiTietLamSang: clinical } : {}),

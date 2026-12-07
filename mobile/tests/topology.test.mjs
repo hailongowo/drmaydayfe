@@ -287,9 +287,9 @@ test('non-admin roles are blocked from mutations (403/3102) on both UI state and
   );
 });
 
-test('remote topology calls all 15 endpoints, selects the hierarchy, and keeps confirmed data on server error', async () => {
+test('remote topology calls the branch and clinic APIs, selects a clinic, and keeps confirmed data on server error', async () => {
   const calls = [];
-  let departmentListError;
+  let clinicListError;
   const fakeFetch = async (url, options) => {
     calls.push({ url, method: options.method, body: options.body ? JSON.parse(options.body) : undefined });
     const parsed = new URL(url);
@@ -300,7 +300,7 @@ test('remote topology calls all 15 endpoints, selects the hierarchy, and keeps c
         json: async () => ({
           code: '1000',
           message: 'Thành công',
-          data: [{ branch_id: '1', name: 'CS1 Remote', address: '15A Phương Mai', phone: '02438221100', status: true }],
+          data: { items: [{ branch_id: '1', branch_name: 'CS1 Remote', address: '15A Phương Mai', phone_number: '02438221100', is_active: true }], page: 1, total_pages: 1 },
         }),
       };
     }
@@ -337,59 +337,52 @@ test('remote topology calls all 15 endpoints, selects the hierarchy, and keeps c
     if (path === '/api/v1/branches/2' && options.method === 'DELETE') {
       return { status: 200, json: async () => ({ code: '1000', message: 'Thành công' }) };
     }
-    if (path === '/api/v1/rooms' && options.method === 'GET') {
+    if (path === '/api/v1/branches/1/clinics' && options.method === 'GET') {
+      if (clinicListError) return clinicListError;
       return {
         status: 200,
         json: async () => ({
           code: '1000',
           message: 'Thành công',
           data: [
-            { room_id: '11', branch_id: '1', branch_name: 'CS1 Remote', name: 'Phòng 101', department_id: '101' },
-            { room_id: '13', branch_id: '1', branch_name: 'CS1 Remote', name: 'Phòng Legacy' },
+            { clinic_id: '11', branch_id: '1', branch_name: 'CS1 Remote', clinic_name: 'Phòng 101' },
+            { clinic_id: '13', branch_id: '1', branch_name: 'CS1 Remote', clinic_name: 'Phòng Legacy' },
           ],
         }),
       };
     }
-    if (path === '/api/v1/rooms' && options.method === 'POST') {
+    if (path === '/api/v1/branches/1/clinics' && options.method === 'POST') {
       return {
         status: 201,
         json: async () => ({
           code: '1001',
           message: 'Tạo thành công',
-          data: { room_id: '12', branch_id: '1', branch_name: 'CS1 Remote', name: 'Phòng 102' },
+          data: { clinic_id: '12', branch_id: '1', branch_name: 'CS1 Remote', clinic_name: 'Phòng 102' },
         }),
       };
     }
-    if (path === '/api/v1/rooms/11' && options.method === 'GET') {
+    if (path === '/api/v1/clinics/11' && options.method === 'GET') {
       return {
         status: 200,
         json: async () => ({
           code: '1000',
           message: 'Thành công',
-          data: { room_id: '11', branch_id: '1', branch_name: 'CS1 Remote', name: 'Phòng 101' },
+          data: { clinic_id: '11', branch_id: '1', branch_name: 'CS1 Remote', clinic_name: 'Phòng 101' },
         }),
       };
     }
-    if (path === '/api/v1/rooms/12' && options.method === 'PUT') {
+    if (path === '/api/v1/clinics/12' && options.method === 'PUT') {
       return {
         status: 200,
         json: async () => ({
           code: '1000',
           message: 'Thành công',
-          data: { room_id: '12', branch_id: '1', branch_name: 'CS1 Remote', name: 'Phòng 102B' },
+          data: { clinic_id: '12', branch_id: '1', branch_name: 'CS1 Remote', clinic_name: 'Phòng 102B' },
         }),
       };
     }
-    if (path === '/api/v1/rooms/12' && options.method === 'DELETE') {
+    if (path === '/api/v1/clinics/12' && options.method === 'DELETE') {
       return { status: 200, json: async () => ({ code: '1000', message: 'Thành công' }) };
-    }
-    if (path.startsWith('/api/v1/departments')) {
-      if (departmentListError) return departmentListError;
-      const department = { department_id: '101', branch_id: '1', name: 'Khoa QA', description: '' };
-      const method = options.method;
-      const data = method === 'GET' && path === '/api/v1/departments' ? [department] : department;
-      const status = method === 'POST' ? 201 : 200;
-      return { status, json: async () => ({ code: status === 201 ? '1001' : '1000', data }) };
     }
     return { status: 500, json: async () => ({ code: '9999', message: 'Lỗi hệ thống nội bộ' }) };
   };
@@ -409,46 +402,32 @@ test('remote topology calls all 15 endpoints, selects the hierarchy, and keeps c
   await repo.deleteBranch(access, scope, '2', signal);
 
   assert.equal((await repo.listRooms(access, scope, '1', signal)).length, 2);
-  assert.equal(calls.at(-1).url, 'https://api.example.test/api/v1/rooms?branch_id=1');
-  assert.equal((await repo.createRoom(access, scope, { branch_id: '1', name: 'Phòng 102', department_id: '101' }, signal)).roomId, '12');
-  assert.deepEqual(calls.at(-1).body, { branch_id: '1', name: 'Phòng 102', department_id: '101' });
+  assert.equal(calls.at(-1).url, 'https://api.example.test/api/v1/branches/1/clinics');
+  assert.equal((await repo.createRoom(access, scope, { branch_id: '1', name: 'Phòng 102' }, signal)).roomId, '12');
+  assert.deepEqual(calls.at(-1).body, { clinic_name: 'Phòng 102' });
   assert.equal((await repo.getRoomDetail(access, scope, '11', signal)).roomId, '11');
-  assert.equal((await repo.editRoom(access, scope, '12', { name: 'Phòng 102B', department_id: '101' }, signal)).name, 'Phòng 102B');
-  assert.deepEqual(calls.at(-1).body, { name: 'Phòng 102B', department_id: '101' });
+  assert.equal((await repo.editRoom(access, scope, '12', { name: 'Phòng 102B' }, signal)).name, 'Phòng 102B');
+  assert.deepEqual(calls.at(-1).body, { clinic_name: 'Phòng 102B' });
   await repo.deleteRoom(access, scope, '12', signal);
 
-  const input = { branch_id: '1', name: 'Khoa QA', description: '' };
-  assert.equal((await repo.createDepartment(access, scope, input, signal)).departmentId, '101');
-  assert.equal((await repo.listDepartments(access, scope, '1', signal)).length, 1);
-  assert.equal(calls.at(-1).url, 'https://api.example.test/api/v1/departments?branch_id=1');
-  assert.equal((await repo.getDepartmentDetail(access, scope, '101', signal)).branchId, '1');
-  assert.equal((await repo.editDepartment(access, scope, '101', input, signal)).name, 'Khoa QA');
-  await repo.deleteDepartment(access, scope, '101', signal);
-  assert.equal(calls.length, 15);
+  await assert.rejects(() => repo.listDepartments(access, scope, '1', signal), { issue: 'forbidden' });
+  assert.equal(calls.length, 10);
 
   const feature = new TopologyFeature('remote', 'https://api.example.test', repo, new TopologyCache(encryptedStorage()));
   feature.activate(access, keyA, true);
   await feature.open();
   await feature.selectBranch('1');
-  feature.selectDepartment('101');
   feature.selectRoom('13');
-  assert.equal(feature.getSnapshot().selection.roomId, undefined);
-  feature.selectRoom('11');
-  assert.deepEqual(feature.getSnapshot().selection, { branchId: '1', departmentId: '101', roomId: '11' });
-  feature.selectDepartment(undefined);
-  feature.selectRoom('13');
-  assert.equal(feature.getSnapshot().selection.roomId, '13');
+  assert.deepEqual(feature.getSnapshot().selection, { branchId: '1', roomId: '13' });
 
   const beforeMobileWrite = calls.length;
   assert.equal((await feature.createDepartment({ branchId: '1', name: 'Web Admin only', description: '' })).issue, 'forbidden');
   assert.equal(calls.length, beforeMobileWrite);
-  departmentListError = { status: 500, json: async () => ({ code: '9999' }) };
+  clinicListError = { status: 500, json: async () => ({ code: '9999' }) };
   await feature.refresh();
-  assert.equal(feature.getSnapshot().departments[0].name, 'Khoa QA');
+  assert.equal(feature.getSnapshot().rooms[0].name, 'Phòng 101');
   assert.equal(feature.getSnapshot().error, 'Lỗi dịch vụ. Vui lòng thử lại sau.');
-  await feature.selectBranch(undefined);
-  assert.deepEqual(feature.getSnapshot().selection, {});
-  departmentListError = { status: 403, json: async () => ({ code: '3102' }) };
+  clinicListError = { status: 403, json: async () => ({ code: '3102' }) };
   await feature.refresh();
   assert.equal(feature.getSnapshot().branches, undefined);
   assert.equal(feature.getSnapshot().rooms, undefined);

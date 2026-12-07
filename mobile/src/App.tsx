@@ -15,7 +15,7 @@ import {
   Pressable, ScrollView, StyleSheet, Text, View,
 } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
-import { knownRole, phonePattern, roles } from './auth/contracts';
+import { knownRole, roles } from './auth/contracts';
 import { messages } from './auth/issues';
 import type { Issue } from './auth/issues';
 import { auth, adminRbac, adminRbacAvailable, canOpenAdminRbac, canOpenMedicalRecords, canShowOwnPermissions, attachments, attachmentsAvailable, clinicalHistory, clinicalHistoryAvailable, diagnoses, diagnosesAvailable, directory, directoryAvailable, dynamicForms, dynamicFormsAvailable, encounters,
@@ -289,7 +289,7 @@ const actionIcons: [RegExp, string][] = [
 ];
 
 function Action({
-  label, onPress, pending = false, disabled = false, secondary = false, muted = false,
+  label, onPress, pending = false, disabled = false, secondary = false, muted = false, testID,
 }: {
   label: string;
   onPress: () => void;
@@ -297,6 +297,7 @@ function Action({
   disabled?: boolean;
   secondary?: boolean;
   muted?: boolean;
+  testID?: string;
 }) {
   const icon = actionIcons.find(([pattern]) => pattern.test(label))?.[1];
   const lightText = secondary || muted;
@@ -304,6 +305,7 @@ function Action({
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={label}
+      testID={testID}
       accessibilityState={{ disabled: disabled || pending, busy: pending }}
       disabled={disabled || pending}
       onPress={onPress}
@@ -350,9 +352,12 @@ function Login({
   const [phone, setPhone] = useState('');
   const [password, setPassword] = useState('');
   const passwordField = useRef<ComponentRef<typeof FocusedInput>>(null);
+  const loginLabel = auth.supportsUsername ? 'Số điện thoại hoặc tên đăng nhập' : 'Số điện thoại';
+  const validIdentifier = auth.validLoginIdentifier(phone);
   let phoneError: string | undefined;
-  if (issue === 'phoneFormat' || (issue === 'validation' && !phonePattern.test(phone.trim()))) {
-    phoneError = phone.trim() ? messages.phoneFormat : 'Nhập số điện thoại.';
+  if (issue === 'phoneFormat' || (issue === 'validation' && !validIdentifier)) {
+    phoneError = auth.supportsUsername ? `Kiểm tra ${loginLabel.toLowerCase()}.`
+      : phone.trim() ? messages.phoneFormat : 'Nhập số điện thoại.';
   }
   const passwordError = issue === 'validation' && !password.trim() ? 'Nhập mật khẩu.' : undefined;
   useEffect(() => {
@@ -365,7 +370,7 @@ function Login({
   const submit = () => {
     if (pending || cleanupFailed) return;
     const offline = () => Alert.alert('Không có kết nối mạng', 'Kiểm tra kết nối rồi thử đăng nhập lại.');
-    if (phonePattern.test(phone.trim()) && password.trim() && !auth.getSnapshot().online) {
+    if (validIdentifier && password.trim() && !auth.getSnapshot().online) {
       offline();
       return;
     }
@@ -381,19 +386,21 @@ function Login({
     });
   };
   const hasInput = Boolean(phone.trim() || password.trim());
-  const ready = phonePattern.test(phone.trim()) && Boolean(password.trim());
+  const ready = validIdentifier && Boolean(password.trim());
 
   return (
     <>
       <Text accessibilityRole="header" style={styles.title}>Đăng nhập</Text>
       <View style={styles.card}>
         <View style={styles.field}>
-          <Text style={styles.label}>Số điện thoại</Text>
+          <Text style={styles.label}>{loginLabel}</Text>
           <FocusedInput
-            accessibilityLabel="Số điện thoại"
+            testID="login-identifier"
+            accessibilityLabel={loginLabel}
             autoFocus
-            autoComplete="tel"
-            keyboardType="phone-pad"
+            autoCapitalize="none"
+            autoComplete={auth.supportsUsername ? 'username' : 'tel'}
+            keyboardType={auth.supportsUsername ? 'default' : 'phone-pad'}
             returnKeyType="next"
             editable={!pending && !cleanupFailed}
             onSubmitEditing={() => passwordField.current?.focus()}
@@ -407,6 +414,7 @@ function Login({
           <Text style={styles.label}>Mật khẩu</Text>
           <FocusedInput
             ref={passwordField}
+            testID="login-password"
             accessibilityLabel="Mật khẩu"
             autoComplete="current-password"
             autoCapitalize="none"
@@ -422,10 +430,11 @@ function Login({
           {passwordError && <Feedback error>{passwordError}</Feedback>}
         </View>
         {issue && issue !== 'phoneFormat' && (issue !== 'offline' || online) && (
-          <Feedback error>{messages[issue]}</Feedback>
+          <Feedback error>{issue === 'credentials' && auth.supportsUsername
+          ? 'Thông tin đăng nhập hoặc mật khẩu chưa đúng.' : messages[issue]}</Feedback>
         )}
         {!online && <Feedback>{messages.offline}</Feedback>}
-        <Action label="Đăng nhập" onPress={submit} pending={pending} disabled={cleanupFailed || !hasInput} muted={!ready} />
+        <Action label="Đăng nhập" testID="login-submit" onPress={submit} pending={pending} disabled={cleanupFailed || !hasInput} muted={!ready} />
         {cleanupFailed && <Action label="Thử lại" secondary onPress={() => void auth.retryCleanup()} />}
       </View>
     </>

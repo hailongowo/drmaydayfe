@@ -23,8 +23,8 @@ export function remoteAttachments(
         const form = new FormData();
         form.append('file', new File(op.file.uri), op.file.fileName);
         form.append('record_id', op.recordId);
-        if (op.phanLoaiMucDich) form.append('phan_loai_muc_dich', op.phanLoaiMucDich);
-        if (op.moTaTep) form.append('mo_ta_tep', op.moTaTep);
+        if (op.phanLoaiMucDich) form.append('purpose_category', op.phanLoaiMucDich);
+        if (op.moTaTep) form.append('file_description', op.moTaTep);
         return access.authorize(async token => {
           try {
             const result = await sendFile(base + '/attachments', {
@@ -40,16 +40,13 @@ export function remoteAttachments(
         switch (op.kind) {
           case 'list': return { method: 'GET', path: `/attachments?record_id=${id(op.recordId)}` } as const;
           case 'deleteAttachment': return { method: 'DELETE', path: `/attachments/${id(op.id)}` } as const;
-          case 'listAnswerImages': return { method: 'GET', path: `/answer-images/${id(op.answerId)}` } as const;
-          case 'unlinkAnswer': return { method: 'DELETE', path: `/answer-images/${id(op.id)}` } as const;
-          case 'linkAnswer': return {
-            method: 'POST', path: '/answer-images',
-            body: { answer_id: op.answerId, attachment_id: op.attachmentId, option_value: op.optionValue },
-          } as const;
+          case 'listAnswerImages':
+          case 'unlinkAnswer':
+          case 'linkAnswer': throw new AttachmentsError('unsupported');
         }
       })();
       return access.authorize(token => requestApi(fetch, base + endpoint.path, 10_000, {
-        method: endpoint.method, token, signal, body: endpoint.body,
+        method: endpoint.method, token, signal,
       }), signal);
     },
   };

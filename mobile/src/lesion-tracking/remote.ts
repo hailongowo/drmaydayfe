@@ -5,27 +5,27 @@ import type { ProfileAccess } from '../profile/contracts.ts';
 import type { LesionTrackingOperation, LesionTrackingSource } from './contracts.ts';
 
 const fields = {
-  hoSoManId: 'ho_so_man_id',
+  hoSoManId: 'chronic_record_id',
   episodeId: 'episode_id',
   locationId: 'location_id',
   attachmentId: 'attachment_id',
-  tenDotTonThuongDa: 'ten_dot_ton_thuong_da',
-  thoiDiemXuatHien: 'thoi_diem_xuat_hien',
-  hoanCanhXuatHien: 'hoan_canh_xuat_hien',
-  hoanCanhXuatHienKhac: 'hoan_canh_xuat_hien_khac',
-  tenThuocDungGanThoiDiemXuatHien: 'ten_thuoc_dung_gan_thoi_diem_xuat_hien',
-  thoiGianDungThuocTruocKhiXuatHien: 'thoi_gian_dung_thuoc_truoc_khi_xuat_hien',
-  donViThoiGian: 'don_vi_thoi_gian',
-  chiTietDotTonThuong: 'chi_tiet_dot_ton_thuong',
-  viTriCoThe: 'vi_tri_co_the',
-  tenThuocLienQuan: 'ten_thuoc_lien_quan',
-  thoiDiemChup: 'thoi_diem_chup',
-  mocTienTrien: 'moc_tien_trien',
+  tenDotTonThuongDa: 'lesion_episode_name',
+  thoiDiemXuatHien: 'onset_at',
+  hoanCanhXuatHien: 'occurrence_context',
+  hoanCanhXuatHienKhac: 'other_occurrence_context',
+  tenThuocDungGanThoiDiemXuatHien: 'medication_used_near_onset',
+  thoiGianDungThuocTruocKhiXuatHien: 'medication_duration_before_onset',
+  donViThoiGian: 'time_unit',
+  chiTietDotTonThuong: 'episode_details',
+  viTriCoThe: 'body_location',
+  tenThuocLienQuan: 'related_medicine_name',
+  thoiDiemChup: 'captured_at',
+  mocTienTrien: 'progression_stage',
   diemNguaNrs: 'diem_ngua_nrs',
   diemDauNrs: 'diem_dau_nrs',
   diemBongRatNrs: 'diem_bong_rat_nrs',
-  soLuongNotSan: 'so_luong_not_san',
-  chiSoAuasCucBo: 'chi_so_auas_cuc_bo',
+  soLuongNotSan: 'wheal_count',
+  chiSoAuasCucBo: 'local_auas_index',
 } as const;
 
 function route(operation: LesionTrackingOperation) {
@@ -34,9 +34,9 @@ function route(operation: LesionTrackingOperation) {
     : kind.endsWith('Location') || kind === 'listLocations' ? 'locations' : 'photos';
   const path = '/api/v1/lesion-' + group;
   const id = 'id' in operation ? '/' + encodeURIComponent(operation.id) : '';
-  if (kind === 'getPhotoAnalysis') return path + id + '/analysis';
+  if (kind === 'getPhotoAnalysis') throw new LesionTrackingError('unsupported');
   const params = new URLSearchParams();
-  if (kind === 'listEpisodes' && operation.hoSoManId) params.set('ho_so_man_id', operation.hoSoManId);
+  if (kind === 'listEpisodes' && operation.hoSoManId) params.set('chronic_record_id', operation.hoSoManId);
   if (kind === 'listLocations' || kind === 'listPhotos') {
     if (operation.episodeId) params.set('episode_id', operation.episodeId);
     if (kind === 'listPhotos' && operation.locationId) params.set('location_id', operation.locationId);
@@ -69,11 +69,13 @@ export function remoteLesionTracking(
 }
 
 export function lesionPhotoPreview(origin: string | undefined, allowLocalHttp = false) {
-  return async (access: ProfileAccess, attachment: string, signal: AbortSignal) => {
-    const endpoint = apiOrigin(origin, allowLocalHttp) + '/api/v1/attachments/' + encodeURIComponent(attachment) + '/content';
+  return async (_access: ProfileAccess, fileUrl: string, signal: AbortSignal) => {
+    const trustedOrigin = apiOrigin(origin, allowLocalHttp);
+    const endpoint = new URL(fileUrl, trustedOrigin);
+    if (endpoint.origin !== trustedOrigin || endpoint.username || endpoint.password) return;
     const { fetch } = await import('expo/fetch');
-    const response = await access.authorize(async (token) => {
-      const result = await fetch(endpoint, { signal, headers: { Authorization: 'Bearer ' + token }, redirect: 'error' });
+    const response = await _access.authorize(async (token) => {
+      const result = await fetch(endpoint.href, { signal, headers: { Authorization: 'Bearer ' + token }, redirect: 'error' });
       const mime = result.headers.get('content-type')?.split(';')[0];
       if (result.status !== 200 || !mime || !/^image\/(jpeg|png|webp|gif|heic|heif)$/.test(mime)) {
         return { status: result.status, body: undefined };

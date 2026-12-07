@@ -328,6 +328,7 @@ export class DiagnosesFeature {
   }
 
   async loadDecisionSupport(rawExamId?: string) {
+    if (this.mode !== 'mock') return;
     const access = this.access;
     const scope = this.scope;
     if (!access || !scope) return;

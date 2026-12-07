@@ -102,6 +102,23 @@ test('F15 opt-in is source-specific and remote history is scoped to the selected
   assert.deepEqual(calls, [['https://qa.example.test/api/v1/uas7-scores/patient/1041?record_id=63', 'GET']]);
 });
 
+test('official UAS7 eligibility supports a MAN record before its first cycle and handles missing records', async () => {
+  let response = Response.json({ code: '1000', data: {
+    is_eligible: false, active_record_id: '63', scored_today: false,
+  } });
+  const remote = remoteDailyScores('https://qa.example.test', async () => response);
+  const access = { owner: patient, authorize: send => send('qa-token') };
+  const repo = new DailyScoresRepository(remote, async () => ({
+    personId: '1041', activeRecordId: '63',
+    records: [{ recordId: '63', patientId: '1041', trangThai: 'draft' }],
+  }));
+  assert.deepEqual(await repo.eligibility(access, signal),
+    { eligible: true, recordId: '63', cycleId: null, day: null, scored: false, scoreId: null });
+  assert.deepEqual(await repo.target(access, undefined, signal), { patientId: '1041', activeRecordId: '63' });
+  response = Response.json({ code: '5004' }, { status: 400 });
+  assert.equal((await repo.eligibility(access, signal)).eligible, false);
+});
+
 test('eligibility uses F03 identity, exact F07 status and unique active MAN', async () => {
   const h = harness();
   assert.deepEqual(await h.repo.eligibility(h.access(), signal),

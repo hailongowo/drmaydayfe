@@ -1631,7 +1631,7 @@ ALTER TABLE public.phienkham
     ADD CONSTRAINT uq_phien_hoso UNIQUE (ma_phien_kham, ma_ho_so);
 
 ALTER TABLE public.donthuoc
-    ADD COLUMN ma_phien_kham BIGINT NOT NULL;
+    ADD COLUMN ma_phien_kham BIGINT;
 
 ALTER TABLE public.donthuoc
     ADD CONSTRAINT fk_donthuoc_phien_hoso FOREIGN KEY (ma_phien_kham, ma_ho_so) REFERENCES public.phienkham (ma_phien_kham, ma_ho_so) ON DELETE RESTRICT;

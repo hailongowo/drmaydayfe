@@ -19,19 +19,19 @@ export class RemoteLabsSource implements LabsSource {
   }
 
   getLabResults(access: LabsAccess, _scope: LabsScope, examId: string, signal: AbortSignal) {
-    return this.send(access, `/api/v1/lab-results?phien_kham_id=${encodeURIComponent(examId)}`, 'GET', signal);
+    return this.send(access, `/api/v1/lab-results?exam_id=${encodeURIComponent(examId)}`, 'GET', signal);
   }
 
   upsertLabResults(access: LabsAccess, _scope: LabsScope, body: UpsertLabWireBody, signal: AbortSignal) {
     return this.send(access, '/api/v1/lab-results', 'PUT', signal, body);
   }
 
-  createLabRequest(access: LabsAccess, _scope: LabsScope, body: CreateLabRequestWireBody, signal: AbortSignal) {
-    return this.send(access, '/api/v1/lab-requests', 'POST', signal, body);
+  async createLabRequest(): Promise<never> {
+    throw new LabsError('forbidden');
   }
 
-  listLabRequests(access: LabsAccess, _scope: LabsScope, recordId: string, signal: AbortSignal) {
-    return this.send(access, `/api/v1/lab-requests?medical_record_id=${encodeURIComponent(recordId)}`, 'GET', signal);
+  async listLabRequests(): Promise<never> {
+    throw new LabsError('forbidden');
   }
 
   private async send(

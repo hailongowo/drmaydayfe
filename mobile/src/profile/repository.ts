@@ -22,8 +22,14 @@ export function readProfile(section: Section, data: unknown, saved = false): Pro
     throw new ProfileError('data');
   }
   const values: Fields = {};
+  const profileFields = {
+    ...data,
+    address_line: data.street_address ?? data.address_line,
+    emergency_contact_name_address: data.emergency_contact_name_and_address ?? data.emergency_contact_name_address,
+    emergency_contact_phone: data.emergency_contact_phone_number ?? data.emergency_contact_phone,
+  } as Record<string, unknown>;
   for (const field of fields[section]) {
-    const value = data[field.key];
+    const value = profileFields[field.key];
     if (field.key === 'branch_id') {
       if (!(saved ? idString(value) : isId(value))) throw new ProfileError('data');
       values[field.key] = String(value);

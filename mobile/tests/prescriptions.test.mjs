@@ -351,21 +351,21 @@ test('F18 remote adapter calls 5 real endpoints with Long IDs, covers 5 /medicin
   const fakeFetch = async (url, init = {}) => {
     calls.push({ url: String(url), method: init.method ?? 'GET', body: init.body ? JSON.parse(String(init.body)) : undefined });
     const text = String(url);
-    if (text.endsWith('/api/v1/medical-records/by-patient/541/history')) {
+    if (text.endsWith('/api/v1/patients/541/medical-records/history')) {
       return new Response(JSON.stringify({
         code: '1000',
         message: 'OK',
         data: [{ record_id: 61, loai_benh_an: 'MAN', exam_id: 82, lan_kham_thu: 2, ngay_kham: '2026-11-25' }],
       }), { status: 200, headers: { 'content-type': 'application/json' } });
     }
-    if (text.includes('/api/v1/prescriptions/stop-instructions') && (init.method ?? 'GET') === 'GET') {
+    if (text.includes('/api/v1/stop-instructions') && (init.method ?? 'GET') === 'GET') {
       return new Response(JSON.stringify({
         code: '1000',
         message: 'OK',
         data: { don_thuoc_id: '10', ngung_thuoc_lan_sau: false, instructions: [] },
       }), { status: 200, headers: { 'content-type': 'application/json' } });
     }
-    if (text.includes('/api/v1/prescriptions/stop-instructions') && init.method === 'PUT') {
+    if (text.includes('/api/v1/stop-instructions') && init.method === 'PUT') {
       return new Response(JSON.stringify({
         code: '1000',
         message: 'OK',
@@ -419,7 +419,7 @@ test('F18 remote adapter calls 5 real endpoints with Long IDs, covers 5 /medicin
     ['/api/v1/medicines/001', 'DELETE'],
   ]);
 
-  // 5 real endpoints serialize Long IDs and correct /prescriptions/stop-instructions path
+  // 5 real endpoints serialize Long IDs and correct /stop-instructions path
   const medRepo = new MedicalRecordsRepository(new RemoteMedicalRecordsSource('https://api.example.test', fakeFetch, false));
   const profileRepo = new ProfileRepository(new MockProfileSource('happy', async () => {}));
   const repo = new PrescriptionsRepository(remote, createRemotePrescriptionsVerifier(medRepo, profileRepo));
@@ -428,7 +428,7 @@ test('F18 remote adapter calls 5 real endpoints with Long IDs, covers 5 /medicin
     record_id: 61, phien_kham_id: 82, items: [{ ma_thuoc: '001', lieu_dung: '1v', thoi_gian_dung: '7d' }],
   }, signal);
   assert.equal(calls.at(-1).body.record_id, 61);
-  assert.equal(calls.at(-1).body.phien_kham_id, 82);
+  assert.equal(calls.at(-1).body.phien_kham_id, undefined);
   assert.equal(calls.at(-1).body.items[0].ma_thuoc, '001');
 
   await repo.updatePrescription(access, scope, '10', { trang_thai_don: 'HOAN_THANH', ghi_chu_dieu_tri: 'Updated' }, signal);
@@ -436,18 +436,18 @@ test('F18 remote adapter calls 5 real endpoints with Long IDs, covers 5 /medicin
   assert.equal('items' in calls.at(-1).body, false);
 
   await repo.upsertStopMedication(access, scope, { don_thuoc_id: 10, instructions: [] }, signal);
-  assert.equal(calls.at(-1).url, 'https://api.example.test/api/v1/prescriptions/stop-instructions');
-  assert.equal(calls.at(-1).body.don_thuoc_id, 10);
+  assert.equal(calls.at(-1).url, 'https://api.example.test/api/v1/stop-instructions');
+  assert.equal(calls.at(-1).body.prescription_id, 10);
 
   await repo.getStopMedication(access, scope, '10', signal);
-  assert.equal(calls.at(-1).url, 'https://api.example.test/api/v1/prescriptions/stop-instructions?don_thuoc_id=10');
+  assert.equal(calls.at(-1).url, 'https://api.example.test/api/v1/stop-instructions?prescription_id=10');
 
   // Remote patient verifier uses personId (541), NOT accountId (41)
   const patient = { accountId: '41', role: 'benh_nhan', expiresAt: baseTime + 3_600_000 };
   const patientScope = { accountId: '41', role: 'benh_nhan', personId: '541', source: 'remote', environment: 'https://api.example.test' };
   const res = await repo.listPrescriptions(makeAccess(patient, clock), patientScope, { examId: '82', origin: 'records' }, signal);
   assert.equal(res.proof.personId, '541');
-  assert.equal(calls.some((c) => c.url.endsWith('/by-patient/541/history')), true);
+  assert.equal(calls.some((c) => c.url.endsWith('/patients/541/medical-records/history')), true);
 });
 
 test('F18 opens F21 prescription notification (reference_id 83) via F08 -> F07 fallback verifier', async () => {

@@ -561,7 +561,7 @@ export function ClinicalHistoryScreen({
                   disabled={writeBlocked} onPress={() => void feature.saveAllergyContext(allergyForm)} />
               )}
 
-              {recordType === 'MAN' && (
+              {state.source === 'mock' && recordType === 'MAN' && (
                 <View style={styles.item}>
                   <Text style={styles.badge}>Thông tin bổ sung về đợt trước</Text>
                   <Text style={styles.itemTitle}>Bảng thuốc đã dùng trước khám</Text>

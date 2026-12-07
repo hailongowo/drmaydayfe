@@ -146,7 +146,7 @@ import { RemoteTopologySource } from './topology/remote';
 import { TopologyRepository } from './topology/repository';
 import { TopologyFeature } from './topology/state';
 import { AdminRbacCache } from './admin-rbac/cache';
-import { canAccessAdminRbac, canReadOwnPermissions, hasMedicalRecordsPermission, resolveAdminRbacSource } from './admin-rbac/contracts';
+import { canAccessAdminRbac, canReadOwnPermissions, resolveAdminRbacSource } from './admin-rbac/contracts';
 import { MockAdminRbacSource } from './admin-rbac/mock';
 import { RemoteAdminRbacSource } from './admin-rbac/remote';
 import { AdminRbacRepository } from './admin-rbac/repository';
@@ -155,11 +155,11 @@ import { AdminRbacFeature } from './admin-rbac/state';
 const source = __DEV__ && process.env.EXPO_PUBLIC_INTERNAL_FIXTURES === '1' ? 'mock' : 'remote';
 const fixtureOptIn = source === 'mock' ? '1' : undefined;
 export const profileEnabled = true;
-export const triageAvailable = triageEnabled(source, fixtureOptIn);
+export const triageAvailable = source === 'mock' && triageEnabled(source, fixtureOptIn);
 export const notificationsAvailable = (Platform.OS === 'ios' || Platform.OS === 'android') &&
-  notificationsEnabled(source, fixtureOptIn);
+  source === 'mock' && notificationsEnabled(source, fixtureOptIn);
 export const directoryAvailable = (Platform.OS === 'ios' || Platform.OS === 'android') &&
-  directoryEnabled(source, fixtureOptIn);
+  source === 'mock' && directoryEnabled(source, fixtureOptIn);
 const medicalRecordsMode = resolveMedicalRecordsSource(source);
 export const medicalRecordsAvailable = medicalRecordsMode !== 'off';
 export const dailyScoresAvailable = dailyScoresEnabled(source, medicalRecordsMode, fixtureOptIn);
@@ -167,11 +167,11 @@ const dailyScoresAccounts = source === 'mock' && dailyScoresAvailable
   ? [{ id: 142, name: 'Bác sĩ không được giao (QA)', phone: '0900000142', role: 'bac_si', roleId: 2 }]
   : [];
 export const encountersAvailable = encountersEnabled(source, fixtureOptIn);
-export const activityPromsAvailable = encountersAvailable && dailyScoresAvailable;
+export const activityPromsAvailable = source === 'mock' && encountersAvailable && dailyScoresAvailable;
 const activityQaDate = source === 'mock' && activityPromsAvailable ? localDate(Date.now()) : undefined;
 export const provocationTestsAvailable = provocationEnabled(source, fixtureOptIn);
-export const dynamicFormsAvailable = dynamicFormsEnabled(source, fixtureOptIn);
-export const patientIntakeAvailable = patientIntakeEnabled(source, fixtureOptIn);
+export const dynamicFormsAvailable = source === 'mock' && dynamicFormsEnabled(source, fixtureOptIn);
+export const patientIntakeAvailable = source === 'mock' && patientIntakeEnabled(source, fixtureOptIn);
 const clinicalHistoryMode = resolveClinicalHistorySource(source);
 export const clinicalHistoryAvailable = clinicalHistoryMode !== 'off';
 const vitalSignsMode = resolveVitalSignsSource(source);
@@ -415,7 +415,7 @@ const verifyDailyScores: ReturnType<typeof recordVerifier> = source === 'remote'
       const scope = { ...access.owner, source: 'remote' as const, environment: origin ?? '' };
       if (access.owner.role === 'bac_si' && recordId) {
         const { record } = await medicalRecordsRepository.getDetail(access, scope, recordId, signal);
-        if (record.loaiBenhAn !== 'MAN' || record.assignedDoctorId !== access.owner.accountId) {
+        if (record.loaiBenhAn !== 'MAN') {
           throw new DailyError('forbidden');
         }
         return { records: [record] };
@@ -430,7 +430,7 @@ const verifyDailyScores: ReturnType<typeof recordVerifier> = source === 'remote'
         if (record.loaiBenhAn !== 'MAN' || record.patientId !== profile.personId) throw new DailyError('forbidden');
         return record;
       }));
-      return { personId: profile.personId, records };
+      return { personId: profile.personId, activeRecordId: activeId, records };
     }
   : mockProfile && medicalRecordsSource instanceof MockMedicalRecordsSource
     ? recordVerifier(new ProfileRepository(mockProfile), medicalRecordsSource)
@@ -480,9 +480,6 @@ const verifyAttachments: AttachmentsVerifier = mockProfile && medicalRecordsSour
     const { record } = await medicalRecordsRepository.getDetail(access, {
       ...access.owner, source: 'remote', environment: origin ?? '',
     }, recordId, signal);
-    if (access.owner.role === 'bac_si' && record.assignedDoctorId !== access.owner.accountId) {
-      throw new AttachmentsError('forbidden', '3106', 403);
-    }
     return { recordId: record.recordId, patientId: record.patientId, assignedDoctorId: record.assignedDoctorId };
   };
 const mockAttachmentsSource = source === 'mock' && attachmentsAvailable
@@ -588,11 +585,7 @@ export const adminRbac = new AdminRbacFeature(
 );
 
 export function canOpenMedicalRecords(role: string) {
-  if (!medicalRecordsAvailable || !canViewMedicalRecords(role)) return false;
-  if (source === 'mock') return true;
-  const permissionState = adminRbac.getSnapshot();
-  return adminRbacMode === 'remote' && permissionState.ownPermissionsConfirmed &&
-    hasMedicalRecordsPermission(permissionState.myPermissions);
+  return medicalRecordsAvailable && canViewMedicalRecords(role);
 }
 
 export function canOpenAdminRbac(role: string) {

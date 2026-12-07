@@ -276,10 +276,19 @@ export class AuthSession {
     }
   }
 
+  get supportsUsername() {
+    return this.repository.supportsUsername;
+  }
+
+  validLoginIdentifier(input: string) {
+    const value = input.trim();
+    return this.supportsUsername ? value.length > 0 && value.length <= 100 : phonePattern.test(value);
+  }
+
   async login(input: Credentials) {
     if (this.state.phase !== 'public' || this.state.pending || this.state.cleanupFailed) return;
     const phone = input.phone.trim();
-    if (!phonePattern.test(phone) || !input.password.trim()) {
+    if (!this.validLoginIdentifier(phone) || !input.password.trim()) {
       this.update({ phase: 'public', pending: false, issue: 'validation' });
       return;
     }
@@ -294,7 +303,8 @@ export class AuthSession {
       const result = await this.repository.login({ phone, password: input.password }, new AbortController().signal);
       const now = this.clock.now();
       const claims = readClaims(result.token, now);
-      if (claims.subject !== String(result.user.accountId) || result.user.phone !== phone) {
+      if (claims.subject !== String(result.user.accountId) ||
+          (result.user.phone !== phone && result.user.username !== phone)) {
         throw new AuthError('data');
       }
       saving = true;

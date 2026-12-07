@@ -385,7 +385,7 @@ export class EncountersFeature {
 
   private async loadFollowUp(examId: string, force = false) {
     const active = this.active;
-    if (!active) return;
+    if (!active || active.scope.source !== 'mock') return;
     const now = this.now(active);
     if (now === undefined) return;
 

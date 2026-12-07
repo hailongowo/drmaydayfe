@@ -16,6 +16,7 @@ export type TypeWrite = { ten_nghiem_phap: string; phuong_phap_thuc_hien: string
 export type TypeDto = Omit<TypeWrite, 'thoi_gian_chuan'> & { ma_nghiem_phap: number; thoi_gian_chuan: number | null };
 export type Unit = 'diem' | 'phut' | 'degC' | 'kg' | 'nm';
 export type Result = {
+  resultId?: string;
   loai_nghiem_phap: number;
   ket_qua: 'Duong tinh' | 'Am tinh';
   diem_ngua_nrs: number;
@@ -43,7 +44,7 @@ export type Operation =
   | { kind: 'listSessions'; target: Target }
   | { kind: 'getSession' | 'deleteSession'; target: Target; id: string }
   | { kind: 'createSession'; target: Target; body: SessionWrite }
-  | { kind: 'updateSession'; target: Target; id: string; body: SessionWrite };
+  | { kind: 'updateSession'; target: Target; id: string; body: SessionWrite; previousResultIds?: string[] };
 export type Mutation = Extract<Operation, { body: unknown }> |
   { kind: 'deleteType'; id: string } | { kind: 'deleteSession'; target: Target; id: string };
 export interface DataSource { request(scope: Scope, op: Operation, signal: AbortSignal): Promise<Reply> }
@@ -128,6 +129,7 @@ function readResult(raw: unknown): Result {
     loai_nghiem_phap, ket_qua, diem_ngua_nrs: nrs(data.diem_ngua_nrs),
     diem_dau_nrs: nrs(data.diem_dau_nrs), diem_bong_rat_nrs: nrs(data.diem_bong_rat_nrs),
   };
+  if (validId(data.resultId)) output.resultId = data.resultId;
   const measure = measures[loai_nghiem_phap];
   if (nguong_gia_tri_so != null) {
     if (measure?.kind !== 'number' || don_vi_do !== measure.unit || nguong_gia_tri_chu != null) return invalid();
@@ -165,6 +167,7 @@ export function readSession(raw: unknown, examId: string): SessionDto {
 }
 
 export type RowInput = {
+  resultId?: string;
   type: number; result: string; measure: string; other: string; itch: string; pain: string; burning: string;
 };
 export type Form = {
@@ -174,7 +177,7 @@ export function newRow(type: number): RowInput {
   return { type, result: '', measure: '', other: '', itch: '', pain: '', burning: '' };
 }
 export function changeType(row: RowInput, type: number): RowInput {
-  return row.type === type ? row : newRow(type);
+  return row.type === type ? row : { ...newRow(type), ...(row.resultId ? { resultId: row.resultId } : {}) };
 }
 export function changeFlag(form: Form, field: 'histamine' | 'corticoid', flag: boolean): Form {
   return flag ? { ...form, [field]: true } : { ...form, [field]: false, [`${field}Days`]: '' };
@@ -186,6 +189,7 @@ export function formFrom(value?: SessionDto): Form {
     corticoid: value?.ngung_corticoid ?? false,
     corticoidDays: String(value?.thoi_gian_ngung_corticoid ?? ''),
     rows: value?.results.map((row) => ({
+      ...(row.resultId ? { resultId: row.resultId } : {}),
       type: row.loai_nghiem_phap, result: row.ket_qua,
       measure: String(row.nguong_gia_tri_so ?? row.nguong_gia_tri_chu ?? ''),
       other: row.can_nguyen_khac_ten ?? '',
@@ -210,6 +214,7 @@ export function sessionFromForm(form: Form, examId: string): SessionWrite {
       const measure = measures[row.type];
       const threshold = row.measure.trim();
       return {
+        resultId: row.resultId,
         loai_nghiem_phap: row.type, ket_qua: row.result,
         diem_ngua_nrs: numberField(row.itch), diem_dau_nrs: numberField(row.pain), diem_bong_rat_nrs: numberField(row.burning),
         ...(measure && threshold && {

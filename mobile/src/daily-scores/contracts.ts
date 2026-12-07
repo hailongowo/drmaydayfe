@@ -45,7 +45,7 @@ export interface DataSource {
   request(access: ProfileAccess, operation: Operation, signal: AbortSignal, recordId?: string): Promise<Reply>;
 }
 export type RecordProof = { recordId: string; patientId: string; trangThai: string };
-export type Grant = { personId?: string; records: RecordProof[] };
+export type Grant = { activeRecordId?: string | null; personId?: string; records: RecordProof[] };
 export type Verify = (access: ProfileAccess, signal: AbortSignal, recordId?: string) => Promise<Grant>;
 export type Issue = 'validation' | 'expired' | 'forbidden' | 'missing' | 'data' | 'offline' | 'server' | 'unsupported' | 'scope' | 'conflict';
 export class DailyError extends Error {

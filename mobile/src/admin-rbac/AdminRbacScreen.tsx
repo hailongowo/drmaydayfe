@@ -255,8 +255,11 @@ export function AdminRbacScreen({
                   <View style={styles.rowActions}>
                     <Action label="Chi tiết" secondary disabled={busy} onPress={() => void feature.inspectUser(user.userId)} />
                     <Action label="Sửa" secondary disabled={busy} onPress={() => startEditUser(user)} />
-                    {user.isActive && user.roleId !== roleChoices.find(({ roleName }) => roleName === 'benh_nhan')?.roleId && (
-                      <Action label="Điều chuyển" secondary disabled={busy || !state.online} onPress={() => {
+                    {user.isActive && (state.source === 'mock'
+                      ? user.roleId !== roleChoices.find(({ roleName }) => roleName === 'benh_nhan')?.roleId
+                      : user.personId && roleChoices.some(({ roleId, roleName }) =>
+                        roleId === user.roleId && (roleName === 'bac_si' || roleName === 'dieu_duong'))) && (
+                      <Action label={state.source === 'remote' ? 'Đổi chi nhánh' : 'Điều chuyển'} secondary disabled={busy || !state.online} onPress={() => {
                         setTransferUserId(user.userId);
                         setAssignSelection({});
                         setTab('wizard');
@@ -291,14 +294,14 @@ export function AdminRbacScreen({
           {editingUserId && (
             <View style={styles.form}>
               <Text style={styles.label}>{`Sửa tài khoản #${editingUserId}`}</Text>
-              <FocusedInput
+              {state.source === 'mock' && <FocusedInput
                 accessibilityLabel="Họ tên tài khoản"
                 placeholder="Họ tên"
                 editable={!busy}
                 value={editFullName}
                 onChangeText={setEditFullName}
                 style={[styles.input, state.fieldErrors.fullName && styles.invalid]}
-              />
+              /> }
               <FocusedInput
                 accessibilityLabel="Mã vai trò"
                 placeholder="Mã vai trò"
@@ -321,7 +324,7 @@ export function AdminRbacScreen({
                 disabled={busy || !state.online}
                 onPress={async () => {
                   const res = await feature.editUser(editingUserId, {
-                    fullName: editFullName,
+                    ...(state.source === 'mock' ? { fullName: editFullName } : {}),
                     roleId: editRoleId,
                     isActive: editIsActive,
                   });
@@ -524,8 +527,32 @@ export function AdminRbacScreen({
           </View>
           </>}
 
+          {state.source === 'remote' && transferUserId && (
+            <View style={styles.form}>
+              <Text style={styles.label}>Chi nhánh mới</Text>
+              <View style={styles.metaRow}>
+                {activeBranches.map(branch => (
+                  <Pressable key={branch.branchId}
+                    accessibilityRole="button"
+                    accessibilityState={{ selected: assignSelection.branchId === branch.branchId }}
+                    disabled={busy}
+                    onPress={() => setAssignSelection({ branchId: branch.branchId })}
+                    style={[styles.chip, assignSelection.branchId === branch.branchId && styles.chipSelected]}>
+                    <Text style={styles.chipText}>{branch.name}</Text>
+                  </Pressable>
+                ))}
+              </View>
+              <Action
+                label="Lưu chi nhánh"
+                pending={state.busyAction === 'update-staff-branch'}
+                disabled={busy || !state.online || !assignSelection.branchId}
+                onPress={() => void feature.updateStaffBranch(transferUserId, assignSelection.branchId ?? '')}
+              />
+            </View>
+          )}
+
           {/* Step 4: Assign */}
-          <View style={styles.form}>
+          {state.source === 'mock' && <View style={styles.form}>
             <Text style={styles.label}>{transferUserId ? 'Chọn nơi công tác mới' : 'Bước 4 · Phân công nơi công tác'}</Text>
             <Text style={styles.muted}>Chọn lần lượt chi nhánh, khoa và phòng khám.</Text>
             <Text style={styles.label}>Chi nhánh</Text>
@@ -596,7 +623,7 @@ export function AdminRbacScreen({
                 roomId: assignSelection.roomId ?? '',
               })}
             />
-          </View>
+          </View>}
 
           {transferUserId ? <Action label="Quay về danh sách tài khoản" secondary disabled={busy} onPress={closeTransfer} />
             : <Action label="Bắt đầu tạo người mới" secondary disabled={busy} onPress={() => {
@@ -714,7 +741,7 @@ export function AdminRbacScreen({
               onChangeText={setRoleDesc}
               style={styles.input}
             />
-            <FocusedInput
+            {state.source === 'mock' && <FocusedInput
               accessibilityLabel="Mã vai trò cha"
               placeholder="Mã vai trò cha (không bắt buộc)"
               keyboardType="number-pad"
@@ -722,7 +749,7 @@ export function AdminRbacScreen({
               value={parentRoleId}
               onChangeText={setParentRoleId}
               style={styles.input}
-            />
+            /> }
             <Action
               label="Tạo vai trò"
               pending={state.busyAction === 'create-role'}
@@ -744,13 +771,13 @@ export function AdminRbacScreen({
                 <Text style={styles.itemTitle}>{`${p.permissionName} (#${p.permissionId})`}</Text>
                 <View style={styles.rowActions}>
                   <Action label="Sửa" secondary disabled={busy} onPress={() => startEditPermission(p)} />
-                  <Action
+                  {state.source === 'mock' && <Action
                     label="Xóa"
                     secondary
                     disabled={busy || !state.online}
                     pending={state.busyAction === 'delete-permission'}
                     onPress={() => void feature.deletePermission(p.permissionId)}
-                  />
+                  /> }
                 </View>
               </View>
             ))}
@@ -795,7 +822,7 @@ export function AdminRbacScreen({
                 />
                 <Action label="Hủy sửa" secondary disabled={busy} onPress={() => setEditingPermId(undefined)} />
               </>
-            ) : (
+            ) : state.source === 'mock' && (
               <Action
                 label="Tạo quyền mới"
                 pending={state.busyAction === 'create-permission'}

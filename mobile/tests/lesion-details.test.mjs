@@ -454,14 +454,14 @@ test('F13 remote HTTP adapter sends exact contracts, never falls back to mock, a
         message: 'Access Denied',
       }), { status: 403, headers: { 'content-type': 'application/json' } });
     }
-    if (url.includes('/api/v1/lesion-details/1?loai_benh_an=CAP') && init.method === 'PUT') {
+    if (url.includes('/api/v1/lesion-details/CAP/1') && init.method === 'PUT') {
       return new Response(JSON.stringify({
         code: '1000',
         message: 'Thành công',
         data: { lesion_detail_id: '1', exam_id: '83', loai_benh_an: 'CAP', vi_tri_ton_thuong: 'Cang tay' },
       }), { status: 200, headers: { 'content-type': 'application/json' } });
     }
-    if (url.includes('/api/v1/lesion-details/1?loai_benh_an=CAP') && init.method === 'DELETE') {
+    if (url.includes('/api/v1/lesion-details/CAP/1') && init.method === 'DELETE') {
       return new Response(JSON.stringify({ code: '1000', message: 'Thành công' }), {
         status: 200, headers: { 'content-type': 'application/json' },
       });
@@ -483,14 +483,14 @@ test('F13 remote HTTP adapter sends exact contracts, never falls back to mock, a
   assert.equal(denied, undefined);
   assert.equal(h.snap().writeIssue, 'forbidden');
 
-  // PUT & DELETE send loai_benh_an query param
+  // PUT & DELETE include record_type in the path
   const updated = await h.feature.updateDetail('1', 'CAP', { viTriTonThuong: 'Cang tay' });
   assert.equal(updated?.viTriTonThuong, 'Cang tay');
   const removed = await h.feature.deleteDetail('1', 'CAP');
   assert.equal(removed, true);
 
-  assert.ok(requests.some((r) => r.method === 'PUT' && r.url.endsWith('/api/v1/lesion-details/1?loai_benh_an=CAP')));
-  assert.ok(requests.some((r) => r.method === 'DELETE' && r.url.endsWith('/api/v1/lesion-details/1?loai_benh_an=CAP')));
+  assert.ok(requests.some((r) => r.method === 'PUT' && r.url.endsWith('/api/v1/lesion-details/CAP/1')));
+  assert.ok(requests.some((r) => r.method === 'DELETE' && r.url.endsWith('/api/v1/lesion-details/CAP/1')));
 
   const scope = { accountId: '1', role: 'admin', environment: 'https://api.example.invalid', source: 'remote' };
   const signal = new AbortController().signal;
@@ -499,8 +499,8 @@ test('F13 remote HTTP adapter sends exact contracts, never falls back to mock, a
   await remote.updateWhealCharacteristic(h.access, scope, '1', body, signal);
   await remote.deleteWhealCharacteristic(h.access, scope, '1', signal);
   assert.deepEqual(requests.slice(-3).map(({ url, method, body }) => [new URL(url).pathname, method, body]), [
-    ['/api/v1/wheal-characteristics', 'POST', body],
-    ['/api/v1/wheal-characteristics/1', 'PUT', body],
+    ['/api/v1/wheal-characteristics', 'POST', { characteristic_name: 'X' }],
+    ['/api/v1/wheal-characteristics/1', 'PUT', { characteristic_name: 'X' }],
     ['/api/v1/wheal-characteristics/1', 'DELETE', undefined],
   ]);
 });

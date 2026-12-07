@@ -123,7 +123,7 @@ test('F20.1: availability requires matching sources and remote episode requests 
   });
   const access = { authorize: (send) => send('qa-token') };
   await remote.request(access, { kind: 'listEpisodes', hoSoManId: '63' }, new AbortController().signal);
-  assert.deepEqual(calls, [['https://qa.example.test/api/v1/lesion-episodes?ho_so_man_id=63', 'GET']]);
+  assert.deepEqual(calls, [['https://qa.example.test/api/v1/lesion-episodes?chronic_record_id=63', 'GET']]);
 });
 
 test('F20.2: Patient happy path (personId !== accountId): episode -> location -> start/peak/normal comparison & no patient_id on GET', async () => {

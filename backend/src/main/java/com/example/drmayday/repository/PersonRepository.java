@@ -16,9 +16,9 @@ public interface PersonRepository extends JpaRepository<Person, Long> {
 
     @Query("""
             SELECT p FROM Person p
-            WHERE (:keyword IS NULL
-                OR LOWER(p.fullName) LIKE LOWER(CONCAT('%', :keyword, '%'))
-                OR p.phoneNumber LIKE CONCAT('%', :keyword, '%'))
+            WHERE (cast(:keyword as String) IS NULL
+                OR LOWER(p.fullName) LIKE LOWER(CONCAT('%', cast(:keyword as String), '%'))
+                OR p.phoneNumber LIKE CONCAT('%', cast(:keyword as String), '%'))
             """)
     Page<Person> searchAdminPersons(@Param("keyword") String keyword, Pageable pageable);
 }

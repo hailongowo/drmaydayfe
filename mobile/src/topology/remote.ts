@@ -1,9 +1,10 @@
 import { AuthError } from '../auth/issues.ts';
 import { ProfileError } from '../profile/contracts.ts';
 import { apiOrigin, requestApi } from '../auth/remote.ts';
+import { collectApiPages } from '../auth/pagination.ts';
 import { TopologyError } from './contracts.ts';
 import type {
-  CreateBranchWireBody, CreateRoomWireBody, DepartmentWireBody, EditBranchWireBody,
+  CreateBranchWireBody, CreateRoomWireBody, EditBranchWireBody,
   EditRoomWireBody, TopologyAccess, TopologyScope, TopologySource,
 } from './contracts.ts';
 
@@ -22,11 +23,13 @@ export class RemoteTopologySource implements TopologySource {
 
   // 1–5: Real /api/v1/branches endpoints
   createBranch(access: TopologyAccess, _scope: TopologyScope, body: CreateBranchWireBody, signal: AbortSignal) {
-    return this.send(access, '/api/v1/branches', 'POST', signal, body);
+    return this.send(access, '/api/v1/branches', 'POST', signal, {
+      branch_name: body.name, address: body.address, phone_number: body.phone,
+    });
   }
 
   listBranches(access: TopologyAccess, _scope: TopologyScope, signal: AbortSignal) {
-    return this.send(access, '/api/v1/branches', 'GET', signal);
+    return collectApiPages(page => this.send(access, `/api/v1/branches?page=${page}`, 'GET', signal));
   }
 
   getBranchDetail(access: TopologyAccess, _scope: TopologyScope, id: string, signal: AbortSignal) {
@@ -34,7 +37,9 @@ export class RemoteTopologySource implements TopologySource {
   }
 
   editBranch(access: TopologyAccess, _scope: TopologyScope, id: string, body: EditBranchWireBody, signal: AbortSignal) {
-    return this.send(access, `/api/v1/branches/${encodeURIComponent(id)}`, 'PUT', signal, body);
+    return this.send(access, `/api/v1/branches/${encodeURIComponent(id)}`, 'PUT', signal, {
+      branch_name: body.name, address: body.address, phone_number: body.phone, is_active: body.status,
+    });
   }
 
   deleteBranch(access: TopologyAccess, _scope: TopologyScope, id: string, signal: AbortSignal) {
@@ -43,48 +48,46 @@ export class RemoteTopologySource implements TopologySource {
 
   // Rooms
   createRoom(access: TopologyAccess, _scope: TopologyScope, body: CreateRoomWireBody, signal: AbortSignal) {
-    return this.send(access, '/api/v1/rooms', 'POST', signal, body);
+    return this.send(access, `/api/v1/branches/${encodeURIComponent(body.branch_id)}/clinics`, 'POST', signal, {
+      clinic_name: body.name,
+    });
   }
 
   listRooms(access: TopologyAccess, _scope: TopologyScope, branchId: string | undefined, signal: AbortSignal) {
-    const suffix = branchId ? `?branch_id=${encodeURIComponent(branchId)}` : '';
-    return this.send(access, `/api/v1/rooms${suffix}`, 'GET', signal);
+    if (!branchId) throw new TopologyError('validation');
+    return this.send(access, `/api/v1/branches/${encodeURIComponent(branchId)}/clinics`, 'GET', signal);
   }
 
   getRoomDetail(access: TopologyAccess, _scope: TopologyScope, id: string, signal: AbortSignal) {
-    return this.send(access, `/api/v1/rooms/${encodeURIComponent(id)}`, 'GET', signal);
+    return this.send(access, `/api/v1/clinics/${encodeURIComponent(id)}`, 'GET', signal);
   }
 
   editRoom(access: TopologyAccess, _scope: TopologyScope, id: string, body: EditRoomWireBody, signal: AbortSignal) {
-    const wireBody = body.department_id === '' ? { ...body, department_id: null } : body;
-    return this.send(access, `/api/v1/rooms/${encodeURIComponent(id)}`, 'PUT', signal, wireBody);
+    return this.send(access, `/api/v1/clinics/${encodeURIComponent(id)}`, 'PUT', signal, { clinic_name: body.name });
   }
 
   deleteRoom(access: TopologyAccess, _scope: TopologyScope, id: string, signal: AbortSignal) {
-    return this.send(access, `/api/v1/rooms/${encodeURIComponent(id)}`, 'DELETE', signal);
+    return this.send(access, `/api/v1/clinics/${encodeURIComponent(id)}`, 'DELETE', signal);
   }
 
-  createDepartment(access: TopologyAccess, _scope: TopologyScope, body: DepartmentWireBody, signal: AbortSignal) {
-    return this.send(access, '/api/v1/departments', 'POST', signal, body);
+  async createDepartment(): Promise<never> {
+    throw new TopologyError('forbidden');
   }
 
-  listDepartments(access: TopologyAccess, _scope: TopologyScope, branchId: string | undefined, signal: AbortSignal) {
-    const suffix = branchId ? `?branch_id=${encodeURIComponent(branchId)}` : '';
-    return this.send(access, `/api/v1/departments${suffix}`, 'GET', signal);
+  async listDepartments(): Promise<never> {
+    throw new TopologyError('forbidden');
   }
 
-  getDepartmentDetail(access: TopologyAccess, _scope: TopologyScope, id: string, signal: AbortSignal) {
-    return this.send(access, `/api/v1/departments/${encodeURIComponent(id)}`, 'GET', signal);
+  async getDepartmentDetail(): Promise<never> {
+    throw new TopologyError('forbidden');
   }
 
-  editDepartment(
-    access: TopologyAccess, _scope: TopologyScope, id: string, body: DepartmentWireBody, signal: AbortSignal,
-  ) {
-    return this.send(access, `/api/v1/departments/${encodeURIComponent(id)}`, 'PUT', signal, body);
+  async editDepartment(): Promise<never> {
+    throw new TopologyError('forbidden');
   }
 
-  deleteDepartment(access: TopologyAccess, _scope: TopologyScope, id: string, signal: AbortSignal) {
-    return this.send(access, `/api/v1/departments/${encodeURIComponent(id)}`, 'DELETE', signal);
+  async deleteDepartment(): Promise<never> {
+    throw new TopologyError('forbidden');
   }
 
   private async send(

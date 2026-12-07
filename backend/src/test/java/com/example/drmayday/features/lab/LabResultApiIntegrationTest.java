@@ -152,7 +152,7 @@ class LabResultApiIntegrationTest {
 
             expect(result, 201, "1001");
             result.andExpect(jsonPath("$.data.loai").value("MAN"))
-                    .andExpect(jsonPath("$.data.test_huyet_thanh_tu_than").value("Chua lam"));
+                    .andExpect(jsonPath("$.data.autologous_serum_skin_test_result").value("Chua lam"));
             assertSubtypeConstraintsHold();
         }
 
@@ -218,7 +218,7 @@ class LabResultApiIntegrationTest {
             ResultActions result = send(put(BASE), doctorToken, "{\"record_id\": %d, \"crp\": 3}".formatted(record));
 
             expect(result, 400, "2001");
-            result.andExpect(jsonPath("$.message").value("Thiếu tham số bắt buộc: phien_kham_id"));
+            result.andExpect(jsonPath("$.message").value("Thiếu tham số bắt buộc: exam_id"));
         }
 
         @Test
@@ -255,7 +255,7 @@ class LabResultApiIntegrationTest {
                     {"record_id": %d, "phien_kham_id": %d, "crp": 3, "neu": 6, "lym": 3, "plt": 300}
                     """.formatted(record, visit));
 
-            ResultActions result = send(get(BASE).param("phien_kham_id", String.valueOf(visit)), doctorToken, null);
+            ResultActions result = send(get(BASE).param("exam_id", String.valueOf(visit)), doctorToken, null);
 
             expect(result, 200, "1000");
             result.andExpect(jsonPath("$.data.record_id").value(String.valueOf(record)))
@@ -273,11 +273,11 @@ class LabResultApiIntegrationTest {
                     {"record_id": %d, "phien_kham_id": %d, "ana_hep2": "Am tinh", "ft4": 14}
                     """.formatted(record, visit));
 
-            ResultActions result = send(get(BASE).param("phien_kham_id", String.valueOf(visit)), doctorToken, null);
+            ResultActions result = send(get(BASE).param("exam_id", String.valueOf(visit)), doctorToken, null);
 
             expect(result, 200, "1000");
             result.andExpect(jsonPath("$.data.loai").value("MAN"))
-                    .andExpect(jsonPath("$.data.ana_hep2").value("Am tinh"))
+                    .andExpect(jsonPath("$.data.ana_hep2_result").value("Am tinh"))
                     .andExpect(jsonPath("$.data.ft4").value(14.0));
         }
 
@@ -287,7 +287,7 @@ class LabResultApiIntegrationTest {
             long record = givenRecord("CAP");
             long visit = givenVisit(record, "CAP");
 
-            expect(send(get(BASE).param("phien_kham_id", String.valueOf(visit)), doctorToken, null), 404, "8104");
+            expect(send(get(BASE).param("exam_id", String.valueOf(visit)), doctorToken, null), 404, "8104");
         }
 
         @Test
@@ -303,7 +303,7 @@ class LabResultApiIntegrationTest {
             long visit = givenVisit(record, "CAP");
             send(put(BASE), doctorToken, "{\"record_id\": %d, \"phien_kham_id\": %d, \"crp\": 1}".formatted(record, visit));
 
-            expect(send(get(BASE).param("phien_kham_id", String.valueOf(visit)), otherPatientToken, null), 403, "3106");
+            expect(send(get(BASE).param("exam_id", String.valueOf(visit)), otherPatientToken, null), 403, "3106");
         }
     }
 }

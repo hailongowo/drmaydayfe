@@ -304,7 +304,7 @@ export function matchesPendingCreate(list: Prescription[], pending: PendingCreat
   return list.some((p) =>
     !existing.has(p.prescriptionId) &&
     p.recordId === String(pending.body.record_id) &&
-    p.phienKhamId === String(pending.body.phien_kham_id) &&
+    (!p.phienKhamId || p.phienKhamId === String(pending.body.phien_kham_id)) &&
     sameItems(p.items, pending.body.items));
 }
 

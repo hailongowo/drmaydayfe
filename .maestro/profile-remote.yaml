@@ -1,52 +1,12 @@
-# Requires a current remote APK and a controller-managed QA backend with F02/F03 migrations.
-# Supply an unused synthetic patient PHONE and a disposable PASSWORD via Maestro env.
+# Remote QA APK and a provisioned synthetic patient. Supply PHONE and PASSWORD.
+# Set the fixture birth year to 1989 and leave the insurance number empty.
 appId: com.drmayday.mobile
 name: "F03 · remote profile, BHYT and offline cache"
 ---
 - launchApp:
     clearState: true
-- scrollUntilVisible:
-    element:
-      text: "Đăng ký bệnh nhân"
-    direction: DOWN
-- tapOn: "Đăng ký bệnh nhân"
-- tapOn:
-    id: "signup-name"
-- inputText: "Synthetic F03"
-- tapOn:
-    id: "signup-phone"
-- inputText: "${PHONE}"
-- tapOn:
-    id: "signup-password"
-- inputText: "${PASSWORD}"
-- hideKeyboard
-- scrollUntilVisible:
-    element:
-      id: "signup-year"
-    direction: DOWN
-- tapOn:
-    id: "signup-year"
-- inputText: "1989"
-- assertVisible:
-    id: "signup-year"
-    text: "1989"
-- hideKeyboard
-- tapOn:
-    text: "(?iu)Tiếp tục chỉnh sửa"
-    optional: true
-- scrollUntilVisible:
-    element:
-      text: "Khác"
-    direction: DOWN
-- tapOn: "Khác"
-- scrollUntilVisible:
-    element:
-      text: "Tạo tài khoản"
-    direction: DOWN
-- tapOn: "Tạo tài khoản"
 - extendedWaitUntil:
-    visible:
-      text: "Đã tạo tài khoản bệnh nhân.*"
+    visible: "Quên mật khẩu"
     timeout: 15000
 - runFlow:
     file: flows/sign-in.yaml

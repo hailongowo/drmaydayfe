@@ -1,6 +1,5 @@
-# Requires the remote QA APK, the F24 migration, and a disposable admin and clinic.
-# Supply PHONE, PASSWORD, STAFF_PHONE, STAFF_NAME, STAFF_ROLE_ID, BRANCH_ID,
-# BRANCH_NAME, DEPARTMENT_NAME, ROOM_NAME and NEW_ROLE.
+# Remote QA APK. Supply an administrator PHONE/PASSWORD and disposable STAFF_PHONE,
+# STAFF_NAME, STAFF_ROLE_ID, BRANCH_ID, BRANCH_NAME and NEW_ROLE.
 appId: com.drmayday.mobile
 name: "F24 · Quản trị với backend QA"
 tags:
@@ -82,27 +81,7 @@ tags:
 - tapOn: "3\\. Tạo hồ sơ nhân viên"
 - scrollUntilVisible:
     element:
-      text: "${BRANCH_NAME}"
-    direction: DOWN
-- tapOn: "${BRANCH_NAME}"
-- scrollUntilVisible:
-    element:
-      text: "${DEPARTMENT_NAME}"
-    direction: DOWN
-- tapOn: "${DEPARTMENT_NAME}"
-- scrollUntilVisible:
-    element:
-      text: "${ROOM_NAME}"
-    direction: DOWN
-- tapOn: "${ROOM_NAME}"
-- scrollUntilVisible:
-    element:
-      text: "4\\. Phân công nhân sự"
-    direction: DOWN
-- tapOn: "4\\. Phân công nhân sự"
-- scrollUntilVisible:
-    element:
-      text: "Đã điều chuyển/phân công tài khoản .*"
+      text: "Đã tạo hồ sơ nhân viên .*"
     direction: UP
 - scrollUntilVisible:
     element:
