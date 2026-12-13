@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="44" height="44" viewBox="0 0 44 44">
+  <title>DrMayDay</title>
+  <rect width="44" height="44" rx="14" fill="#006e69" />
+  <path fill="#fff" d="M22 35C-8 15 15 3 22 15C29 3 52 15 22 35" />
+  <path d="M9 22h8l3-5 4 10 3-5h8" fill="none" stroke="#006e69" stroke-width="2.3" />
+</svg>

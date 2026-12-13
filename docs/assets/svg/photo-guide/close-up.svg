@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="200" height="150" viewBox="0 0 200 150">
+  <title>Cận cảnh</title>
+  <rect width="200" height="150" fill="#dff5f0" />
+  <g transform="translate(100 75) scale(4.2) rotate(-28)">
+    <path fill="#eca47e" d="M-122-32H52L77-42Q89-42 78-32L68-22H103Q117-22 108-12L117-9Q125-3 114 1Q123 10 108 12Q111 22 90 22L46 20L-122 38Z" />
+    <path d="M-100-35H-54V38H-100" fill="#168779" />
+    <g fill="#e17965" stroke="#b54c44" stroke-width=".7">
+      <ellipse rx="9" ry="6" />
+      <circle cx="-14" cy="10" r="5" />
+      <circle cx="16" cy="-9" r="4" />
+    </g>
+  </g>
+  <path stroke="white" fill="none" stroke-width="4" d="M20 44V20H44M156 20H180V44M180 106V130H156M44 130H20V106" />
+</svg>

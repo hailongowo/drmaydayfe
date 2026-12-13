@@ -1,0 +1,44 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="440" height="355" viewBox="0 0 440 355">
+  <title>Bác sĩ cầm bảng theo dõi</title>
+  <circle cx="239" cy="212" r="166" fill="#ade6d9" />
+  <circle cx="239" cy="212" r="147" fill="none" stroke="#e1faf1" stroke-width="2" />
+  <path fill="#60bba8" d="M93 355Q14 308 24 235Q80 240 96 320Q64 197 109 181Q151 235 105 355M354 350Q318 251 417 218Q427 288 354 350" />
+  <path fill="none" stroke="#187768" stroke-width="3" d="M99 355L42 260M101 355L110 214M357 351L401 247" />
+  <path fill="#173d44" d="M128 215C111 183 151 157 148 111C141 12 304 5 310 103C313 162 362 189 325 235L221 269Z" />
+  <path fill="white" d="M94 355Q100 255 133 233L197 204H265L325 230Q369 244 389 355" />
+  <path fill="#058982" d="M188 209L230 344L271 209Z" />
+  <path fill="#ffb68d" d="M202 163V211Q226 245 256 210V159" />
+  <path fill="#ec906f" d="M202 184Q232 220 256 193V164L202 167" />
+  <path fill="#ffc59d" d="M169 121C148 108 150 148 174 149C191 209 263 214 283 148C302 147 311 108 286 121L282 96Q229 114 201 73Q200 105 167 112" />
+  <g fill="none" stroke="#2a4043" stroke-width="3.6" stroke-linecap="round">
+    <path d="M187 116q8-5 17-1M245 115q9-4 17 2M211 159q14 13 29-1" />
+    <path d="M224 131l-4 12 6 1" stroke="#da8365" stroke-width="2.5" />
+  </g>
+  <g fill="#193937">
+    <ellipse cx="198" cy="130" rx="3.6" ry="5" />
+    <ellipse cx="253" cy="130" rx="3.6" ry="5" />
+  </g>
+  <path stroke="#f59a82" stroke-width="8" stroke-linecap="round" d="M185 144h10M256 144h10" />
+  <path fill="#d6eeed" d="M195 200L157 239L182 245L167 262L232 355ZM262 200L300 239L276 245L288 263L232 355Z" />
+  <g fill="none" stroke="#1f525b" stroke-width="5">
+    <path d="M190 199Q154 207 153 258M119 309Q118 233 161 259Q177 269 169 309M265 198Q306 209 308 279" />
+    <circle cx="308" cy="280" r="14" fill="#83cbc1" />
+  </g>
+  <circle cx="308" cy="280" r="6" fill="#193937" />
+  <g transform="rotate(-12 173 330)">
+    <rect x="103" y="282" width="133" height="130" rx="10" fill="#18555c" />
+    <rect x="139" y="274" width="60" height="18" rx="6" fill="#83cbc1" />
+    <path fill="#ffc59d" d="M205 367Q164 333 184 333L200 341Q163 306 196 319L217 332L207 314Q223 303 248 355Z" />
+  </g>
+  <g transform="translate(46 67) rotate(-12 38 38)">
+    <rect width="76" height="76" rx="24" fill="white" />
+    <path fill="#ff826c" d="M38 60C-13 26 25 6 38 27C52 6 88 26 38 60" />
+    <path stroke="white" stroke-width="3" fill="none" d="M13 39H29L34 32L41 46L46 39H64" />
+  </g>
+  <g transform="translate(337 134) rotate(10)">
+    <path fill="#057971" stroke="white" stroke-width="5" d="M0 8L33-2L66 8Q70 60 33 73Q-4 60 0 8Z" />
+    <path d="M18 33l11 11 20-22" stroke="white" fill="none" stroke-width="6" stroke-linecap="round" />
+  </g>
+  <path stroke="#fff" stroke-width="8" stroke-linecap="round" d="M349 52v26m-13-13h26M63 176v18m-9-9h18" />
+  <circle cx="130" cy="41" r="7" fill="#ffab79" />
+</svg>
