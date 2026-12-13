@@ -31,6 +31,8 @@ public interface UserAccountRepository extends JpaRepository<UserAccount, Long> 
 
     boolean existsByPerson_PersonId(Long personId);
 
+    boolean existsByPerson_PhoneNumber(String phoneNumber);
+
     @Override
     @EntityGraph(attributePaths = {"person", "role"})
     Optional<UserAccount> findById(Long accountId);
@@ -39,10 +41,10 @@ public interface UserAccountRepository extends JpaRepository<UserAccount, Long> 
             SELECT u FROM UserAccount u
             JOIN FETCH u.person p
             JOIN FETCH u.role r
-            WHERE (cast(:keyword as String) IS NULL
-                OR LOWER(u.username) LIKE LOWER(CONCAT('%', cast(:keyword as String), '%'))
-                OR LOWER(p.fullName) LIKE LOWER(CONCAT('%', cast(:keyword as String), '%'))
-                OR p.phoneNumber LIKE CONCAT('%', cast(:keyword as String), '%'))
+            WHERE (:keyword IS NULL
+                OR LOWER(u.username) LIKE LOWER(CONCAT('%', :keyword, '%'))
+                OR LOWER(p.fullName) LIKE LOWER(CONCAT('%', :keyword, '%'))
+                OR p.phoneNumber LIKE CONCAT('%', :keyword, '%'))
               AND (:roleId IS NULL OR r.roleId = :roleId)
               AND (:active IS NULL OR u.active = :active)
             """,
@@ -50,10 +52,10 @@ public interface UserAccountRepository extends JpaRepository<UserAccount, Long> 
             SELECT COUNT(u) FROM UserAccount u
             JOIN u.person p
             JOIN u.role r
-            WHERE (cast(:keyword as String) IS NULL
-                OR LOWER(u.username) LIKE LOWER(CONCAT('%', cast(:keyword as String), '%'))
-                OR LOWER(p.fullName) LIKE LOWER(CONCAT('%', cast(:keyword as String), '%'))
-                OR p.phoneNumber LIKE CONCAT('%', cast(:keyword as String), '%'))
+            WHERE (:keyword IS NULL
+                OR LOWER(u.username) LIKE LOWER(CONCAT('%', :keyword, '%'))
+                OR LOWER(p.fullName) LIKE LOWER(CONCAT('%', :keyword, '%'))
+                OR p.phoneNumber LIKE CONCAT('%', :keyword, '%'))
               AND (:roleId IS NULL OR r.roleId = :roleId)
               AND (:active IS NULL OR u.active = :active)
             """)

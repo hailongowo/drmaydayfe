@@ -3,7 +3,7 @@ import { formatVietnameseDateTime } from '../ui/vietnameseDate';
 import { knownRole, roles } from '../auth/contracts';
 import { colors } from '../ui/theme';
 import { useScreenPanel } from '../ui/screenNavigation';
-import { useState, useSyncExternalStore } from 'react';
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import type { ComponentType, ReactNode } from 'react';
 import { ActivityIndicator, Alert, Pressable, StyleSheet, Text, View } from 'react-native';
 import { selectBranchClean } from '../topology/contracts';
@@ -12,7 +12,7 @@ import { allowedOccupations, canAccessAdminRbac } from './contracts';
 import type { AdminUser, PermissionItem, RoleTreeNode } from './contracts';
 import type { AdminRbacFeature } from './state';
 
-type AdminTab = 'users' | 'wizard' | 'rbac';
+type AdminTab = 'catalog' | 'users' | 'wizard' | 'rbac';
 type SubProfileKind = 'patient' | 'staff';
 
 const fallbackRoles = [
@@ -75,6 +75,7 @@ export function AdminRbacScreen({
 
   // Edit user form
   const [editingUserId, setEditingUserId] = useState<string | undefined>();
+  const [editUsername, setEditUsername] = useState('');
   const [editFullName, setEditFullName] = useState('');
   const [editRoleId, setEditRoleId] = useState('4');
   const [editIsActive, setEditIsActive] = useState<'1' | '0'>('1');
@@ -146,6 +147,7 @@ export function AdminRbacScreen({
 
   function startEditUser(user: AdminUser) {
     setEditingUserId(user.userId);
+    setEditUsername(user.username ?? '');
     setEditFullName(user.fullName);
     setEditRoleId(user.roleId);
     setEditIsActive(user.isActive ? '1' : '0');
@@ -208,6 +210,10 @@ export function AdminRbacScreen({
           onPress={() => setTab('users')} style={[styles.chip, tab === 'users' && styles.chipSelected]}>
           <Text style={styles.chipText}>Người dùng</Text>
         </Pressable>
+        {state.source === 'remote' && <Pressable accessibilityRole="tab" accessibilityState={{ selected: tab === 'catalog' }}
+          onPress={() => setTab('catalog')} style={[styles.chip, tab === 'catalog' && styles.chipSelected]}>
+          <Text style={styles.chipText}>Tra cứu hồ sơ</Text>
+        </Pressable>}
         <Pressable accessibilityRole="tab" accessibilityState={{ selected: tab === 'wizard' }}
           onPress={() => setTab('wizard')} style={[styles.chip, tab === 'wizard' && styles.chipSelected]}>
           <Text style={styles.chipText}>Tạo tài khoản</Text>
@@ -217,6 +223,8 @@ export function AdminRbacScreen({
           <Text style={styles.chipText}>Vai trò & Quyền</Text>
         </Pressable>
       </View>}
+
+      {tab === 'catalog' && state.source === 'remote' && <CatalogPanel feature={feature} Action={Action} Feedback={Feedback} />}
 
       {/* TAB 1: USERS */}
       {tab === 'users' && (
@@ -294,6 +302,10 @@ export function AdminRbacScreen({
           {editingUserId && (
             <View style={styles.form}>
               <Text style={styles.label}>{`Sửa tài khoản #${editingUserId}`}</Text>
+              {state.source === 'remote' && <FocusedInput
+                accessibilityLabel="Tên đăng nhập" placeholder="Tên đăng nhập" autoCapitalize="none"
+                editable={!busy} value={editUsername} onChangeText={setEditUsername} maxLength={100}
+                style={[styles.input, state.fieldErrors.username && styles.invalid]} />}
               {state.source === 'mock' && <FocusedInput
                 accessibilityLabel="Họ tên tài khoản"
                 placeholder="Họ tên"
@@ -324,7 +336,7 @@ export function AdminRbacScreen({
                 disabled={busy || !state.online}
                 onPress={async () => {
                   const res = await feature.editUser(editingUserId, {
-                    ...(state.source === 'mock' ? { fullName: editFullName } : {}),
+                    ...(state.source === 'mock' ? { fullName: editFullName } : { username: editUsername }),
                     roleId: editRoleId,
                     isActive: editIsActive,
                   });
@@ -469,14 +481,14 @@ export function AdminRbacScreen({
             </View>
             {subKind === 'patient' ? (
               <>
-                <FocusedInput
+                {state.source === 'mock' && <FocusedInput
                   accessibilityLabel="Mã HIS"
                   placeholder="Mã HIS (tùy chọn)"
                   editable={!busy}
                   value={patientHisCode}
                   onChangeText={setPatientHisCode}
                   style={styles.input}
-                />
+                />}
                 <View style={styles.metaRow}>
                   {allowedOccupations.map((occ) => (
                     <Pressable
@@ -879,3 +891,134 @@ const styles = StyleSheet.create({
   },
   invalid: { borderColor: colors.error },
 });
+
+type Catalog = import('./contracts').Catalog;
+const catalogs: Record<Catalog, string> = {
+  persons: 'Cá nhân', patients: 'Bệnh nhân', staff: 'Nhân viên', roles: 'Vai trò', permissions: 'Quyền',
+};
+const editable: Record<Catalog, string[]> = {
+  persons: ['full_name', 'phone_number', 'date_of_birth', 'gender', 'province_city', 'ward_commune', 'street_address'],
+  patients: ['occupation', 'ethnicity', 'health_insurance_number', 'health_insurance_valid_until',
+    'emergency_contact_name_and_address', 'emergency_contact_phone_number'],
+  staff: ['branch_id'], roles: ['role_name', 'display_name', 'role_description'],
+  permissions: ['description', 'permission_group'],
+};
+const fieldLabels: Record<string, string> = {
+  full_name: 'Họ tên', phone_number: 'Số điện thoại', date_of_birth: 'Ngày sinh (YYYY-MM-DD)', gender: 'Giới tính (Nam/Nu)',
+  province_city: 'Tỉnh, thành phố', ward_commune: 'Phường, xã', street_address: 'Địa chỉ',
+  occupation: 'Nghề nghiệp', ethnicity: 'Dân tộc', health_insurance_number: 'Số thẻ BHYT',
+  health_insurance_valid_until: 'Hạn BHYT (YYYY-MM-DD)', emergency_contact_name_and_address: 'Người liên hệ và địa chỉ',
+  emergency_contact_phone_number: 'Điện thoại liên hệ', branch_id: 'Mã chi nhánh', role_name: 'Tên vai trò',
+  display_name: 'Tên hiển thị', role_description: 'Mô tả vai trò', description: 'Mô tả', permission_group: 'Nhóm quyền',
+};
+type RecordRow = Record<string, unknown>;
+const rowTitle = (row: RecordRow) => String(row.full_name ?? row.permission_name ?? row.display_name ?? row.role_name ?? '');
+const rowId = (row: RecordRow) => String(row.person_id ?? row.permission_id ?? row.role_id);
+
+function CatalogPanel({ feature, Action, Feedback }: Parameters<typeof AdminRbacScreen>[0]) {
+  const [kind, setKind] = useState<Catalog>('persons');
+  const [keyword, setKeyword] = useState('');
+  const [search, setSearch] = useState('');
+  const [page, setPage] = useState(1);
+  const [list, setList] = useState<{ items: RecordRow[]; pages: number }>();
+  const [detail, setDetail] = useState<RecordRow>();
+  const [changes, setChanges] = useState<Record<string, string>>({});
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState('');
+  const [revision, setRevision] = useState(0);
+  const sequence = useRef(0);
+  const dirty = Object.keys(changes).length > 0;
+  useEffect(() => {
+    const id = ++sequence.current;
+    setPending(true);
+    setList(undefined);
+    setError('');
+    feature.catalog({ kind, method: 'GET', page, keyword: search }).then(data => {
+      if (sequence.current === id) setList(data);
+    }).catch(() => {
+      if (sequence.current === id) setError('Không tải được danh sách. Hãy kiểm tra kết nối và thử lại.');
+    }).finally(() => { if (sequence.current === id) setPending(false); });
+    return () => { sequence.current++; };
+  }, [feature, kind, page, search, revision]);
+
+  async function run(request: import('./contracts').CatalogRequest) {
+    if (pending) return;
+    const id = ++sequence.current;
+    setPending(true);
+    setError('');
+    try {
+      const result = await feature.catalog(request);
+      if (id !== sequence.current) return;
+      if (request.method === 'GET') setDetail(result.items[0]);
+      else {
+        setDetail(undefined);
+        setChanges({});
+        if (request.method === 'DELETE') setPage(1);
+        setRevision(value => value + 1);
+      }
+    } catch {
+      if (id === sequence.current) setError(request.method === 'GET' ? 'Không tải được chi tiết.' :
+        'Chưa xác nhận được thay đổi. Kiểm tra dữ liệu và tải lại trước khi thử lại.');
+    } finally {
+      if (id === sequence.current) setPending(false);
+    }
+  }
+
+  function save() {
+    if (!detail) return;
+    const body: Record<string, string | number> = {};
+    for (const [key, input] of Object.entries(changes)) {
+      const value = input.trim();
+      if (!value || (key === 'branch_id' && (!/^[1-9]\d*$/.test(value) || !Number.isSafeInteger(Number(value))))) {
+        setError('Kiểm tra trường ' + fieldLabels[key] + '.');
+        return;
+      }
+      body[key] = key === 'branch_id' ? Number(value) : value;
+    }
+    void run({ method: 'PUT', kind, id: rowId(detail), body });
+  }
+
+  return <View style={styles.card}>
+    {detail ? <>
+      <Text style={styles.label}>{rowTitle(detail)} · #{rowId(detail)}</Text>
+      {detail.branch_name != null && <Text style={styles.value}>{String(detail.branch_name)}</Text>}
+      {editable[kind].map(key => <View key={key} style={styles.form}>
+        <Text style={styles.value}>{fieldLabels[key]}</Text>
+        <FocusedInput accessibilityLabel={fieldLabels[key]} style={styles.input} editable={!pending}
+          value={changes[key] ?? String(detail[key] ?? '')}
+          onChangeText={value => setChanges(current => ({ ...current, [key]: value }))} />
+      </View>)}
+      <Action label="Lưu thay đổi" disabled={!dirty || pending} onPress={save} />
+      <Action secondary label={dirty ? 'Hủy thay đổi' : 'Về danh sách'} disabled={pending}
+        onPress={() => { setDetail(undefined); setChanges({}); setError(''); }} />
+      {kind === 'roles' && <Action secondary label="Xóa vai trò" disabled={pending || dirty}
+        onPress={() => Alert.alert('Xóa vai trò ' + rowTitle(detail) + '?', 'Thao tác này không thể hoàn tác.', [
+          { text: 'Hủy', style: 'cancel' }, { text: 'Xóa', style: 'destructive',
+            onPress: () => void run({ kind: 'roles', method: 'DELETE', id: rowId(detail) }) },
+        ])} />}
+    </> : <>
+      <View style={styles.rowActions}>{(Object.keys(catalogs) as Catalog[]).map(key =>
+        <Pressable key={key} accessibilityRole="tab" accessibilityState={{ selected: kind === key }}
+          style={[styles.chip, kind === key && styles.chipSelected]}
+          onPress={() => { setKind(key); setPage(1); setSearch(''); setKeyword(''); }}>
+          <Text style={styles.chipText}>{catalogs[key]}</Text>
+        </Pressable>)}</View>
+      <FocusedInput accessibilityLabel="Từ khóa" placeholder="Nhập từ khóa" style={styles.input}
+        value={keyword} onChangeText={setKeyword} />
+      <Action label="Tìm kiếm" disabled={pending} onPress={() => {
+        setPage(1); setSearch(keyword.trim()); setRevision(value => value + 1);
+      }} />
+      {list && !list.items.length && <Feedback>Không có kết quả.</Feedback>}
+      {list?.items.map(row => <Action key={rowId(row)} secondary disabled={pending}
+        label={rowTitle(row) + ' · #' + rowId(row)}
+        onPress={() => void run({ method: 'GET', kind, id: rowId(row) })} />)}
+      {list && list.pages > 1 && <View style={styles.rowActions}>
+        <Action secondary label="Trước" disabled={pending || page === 1} onPress={() => setPage(page - 1)} />
+        <Text style={styles.value}>{page} / {list.pages}</Text>
+        <Action secondary label="Sau" disabled={pending || page >= list.pages} onPress={() => setPage(page + 1)} />
+      </View>}
+    </>}
+    {pending && <ActivityIndicator />}
+    {Boolean(error) && <Feedback error>{error}</Feedback>}
+  </View>;
+}

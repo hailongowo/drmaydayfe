@@ -40,7 +40,8 @@ public class MedicalRecordController {
             @RequestParam(defaultValue = "1") int page,
             @RequestParam(defaultValue = "20") int size) {
         Page<MedicalRecordResponse> result = service.listMedicalRecords(patientId, loaiBenhAn, trangThai, page, size);
-        return ResponseEntity.ok(BaseResponse.ok(MedicalRecordPageResponse.from(result)));
+        return ResponseEntity.ok(BaseResponse.paged(
+                MedicalRecordPageResponse.from(result), page, result.isEmpty()));
     }
 
     /**

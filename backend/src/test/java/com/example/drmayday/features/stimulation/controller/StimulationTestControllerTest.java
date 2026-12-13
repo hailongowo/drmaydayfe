@@ -109,7 +109,7 @@ class StimulationTestControllerTest {
                             .contentType(MediaType.APPLICATION_JSON)
                             .content("{}"))
                     .andExpect(status().isBadRequest())
-                    .andExpect(jsonPath("$.code").value("2001"));
+                    .andExpect(jsonPath("$.code").value("1001"));
         }
     }
 
@@ -150,7 +150,7 @@ class StimulationTestControllerTest {
             mockMvc.perform(get("/api/v1/medical-records/{record_id}/exams/{exam_id}/stimulation-test-session",
                             RECORD_ID, EXAM_ID))
                     .andExpect(status().isNotFound())
-                    .andExpect(jsonPath("$.code").value("4001"));
+                    .andExpect(jsonPath("$.code").value("1004"));
         }
     }
 
@@ -187,7 +187,7 @@ class StimulationTestControllerTest {
                                     }
                                     """))
                     .andExpect(status().isCreated())
-                    .andExpect(jsonPath("$.code").value("1001"))
+                    .andExpect(jsonPath("$.code").value("1000"))
                     .andExpect(jsonPath("$.data[0].stimulation_test_result_id").value(RESULT_ID))
                     .andExpect(jsonPath("$.data[0].numeric_threshold").value(2.5))
                     .andExpect(jsonPath("$.data[0].la_can_nguyen_khac").doesNotExist());
@@ -204,7 +204,7 @@ class StimulationTestControllerTest {
                             .contentType(MediaType.APPLICATION_JSON)
                             .content("{\"items\": []}"))
                     .andExpect(status().isBadRequest())
-                    .andExpect(jsonPath("$.code").value("2001"));
+                    .andExpect(jsonPath("$.code").value("1001"));
         }
     }
 
@@ -245,7 +245,7 @@ class StimulationTestControllerTest {
                             .contentType(MediaType.APPLICATION_JSON)
                             .content("{}"))
                     .andExpect(status().isBadRequest())
-                    .andExpect(jsonPath("$.code").value("2001"));
+                    .andExpect(jsonPath("$.code").value("1001"));
         }
     }
 
@@ -271,7 +271,7 @@ class StimulationTestControllerTest {
 
             mockMvc.perform(delete("/api/v1/stimulation-test-results/{stimulation_test_result_id}", RESULT_ID))
                     .andExpect(status().isNotFound())
-                    .andExpect(jsonPath("$.code").value("8304"));
+                    .andExpect(jsonPath("$.code").value("1004"));
         }
     }
 }

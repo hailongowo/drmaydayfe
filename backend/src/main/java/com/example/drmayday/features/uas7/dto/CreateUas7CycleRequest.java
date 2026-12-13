@@ -18,6 +18,6 @@ public class CreateUas7CycleRequest {
 
     @JsonProperty("start_date")
     @JsonAlias({"startDate", "ngay_bat_dau"})
-    @NotNull(message = "2001")
+    @NotNull(message = "MISSING_REQUIRED_PARAMETER")
     private LocalDate ngayBatDau;
 }

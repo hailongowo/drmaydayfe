@@ -439,7 +439,7 @@ test('F10 RemoteVitalSignsSource calls real endpoints and never falls back to mo
     }
     if (init?.method === 'POST' && url.endsWith('/api/v1/vital-signs')) {
       return new Response(JSON.stringify({
-        code: '1001',
+        code: '1000',
         message: 'Thêm dấu hiệu sinh tồn thành công',
         data: {
           vital_sign_id: '15',

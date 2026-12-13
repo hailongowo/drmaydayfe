@@ -49,7 +49,7 @@ function resultBody(row: Result) {
 }
 
 function successful(reply: Reply, status = 200) {
-  return reply.status === status && isObject(reply.body) && reply.body.code === (status === 201 ? '1001' : '1000');
+  return reply.status === status && isObject(reply.body) && reply.body.code === '1000';
 }
 
 function data(reply: Reply) {
@@ -58,7 +58,7 @@ function data(reply: Reply) {
 
 function mapped(reply: Reply, value: unknown, status = reply.status): Reply {
   if (!isObject(reply.body)) throw new ProvocationError('data');
-  return { status, body: { ...reply.body, code: status === 201 ? '1001' : '1000', data: value } };
+  return { status, body: { ...reply.body, code: '1000', data: value } };
 }
 
 export function remoteProvocation(

@@ -94,7 +94,7 @@ const faults: Record<string, readonly [number, string, string]> = {
 };
 
 const ok = (data: unknown): Reply => ({ status: 200, body: { code: '1000', message: 'Thành công', data } });
-const created = (data: unknown): Reply => ({ status: 201, body: { code: '1001', message: 'Tạo thành công', data } });
+const created = (data: unknown): Reply => ({ status: 201, body: { code: '1000', message: 'Tạo thành công', data } });
 const fail = (status: number, code: string, message: string): Reply => ({ status, body: { code, message } });
 
 function stripNulls<T extends Record<string, unknown>>(obj: T): Record<string, unknown> {

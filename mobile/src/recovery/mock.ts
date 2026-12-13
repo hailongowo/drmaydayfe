@@ -105,7 +105,7 @@ export class MockRecoverySource implements RecoverySource {
       return {
         status: 201,
         body: {
-          code: '1001', message: 'Thành công',
+          code: '1000', message: 'Thành công',
           data: {
             user_id: account.id, full_name: account.name, phone: account.phone, gender: input.gender ?? null,
             role_id: account.roleId, created_at: new Date(this.now()).toISOString(), is_active: 1,

@@ -113,7 +113,7 @@ export class TopologyRepository {
     signal: AbortSignal,
   ): Promise<Branch> {
     const reply = await this.source.createBranch(access, scope, body, signal);
-    return parseBranch(readEnvelope(access, reply, [201, 200], ['1001', '1000']));
+    return parseBranch(readEnvelope(access, reply, [201, 200], ['1000']));
   }
 
   async listBranches(access: TopologyAccess, scope: TopologyScope, signal: AbortSignal): Promise<Branch[]> {
@@ -160,7 +160,7 @@ export class TopologyRepository {
     signal: AbortSignal,
   ): Promise<Room> {
     const reply = await this.source.createRoom(access, scope, body, signal);
-    return parseRoom(readEnvelope(access, reply, [201, 200], ['1001', '1000']));
+    return parseRoom(readEnvelope(access, reply, [201, 200], ['1000']));
   }
 
   async listRooms(
@@ -217,7 +217,7 @@ export class TopologyRepository {
     signal: AbortSignal,
   ): Promise<Department> {
     const reply = await this.source.createDepartment(access, scope, body, signal);
-    return parseDepartment(readEnvelope(access, reply, [201, 200], ['1001', '1000']));
+    return parseDepartment(readEnvelope(access, reply, [201, 200], ['1000']));
   }
 
   async listDepartments(

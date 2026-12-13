@@ -1,7 +1,7 @@
 import { FocusedInput } from '../ui/FocusedInput';
 import { formatVietnameseDateTime } from '../ui/vietnameseDate';
 import { colors } from '../ui/theme';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { ComponentType, ReactNode } from 'react';
 import { ActivityIndicator, Alert, Linking, Pressable, StyleSheet, Text, View } from 'react-native';
 import type { TextInputProps } from 'react-native';
@@ -54,8 +54,8 @@ function Choices<T extends string>({ label, options, selected, onChange }: {
   );
 }
 
-function Warning({ mock, emergencyNumber, Action, Feedback }: {
-  mock: boolean; emergencyNumber?: string; Action: Action; Feedback: Feedback;
+function Warning({ flow, mock, emergencyNumber, Action, Feedback }: {
+  flow: TriageFlow; mock: boolean; emergencyNumber?: string; Action: Action; Feedback: Feedback;
 }) {
   const [simulated, setSimulated] = useState(false);
   const [dialFailed, setDialFailed] = useState(false);
@@ -63,6 +63,7 @@ function Warning({ mock, emergencyNumber, Action, Feedback }: {
     if (mock) {
       setSimulated(true);
     } else if (emergencyNumber) {
+      flow.noteCall(emergencyNumber);
       setDialFailed(false);
       void Linking.openURL(`tel:${emergencyNumber}`).catch(() => setDialFailed(true));
     }
@@ -95,6 +96,34 @@ const identityFields = [
   ['size', 'Chiều cao và cân nặng của bạn?', 'default'],
 ] as const;
 
+function ScreeningHistory({ flow, Action, Feedback }: { flow: TriageFlow; Action: Action; Feedback: Feedback }) {
+  const [rows, setRows] = useState<Awaited<ReturnType<TriageFlow['history']>>>();
+  const [pending, setPending] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const [request] = useState(() => new AbortController());
+  useEffect(() => () => request.abort(), [request]);
+  async function load() {
+    setPending(true);
+    setFailed(false);
+    try {
+      setRows(await flow.history(request.signal));
+    } catch {
+      setFailed(true);
+    } finally {
+      setPending(false);
+    }
+  }
+  return <>
+    <Action secondary label={rows ? 'Ẩn lịch sử' : 'Lịch sử sàng lọc của tôi'} pending={pending}
+      disabled={pending} onPress={() => rows ? setRows(undefined) : void load()} />
+    {failed && <Feedback error>Không tải được lịch sử sàng lọc.</Feedback>}
+    {rows?.length === 0 && <Feedback>Chưa có kết quả.</Feedback>}
+    {rows?.map(row => <Text key={row.id}>
+      {formatVietnameseDateTime(row.date)} · {row.flagged ? 'Có báo động đỏ' : 'Không ghi nhận báo động đỏ'}
+    </Text>)}
+  </>;
+}
+
 export function TriageScreen({ flow, state, profile, online, emergencyNumber, canOpenHis, openHis, retryProfile, continueIntake, Action, Feedback }: {
   flow: TriageFlow;
   state: ReturnType<TriageFlow['getSnapshot']>;
@@ -109,6 +138,15 @@ export function TriageScreen({ flow, state, profile, online, emergencyNumber, ca
   Feedback: Feedback;
 }) {
   const mock = flow.mode === 'mock';
+  const [phone, setPhone] = useState<string>();
+  useEffect(() => {
+    if (mock || !online || emergencyNumber) return;
+    const request = new AbortController();
+    flow.emergencyPhone(request.signal)?.then(value => {
+      if (!request.signal.aborted) setPhone(value);
+    }).catch(() => undefined);
+    return () => request.abort();
+  }, [flow, mock, online, emergencyNumber]);
   let content: ReactNode;
   switch (state.step) {
     case 'flags':
@@ -117,15 +155,16 @@ export function TriageScreen({ flow, state, profile, online, emergencyNumber, ca
       const { receipt } = state;
       content = (
         <>
-          {state.step === 'warning' ? <Warning mock={mock} emergencyNumber={emergencyNumber} Action={Action} Feedback={Feedback} /> : (
+          {state.step === 'warning' ? <Warning flow={flow} mock={mock} emergencyNumber={emergencyNumber ?? phone} Action={Action} Feedback={Feedback} /> : (
             <>
-              <Text style={styles.heading}>Bước 0 · Dấu hiệu báo động đỏ</Text>
+              <Text style={styles.heading}>Dấu hiệu báo động đỏ</Text>
               {redFlags.map(([key, label]) => <Choice key={key} label={label} checked={state.flags[key] === true}
                 multi onPress={() => flow.selectFlag(key)} />)}
               <Choice label="Xác nhận không có dấu hiệu" checked={checkedNone} multi onPress={() => flow.confirmNone()} />
               {state.error && <Feedback error>{state.error}</Feedback>}
               <Action label="Tiếp tục" pending={!mock && receipt === 'pending'}
                 disabled={!mock && receipt === 'pending'} onPress={() => flow.continueScreening()} />
+              {online && flow.canReadHistory && <ScreeningHistory flow={flow} Action={Action} Feedback={Feedback} />}
             </>
           )}
           {mock && <Action label="Chạy fixture POST mô phỏng" secondary pending={receipt === 'pending'}
@@ -227,6 +266,15 @@ export function TriageScreen({ flow, state, profile, online, emergencyNumber, ca
           )}
         </>
       );
+      break;
+    case 'result':
+      content = <>
+        <Feedback>{state.linked ? 'Đã liên kết kết quả với hồ sơ của bạn.' :
+          state.saved ? 'Đã lưu sàng lọc ẩn danh.' : 'Chưa lưu kết quả. Hãy sàng lọc lại khi có mạng.'}</Feedback>
+        {state.failed && <Feedback error>Chưa thể liên kết kết quả. Hãy thử lại.</Feedback>}
+        {state.saved && !state.linked && <Action label="Liên kết với hồ sơ của tôi"
+          disabled={!online || state.linking} onPress={() => void flow.attach()} />}
+      </>;
       break;
     case 'denied':
       content = <Feedback error>Bạn không có quyền truy cập phần này.</Feedback>;

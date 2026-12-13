@@ -219,16 +219,20 @@ export class DailyScoresFeature {
     route.selectedDraft = draftKey(draft);
     this.show(route, this.view.confirmed, this.view.cached);
   }
-  async beginToday() {
+  async beginToday(edit = false) {
     const { confirmed, today } = this.view;
     const ready = confirmed?.eligibility;
-    if (!ready?.eligible || ready.scored || !ready.cycleId || !ready.recordId || !today || !this.route ||
+    if (!ready?.eligible || ready.scored !== edit || !ready.cycleId || !ready.recordId || !today || !this.route ||
         this.view.writing || this.view.uncertain) return;
     const cycle = confirmed?.cycles.find((item) => item.id === ready.cycleId);
     if (!cycle || today < cycle.start || today > cycle.end || cycle.status !== 'DANG_THEO_DOI') return;
-    const draft = { recordId: ready.recordId, cycleId: ready.cycleId, date: today };
+    const row = confirmed?.history.find(item => item.id === ready.scoreId && item.cycleId === ready.cycleId &&
+      item.recordId === ready.recordId && item.date === today);
+    if (edit && !row) return;
+    const draft: Draft = { recordId: ready.recordId, cycleId: ready.cycleId, date: today,
+      ...(edit && row ? { scoreId: row.id, hss: row.hss, iss: row.iss } : {}) };
     const previous = this.journal.drafts[draftKey(draft)];
-    await this.writeDraft(previous ?? draft);
+    await this.writeDraft(previous && previous.scoreId === draft.scoreId ? previous : draft);
   }
   async answer(field: 'hss' | 'iss', value: number) {
     if (this.view.draft && !this.view.uncertain) await this.writeDraft({ ...this.view.draft, [field]: value });
@@ -261,7 +265,7 @@ export class DailyScoresFeature {
     const summary = confirmed.cycles.find((cycle) => cycle.id === draft.cycleId);
     const detail = summary && { ...summary, logs: [] };
     if (draftIssue(draft, confirmed.eligibility, detail, today) ||
-        confirmed.history.some((log) => log.cycleId === draft.cycleId && log.date === draft.date)) {
+        confirmed.history.find((log) => log.cycleId === draft.cycleId && log.date === draft.date)?.id !== draft.scoreId) {
       this.update({ issue: 'validation', message: validationMessage });
       return;
     }
@@ -298,6 +302,8 @@ export class DailyScoresFeature {
         const checkedAt = access.now();
         if (checkedAt === undefined) return;
         const today = this.date(checkedAt);
+        if (mutation.draft.scoreId && (mutation.draft.date !== today || mutation.draft.scoreId !== eligible.scoreId))
+          throw new DailyError('validation');
         if (draftIssue(mutation.draft, eligible, detail, today) || eligible.cycleId !== detail.id || today > detail.end)
           throw new DailyError('validation');
       }
@@ -312,7 +318,7 @@ export class DailyScoresFeature {
       if (!this.view.online) throw new DailyError('offline', 'before');
       if (mutation.kind === 'score') {
         const { date, hss, iss, recordId, cycleId } = mutation.draft;
-        const result = await this.repo.score(access, { date, hss: hss!, iss: iss!, recordId }, cycleId, signal);
+        const result = await this.repo.score(access, { date, hss: hss!, iss: iss!, recordId, scoreId: mutation.draft.scoreId }, cycleId, signal);
         const cycle = confirmed.cycles.find((row) => row.id === cycleId);
         if (!cycle || dayNumber(result.date, cycle.start) !== result.day) throw new DailyError('data');
       } else if (mutation.kind === 'start') {
@@ -363,7 +369,7 @@ export class DailyScoresFeature {
         { cycle_id: draft.cycleId, from_date: draft.date, to_date: draft.date }, signal);
       const row = rows.find((entry) => entry.cycleId === draft.cycleId && entry.date === draft.date);
       found = Boolean(row);
-      matches = row?.recordId === draft.recordId && row.cycleId === draft.cycleId &&
+      matches = (!draft.scoreId || row?.id === draft.scoreId) && row?.recordId === draft.recordId && row.cycleId === draft.cycleId &&
         row.hss === draft.hss && row.iss === draft.iss;
       if (found && work.current()) delete this.journal.drafts[draftKey(draft)];
     } else if (mutation.kind === 'start') {

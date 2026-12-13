@@ -2,6 +2,7 @@ package com.example.drmayday.features.security.impl;
 
 import com.example.drmayday.common.exception.AppException;
 import com.example.drmayday.common.exception.ErrorCode;
+import com.example.drmayday.features.security.JwtProperties;
 import com.example.drmayday.features.security.JwtTokenProvider;
 
 import io.jsonwebtoken.Claims;
@@ -12,8 +13,6 @@ import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.security.Keys;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Value;
-import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Component;
 
@@ -26,7 +25,6 @@ import java.util.Objects;
 import java.util.UUID;
 
 @Component
-@ConfigurationProperties(prefix = "jwt")
 public class JwtTokenProviderImpl implements JwtTokenProvider {
     private static final Logger log = LoggerFactory.getLogger(JwtTokenProviderImpl.class);
 
@@ -38,10 +36,8 @@ public class JwtTokenProviderImpl implements JwtTokenProvider {
     private final long accessTokenExpirationMs;
     private final StringRedisTemplate redisTemplate;
 
-    public JwtTokenProviderImpl(
-            @Value("${jwt.secret:default-secret-key-that-is-at-least-256-bits-long-for-hmac-sha-algorithm-safety}") String secret,
-            @Value("${jwt.access-token-expiration-ms:3600000}") long accessTokenExpirationMs,
-            StringRedisTemplate redisTemplate) {
+    public JwtTokenProviderImpl(JwtProperties jwtProperties, StringRedisTemplate redisTemplate) {
+        String secret = jwtProperties.secret();
         byte[] keyBytes = secret.getBytes(StandardCharsets.UTF_8);
         if (keyBytes.length < 32) {
             byte[] padded = new byte[32];
@@ -50,7 +46,7 @@ public class JwtTokenProviderImpl implements JwtTokenProvider {
         } else {
             this.key = Keys.hmacShaKeyFor(keyBytes);
         }
-        this.accessTokenExpirationMs = accessTokenExpirationMs;
+        this.accessTokenExpirationMs = jwtProperties.accessTokenExpirationMs();
         this.redisTemplate = redisTemplate;
     }
 
@@ -109,6 +105,11 @@ public class JwtTokenProviderImpl implements JwtTokenProvider {
             log.error("Unable to update the token version in Redis for userId={}", userId, ex);
             throw new AppException(ErrorCode.INTERNAL_SERVER_ERROR);
         }
+    }
+
+    @Override
+    public long getCurrentTokenVersion(Long userId) {
+        return getTokenVersion(userId);
     }
 
     @Override

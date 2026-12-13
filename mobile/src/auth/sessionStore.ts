@@ -3,6 +3,7 @@ import { AuthError } from './issues.ts';
 
 export type StoredSession = {
   token: string;
+  refreshToken?: string;
   checkedAt: number;
   roleId?: number;
   profileKey?: string;
@@ -71,6 +72,7 @@ export class SecureSessionStore implements SessionStore {
       throw new AuthError('data');
     }
     if (!isObject(stored) || stored.scope !== this.scope ||
+        (stored.refreshToken !== undefined && typeof stored.refreshToken !== 'string') ||
         typeof stored.token !== 'string' || typeof stored.checkedAt !== 'number' ||
         !Number.isSafeInteger(stored.checkedAt) || stored.checkedAt <= 0 ||
         !validKey(stored.profileKey) || !validKey(stored.notificationsKey) || !validKey(stored.directoryKey) ||
@@ -89,7 +91,7 @@ export class SecureSessionStore implements SessionStore {
       lesionDetailsKey, provocationTestsKey, dailyScoresKey, activityPromsKey, labsKey, prescriptionsKey,
       attachmentsKey, lesionTrackingKey, topologyKey, adminRbacKey,
     } = stored;
-    return { token, checkedAt, ...(roleId ? { roleId } : {}), ...(profileKey ? { profileKey } : {}),
+    return { token, checkedAt, ...(stored.refreshToken ? { refreshToken: stored.refreshToken } : {}), ...(roleId ? { roleId } : {}), ...(profileKey ? { profileKey } : {}),
       ...(notificationsKey ? { notificationsKey } : {}), ...(directoryKey ? { directoryKey } : {}),
       ...(medicalRecordsKey ? { medicalRecordsKey } : {}), ...(encountersKey ? { encountersKey } : {}),
       ...(dynamicFormsKey ? { dynamicFormsKey } : {}), ...(patientIntakeKey ? { patientIntakeKey } : {}),

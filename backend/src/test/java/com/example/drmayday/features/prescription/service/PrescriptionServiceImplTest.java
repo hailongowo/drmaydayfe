@@ -52,6 +52,7 @@ import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.ArgumentMatchers.anyIterable;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -115,7 +116,7 @@ class PrescriptionServiceImplTest {
     private void givenCatalog(String... medicationIds) {
         List<Medication> found = new ArrayList<>();
         for (String id : medicationIds) {
-            found.add(Medication.builder().medicationId(id).medicationName(id).build());
+            found.add(Medication.builder().medicationId(id).medicationName("Tên " + id).build());
         }
         when(medicationRepository.findAllById(anyIterable())).thenReturn(found);
     }
@@ -182,7 +183,9 @@ class PrescriptionServiceImplTest {
             assertFalse(res.getNgungThuocLanSau());
             assertEquals(2, res.getItems().size());
             assertEquals("T01", res.getItems().get(0).getMaThuoc());
+            assertEquals("Tên T01", res.getItems().get(0).getTenThuoc());
             assertEquals("Thuốc nam", res.getItems().get(1).getTenThuocBoSung());
+            assertNull(res.getItems().get(1).getTenThuoc());
             assertEquals("1000", res.getItems().get(0).getChiTietId());
         }
 
@@ -366,12 +369,18 @@ class PrescriptionServiceImplTest {
                     .thenReturn(List.of(
                             PrescriptionItem.builder().prescriptionItemId(1L).prescriptionId(PRESCRIPTION_ID).medicationId("T01").build(),
                             PrescriptionItem.builder().prescriptionItemId(2L).prescriptionId(PRESCRIPTION_ID).additionalMedicationName("B").build()));
+            when(medicationRepository.findAllById(anyIterable())).thenReturn(List.of(
+                    Medication.builder().medicationId("T01").medicationName("Paracetamol").build()));
 
             List<PrescriptionResponse> res = service.getPrescriptions(
                     RECORD_ID, "DANG_DIEU_TRI", null, null, 2, 10);
 
             assertEquals(2, res.size());
             assertEquals(2, res.get(0).getItems().size());
+            assertEquals("Paracetamol", res.get(0).getItems().get(0).getTenThuoc());
+            assertNull(res.get(0).getItems().get(1).getTenThuoc());
+            // Medicine names for every prescription on the page come from a single catalog query.
+            verify(medicationRepository, times(1)).findAllById(anyIterable());
             assertTrue(res.get(1).getItems().isEmpty());
             ArgumentCaptor<Pageable> pageable = ArgumentCaptor.forClass(Pageable.class);
             verify(prescriptionRepository).findFiltered(any(), any(), any(), any(), any(), pageable.capture());
@@ -464,6 +473,7 @@ class PrescriptionServiceImplTest {
             when(prescriptionRepository.save(any(Prescription.class))).thenAnswer(inv -> inv.getArgument(0));
             when(prescriptionItemRepository.findByPrescriptionIdOrderByPrescriptionItemIdAsc(PRESCRIPTION_ID))
                     .thenReturn(List.of(PrescriptionItem.builder().prescriptionItemId(1L).prescriptionId(PRESCRIPTION_ID).medicationId("T01").build()));
+            givenCatalog("T01");
 
             PrescriptionResponse res = service.updatePrescription(PRESCRIPTION_ID,
                     UpdatePrescriptionRequest.builder().trangThaiDon("HOAN_THANH").build());
@@ -471,6 +481,7 @@ class PrescriptionServiceImplTest {
             assertEquals("HOAN_THANH", res.getTrangThaiDon());
             assertEquals("Ghi chú cũ", res.getGhiChuDieuTri());
             assertEquals(1, res.getItems().size());
+            assertEquals("Tên T01", res.getItems().get(0).getTenThuoc());
             verify(prescriptionItemRepository, never()).deleteByPrescriptionId(any());
         }
 

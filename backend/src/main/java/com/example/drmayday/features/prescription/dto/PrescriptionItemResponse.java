@@ -19,6 +19,9 @@ public class PrescriptionItemResponse {
     @JsonProperty("medicine_id")
     private String maThuoc;
 
+    @JsonProperty("medicine_name")
+    private String tenThuoc;
+
     @JsonProperty("custom_medicine_name")
     private String tenThuocBoSung;
 
@@ -32,9 +35,15 @@ public class PrescriptionItemResponse {
     private String maKeHoachDieuTri;
 
     public static PrescriptionItemResponse from(PrescriptionItem item) {
+        return from(item, null);
+    }
+
+    /** Builds an item response with the catalog medicine name already resolved by the caller. */
+    public static PrescriptionItemResponse from(PrescriptionItem item, String medicineName) {
         return PrescriptionItemResponse.builder()
                 .chiTietId(item.getPrescriptionItemId() == null ? null : String.valueOf(item.getPrescriptionItemId()))
                 .maThuoc(item.getMedicationId())
+                .tenThuoc(medicineName)
                 .tenThuocBoSung(item.getAdditionalMedicationName())
                 .lieuDung(item.getDosage())
                 .thoiGianDung(item.getUsageDuration())

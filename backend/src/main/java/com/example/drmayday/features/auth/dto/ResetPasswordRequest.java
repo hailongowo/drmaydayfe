@@ -5,20 +5,20 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Pattern;
 
 public record ResetPasswordRequest(
-        @NotBlank(message = "2001")
-        @Pattern(regexp = "^0[0-9]{9}$", message = "2004")
+        @NotBlank(message = "MISSING_REQUIRED_PARAMETER")
+        @Pattern(regexp = "^0[0-9]{9}$", message = "INVALID_PHONE_NUMBER_FORMAT")
         @JsonProperty("phone_number")
         String phoneNumber,
 
-        @NotBlank(message = "2001")
+        @NotBlank(message = "MISSING_REQUIRED_PARAMETER")
         @JsonProperty("reset_token")
         String resetToken,
 
-        @NotBlank(message = "2001")
+        @NotBlank(message = "MISSING_REQUIRED_PARAMETER")
         @JsonProperty("new_password")
         String newPassword,
 
-        @NotBlank(message = "2001")
+        @NotBlank(message = "MISSING_REQUIRED_PARAMETER")
         @JsonProperty("confirm_password")
         String confirmPassword
 ) {

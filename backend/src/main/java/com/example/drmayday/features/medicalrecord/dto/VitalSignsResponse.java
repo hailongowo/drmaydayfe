@@ -26,6 +26,9 @@ public class VitalSignsResponse {
     @JsonProperty("doctor_id")
     private Long doctorId;
 
+    @JsonProperty("doctor")
+    private ExamDoctorResponse doctor;
+
     @JsonProperty("consciousness_level")
     private String consciousnessLevel;
 

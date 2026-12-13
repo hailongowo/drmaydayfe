@@ -46,7 +46,8 @@ public class RoleController {
             @RequestParam(required = false) String keyword,
             @RequestParam(defaultValue = "1") int page,
             @RequestParam(name = "page_size", defaultValue = "20") int pageSize) {
-        return ResponseEntity.ok(BaseResponse.ok(roleService.listRoles(keyword, page, pageSize)));
+        RbacPageResponse<RoleResponse> data = roleService.listRoles(keyword, page, pageSize);
+        return ResponseEntity.ok(BaseResponse.paged(data, page, data.items() == null || data.items().isEmpty()));
     }
 
     /** RBAC_GET_ROLE_DETAIL - Returns a role and its assigned permissions. */

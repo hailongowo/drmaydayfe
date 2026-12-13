@@ -3,7 +3,6 @@ package com.example.drmayday.features.admin.dto;
 import com.example.drmayday.entity.UserAccount;
 import com.fasterxml.jackson.annotation.JsonProperty;
 
-import java.time.LocalDate;
 import java.time.OffsetDateTime;
 
 public record AdminUserDetailsResponse(
@@ -11,7 +10,7 @@ public record AdminUserDetailsResponse(
         @JsonProperty("person_id") Long personId,
         @JsonProperty("username") String username,
         @JsonProperty("full_name") String fullName,
-        @JsonProperty("date_of_birth") LocalDate dateOfBirth,
+        @JsonProperty("date_of_birth") Integer dateOfBirth, // birth year only; day and month are hidden
         @JsonProperty("gender") String gender,
         @JsonProperty("phone_number") String phoneNumber,
         @JsonProperty("role_id") Long roleId,
@@ -24,7 +23,7 @@ public record AdminUserDetailsResponse(
         var person = account.getPerson();
         var role = account.getRole();
         return new AdminUserDetailsResponse(account.getAccountId(), person.getPersonId(), account.getUsername(),
-                person.getFullName(), person.getBirthDate(), person.getGender(), person.getPhoneNumber(),
+                person.getFullName(), person.getBirthDate() == null ? null : person.getBirthDate().getYear(), person.getGender(), person.getPhoneNumber(),
                 role.getRoleId(), role.getName(), account.getActive(), account.getCreatedAt(),
                 account.getUpdatedAt());
     }

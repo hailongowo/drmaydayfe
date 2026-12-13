@@ -12,7 +12,7 @@ public class CreateMedicalRecordRequest {
     @JsonProperty("patient_id")
     private Long patientId;
 
-    @NotBlank(message = "2001")
+    @NotBlank(message = "MISSING_REQUIRED_PARAMETER")
     @JsonProperty("loai_benh_an")
     @JsonAlias("record_type")
     private String loaiBenhAn;

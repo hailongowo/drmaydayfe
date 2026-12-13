@@ -248,6 +248,7 @@ function useSession() {
     // Recheck wall-clock changes as well as expiry while the app is active.
     const timer = setInterval(() => {
       if (auth.check()) {
+        void auth.renewIfNeeded();
         profile.tick();
         notifications.tick();
         if (directoryAvailable) directory.tick();

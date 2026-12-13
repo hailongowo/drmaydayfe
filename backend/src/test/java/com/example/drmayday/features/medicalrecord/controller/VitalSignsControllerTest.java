@@ -81,7 +81,7 @@ class VitalSignsControllerTest {
                             .contentType(MediaType.APPLICATION_JSON)
                             .content(objectMapper.writeValueAsString(req)))
                     .andExpect(status().isCreated())
-                    .andExpect(jsonPath("$.code").value("1001"))
+                    .andExpect(jsonPath("$.code").value("1000"))
                     .andExpect(jsonPath("$.data.vital_sign_id").value(10))
                     .andExpect(jsonPath("$.data.heart_rate").value(80));
         }
@@ -118,7 +118,7 @@ class VitalSignsControllerTest {
 
             mockMvc.perform(get("/api/v1/vital-signs"))
                     .andExpect(status().isBadRequest())
-                    .andExpect(jsonPath("$.code").value("2001"));
+                    .andExpect(jsonPath("$.code").value("1001"));
         }
     }
 }

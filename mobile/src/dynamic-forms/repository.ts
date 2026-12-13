@@ -240,7 +240,7 @@ export class DynamicFormsRepository {
   }
 
   async createTemplate(scope: DynamicFormsScope, body: TemplateWireBody, signal: AbortSignal): Promise<TemplateSummary> {
-    const data = readEnvelope(await this.source.createTemplate(scope, body, signal), ['1001', '1000']);
+    const data = readEnvelope(await this.source.createTemplate(scope, body, signal), ['1000']);
     return readTemplateSummary(data);
   }
 
@@ -264,7 +264,7 @@ export class DynamicFormsRepository {
     body: SectionWireBody,
     signal: AbortSignal,
   ): Promise<FormSection> {
-    const data = readEnvelope(await this.source.createSection(scope, templateId, body, signal), ['1001', '1000']);
+    const data = readEnvelope(await this.source.createSection(scope, templateId, body, signal), ['1000']);
     return readSection(data);
   }
 
@@ -288,7 +288,7 @@ export class DynamicFormsRepository {
     body: QuestionWireBody,
     signal: AbortSignal,
   ): Promise<FormQuestion> {
-    const data = readEnvelope(await this.source.createQuestion(scope, sectionId, body, signal), ['1001', '1000']);
+    const data = readEnvelope(await this.source.createQuestion(scope, sectionId, body, signal), ['1000']);
     return readQuestion(data, sectionId);
   }
 

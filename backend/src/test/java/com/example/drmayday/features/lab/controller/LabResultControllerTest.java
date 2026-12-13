@@ -75,7 +75,7 @@ class LabResultControllerTest {
                              "performed_at": "2026-11-24T08:30:00+07:00"}
                             """))
                     .andExpect(status().isCreated())
-                    .andExpect(jsonPath("$.code").value("1001"))
+                    .andExpect(jsonPath("$.code").value("1000"))
                     .andExpect(jsonPath("$.data.lab_result_id").value("500"))
                     .andExpect(jsonPath("$.data.loai").value("CAP"))
                     .andExpect(jsonPath("$.data.nlr").value(2.0))
@@ -107,7 +107,7 @@ class LabResultControllerTest {
             mockMvc.perform(put(BASE).contentType(MediaType.APPLICATION_JSON)
                             .content("{\"record_id\": 1, \"exam_id\": 10, \"lymphocytes\": 2}"))
                     .andExpect(status().isBadRequest())
-                    .andExpect(jsonPath("$.code").value("8103"));
+                    .andExpect(jsonPath("$.code").value("1001"));
         }
 
         @Test
@@ -119,7 +119,7 @@ class LabResultControllerTest {
             mockMvc.perform(put(BASE).contentType(MediaType.APPLICATION_JSON)
                             .content("{\"record_id\": 1, \"exam_id\": 10, \"asst_wheal_diameter_mm\": 5}"))
                     .andExpect(status().isBadRequest())
-                    .andExpect(jsonPath("$.code").value("8105"));
+                    .andExpect(jsonPath("$.code").value("1001"));
         }
 
         @Test
@@ -128,8 +128,10 @@ class LabResultControllerTest {
             mockMvc.perform(put(BASE).contentType(MediaType.APPLICATION_JSON)
                             .content("{\"record_id\": 1, \"exam_id\": 10, \"wbc\": \"cao\"}"))
                     .andExpect(status().isBadRequest())
-                    .andExpect(jsonPath("$.code").value("2002"))
-                    .andExpect(jsonPath("$.message").value("Giá trị của trường wbc không đúng kiểu dữ liệu"));
+                    .andExpect(jsonPath("$.code").value("1001"))
+                    .andExpect(jsonPath("$.message").value("Request contains invalid fields"))
+                    .andExpect(jsonPath("$.data.field_errors[0].field").value("wbc"))
+                    .andExpect(jsonPath("$.data.field_errors[0].reason").value("invalid_type"));
             verify(labResultService, never()).upsertLabResults(any());
         }
 
@@ -141,7 +143,7 @@ class LabResultControllerTest {
             mockMvc.perform(put(BASE).contentType(MediaType.APPLICATION_JSON)
                             .content("{\"record_id\": 999, \"exam_id\": 10}"))
                     .andExpect(status().isNotFound())
-                    .andExpect(jsonPath("$.code").value("4001"));
+                    .andExpect(jsonPath("$.code").value("1004"));
         }
     }
 
@@ -170,7 +172,7 @@ class LabResultControllerTest {
 
             mockMvc.perform(get(BASE).param("exam_id", "10"))
                     .andExpect(status().isNotFound())
-                    .andExpect(jsonPath("$.code").value("8104"));
+                    .andExpect(jsonPath("$.code").value("1004"));
         }
 
         @Test
@@ -181,7 +183,7 @@ class LabResultControllerTest {
 
             mockMvc.perform(get(BASE))
                     .andExpect(status().isBadRequest())
-                    .andExpect(jsonPath("$.code").value("2001"));
+                    .andExpect(jsonPath("$.code").value("1001"));
         }
     }
 }

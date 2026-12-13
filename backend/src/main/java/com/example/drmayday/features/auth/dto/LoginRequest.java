@@ -4,11 +4,11 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 import jakarta.validation.constraints.NotBlank;
 
 public record LoginRequest(
-        @NotBlank(message = "2001")
+        @NotBlank(message = "MISSING_REQUIRED_PARAMETER")
         @JsonProperty("login_identifier")
         String loginIdentifier,
 
-        @NotBlank(message = "2001")
+        @NotBlank(message = "MISSING_REQUIRED_PARAMETER")
         @JsonProperty("password")
         String password
 ) {

@@ -17,14 +17,14 @@ public class CreateRoleRequest {
 
     @JsonProperty("role_name")
     @JsonAlias({"roleName", "ten_vai_tro", "tenVaiTro", "name"})
-    @NotBlank(message = "2001")
-    @Size(max = 50, message = "2003")
+    @NotBlank(message = "MISSING_REQUIRED_PARAMETER")
+    @Size(max = 50, message = "INVALID_PARAMETER_VALUE")
     private String roleName;
 
     @JsonProperty("display_name")
     @JsonAlias({"displayName", "ten_hien_thi", "tenHienThi"})
-    @NotBlank(message = "2001")
-    @Size(max = 100, message = "2003")
+    @NotBlank(message = "MISSING_REQUIRED_PARAMETER")
+    @Size(max = 100, message = "INVALID_PARAMETER_VALUE")
     private String displayName;
 
     @JsonProperty("role_description")

@@ -80,7 +80,7 @@ class AttachmentControllerTest {
                             .param("purpose_category", "Tổn thương da")
                             .param("file_description", "Ảnh cận cảnh"))
                     .andExpect(status().isCreated())
-                    .andExpect(jsonPath("$.code").value("1001"))
+                    .andExpect(jsonPath("$.code").value("1000"))
                     .andExpect(jsonPath("$.data.attachment_id").value(101))
                     .andExpect(jsonPath("$.data.record_id").value(10))
                     .andExpect(jsonPath("$.data.original_file_name").value("lesion.jpg"))
@@ -100,7 +100,7 @@ class AttachmentControllerTest {
 
             mockMvc.perform(multipart("/api/v1/attachments").param("record_id", "10"))
                     .andExpect(status().isBadRequest())
-                    .andExpect(jsonPath("$.code").value("6001"));
+                    .andExpect(jsonPath("$.code").value("1001"));
         }
 
         @Test
@@ -112,7 +112,7 @@ class AttachmentControllerTest {
 
             mockMvc.perform(multipart("/api/v1/attachments").file(file))
                     .andExpect(status().isBadRequest())
-                    .andExpect(jsonPath("$.code").value("2001"));
+                    .andExpect(jsonPath("$.code").value("1001"));
         }
 
         @Test
@@ -124,7 +124,7 @@ class AttachmentControllerTest {
 
             mockMvc.perform(multipart("/api/v1/attachments").file(file).param("record_id", "99"))
                     .andExpect(status().isForbidden())
-                    .andExpect(jsonPath("$.code").value("3106"));
+                    .andExpect(jsonPath("$.code").value("1003"));
         }
 
         @Test
@@ -136,7 +136,7 @@ class AttachmentControllerTest {
 
             mockMvc.perform(multipart("/api/v1/attachments").file(file).param("record_id", "999"))
                     .andExpect(status().isNotFound())
-                    .andExpect(jsonPath("$.code").value("4001"));
+                    .andExpect(jsonPath("$.code").value("1004"));
         }
 
         @Test
@@ -148,7 +148,7 @@ class AttachmentControllerTest {
 
             mockMvc.perform(multipart("/api/v1/attachments").file(file).param("record_id", "10"))
                     .andExpect(status().isContentTooLarge())
-                    .andExpect(jsonPath("$.code").value("6003"));
+                    .andExpect(jsonPath("$.code").value("1009"));
         }
     }
 
@@ -177,19 +177,19 @@ class AttachmentControllerTest {
                     .thenThrow(new AppException(ErrorCode.MISSING_REQUIRED_PARAMETER));
             mockMvc.perform(get("/api/v1/attachments"))
                     .andExpect(status().isBadRequest())
-                    .andExpect(jsonPath("$.code").value("2001"));
+                    .andExpect(jsonPath("$.code").value("1001"));
 
             when(attachmentService.getAttachments("99"))
                     .thenThrow(new AppException(ErrorCode.CANNOT_ACCESS_ANOTHER_USER_DATA));
             mockMvc.perform(get("/api/v1/attachments").param("record_id", "99"))
                     .andExpect(status().isForbidden())
-                    .andExpect(jsonPath("$.code").value("3106"));
+                    .andExpect(jsonPath("$.code").value("1003"));
 
             when(attachmentService.getAttachments("999"))
                     .thenThrow(new AppException(ErrorCode.MEDICAL_RECORD_NOT_FOUND));
             mockMvc.perform(get("/api/v1/attachments").param("record_id", "999"))
                     .andExpect(status().isNotFound())
-                    .andExpect(jsonPath("$.code").value("4001"));
+                    .andExpect(jsonPath("$.code").value("1004"));
         }
     }
 
@@ -207,17 +207,17 @@ class AttachmentControllerTest {
             doThrow(new AppException(ErrorCode.ATTACHMENT_NOT_FOUND)).when(attachmentService).deleteAttachment("999");
             mockMvc.perform(delete("/api/v1/attachments/999"))
                     .andExpect(status().isNotFound())
-                    .andExpect(jsonPath("$.code").value("6005"));
+                    .andExpect(jsonPath("$.code").value("1004"));
 
             doThrow(new AppException(ErrorCode.CANNOT_ACCESS_ANOTHER_USER_DATA)).when(attachmentService).deleteAttachment("99");
             mockMvc.perform(delete("/api/v1/attachments/99"))
                     .andExpect(status().isForbidden())
-                    .andExpect(jsonPath("$.code").value("3106"));
+                    .andExpect(jsonPath("$.code").value("1003"));
 
             doThrow(new AppException(ErrorCode.ATTACHMENT_IN_USE)).when(attachmentService).deleteAttachment("100");
             mockMvc.perform(delete("/api/v1/attachments/100"))
                     .andExpect(status().isConflict())
-                    .andExpect(jsonPath("$.code").value("6007"));
+                    .andExpect(jsonPath("$.code").value("1005"));
         }
     }
 

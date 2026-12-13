@@ -308,7 +308,7 @@ test('remote topology calls the branch and clinic APIs, selects a clinic, and ke
       return {
         status: 201,
         json: async () => ({
-          code: '1001',
+          code: '1000',
           message: 'Tạo thành công',
           data: { branch_id: '2', name: 'CS2 Remote', address: '88 Cầu Giấy', phone: null, status: true },
         }),
@@ -355,7 +355,7 @@ test('remote topology calls the branch and clinic APIs, selects a clinic, and ke
       return {
         status: 201,
         json: async () => ({
-          code: '1001',
+          code: '1000',
           message: 'Tạo thành công',
           data: { clinic_id: '12', branch_id: '1', branch_name: 'CS1 Remote', clinic_name: 'Phòng 102' },
         }),

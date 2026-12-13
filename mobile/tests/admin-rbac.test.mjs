@@ -359,7 +359,7 @@ test('remote mode uses the official F24 endpoints and propagates server errors',
     const path = parsed.pathname;
     const { method } = options;
     const respond = (data, status = 200) => ({
-      status, json: async () => ({ code: status === 201 ? '1001' : '1000', data }),
+      status, json: async () => ({ code: '1000', data }),
     });
     if (path === '/api/v1/admin/users/41' && method === 'DELETE') return respond({});
     if (path === '/api/v1/roles') return method === 'POST' ? respond(role, 201) : respond({ items: [role], page: 1, total_pages: 1 });
@@ -395,7 +395,7 @@ test('remote mode uses the official F24 endpoints and propagates server errors',
       return {
         status: 201,
         json: async () => ({
-          code: '1001',
+          code: '1000',
           message: 'Tạo thành công',
           data: { person_id: 52, full_name: 'Nguyễn An', phone_number: '0900000041', created_at: '2026-11-25T02:00:00Z', updated_at: '2026-11-25T02:00:00Z' },
         }),
@@ -405,7 +405,7 @@ test('remote mode uses the official F24 endpoints and propagates server errors',
       return {
         status: 201,
         json: async () => ({
-          code: '1001',
+          code: '1000',
           message: 'Tạo thành công',
           data: { user_id: 41, person_id: 52, role_id: 4, username: 'qa41', is_active: true, created_at: '2026-11-25T02:00:00Z', updated_at: '2026-11-25T02:00:00Z' },
         }),
@@ -414,13 +414,13 @@ test('remote mode uses the official F24 endpoints and propagates server errors',
     if (path === '/api/v1/admin/patients' && options.method === 'POST') {
       return {
         status: 201,
-        json: async () => ({ code: '1001', message: 'Tạo thành công', data: { person_id: 52, his_code: 'HIS-52', occupation: 'Khac' } }),
+        json: async () => ({ code: '1000', message: 'Tạo thành công', data: { person_id: 52, his_code: 'HIS-52', occupation: 'Khac' } }),
       };
     }
     if (path === '/api/v1/admin/staff' && options.method === 'POST') {
       return {
         status: 201,
-        json: async () => ({ code: '1001', message: 'Tạo thành công', data: { person_id: 52, branch_id: 1 } }),
+        json: async () => ({ code: '1000', message: 'Tạo thành công', data: { person_id: 52, branch_id: 1 } }),
       };
     }
     if (path === '/api/v1/admin/users/41' && options.method === 'PUT') {
@@ -659,4 +659,28 @@ test('AES-256-GCM cache isolates by account/role, expires after 24h, and offline
   clock.now += adminRbacRetention + 1_000;
   retFeature.tick();
   assert.equal(retFeature.getSnapshot().usersPage, undefined);
+});
+
+test('admin catalog scopes search, detail, edit and role deletion to official routes', async () => {
+  const calls = [];
+  const source = new RemoteAdminRbacSource('https://api.example.test', async (url, request) => {
+    const { pathname, searchParams } = new URL(url);
+    calls.push([request.method, pathname]);
+    const data = searchParams.has('page') ? { page: 1, total_pages: 1, items: [{ person_id: 8 }] } :
+      request.method === 'DELETE' ? undefined : { person_id: 8 };
+    return { status: 200, json: async () => ({ code: '1000', message: 'OK', data }) };
+  });
+  const repo = new AdminRbacRepository(source);
+  const scope = { accountId: '44', role: 'admin', source: 'remote', environment: 'test' };
+  const access = makeAccess(scope, { now: baseTime });
+  const request = op => repo.catalog(access, scope, op, new AbortController().signal);
+  for (const kind of ['patients', 'staff', 'persons', 'roles', 'permissions']) {
+    await request({ method: 'GET', kind, page: 1, keyword: 'test' });
+    await request({ method: 'GET', kind, id: '8' });
+  }
+  await request({ method: 'PUT', kind: 'staff', id: '8', body: { branch_id: 2 } });
+  await request({ method: 'DELETE', kind: 'roles', id: '8' });
+  assert.deepEqual(calls.slice(-2), [['PUT', '/api/v1/admin/staff/8'], ['DELETE', '/api/v1/roles/8']]);
+  assert.deepEqual(calls[0], ['GET', '/api/v1/admin/patients']);
+  assert.deepEqual(calls[9], ['GET', '/api/v1/permissions/8']);
 });

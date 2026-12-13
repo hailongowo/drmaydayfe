@@ -59,8 +59,10 @@ public class PrescriptionController {
             @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate prescribedTo,
             @RequestParam(name = "page", required = false) Integer page,
             @RequestParam(name = "page_size", required = false) Integer pageSize) {
-        return ResponseEntity.ok(BaseResponse.ok(prescriptionService.getPrescriptions(
-                recordId, status, prescribedFrom, prescribedTo, page, pageSize)));
+        List<PrescriptionResponse> items = prescriptionService.getPrescriptions(
+                recordId, status, prescribedFrom, prescribedTo, page, pageSize);
+        int resolvedPage = page != null ? page : 1;
+        return ResponseEntity.ok(BaseResponse.paged(items, resolvedPage, items == null || items.isEmpty()));
     }
 
     /** PRESCRIPTIONS_UPDATE_PRESCRIPTION - Updates prescription fields and optionally replaces its items. */

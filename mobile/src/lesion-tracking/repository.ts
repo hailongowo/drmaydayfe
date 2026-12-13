@@ -326,7 +326,7 @@ export class LesionTrackingRepository {
 
   async createEpisode(access: ProfileAccess, input: CreateEpisodeInput, signal: AbortSignal): Promise<LesionEpisode> {
     const reply = await this.source.request(access, { kind: 'createEpisode', input }, signal);
-    return parseEpisode(unwrap(reply, [201], ['1001']));
+    return parseEpisode(unwrap(reply, [201], ['1000']));
   }
 
   async listEpisodes(access: ProfileAccess, hoSoManId: string | undefined, signal: AbortSignal): Promise<LesionEpisode[]> {
@@ -357,7 +357,7 @@ export class LesionTrackingRepository {
 
   async createLocation(access: ProfileAccess, input: CreateLocationInput, signal: AbortSignal): Promise<LesionLocation> {
     const reply = await this.source.request(access, { kind: 'createLocation', input }, signal);
-    return parseLocation(unwrap(reply, [201], ['1001']));
+    return parseLocation(unwrap(reply, [201], ['1000']));
   }
 
   async listLocations(access: ProfileAccess, episodeId: string, signal: AbortSignal): Promise<LesionLocation[]> {
@@ -379,7 +379,7 @@ export class LesionTrackingRepository {
 
   async createPhoto(access: ProfileAccess, input: CreatePhotoInput, signal: AbortSignal): Promise<LesionPhoto> {
     const reply = await this.source.request(access, { kind: 'createPhoto', input }, signal);
-    return parsePhoto(unwrap(reply, [201], ['1001']));
+    return parsePhoto(unwrap(reply, [201], ['1000']));
   }
 
   async listPhotos(

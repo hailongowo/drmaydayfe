@@ -69,7 +69,7 @@ class LesionPhotoControllerTest {
             mockMvc.perform(post(BASE).contentType(MediaType.APPLICATION_JSON)
                             .content("{\"attachment_id\":\"41\",\"episode_id\":\"11\"}"))
                     .andExpect(status().isCreated())
-                    .andExpect(jsonPath("$.code").value("1001"))
+                    .andExpect(jsonPath("$.code").value("1000"))
                     .andExpect(jsonPath("$.data.photo_id").value(71))
                     .andExpect(jsonPath("$.data.location_id").doesNotExist())
                     .andExpect(jsonPath("$.data.attachment.attachment_id").value(41))
@@ -92,11 +92,11 @@ class LesionPhotoControllerTest {
         void createLesionPhoto_invalidJsonOrTimestamp_returnsBadRequest() throws Exception {
             mockMvc.perform(post(BASE).contentType(MediaType.APPLICATION_JSON).content("{bad"))
                     .andExpect(status().isBadRequest())
-                    .andExpect(jsonPath("$.code").value("2003"));
+                    .andExpect(jsonPath("$.code").value("1001"));
             mockMvc.perform(post(BASE).contentType(MediaType.APPLICATION_JSON)
                             .content("{\"captured_at\":\"2026-11-29T10:00:00\"}"))
                     .andExpect(status().isBadRequest())
-                    .andExpect(jsonPath("$.code").value("2002"));
+                    .andExpect(jsonPath("$.code").value("1001"));
         }
     }
 
@@ -123,7 +123,7 @@ class LesionPhotoControllerTest {
 
             mockMvc.perform(get(BASE))
                     .andExpect(status().isBadRequest())
-                    .andExpect(jsonPath("$.code").value("2001"));
+                    .andExpect(jsonPath("$.code").value("1001"));
         }
     }
 
@@ -162,7 +162,7 @@ class LesionPhotoControllerTest {
 
             mockMvc.perform(put(BASE + "/71").contentType(MediaType.APPLICATION_JSON))
                     .andExpect(status().isNotFound())
-                    .andExpect(jsonPath("$.code").value("7003"));
+                    .andExpect(jsonPath("$.code").value("1004"));
         }
     }
 
@@ -189,7 +189,7 @@ class LesionPhotoControllerTest {
 
             mockMvc.perform(delete(BASE + "/71"))
                     .andExpect(status().isForbidden())
-                    .andExpect(jsonPath("$.code").value("3106"));
+                    .andExpect(jsonPath("$.code").value("1003"));
         }
     }
 }

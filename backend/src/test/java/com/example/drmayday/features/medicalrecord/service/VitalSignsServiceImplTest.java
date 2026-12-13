@@ -43,6 +43,9 @@ class VitalSignsServiceImplTest {
     @Mock
     private UserAccountRepository userAccountRepository;
 
+    @Mock
+    private com.example.drmayday.repository.PersonRepository personRepository;
+
     @InjectMocks
     private VitalSignsServiceImpl vitalSignsService;
 
@@ -162,6 +165,28 @@ class VitalSignsServiceImplTest {
             assertEquals(1, result.size());
             assertEquals(50L, result.get(0).getVitalSignId());
             assertEquals(80, result.get(0).getMachLanPhut());
+        }
+
+        @Test
+        @DisplayName("[Happy Path] Entries recorded by doctors include the doctor's name, resolved in one lookup")
+        void getListVitalSigns_withDoctors_includesDoctorNames() {
+            MedicalVisit visit = MedicalVisit.builder().medicalVisitId(1L).medicalRecordId(11L).build();
+            VitalSign byDoctor = VitalSign.builder().vitalSignId(50L).medicalVisitId(1L).physicianId(7L).build();
+            VitalSign sameDoctor = VitalSign.builder().vitalSignId(51L).medicalVisitId(1L).physicianId(7L).build();
+            VitalSign noDoctor = VitalSign.builder().vitalSignId(52L).medicalVisitId(1L).build();
+            when(medicalVisitRepository.findById(1L)).thenReturn(Optional.of(visit));
+            when(vitalSignRepository.findByMedicalVisitIdOrderByTimestampAsc(1L))
+                    .thenReturn(List.of(byDoctor, sameDoctor, noDoctor));
+            when(personRepository.findFullNamesByIds(any())).thenReturn(java.util.Map.of(7L, "BS. Nguyễn Văn A"));
+
+            List<VitalSignsResponse> result = vitalSignsService.getListVitalSigns("1");
+
+            assertEquals(7L, result.get(0).getDoctorId());
+            assertEquals(7L, result.get(0).getDoctor().getDoctorId());
+            assertEquals("BS. Nguyễn Văn A", result.get(0).getDoctor().getDoctorName());
+            assertEquals("BS. Nguyễn Văn A", result.get(1).getDoctor().getDoctorName());
+            assertNull(result.get(2).getDoctor());
+            verify(personRepository, org.mockito.Mockito.times(1)).findFullNamesByIds(any());
         }
 
         @Test

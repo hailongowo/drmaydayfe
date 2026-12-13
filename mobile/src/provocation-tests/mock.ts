@@ -8,7 +8,7 @@ const seeds = [
 ];
 const fail = (status: number, code: string): Reply => ({ status, body: { code, message: 'Yêu cầu QA thất bại' } });
 const ok = (data: unknown, status = 200): Reply => ({
-  status, body: { code: status === 201 ? '1001' : '1000', message: 'Thành công', data },
+  status, body: { code: '1000', message: 'Thành công', data },
 });
 
 const failures: Record<string, Reply> = {

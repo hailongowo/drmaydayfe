@@ -7,6 +7,8 @@ import com.example.drmayday.features.topology.dto.BranchResponse;
 import com.example.drmayday.features.topology.dto.CreateBranchRequest;
 import com.example.drmayday.features.topology.dto.TopologyPageResponse;
 import com.example.drmayday.features.topology.dto.UpdateBranchRequest;
+import com.example.drmayday.features.security.JwtAuthenticationFilter;
+import com.example.drmayday.features.security.SecurityConfig;
 import com.example.drmayday.features.topology.service.BranchService;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -14,13 +16,14 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.ComponentScan;
+import org.springframework.context.annotation.FilterType;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
 import org.springframework.security.web.SecurityFilterChain;
-import org.springframework.test.context.ContextConfiguration;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
@@ -39,8 +42,12 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-@WebMvcTest(BranchController.class)
-@ContextConfiguration(classes = {BranchController.class, BranchControllerTest.TestWebConfiguration.class})
+@WebMvcTest(
+        controllers = BranchController.class,
+        excludeFilters = @ComponentScan.Filter(
+                type = FilterType.ASSIGNABLE_TYPE,
+                classes = {JwtAuthenticationFilter.class, SecurityConfig.class}))
+@Import(BranchControllerTest.TestWebConfiguration.class)
 class BranchControllerTest {
 
     @TestConfiguration(proxyBeanMethods = false)
@@ -79,7 +86,7 @@ class BranchControllerTest {
                                     {"branch_name":"North clinic","address":"1 Main Street","phone_number":"0123456789"}
                                     """))
                     .andExpect(status().isCreated())
-                    .andExpect(jsonPath("$.code").value("1001"))
+                    .andExpect(jsonPath("$.code").value("1000"))
                     .andExpect(jsonPath("$.data.branch_id").value(7))
                     .andExpect(jsonPath("$.data.branch_name").value("North clinic"))
                     .andExpect(jsonPath("$.data.is_active").value(true));
@@ -91,7 +98,7 @@ class BranchControllerTest {
             mockMvc.perform(post(BASE_URL).contentType(MediaType.APPLICATION_JSON)
                             .content("{\"address\":\"1 Main Street\"}"))
                     .andExpect(status().isBadRequest())
-                    .andExpect(jsonPath("$.code").value("2001"));
+                    .andExpect(jsonPath("$.code").value("1001"));
             verify(branchService, never()).createBranch(any());
         }
 
@@ -104,7 +111,7 @@ class BranchControllerTest {
             mockMvc.perform(post(BASE_URL).contentType(MediaType.APPLICATION_JSON)
                             .content("{\"branch_name\":\"North clinic\",\"address\":\"1 Main Street\"}"))
                     .andExpect(status().isInternalServerError())
-                    .andExpect(jsonPath("$.code").value("9999"));
+                    .andExpect(jsonPath("$.code").value("1012"));
         }
     }
 
@@ -135,6 +142,20 @@ class BranchControllerTest {
 
             mockMvc.perform(get(BASE_URL))
                     .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.code").value("1000"))
+                    .andExpect(jsonPath("$.data.items").isEmpty());
+        }
+
+        @Test
+        @DisplayName("[Alternate Path] Trang > 1 rỗng vẫn trả về thành công")
+        void getListBranches_pastEndPage_returnsNoDataCode() throws Exception {
+            when(branchService.getListBranches(null, null, 2, 20))
+                    .thenReturn(new TopologyPageResponse<>(List.of(), 2, 20, 1, 1));
+
+            mockMvc.perform(get(BASE_URL).param("page", "2").param("page_size", "20"))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.code").value("1000"))
+                    .andExpect(jsonPath("$.message").value("Thành công"))
                     .andExpect(jsonPath("$.data.items").isEmpty());
         }
 
@@ -143,7 +164,7 @@ class BranchControllerTest {
         void getListBranches_invalidActive_returnsBadRequest() throws Exception {
             mockMvc.perform(get(BASE_URL).param("is_active", "not-boolean"))
                     .andExpect(status().isBadRequest())
-                    .andExpect(jsonPath("$.code").value("2002"));
+                    .andExpect(jsonPath("$.code").value("1001"));
         }
 
         @Test
@@ -154,7 +175,7 @@ class BranchControllerTest {
 
             mockMvc.perform(get(BASE_URL))
                     .andExpect(status().isInternalServerError())
-                    .andExpect(jsonPath("$.code").value("9999"));
+                    .andExpect(jsonPath("$.code").value("1012"));
         }
     }
 
@@ -173,13 +194,13 @@ class BranchControllerTest {
         }
 
         @Test
-        @DisplayName("[Unhappy Path] Branch not found — returns code 3020")
+        @DisplayName("[Unhappy Path] Branch not found — returns code 1004")
         void getBranch_missingBranch_returnsNotFound() throws Exception {
             when(branchService.getBranch(404L)).thenThrow(new AppException(ErrorCode.BRANCH_NOT_FOUND));
 
             mockMvc.perform(get(BASE_URL + "/404"))
                     .andExpect(status().isNotFound())
-                    .andExpect(jsonPath("$.code").value("3020"));
+                    .andExpect(jsonPath("$.code").value("1004"));
         }
 
         @Test
@@ -189,7 +210,7 @@ class BranchControllerTest {
 
             mockMvc.perform(get(BASE_URL + "/7"))
                     .andExpect(status().isInternalServerError())
-                    .andExpect(jsonPath("$.code").value("9999"));
+                    .andExpect(jsonPath("$.code").value("1012"));
         }
     }
 
@@ -215,7 +236,7 @@ class BranchControllerTest {
 
             mockMvc.perform(put(BASE_URL + "/7").contentType(MediaType.APPLICATION_JSON).content("{}"))
                     .andExpect(status().isBadRequest())
-                    .andExpect(jsonPath("$.code").value("2001"));
+                    .andExpect(jsonPath("$.code").value("1001"));
         }
 
         @Test
@@ -227,7 +248,7 @@ class BranchControllerTest {
             mockMvc.perform(put(BASE_URL + "/7").contentType(MediaType.APPLICATION_JSON)
                             .content("{\"is_active\":false}"))
                     .andExpect(status().isInternalServerError())
-                    .andExpect(jsonPath("$.code").value("9999"));
+                    .andExpect(jsonPath("$.code").value("1012"));
         }
     }
 
@@ -251,7 +272,7 @@ class BranchControllerTest {
 
             mockMvc.perform(delete(BASE_URL + "/7"))
                     .andExpect(status().isConflict())
-                    .andExpect(jsonPath("$.code").value("2102"));
+                    .andExpect(jsonPath("$.code").value("1005"));
         }
 
         @Test
@@ -261,7 +282,7 @@ class BranchControllerTest {
 
             mockMvc.perform(delete(BASE_URL + "/7"))
                     .andExpect(status().isInternalServerError())
-                    .andExpect(jsonPath("$.code").value("9999"));
+                    .andExpect(jsonPath("$.code").value("1012"));
         }
     }
 }

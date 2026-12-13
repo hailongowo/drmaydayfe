@@ -10,24 +10,20 @@ import java.time.LocalDate;
 public class UpdatePatientProfileRequest {
 
     @JsonProperty("person_id")
-    @NotNull(message = "2001")
+    @NotNull(message = "MISSING_REQUIRED_PARAMETER")
     private Long personId;
 
-    @JsonProperty("his_code")
-    @Size(max = 50, message = "2003")
-    private String hisCode;
-
     @JsonProperty("occupation")
-    @Pattern(regexp = "^(Cong nhan|Nong dan|Hoc sinh - Sinh vien|Can bo cong chuc|Khac)$", message = "2003")
+    @Pattern(regexp = "^(Cong nhan|Nong dan|Hoc sinh - Sinh vien|Can bo cong chuc|Khac)$", message = "INVALID_PARAMETER_VALUE")
     private String occupation;
 
     @JsonProperty("ethnicity")
-    @Size(max = 50, message = "2003")
+    @Size(max = 50, message = "INVALID_PARAMETER_VALUE")
     private String ethnicity;
 
     @JsonProperty("health_insurance_number")
-    @Size(max = 30, message = "2003")
-    @Pattern(regexp = ".*\\S.*", message = "2003")
+    @Size(max = 30, message = "INVALID_PARAMETER_VALUE")
+    @Pattern(regexp = ".*\\S.*", message = "INVALID_PARAMETER_VALUE")
     private String healthInsuranceNumber;
 
     @JsonProperty("health_insurance_valid_until")
@@ -37,7 +33,7 @@ public class UpdatePatientProfileRequest {
     private String emergencyContactNameAndAddress;
 
     @JsonProperty("emergency_contact_phone_number")
-    @Pattern(regexp = "^[0-9]{10}$", message = "2004")
+    @Pattern(regexp = "^[0-9]{10}$", message = "INVALID_PHONE_NUMBER_FORMAT")
     private String emergencyContactPhoneNumber;
 
     public Long getPersonId() {
@@ -46,14 +42,6 @@ public class UpdatePatientProfileRequest {
 
     public void setPersonId(Long personId) {
         this.personId = personId;
-    }
-
-    public String getHisCode() {
-        return hisCode;
-    }
-
-    public void setHisCode(String hisCode) {
-        this.hisCode = hisCode;
     }
 
     public String getOccupation() {

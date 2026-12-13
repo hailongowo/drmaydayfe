@@ -8,13 +8,12 @@ import java.time.LocalDate;
 public record AdminPatientResponse(
         @JsonProperty("person_id") Long personId,
         @JsonProperty("full_name") String fullName,
-        @JsonProperty("date_of_birth") LocalDate dateOfBirth,
+        @JsonProperty("date_of_birth") Integer dateOfBirth, // birth year only; day and month are hidden
         @JsonProperty("gender") String gender,
         @JsonProperty("phone_number") String phoneNumber,
         @JsonProperty("province_city") String provinceCity,
         @JsonProperty("ward_commune") String wardCommune,
         @JsonProperty("street_address") String streetAddress,
-        @JsonProperty("his_code") String hisCode,
         @JsonProperty("occupation") String occupation,
         @JsonProperty("ethnicity") String ethnicity,
         @JsonProperty("health_insurance_number") String healthInsuranceNumber,
@@ -24,9 +23,9 @@ public record AdminPatientResponse(
 
     public static AdminPatientResponse from(Patient patient) {
         var person = patient.getPerson();
-        return new AdminPatientResponse(patient.getPatientId(), person.getFullName(), person.getBirthDate(),
+        return new AdminPatientResponse(patient.getPatientId(), person.getFullName(), person.getBirthDate() == null ? null : person.getBirthDate().getYear(),
                 person.getGender(), person.getPhoneNumber(), person.getProvinceCity(), person.getCommuneWard(),
-                person.getStreetAddress(), patient.getHisCode(), patient.getOccupation(), patient.getEthnicity(),
+                person.getStreetAddress(), patient.getOccupation(), patient.getEthnicity(),
                 patient.getHealthInsuranceNumber(), patient.getHealthInsuranceValidUntil(),
                 patient.getEmergencyContactNameAndAddress(), patient.getEmergencyContactPhone());
     }

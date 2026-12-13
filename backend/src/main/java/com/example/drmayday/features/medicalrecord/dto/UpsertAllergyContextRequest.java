@@ -8,7 +8,7 @@ import java.math.BigDecimal;
 
 @Data
 public class UpsertAllergyContextRequest {
-    @NotNull(message = "2001")
+    @NotNull(message = "MISSING_REQUIRED_PARAMETER")
     @JsonProperty("record_id") private Long recordId;
     @JsonProperty("suspected_food") private String suspectedFood;
     @JsonProperty("food_exposure_duration") private BigDecimal foodExposureDuration;

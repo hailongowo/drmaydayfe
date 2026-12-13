@@ -7,20 +7,20 @@ import jakarta.validation.constraints.Size;
 
 public record CreateUserRequest(
         @JsonProperty("person_id")
-        @NotNull(message = "2001")
+        @NotNull(message = "MISSING_REQUIRED_PARAMETER")
         Long personId,
 
         @JsonProperty("role_id")
-        @NotNull(message = "2001")
+        @NotNull(message = "MISSING_REQUIRED_PARAMETER")
         Long roleId,
 
         @JsonProperty("username")
-        @NotBlank(message = "2001")
-        @Size(max = 100, message = "2003")
+        @NotBlank(message = "MISSING_REQUIRED_PARAMETER")
+        @Size(max = 100, message = "INVALID_PARAMETER_VALUE")
         String username,
 
         @JsonProperty("password")
-        @NotBlank(message = "2001")
+        @NotBlank(message = "MISSING_REQUIRED_PARAMETER")
         String password,
 
         @JsonProperty("is_active")

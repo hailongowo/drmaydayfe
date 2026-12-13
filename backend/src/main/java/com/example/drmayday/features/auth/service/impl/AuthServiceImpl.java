@@ -9,9 +9,12 @@ import com.example.drmayday.features.auth.dto.ChangePasswordRequest;
 import com.example.drmayday.features.auth.dto.ForgotPasswordRequest;
 import com.example.drmayday.features.auth.dto.LoginRequest;
 import com.example.drmayday.features.auth.dto.LoginResponse;
+import com.example.drmayday.features.auth.dto.RefreshTokenRequest;
 import com.example.drmayday.features.auth.dto.ResetPasswordRequest;
 import com.example.drmayday.features.auth.service.AuthService;
 import com.example.drmayday.features.auth.service.PasswordResetSmsSender;
+import com.example.drmayday.features.auth.service.RefreshTokenService;
+import com.example.drmayday.features.auth.service.RefreshTokenService.RefreshTokenSession;
 import com.example.drmayday.features.security.JwtTokenProvider;
 import com.example.drmayday.repository.UserAccountRepository;
 import org.springframework.data.redis.core.StringRedisTemplate;
@@ -43,6 +46,7 @@ public class AuthServiceImpl implements AuthService {
     private final PasswordEncoder passwordEncoder;
     private final JwtTokenProvider jwtTokenProvider;
     private final PasswordResetSmsSender passwordResetSmsSender;
+    private final RefreshTokenService refreshTokenService;
     private final long passwordResetTokenExpirationMinutes;
 
     public AuthServiceImpl(UserAccountRepository userAccountRepository,
@@ -50,17 +54,20 @@ public class AuthServiceImpl implements AuthService {
                            PasswordEncoder passwordEncoder,
                            JwtTokenProvider jwtTokenProvider,
                            PasswordResetSmsSender passwordResetSmsSender,
+                           RefreshTokenService refreshTokenService,
                            AuthenticationProperties authenticationProperties) {
         this.userAccountRepository = userAccountRepository;
         this.redisTemplate = redisTemplate;
         this.passwordEncoder = passwordEncoder;
         this.jwtTokenProvider = jwtTokenProvider;
         this.passwordResetSmsSender = passwordResetSmsSender;
+        this.refreshTokenService = refreshTokenService;
         this.passwordResetTokenExpirationMinutes = authenticationProperties.passwordResetTokenExpirationMinutes();
     }
 
     /**
-     * AUTH_LOGIN - Accepts a username or phone number and password, verifies an active account, and issues a JWT access token.
+     * AUTH_LOGIN - Accepts a username or phone number and password, verifies an active account, and issues a JWT access token
+     * together with a Redis-backed refresh token.
      */
     @Override
     @Transactional(readOnly = true)
@@ -78,6 +85,30 @@ public class AuthServiceImpl implements AuthService {
             throw new AppException(ErrorCode.PASSWORD_INCORRECT);
         }
 
+        return issueTokens(account);
+    }
+
+    /**
+     * AUTH_REFRESH_TOKEN - Exchanges a single-use refresh token stored in Redis for a new access token and a new
+     * (rotated) refresh token. Unknown, expired, reused, revoked tokens and inactive accounts all get the same error.
+     */
+    @Override
+    @Transactional(readOnly = true)
+    public LoginResponse refreshToken(RefreshTokenRequest request) {
+        RefreshTokenSession session = refreshTokenService.consume(request.refreshToken())
+                .orElseThrow(() -> new AppException(ErrorCode.REFRESH_TOKEN_INVALID));
+        // A password change or reset bumps the version, revoking refresh tokens issued before it.
+        if (session.tokenVersion() < jwtTokenProvider.getCurrentTokenVersion(session.userId())) {
+            throw new AppException(ErrorCode.REFRESH_TOKEN_INVALID);
+        }
+        UserAccount account = userAccountRepository.findById(session.userId())
+                .filter(found -> Boolean.TRUE.equals(found.getActive()))
+                .orElseThrow(() -> new AppException(ErrorCode.REFRESH_TOKEN_INVALID));
+        return issueTokens(account);
+    }
+
+    /** Issues an access token and a refresh token; role and profile data are re-read from the account. */
+    private LoginResponse issueTokens(UserAccount account) {
         String phoneNumber = account.getPerson().getPhoneNumber();
         String roleName = account.getRole().getName();
         String token = jwtTokenProvider.generateToken(
@@ -97,22 +128,30 @@ public class AuthServiceImpl implements AuthService {
                 roleName,
                 account.getActive()
         );
+        String refreshToken = refreshTokenService.issue(
+                account.getAccountId(), jwtTokenProvider.getCurrentTokenVersion(account.getAccountId()));
         return new LoginResponse(
                 token,
                 "Bearer",
                 jwtTokenProvider.getAccessTokenExpirationSeconds(),
+                refreshToken,
+                refreshTokenService.getExpirationSeconds(),
                 userInfo
         );
     }
 
     /**
-     * AUTH_LOGOUT - Invalidates the supplied bearer token.
+     * AUTH_LOGOUT - Invalidates the supplied bearer token and, when given, the refresh token of the same user.
      */
     @Override
     @Transactional
-    public void logout(String authorizationHeader) {
+    public void logout(String authorizationHeader, String refreshToken) {
         if (authorizationHeader == null || authorizationHeader.isBlank()) {
             throw new AppException(ErrorCode.USER_NOT_AUTHENTICATED);
+        }
+        if (refreshToken != null && !refreshToken.isBlank()) {
+            Long userId = Long.valueOf(jwtTokenProvider.parseAndValidateClaims(authorizationHeader).getSubject());
+            refreshTokenService.revoke(refreshToken, userId);
         }
         jwtTokenProvider.invalidateToken(authorizationHeader);
     }

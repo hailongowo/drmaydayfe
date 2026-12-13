@@ -134,7 +134,7 @@ class ProfileServiceImplTest {
 
             assertThat(response.personId()).isEqualTo(PERSON_ID);
             assertThat(response.fullName()).isEqualTo("Existing Person");
-            assertThat(response.dateOfBirth()).isEqualTo(LocalDate.of(1990, 2, 28));
+            assertThat(response.dateOfBirth()).isEqualTo(1990); // birth year only
             assertThat(response.gender()).isEqualTo("Nam");
             assertThat(response.phoneNumber()).isEqualTo("0912345678");
             assertThat(response.provinceCity()).isEqualTo("Hà Nội");
@@ -192,7 +192,7 @@ class ProfileServiceImplTest {
             PersonProfileResponse response = service.updatePersonProfile(ACCOUNT_ID, request);
 
             assertThat(response.fullName()).isEqualTo("Updated Name");
-            assertThat(response.dateOfBirth()).isEqualTo(LocalDate.of(2000, 4, 5));
+            assertThat(response.dateOfBirth()).isEqualTo(2000); // response exposes the birth year only
             assertThat(response.gender()).isEqualTo("Nu");
             assertThat(response.phoneNumber()).isEqualTo("0999999999");
             assertThat(response.provinceCity()).isEqualTo("Đà Nẵng");
@@ -269,7 +269,6 @@ class ProfileServiceImplTest {
             PatientProfileResponse response = service.getPatientProfile(ACCOUNT_ID);
 
             assertThat(response.personId()).isEqualTo(PERSON_ID);
-            assertThat(response.hisCode()).isEqualTo("HIS-1");
             assertThat(response.occupation()).isEqualTo("Nong dan");
             assertThat(response.ethnicity()).isEqualTo("Kinh");
             assertThat(response.healthInsuranceNumber()).isEqualTo("BHYT-1");
@@ -312,7 +311,6 @@ class ProfileServiceImplTest {
             when(patientRepository.save(patient)).thenReturn(patient);
             UpdatePatientProfileRequest request = new UpdatePatientProfileRequest();
             request.setPersonId(PERSON_ID);
-            request.setHisCode(" HIS-NEW ");
             request.setOccupation("Khac");
             request.setEthnicity("  Tày ");
             request.setHealthInsuranceNumber(" BHYT-NEW ");
@@ -322,7 +320,7 @@ class ProfileServiceImplTest {
 
             PatientProfileResponse response = service.updatePatientProfile(ACCOUNT_ID, request);
 
-            assertThat(response.hisCode()).isEqualTo("HIS-NEW");
+            assertThat(patient.getHisCode()).isEqualTo("HIS-1"); // HIS code is no longer editable via the API
             assertThat(response.occupation()).isEqualTo("Khac");
             assertThat(response.ethnicity()).isEqualTo("Tày");
             assertThat(response.healthInsuranceNumber()).isEqualTo("BHYT-NEW");
@@ -347,7 +345,6 @@ class ProfileServiceImplTest {
             PatientProfileResponse response = service.updatePatientProfile(ACCOUNT_ID, request);
 
             assertThat(response.ethnicity()).isEqualTo("Tày");
-            assertThat(response.hisCode()).isEqualTo("HIS-1");
             assertThat(response.occupation()).isEqualTo("Nong dan");
             assertThat(response.healthInsuranceNumber()).isEqualTo("BHYT-1");
         }
@@ -377,7 +374,7 @@ class ProfileServiceImplTest {
 
             PatientProfileResponse response = service.updatePatientProfile(ACCOUNT_ID, request);
 
-            assertThat(response.hisCode()).isEqualTo("HIS-1");
+            assertThat(response.personId()).isEqualTo(PERSON_ID);
             verify(patientRepository).save(patient);
         }
 

@@ -49,6 +49,12 @@ public class PrescriptionResponse {
     private List<PrescriptionItemResponse> items;
 
     public static PrescriptionResponse from(Prescription prescription, List<PrescriptionItem> items) {
+        return from(prescription, items, java.util.Map.of());
+    }
+
+    /** Builds the response; {@code medicineNames} maps medicine_id to the catalog name (thuoc.ten_thuoc). */
+    public static PrescriptionResponse from(Prescription prescription, List<PrescriptionItem> items,
+                                            java.util.Map<String, String> medicineNames) {
         return PrescriptionResponse.builder()
                 .prescriptionId(String.valueOf(prescription.getPrescriptionId()))
                 .recordId(String.valueOf(prescription.getMedicalRecordId()))
@@ -59,7 +65,10 @@ public class PrescriptionResponse {
                 .thuocCanNgungTruocTaiKham(prescription.getMedicationsToStopBeforeFollowUp())
                 .createdAt(prescription.getCreatedAt())
                 .updatedAt(prescription.getUpdatedAt())
-                .items(items.stream().map(PrescriptionItemResponse::from).toList())
+                .items(items.stream()
+                        .map(item -> PrescriptionItemResponse.from(item,
+                                item.getMedicationId() == null ? null : medicineNames.get(item.getMedicationId())))
+                        .toList())
                 .build();
     }
 }

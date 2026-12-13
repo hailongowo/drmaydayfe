@@ -142,13 +142,13 @@ export class DailyScoresRepository {
 
   private async request(access: ProfileAccess, op: Operation, signal: AbortSignal, recordId?: string) {
     const reply = await this.source.request(access, op, signal, recordId);
-    const created = createKinds.includes(op.kind);
+    const created = createKinds.includes(op.kind) && !(op.kind === 'score' && op.scoreId);
     const code = isObject(reply.body) && typeof reply.body.code === 'string' ? reply.body.code : undefined;
     if (reply.status !== (created ? 201 : 200)) {
       const issue = issues[reply.status] ?? (reply.status >= 500 ? 'server' : 'data');
       throw new DailyError(issue, code);
     }
-    if (code !== (created ? '1001' : '1000')) return bad();
+    if (code !== '1000') return bad();
     return object(reply.body).data;
   }
 
@@ -156,7 +156,8 @@ export class DailyScoresRepository {
     try {
       return readEligibility(await this.request(access, { kind: 'eligibility' }, signal));
     } catch (error) {
-      if (error instanceof DailyError && error.issue === 'validation' && error.code === '5004') {
+      if (error instanceof DailyError && ((error.issue === 'validation' && error.code === '5004') ||
+          (error.issue === 'conflict' && error.code === '1005'))) {
         return { eligible: false, recordId: null, cycleId: null, day: null, scored: false, scoreId: null };
       }
       throw error;
@@ -164,11 +165,11 @@ export class DailyScoresRepository {
   }
   async score(access: ProfileAccess, input: ScoreInput, cycleId: string, signal: AbortSignal) {
     if (!calendar(input.date) || !integer(input.hss, 0, 3) || !integer(input.iss, 0, 3)) throw new DailyError('validation');
-    const result = readUas(await this.request(access, { kind: 'score', body: {
+    const result = readUas(await this.request(access, { kind: 'score', ...(input.scoreId ? { scoreId: id(input.scoreId) } : {}), body: {
       record_id: input.recordId, date: input.date, hss_score: input.hss, iss_score: input.iss,
       ...(input.medicine !== undefined && { trang_thai_dung_thuoc: input.medicine }),
     } }, signal));
-    if (result.date !== input.date || result.recordId !== input.recordId || result.cycleId !== cycleId ||
+    if ((input.scoreId && result.id !== input.scoreId) || result.date !== input.date || result.recordId !== input.recordId || result.cycleId !== cycleId ||
         result.hss !== input.hss || result.iss !== input.iss) bad();
     return result;
   }

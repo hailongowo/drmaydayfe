@@ -209,7 +209,8 @@ public class AttachmentServiceImpl implements AttachmentService {
                 .attachmentId(entity.getAttachmentId())
                 .recordId(entity.getMedicalRecordId())
                 .originalFileName(entity.getOriginalFileName())
-                .url(entity.getUrl())
+                // Short-lived presigned URL on MinIO; the stored URL itself is not readable from a private bucket.
+                .url(storageService.accessUrl(entity.getStoragePath(), entity.getUrl()))
                 .fileFormat(entity.getFileFormat())
                 .mediaType(entity.getMediaType())
                 .sizeBytes(entity.getSizeBytes())

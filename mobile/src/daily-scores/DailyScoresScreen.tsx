@@ -84,6 +84,9 @@ export function DailyScoresScreen({ feature, Action, Feedback }: Props) {
               onPress={() => void feature.changeStatus(detail.id, 'HOAN_THANH')} />}
             <Action label="Hủy chu kỳ" secondary disabled={blocked} onPress={() => void feature.changeStatus(detail.id, 'HUY')} />
           </>}
+          {eligibility?.scored && confirmed.history.some(row => row.id === eligibility.scoreId &&
+            row.cycleId === eligibility.cycleId && row.recordId === eligibility.recordId && row.date === today) &&
+            <Action label="Sửa điểm UAS hôm nay" disabled={blocked} onPress={() => void feature.beginToday(true)} />}
           {mayEdit && <Action label="Ghi UAS hôm nay" disabled={loading || writing || uncertain} onPress={() => void feature.beginToday()} />}
           {state.drafts.filter((item) => !draft || draftKey(item) !== draftKey(draft)).map((item) => (
             <Action key={draftKey(item)} label={`Mở nháp · ${formatVietnameseDateTime(item.date)}`} secondary disabled={writing || loading}

@@ -148,7 +148,7 @@ test('validation blocks negative values and ASST diameter when non-positive with
   assert.equal(feature.getSnapshot().result.anaHep2, 'Am tinh');
 });
 
-test('QA mock handles 404/8104 empty -> 201/1001 first upsert -> 200/1000 update and CAP wbc=0 + computed nlr/plr', async () => {
+test('QA mock handles 404/8104 empty -> 201/1000 first upsert -> 200/1000 update and CAP wbc=0 + computed nlr/plr', async () => {
   const { feature, clock } = qaHarness();
   feature.activate(makeAccess({ accountId: '42', role: 'bac_si', expiresAt: clock.now + 3_600_000 }, clock), keyA, true);
 

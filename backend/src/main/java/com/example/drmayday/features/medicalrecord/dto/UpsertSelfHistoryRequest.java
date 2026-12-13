@@ -7,7 +7,7 @@ import jakarta.validation.constraints.NotNull;
 
 @Data
 public class UpsertSelfHistoryRequest {
-    @NotNull(message = "2001")
+    @NotNull(message = "MISSING_REQUIRED_PARAMETER")
     @JsonProperty("record_id")
     private Long recordId;
 

@@ -81,7 +81,7 @@ const ok = (data: unknown): Reply => ({
 });
 const created = (data: unknown): Reply => ({
   status: 201,
-  body: { code: '1001', message: 'Khởi tạo phiên khám thành công', data },
+  body: { code: '1000', message: 'Khởi tạo phiên khám thành công', data },
 });
 const fail = (status: number, code: string, message: string): Reply => ({
   status,

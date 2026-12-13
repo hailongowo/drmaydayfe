@@ -52,8 +52,8 @@ public class BranchController {
             @RequestParam(name = "keyword", required = false) String keyword,
             @RequestParam(name = "page", defaultValue = "1") int page,
             @RequestParam(name = "page_size", defaultValue = "20") int pageSize) {
-        return ResponseEntity.ok(BaseResponse.success(
-                branchService.getListBranches(active, keyword, page, pageSize)));
+        TopologyPageResponse<BranchResponse> data = branchService.getListBranches(active, keyword, page, pageSize);
+        return ResponseEntity.ok(BaseResponse.paged(data, page, data.items() == null || data.items().isEmpty()));
     }
 
     /**

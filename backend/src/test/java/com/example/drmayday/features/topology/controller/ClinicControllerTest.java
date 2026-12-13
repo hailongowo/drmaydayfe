@@ -6,6 +6,8 @@ import com.example.drmayday.common.exception.GlobalExceptionHandler;
 import com.example.drmayday.features.topology.dto.ClinicResponse;
 import com.example.drmayday.features.topology.dto.CreateClinicRequest;
 import com.example.drmayday.features.topology.dto.UpdateClinicRequest;
+import com.example.drmayday.features.security.JwtAuthenticationFilter;
+import com.example.drmayday.features.security.SecurityConfig;
 import com.example.drmayday.features.topology.service.ClinicService;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -13,13 +15,14 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.ComponentScan;
+import org.springframework.context.annotation.FilterType;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
 import org.springframework.security.web.SecurityFilterChain;
-import org.springframework.test.context.ContextConfiguration;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
@@ -37,8 +40,12 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-@WebMvcTest(ClinicController.class)
-@ContextConfiguration(classes = {ClinicController.class, ClinicControllerTest.TestWebConfiguration.class})
+@WebMvcTest(
+        controllers = ClinicController.class,
+        excludeFilters = @ComponentScan.Filter(
+                type = FilterType.ASSIGNABLE_TYPE,
+                classes = {JwtAuthenticationFilter.class, SecurityConfig.class}))
+@Import(ClinicControllerTest.TestWebConfiguration.class)
 class ClinicControllerTest {
 
     @TestConfiguration(proxyBeanMethods = false)
@@ -87,7 +94,7 @@ class ClinicControllerTest {
         void createClinic_missingName_returnsBadRequest() throws Exception {
             mockMvc.perform(post(BRANCH_CLINICS_URL).contentType(MediaType.APPLICATION_JSON).content("{}"))
                     .andExpect(status().isBadRequest())
-                    .andExpect(jsonPath("$.code").value("2001"));
+                    .andExpect(jsonPath("$.code").value("1001"));
             verify(clinicService, never()).createClinic(org.mockito.ArgumentMatchers.anyLong(), any());
         }
 
@@ -100,7 +107,7 @@ class ClinicControllerTest {
             mockMvc.perform(post(BRANCH_CLINICS_URL).contentType(MediaType.APPLICATION_JSON)
                             .content("{\"clinic_name\":\"Clinic A\"}"))
                     .andExpect(status().isConflict())
-                    .andExpect(jsonPath("$.code").value("2104"));
+                    .andExpect(jsonPath("$.code").value("1005"));
         }
 
         @Test
@@ -112,7 +119,7 @@ class ClinicControllerTest {
             mockMvc.perform(post(BRANCH_CLINICS_URL).contentType(MediaType.APPLICATION_JSON)
                             .content("{\"clinic_name\":\"Clinic A\"}"))
                     .andExpect(status().isInternalServerError())
-                    .andExpect(jsonPath("$.code").value("9999"));
+                    .andExpect(jsonPath("$.code").value("1012"));
         }
     }
 
@@ -142,13 +149,13 @@ class ClinicControllerTest {
         }
 
         @Test
-        @DisplayName("[Unhappy Path] Branch not found — returns code 3020")
+        @DisplayName("[Unhappy Path] Branch not found — returns code 1004")
         void listClinics_missingBranch_returnsNotFound() throws Exception {
             when(clinicService.listClinics(7L)).thenThrow(new AppException(ErrorCode.BRANCH_NOT_FOUND));
 
             mockMvc.perform(get(BRANCH_CLINICS_URL))
                     .andExpect(status().isNotFound())
-                    .andExpect(jsonPath("$.code").value("3020"));
+                    .andExpect(jsonPath("$.code").value("1004"));
         }
 
         @Test
@@ -158,7 +165,7 @@ class ClinicControllerTest {
 
             mockMvc.perform(get(BRANCH_CLINICS_URL))
                     .andExpect(status().isInternalServerError())
-                    .andExpect(jsonPath("$.code").value("9999"));
+                    .andExpect(jsonPath("$.code").value("1012"));
         }
     }
 
@@ -177,13 +184,13 @@ class ClinicControllerTest {
         }
 
         @Test
-        @DisplayName("[Unhappy Path] Clinic not found — returns code 3019")
+        @DisplayName("[Unhappy Path] Clinic not found — returns code 1004")
         void getClinic_missingClinic_returnsNotFound() throws Exception {
             when(clinicService.getClinic(12L)).thenThrow(new AppException(ErrorCode.CLINIC_NOT_FOUND));
 
             mockMvc.perform(get(CLINIC_URL))
                     .andExpect(status().isNotFound())
-                    .andExpect(jsonPath("$.code").value("3019"));
+                    .andExpect(jsonPath("$.code").value("1004"));
         }
 
         @Test
@@ -193,7 +200,7 @@ class ClinicControllerTest {
 
             mockMvc.perform(get(CLINIC_URL))
                     .andExpect(status().isInternalServerError())
-                    .andExpect(jsonPath("$.code").value("9999"));
+                    .andExpect(jsonPath("$.code").value("1012"));
         }
     }
 
@@ -217,7 +224,7 @@ class ClinicControllerTest {
         void updateClinic_missingName_returnsBadRequest() throws Exception {
             mockMvc.perform(put(CLINIC_URL).contentType(MediaType.APPLICATION_JSON).content("{}"))
                     .andExpect(status().isBadRequest())
-                    .andExpect(jsonPath("$.code").value("2001"));
+                    .andExpect(jsonPath("$.code").value("1001"));
             verify(clinicService, never()).updateClinic(org.mockito.ArgumentMatchers.anyLong(), any());
         }
 
@@ -230,7 +237,7 @@ class ClinicControllerTest {
             mockMvc.perform(put(CLINIC_URL).contentType(MediaType.APPLICATION_JSON)
                             .content("{\"clinic_name\":\"Clinic A\"}"))
                     .andExpect(status().isConflict())
-                    .andExpect(jsonPath("$.code").value("2104"));
+                    .andExpect(jsonPath("$.code").value("1005"));
         }
 
         @Test
@@ -242,7 +249,7 @@ class ClinicControllerTest {
             mockMvc.perform(put(CLINIC_URL).contentType(MediaType.APPLICATION_JSON)
                             .content("{\"clinic_name\":\"Clinic B\"}"))
                     .andExpect(status().isInternalServerError())
-                    .andExpect(jsonPath("$.code").value("9999"));
+                    .andExpect(jsonPath("$.code").value("1012"));
         }
     }
 
@@ -265,7 +272,7 @@ class ClinicControllerTest {
 
             mockMvc.perform(delete(CLINIC_URL))
                     .andExpect(status().isConflict())
-                    .andExpect(jsonPath("$.code").value("2105"));
+                    .andExpect(jsonPath("$.code").value("1005"));
         }
 
         @Test
@@ -275,7 +282,7 @@ class ClinicControllerTest {
 
             mockMvc.perform(delete(CLINIC_URL))
                     .andExpect(status().isInternalServerError())
-                    .andExpect(jsonPath("$.code").value("9999"));
+                    .andExpect(jsonPath("$.code").value("1012"));
         }
     }
 }

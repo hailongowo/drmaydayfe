@@ -1,5 +1,5 @@
 import { apiOrigin, requestApi } from '../auth/remote.ts';
-import type { ChangePasswordRequest, ForgotPasswordRequest, RecoverySource, ResetPasswordRequest } from './contracts.ts';
+import type { ChangePasswordRequest, ForgotPasswordRequest, RecoverySource, ResetPasswordRequest, SignupRequest } from './contracts.ts';
 
 type Fetch = Parameters<typeof requestApi>[0];
 
@@ -12,6 +12,14 @@ export class RemoteRecoverySource implements RecoverySource {
     this.origin = origin;
     this.fetch = fetch;
     this.allowLocalHttp = allowLocalHttp;
+  }
+
+  signup(input: SignupRequest, signal: AbortSignal) {
+    return this.send('register', 'POST', {
+      full_name: input.full_name, phone_number: input.phone, username: input.username,
+      password: input.password, confirm_password: input.confirm_password,
+      gender: input.gender === 'male' ? 'Nam' : input.gender === 'female' ? 'Nu' : undefined,
+    }, signal);
   }
 
   forgot(body: ForgotPasswordRequest, signal: AbortSignal) {

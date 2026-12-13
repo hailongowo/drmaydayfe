@@ -19,7 +19,7 @@ export type OnboardingProgress = {
 
 export type PendingAdminRbacMutation =
   | { kind: 'create-user'; personId: string; username: string; roleId: string; existingUserIds: string[]; sentAt: number }
-  | { kind: 'edit-user'; userId: string; fullName?: string; roleId?: string; isActive?: boolean; sentAt: number }
+  | { kind: 'edit-user'; userId: string; username?: string; fullName?: string; roleId?: string; isActive?: boolean; sentAt: number }
   | { kind: 'delete-user'; userId: string; sentAt: number }
   | { kind: 'set-role-permissions'; roleId: string; permissionIds: string[]; sentAt: number }
   | { kind: 'delete-role-permission'; roleId: string; permissionId: string; sentAt: number }

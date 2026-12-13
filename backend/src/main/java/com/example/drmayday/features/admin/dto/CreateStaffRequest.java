@@ -5,10 +5,10 @@ import jakarta.validation.constraints.NotNull;
 
 public record CreateStaffRequest(
         @JsonProperty("person_id")
-        @NotNull(message = "2001")
+        @NotNull(message = "MISSING_REQUIRED_PARAMETER")
         Long personId,
 
         @JsonProperty("branch_id")
-        @NotNull(message = "2001")
+        @NotNull(message = "MISSING_REQUIRED_PARAMETER")
         Long branchId) {
 }

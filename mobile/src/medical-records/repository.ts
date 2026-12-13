@@ -211,7 +211,7 @@ export class MedicalRecordsRepository {
   async create(access: MedicalRecordsAccess, scope: MedicalRecordsScope, input: CreateRecordInput, signal: AbortSignal): Promise<MedicalRecord> {
     if (!canCreateOrEditRecord(scope.role)) throw new MedicalRecordError('forbidden');
     const wireBody = buildCreateRecordBody(input);
-    const body = envelope(await this.source.create(access, scope, wireBody, signal), 201, '1001', 'create');
+    const body = envelope(await this.source.create(access, scope, wireBody, signal), 201, '1000', 'create');
     return readMedicalRecord(body.data);
   }
 

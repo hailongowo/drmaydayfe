@@ -4,5 +4,5 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 import jakarta.validation.constraints.NotNull;
 
 public record UpdateAdminStaffRequest(
-        @JsonProperty("branch_id") @NotNull(message = "2001") Long branchId) {
+        @JsonProperty("branch_id") @NotNull(message = "MISSING_REQUIRED_PARAMETER") Long branchId) {
 }

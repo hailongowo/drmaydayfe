@@ -22,6 +22,14 @@ export class RemoteAdminRbacSource implements AdminRbacSource {
     this.allowLocalHttp = allowLocalHttp;
   }
 
+  catalog(access: AdminRbacAccess, request: import('./contracts.ts').CatalogRequest, signal: AbortSignal) {
+    const { kind, method } = request;
+    const base = kind === 'roles' || kind === 'permissions' ? '/api/v1/' : '/api/v1/admin/';
+    const suffix = 'id' in request ? '/' + encodeURIComponent(request.id)
+      : '?page=' + request.page + '&page_size=15' + (request.keyword ? '&keyword=' + encodeURIComponent(request.keyword) : '');
+    return this.send(access, base + kind + suffix, method, signal, 'body' in request ? request.body : undefined);
+  }
+
   // 1–7: Real /api/v1/admin/* endpoints
   listUsers(access: AdminRbacAccess, _scope: AdminRbacScope, page: number, limit: number, signal: AbortSignal) {
     const query = `?page=${encodeURIComponent(String(page))}&page_size=${encodeURIComponent(String(limit))}`;
@@ -42,7 +50,11 @@ export class RemoteAdminRbacSource implements AdminRbacSource {
   }
 
   createPatient(access: AdminRbacAccess, _scope: AdminRbacScope, body: CreatePatientWireBody, signal: AbortSignal) {
-    return this.send(access, '/api/v1/admin/patients', 'POST', signal, body);
+    const { his_code: _, emergency_contact_name_address, emergency_contact_phone, ...patient } = body;
+    return this.send(access, '/api/v1/admin/patients', 'POST', signal, {
+      ...patient, emergency_contact_name_and_address: emergency_contact_name_address,
+      emergency_contact_phone_number: emergency_contact_phone,
+    });
   }
 
   createStaff(access: AdminRbacAccess, _scope: AdminRbacScope, body: CreateStaffWireBody, signal: AbortSignal) {
@@ -59,8 +71,10 @@ export class RemoteAdminRbacSource implements AdminRbacSource {
       const reply = await this.send(access, path + '/role', 'PUT', signal, { role_id: body.role_id });
       if (reply.status !== 200 || !isObject(reply.body) || reply.body.code !== '1000') return reply;
     }
-    if (body.is_active !== undefined) {
-      const reply = await this.send(access, path, 'PUT', signal, { is_active: body.is_active === '1' });
+    if (body.is_active !== undefined || body.username !== undefined) {
+      const reply = await this.send(access, path, 'PUT', signal, {
+        username: body.username, is_active: body.is_active === undefined ? undefined : body.is_active === '1',
+      });
       if (reply.status !== 200 || !isObject(reply.body) || reply.body.code !== '1000') return reply;
     }
     return this.getUserDetails(access, scope, id, signal);

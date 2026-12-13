@@ -68,8 +68,8 @@ public class AdminController {
             @RequestParam(name = "is_active", required = false) Boolean isActive,
             @RequestParam(defaultValue = "1") int page,
             @RequestParam(name = "page_size", defaultValue = "20") int pageSize) {
-        return ResponseEntity.ok(BaseResponse.success(
-                adminService.listUsers(keyword, roleId, isActive, page, pageSize)));
+        AdminPageResponse<AdminUserResponse> data = adminService.listUsers(keyword, roleId, isActive, page, pageSize);
+        return ResponseEntity.ok(BaseResponse.paged(data, page, data.items() == null || data.items().isEmpty()));
     }
 
     /** ADMIN_GET_USER - Returns account details and linked person and role information without password data. */
@@ -118,8 +118,8 @@ public class AdminController {
             @RequestParam(required = false) String occupation,
             @RequestParam(defaultValue = "1") int page,
             @RequestParam(name = "page_size", defaultValue = "20") int pageSize) {
-        return ResponseEntity.ok(BaseResponse.success(
-                adminService.listPatients(keyword, occupation, page, pageSize)));
+        AdminPageResponse<AdminPatientSummaryResponse> data = adminService.listPatients(keyword, occupation, page, pageSize);
+        return ResponseEntity.ok(BaseResponse.paged(data, page, data.items() == null || data.items().isEmpty()));
     }
 
     /** ADMIN_GET_PATIENT - Returns person and patient details. */
@@ -152,8 +152,8 @@ public class AdminController {
             @RequestParam(required = false) String keyword,
             @RequestParam(defaultValue = "1") int page,
             @RequestParam(name = "page_size", defaultValue = "20") int pageSize) {
-        return ResponseEntity.ok(BaseResponse.success(
-                adminService.listStaff(branchId, keyword, page, pageSize)));
+        AdminPageResponse<AdminStaffResponse> data = adminService.listStaff(branchId, keyword, page, pageSize);
+        return ResponseEntity.ok(BaseResponse.paged(data, page, data.items() == null || data.items().isEmpty()));
     }
 
     /** ADMIN_GET_STAFF - Returns staff and branch details. */

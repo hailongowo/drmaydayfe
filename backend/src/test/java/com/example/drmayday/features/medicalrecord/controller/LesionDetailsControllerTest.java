@@ -83,7 +83,7 @@ class LesionDetailsControllerTest {
                             .contentType(MediaType.APPLICATION_JSON)
                             .content(objectMapper.writeValueAsString(req)))
                     .andExpect(status().isCreated())
-                    .andExpect(jsonPath("$.code").value("1001"))
+                    .andExpect(jsonPath("$.code").value("1000"))
                     .andExpect(jsonPath("$.data[0].lesion_detail_id").value(101));
         }
     }
@@ -167,7 +167,7 @@ class LesionDetailsControllerTest {
             mockMvc.perform(delete("/api/v1/lesion-details/999")
                             .param("loai_benh_an", "CAP"))
                     .andExpect(status().isNotFound())
-                    .andExpect(jsonPath("$.code").value("7010"));
+                    .andExpect(jsonPath("$.code").value("1004"));
         }
     }
 }

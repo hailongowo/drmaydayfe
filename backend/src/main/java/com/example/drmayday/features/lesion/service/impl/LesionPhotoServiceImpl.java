@@ -9,6 +9,7 @@ import com.example.drmayday.entity.SkinLesionEpisode;
 import com.example.drmayday.features.lesion.dto.CreateLesionPhotoRequest;
 import com.example.drmayday.features.lesion.dto.LesionPhotoResponse;
 import com.example.drmayday.features.lesion.dto.UpdateLesionPhotoRequest;
+import com.example.drmayday.features.media.service.StorageService;
 import com.example.drmayday.features.lesion.service.LesionPhotoService;
 import com.example.drmayday.repository.AttachmentRepository;
 import com.example.drmayday.repository.LesionLocationRepository;
@@ -50,6 +51,7 @@ public class LesionPhotoServiceImpl implements LesionPhotoService {
     private final LesionLocationRepository lesionLocationRepository;
     private final LesionOwnerCheck lesionOwnerCheck;
     private final Clock clock;
+    private final StorageService storageService;
 
     public LesionPhotoServiceImpl(LesionPhotoRepository lesionPhotoRepository,
                                   AttachmentRepository attachmentRepository,
@@ -57,7 +59,8 @@ public class LesionPhotoServiceImpl implements LesionPhotoService {
                                   SkinLesionEpisodeRepository skinLesionEpisodeRepository,
                                   LesionLocationRepository lesionLocationRepository,
                                   LesionOwnerCheck lesionOwnerCheck,
-                                  Clock clock) {
+                                  Clock clock,
+                                  StorageService storageService) {
         this.lesionPhotoRepository = lesionPhotoRepository;
         this.attachmentRepository = attachmentRepository;
         this.medicalRecordRepository = medicalRecordRepository;
@@ -65,6 +68,7 @@ public class LesionPhotoServiceImpl implements LesionPhotoService {
         this.lesionLocationRepository = lesionLocationRepository;
         this.lesionOwnerCheck = lesionOwnerCheck;
         this.clock = clock;
+        this.storageService = storageService;
     }
 
     /** LESION_CREATE_LESION_PHOTO - Links an uploaded image to an accessible episode or location. */
@@ -452,7 +456,7 @@ public class LesionPhotoServiceImpl implements LesionPhotoService {
                 && request.getImageUrl() == null;
     }
 
-    private static LesionPhotoResponse toResponse(LesionPhoto photo, Attachment attachment) {
+    private LesionPhotoResponse toResponse(LesionPhoto photo, Attachment attachment) {
         return LesionPhotoResponse.builder()
                 .photoId(photo.getPhotoId())
                 .attachmentId(photo.getAttachmentId())
@@ -468,7 +472,8 @@ public class LesionPhotoServiceImpl implements LesionPhotoService {
                 .imageUrl(photo.getImageUrl())
                 .createdAt(photo.getCreatedAt())
                 .attachment(new LesionPhotoResponse.AttachmentLink(
-                        photo.getAttachmentId(), attachment.getUrl()))
+                        photo.getAttachmentId(),
+                        storageService.accessUrl(attachment.getStoragePath(), attachment.getUrl())))
                 .build();
     }
 

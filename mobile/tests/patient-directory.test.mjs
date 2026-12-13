@@ -129,7 +129,7 @@ test('create sends the wire fields once and returns the existing patient for a d
     assert.equal(body.city_address, form.city_address);
     const reply = await create(scope, body, abort);
     assert.equal(reply.status, 201);
-    assert.equal(reply.body.code, '1001');
+    assert.equal(reply.body.code, '1000');
     assert.equal(reply.body.data.role_id, 4);
     assert.equal(Object.hasOwn(reply.body.data, 'password'), false);
     assert.equal(Object.hasOwn(reply.body.data, 'person_id'), false);

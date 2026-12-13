@@ -70,7 +70,7 @@ class WhealCharacteristicControllerTest {
                                     {"characteristic_name":"Raised wheal","description":"Raised and pale"}
                                     """))
                     .andExpect(status().isCreated())
-                    .andExpect(jsonPath("$.code").value("1001"))
+                    .andExpect(jsonPath("$.code").value("1000"))
                     .andExpect(jsonPath("$.message").value("Created successfully"))
                     .andExpect(jsonPath("$.data.wheal_characteristic_id").value(10))
                     .andExpect(jsonPath("$.data.characteristic_name").value("Raised wheal"))
@@ -88,7 +88,7 @@ class WhealCharacteristicControllerTest {
                             .contentType(MediaType.APPLICATION_JSON)
                             .content("{\"characteristic_name\":\"Raised wheal\"}"))
                     .andExpect(status().isConflict())
-                    .andExpect(jsonPath("$.code").value("409"));
+                    .andExpect(jsonPath("$.code").value("1005"));
         }
 
         @Test
@@ -99,7 +99,7 @@ class WhealCharacteristicControllerTest {
 
             mockMvc.perform(post("/api/v1/wheal-characteristics"))
                     .andExpect(status().isBadRequest())
-                    .andExpect(jsonPath("$.code").value("2001"));
+                    .andExpect(jsonPath("$.code").value("1001"));
         }
     }
 
@@ -170,7 +170,7 @@ class WhealCharacteristicControllerTest {
                             .contentType(MediaType.APPLICATION_JSON)
                             .content("{\"characteristic_name\":\"Updated\"}"))
                     .andExpect(status().isNotFound())
-                    .andExpect(jsonPath("$.code").value("2006"));
+                    .andExpect(jsonPath("$.code").value("1004"));
         }
 
         @Test
@@ -180,7 +180,7 @@ class WhealCharacteristicControllerTest {
                             .contentType(MediaType.APPLICATION_JSON)
                             .content("{\"characteristic_name\":\"Updated\"}"))
                     .andExpect(status().isBadRequest())
-                    .andExpect(jsonPath("$.code").value("2002"));
+                    .andExpect(jsonPath("$.code").value("1001"));
         }
 
         @Test
@@ -194,7 +194,7 @@ class WhealCharacteristicControllerTest {
                             .contentType(MediaType.APPLICATION_JSON)
                             .content("{\"characteristic_name\":\"Existing\"}"))
                     .andExpect(status().isConflict())
-                    .andExpect(jsonPath("$.code").value("409"));
+                    .andExpect(jsonPath("$.code").value("1005"));
         }
     }
 
@@ -223,7 +223,7 @@ class WhealCharacteristicControllerTest {
 
             mockMvc.perform(delete("/api/v1/wheal-characteristics/10"))
                     .andExpect(status().isConflict())
-                    .andExpect(jsonPath("$.code").value("409"));
+                    .andExpect(jsonPath("$.code").value("1005"));
         }
 
         @Test
@@ -234,7 +234,7 @@ class WhealCharacteristicControllerTest {
 
             mockMvc.perform(delete("/api/v1/wheal-characteristics/999"))
                     .andExpect(status().isNotFound())
-                    .andExpect(jsonPath("$.code").value("2006"));
+                    .andExpect(jsonPath("$.code").value("1004"));
         }
 
         @Test
@@ -242,7 +242,7 @@ class WhealCharacteristicControllerTest {
         void deleteWhealCharacteristic_nonNumericId_returnsBadRequest() throws Exception {
             mockMvc.perform(delete("/api/v1/wheal-characteristics/abc"))
                     .andExpect(status().isBadRequest())
-                    .andExpect(jsonPath("$.code").value("2002"));
+                    .andExpect(jsonPath("$.code").value("1001"));
         }
     }
 

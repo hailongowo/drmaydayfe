@@ -154,7 +154,7 @@ export class LesionDetailsRepository {
   ): Promise<LesionDetailEntry[]> {
     const body = buildAddLesionDetailsBulkBody(examId, subtype, rows, knownWhealIds);
     const reply = await this.source.addLesionDetailsBulk(access, scope, body, signal);
-    if (reply.status !== 201 || !isObject(reply.body) || reply.body.code !== '1001') {
+    if (reply.status !== 201 || !isObject(reply.body) || reply.body.code !== '1000') {
       throw readReplyError(reply);
     }
     if (!Array.isArray(reply.body.data)) {
@@ -224,7 +224,7 @@ export class LesionDetailsRepository {
   ): Promise<WhealCharacteristic> {
     const body = buildWhealCharacteristicBody(input);
     const reply = await this.source.createWhealCharacteristic(access, scope, body, signal);
-    if (reply.status !== 201 || !isObject(reply.body) || reply.body.code !== '1001') {
+    if (reply.status !== 201 || !isObject(reply.body) || reply.body.code !== '1000') {
       throw readReplyError(reply);
     }
     return readWhealCharacteristic(reply.body.data, false);

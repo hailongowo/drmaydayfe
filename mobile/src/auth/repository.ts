@@ -6,9 +6,11 @@ import type { Issue } from './issues.ts';
 type Operation = 'login' | 'logout' | 'profile';
 
 function failure(status: number, code: string, operation: Operation): Issue {
+  if (status === 429 || code === '1006') return 'rateLimited';
   if (status === 401 && ['3001', '3002', '3003'].includes(code)) return 'expired';
   if (operation === 'login') {
-    if (code === '3007' || code === '3008') return 'credentials';
+    if (code === '1001') return 'formValidation';
+    if (code === '1007' || code === '3007' || code === '3008') return 'credentials';
     if (status === 400 && code === '2004') return 'phoneFormat';
     if (status === 400 && ['2001', '2002', '2003'].includes(code)) return 'formValidation';
   }
@@ -40,6 +42,18 @@ export class AuthRepository {
 
   async login(credentials: Credentials, signal: AbortSignal): Promise<LoginResult> {
     const data = readReply(await this.source.login(credentials, signal), 'login');
+    return this.parseLogin(data);
+  }
+
+  async refresh(refreshToken: string, signal: AbortSignal): Promise<LoginResult> {
+    if (!this.source.refresh) throw new AuthError('expired');
+    const data = readReply(await this.source.refresh(refreshToken, signal), 'profile');
+    const result = this.parseLogin(data);
+    if (!result.refreshToken) throw new AuthError('data');
+    return result;
+  }
+
+  private parseLogin(data: unknown): LoginResult {
     if (!isObject(data)) throw new AuthError('data');
     const token = data.access_token ?? data.token;
     const user = data.user ?? data.user_info;
@@ -52,12 +66,13 @@ export class AuthRepository {
         (!phone && !loginName) || !isId(role_id)) {
       throw new AuthError('data');
     }
-    return { token, user: { accountId: user_id, fullName: full_name, ...(phone && { phone }),
+    return { token, ...(typeof data.refresh_token === 'string' && data.refresh_token
+      ? { refreshToken: data.refresh_token } : {}), user: { accountId: user_id, fullName: full_name, ...(phone && { phone }),
       ...(loginName && { username: loginName }), roleId: role_id } };
   }
 
-  async logout(token: string): Promise<void> {
-    readReply(await this.source.logout(token), 'logout');
+  async logout(token: string, refreshToken?: string): Promise<void> {
+    readReply(await this.source.logout(token, refreshToken), 'logout');
   }
 
   async profile(token: string, signal: AbortSignal): Promise<Profile> {

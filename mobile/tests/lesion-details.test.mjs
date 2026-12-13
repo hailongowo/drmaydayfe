@@ -111,7 +111,7 @@ test('F13 resolves source from auth mode with override and enforces role permiss
   assert.equal(canManageWhealCatalog('benh_nhan'), false);
 });
 
-test('F13 full CAP and MAN flow: bulk add 201/1001, update & delete 200/1000 with subtype routing', async () => {
+test('F13 full CAP and MAN flow: bulk add 201/1000, update & delete 200/1000 with subtype routing', async () => {
   const h = harness();
   await h.start(true);
   assert.equal(h.snap().examId, '83');

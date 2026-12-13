@@ -9,7 +9,6 @@ public record AdminPatientSummaryResponse(
         @JsonProperty("person_id") Long personId,
         @JsonProperty("full_name") String fullName,
         @JsonProperty("phone_number") String phoneNumber,
-        @JsonProperty("his_code") String hisCode,
         @JsonProperty("occupation") String occupation,
         @JsonProperty("ethnicity") String ethnicity,
         @JsonProperty("health_insurance_number") String healthInsuranceNumber,
@@ -20,7 +19,7 @@ public record AdminPatientSummaryResponse(
     public static AdminPatientSummaryResponse from(Patient patient) {
         var person = patient.getPerson();
         return new AdminPatientSummaryResponse(patient.getPatientId(), person.getFullName(), person.getPhoneNumber(),
-                patient.getHisCode(), patient.getOccupation(), patient.getEthnicity(),
+                patient.getOccupation(), patient.getEthnicity(),
                 patient.getHealthInsuranceNumber(), patient.getHealthInsuranceValidUntil(),
                 patient.getEmergencyContactNameAndAddress(), patient.getEmergencyContactPhone());
     }

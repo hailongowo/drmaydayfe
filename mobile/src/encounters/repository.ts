@@ -194,7 +194,7 @@ export class EncountersRepository {
 
   async createExam(scope: EncountersScope, body: CreateExamWireBody, signal: AbortSignal): Promise<ExamDetail> {
     const reply = await this.source.createExam(scope, body, signal);
-    const data = readEnvelope(reply, ['1001']);
+    const data = readEnvelope(reply, ['1000']);
     return sanitizeExamDetailForRole(readExamDetail(data, false), scope.role);
   }
 

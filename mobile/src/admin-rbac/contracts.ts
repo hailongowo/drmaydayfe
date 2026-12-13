@@ -53,6 +53,7 @@ export function resolveOwnRoleId(role: string, explicitRoleId?: number): string 
 }
 
 export type AdminUser = {
+  username?: string;
   userId: string;
   personId?: string;
   fullName: string;
@@ -182,6 +183,7 @@ export type CreateStaffWireBody = {
 };
 
 export type EditUserWireBody = {
+  username?: string;
   full_name?: string;
   role_id?: string;
   is_active?: string;
@@ -251,7 +253,16 @@ export class AdminRbacError extends Error {
   }
 }
 
+export type Catalog = 'persons' | 'patients' | 'staff' | 'roles' | 'permissions';
+export type CatalogRequest = { kind: Catalog } & (
+  | { method: 'GET'; page: number; keyword: string }
+  | { method: 'GET'; id: string }
+  | { method: 'PUT'; id: string; body: Record<string, string | number> }
+  | { method: 'DELETE'; kind: 'roles'; id: string }
+);
+
 export interface AdminRbacSource {
+  catalog?(access: AdminRbacAccess, request: CatalogRequest, signal: AbortSignal): Promise<Reply>;
   // Admin Users on BE (7)
   listUsers(access: AdminRbacAccess, scope: AdminRbacScope, page: number, limit: number, signal: AbortSignal): Promise<Reply>;
   getUserDetails(access: AdminRbacAccess, scope: AdminRbacScope, id: string, signal: AbortSignal): Promise<Reply>;
@@ -440,6 +451,7 @@ export function validateCreateStaffInput(
 }
 
 export function validateEditUserInput(input: {
+  username?: string;
   fullName?: string;
   roleId?: string;
   isActive?: string;
@@ -449,7 +461,10 @@ export function validateEditUserInput(input: {
   const hasRoleId = Boolean(input.roleId?.trim());
   const hasIsActive = Boolean(input.isActive?.trim());
 
-  if (!hasFullName && !hasRoleId && !hasIsActive) {
+  if (input.username !== undefined && (!input.username.trim() || input.username.trim().length > 100)) {
+    fieldErrors.username = 'Tên đăng nhập phải có từ 1 đến 100 ký tự.';
+  }
+  if (!input.username && !hasFullName && !hasRoleId && !hasIsActive) {
     fieldErrors.fullName = 'Cần ít nhất một thông tin để cập nhật.';
   }
   if (hasRoleId && !parsePositiveIntId(input.roleId ?? '')) {
@@ -582,6 +597,7 @@ export function parseUser(raw: unknown): AdminUser {
   return {
     userId,
     ...(personId && { personId }),
+    ...(typeof raw.username === 'string' && { username: raw.username }),
     fullName: raw.full_name,
     phone,
     roleId,
@@ -662,8 +678,8 @@ export function parsePatientProfile(raw: unknown): PatientProfile {
     ethnicity: readOptionalString(raw.ethnicity),
     healthInsuranceNumber: readOptionalString(raw.health_insurance_number),
     healthInsuranceValidUntil: readOptionalString(raw.health_insurance_valid_until),
-    emergencyContactNameAddress: readOptionalString(raw.emergency_contact_name_address),
-    emergencyContactPhone: readOptionalString(raw.emergency_contact_phone),
+    emergencyContactNameAddress: readOptionalString(raw.emergency_contact_name_and_address ?? raw.emergency_contact_name_address),
+    emergencyContactPhone: readOptionalString(raw.emergency_contact_phone_number ?? raw.emergency_contact_phone),
   };
 }
 

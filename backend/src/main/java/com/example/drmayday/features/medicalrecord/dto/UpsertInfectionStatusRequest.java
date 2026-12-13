@@ -8,7 +8,7 @@ import java.math.BigDecimal;
 
 @Data
 public class UpsertInfectionStatusRequest {
-    @NotNull(message = "2001")
+    @NotNull(message = "MISSING_REQUIRED_PARAMETER")
     @JsonProperty("record_id") private Long recordId;
     @JsonProperty("cough") private Boolean cough;
     @JsonProperty("sore_throat") private Boolean soreThroat;

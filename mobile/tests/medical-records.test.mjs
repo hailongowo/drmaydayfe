@@ -317,7 +317,7 @@ test('RemoteMedicalRecordsSource maps official record endpoints and never calls 
   const fakeFetch = async (url, options) => {
     requests.push({ url, method: options.method, body: options.body ? JSON.parse(options.body) : undefined, auth: options.headers.Authorization });
     if (options.method === 'POST' && url.endsWith('/api/v1/patients/52/medical-records')) {
-      return { status: 201, json: async () => ({ code: '1001', message: 'Tạo thành công', data: { record_id: 70, patient_id: 52, record_type: 'MAN', status: 'draft', full_name: 'Nguyễn An (QA)' } }) };
+      return { status: 201, json: async () => ({ code: '1000', message: 'Tạo thành công', data: { record_id: 70, patient_id: 52, record_type: 'MAN', status: 'draft', full_name: 'Nguyễn An (QA)' } }) };
     }
     if (options.method === 'GET' && url.includes('/api/v1/medical-records?')) {
       return { status: 200, json: async () => ({ code: '1000', message: 'Thành công', data: { content: [{ record_id: 70, patient_id: 52, record_type: 'MAN', status: 'draft', full_name: 'Nguyễn An (QA)' }], number: 0, totalElements: 1, totalPages: 1 } }) };

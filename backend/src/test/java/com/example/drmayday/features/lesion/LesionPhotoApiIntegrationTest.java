@@ -30,6 +30,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.hamcrest.Matchers.startsWith;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -45,6 +46,8 @@ class LesionPhotoApiIntegrationTest {
 
     private static final String BASE = "/api/v1/lesion-photos";
     private static final String URL = "http://files.test/a.jpg";
+    /** Local storage (the default provider) hands out a signed download link instead of the stored URL. */
+    private static final String SIGNED_FILE_URL = "http://localhost/api/v1/files/attachments/a.jpg?expires=";
 
     @Autowired private MockMvc mockMvc;
     @Autowired private JwtTokenProvider jwtTokenProvider;
@@ -209,7 +212,7 @@ class LesionPhotoApiIntegrationTest {
                       "photo_url": "https://example.com/x.jpg", "truong_la": "bo qua"
                     """))
                     .andExpect(status().isCreated())
-                    .andExpect(jsonPath("$.code").value("1001"))
+                    .andExpect(jsonPath("$.code").value("1000"))
                     .andExpect(jsonPath("$.data.photo_id").isNumber())
                     .andExpect(jsonPath("$.data.attachment_id").value(attachmentId))
                     .andExpect(jsonPath("$.data.episode_id").value(episodeId))
@@ -221,7 +224,7 @@ class LesionPhotoApiIntegrationTest {
                     .andExpect(jsonPath("$.data.local_auas_index").value(3.1))
                     .andExpect(jsonPath("$.data.created_at").isNotEmpty())
                     .andExpect(jsonPath("$.data.attachment.attachment_id").value(attachmentId))
-                    .andExpect(jsonPath("$.data.attachment.file_url").value(URL));
+                    .andExpect(jsonPath("$.data.attachment.file_url").value(startsWith(SIGNED_FILE_URL)));
 
             assertEquals(1, count("anhchuptonthuong", "ma_dot_ton_thuong_da", episodeId));
         }
@@ -258,22 +261,22 @@ class LesionPhotoApiIntegrationTest {
         @DisplayName("[Unhappy Path] Rejects missing fields, malformed ids, missing parents, and unknown parents")
         void rejectsBadRequests() throws Exception {
             call(post(BASE).contentType(MediaType.APPLICATION_JSON), owner)
-                    .andExpect(jsonPath("$.code").value("2001"));
-            call(post(BASE), owner, "{\"attachment_id\":\"abc\"}").andExpect(jsonPath("$.code").value("2001"));
+                    .andExpect(jsonPath("$.code").value("1001"));
+            call(post(BASE), owner, "{\"attachment_id\":\"abc\"}").andExpect(jsonPath("$.code").value("1001"));
             call(post(BASE), owner, "{\"attachment_id\":\"abc\",\"captured_at\":\"" + past(1) + "\"}")
-                    .andExpect(jsonPath("$.code").value("2003"));
+                    .andExpect(jsonPath("$.code").value("1001"));
             call(post(BASE), owner, "{\"attachment_id\":\"" + attachmentId + "\",\"captured_at\":\""
-                    + past(1) + "\"}").andExpect(jsonPath("$.code").value("7008"));
+                    + past(1) + "\"}").andExpect(jsonPath("$.code").value("1001"));
             call(post(BASE), owner, "{\"attachment_id\":\"" + attachmentId
                     + "\",\"captured_at\":\"2026-01-02T10:00:00\"," + inEpisode() + "}")
-                    .andExpect(jsonPath("$.code").value("2002"));
+                    .andExpect(jsonPath("$.code").value("1001"));
             call(post(BASE), owner, body(999_999_999L, inEpisode(), ""))
                     .andExpect(status().isNotFound())
-                    .andExpect(jsonPath("$.code").value("6005"));
+                    .andExpect(jsonPath("$.code").value("1004"));
             call(post(BASE), owner, body(attachmentId, "\"episode_id\":\"999999999\"", ""))
-                    .andExpect(jsonPath("$.code").value("7001"));
+                    .andExpect(jsonPath("$.code").value("1004"));
             call(post(BASE), owner, body(attachmentId, "\"location_id\":\"999999999\"", ""))
-                    .andExpect(jsonPath("$.code").value("7002"));
+                    .andExpect(jsonPath("$.code").value("1004"));
         }
 
         // covers: AC-2
@@ -281,15 +284,16 @@ class LesionPhotoApiIntegrationTest {
         @DisplayName("[Unhappy Path] Rejects non-image attachments and locations outside the episode")
         void rejectsWrongFileAndMismatch() throws Exception {
             call(post(BASE), owner, body(givenAttachment(recordId, "DOCUMENT"), inEpisode(), ""))
-                    .andExpect(jsonPath("$.code").value("6001"))
-                    .andExpect(jsonPath("$.message").value("attachment must be an image"));
+                    .andExpect(jsonPath("$.code").value("1001"))
+                    .andExpect(jsonPath("$.message").value("Request contains invalid fields"))
+                    .andExpect(jsonPath("$.data").doesNotExist());
             call(post(BASE), owner, body(givenAttachment(recordId, null), inEpisode(), ""))
-                    .andExpect(jsonPath("$.code").value("6001"));
+                    .andExpect(jsonPath("$.code").value("1001"));
             long otherLocation = givenLocation(givenEpisode(ownerId));
             call(post(BASE), owner,
                     body(attachmentId, inEpisode() + ",\"location_id\":\"" + otherLocation + "\"", ""))
-                    .andExpect(jsonPath("$.code").value("2003"))
-                    .andExpect(jsonPath("$.message").value("location_id does not belong to episode_id"));
+                    .andExpect(jsonPath("$.code").value("1005"))
+                    .andExpect(jsonPath("$.data").doesNotExist());
         }
 
         // covers: AC-4
@@ -297,16 +301,16 @@ class LesionPhotoApiIntegrationTest {
         @DisplayName("[Unhappy Path] Returns field-specific error codes without inserting a photo")
         void rejectsBadFields() throws Exception {
             String[][] cases = {
-                    {"\"diem_ngua_nrs\":12", "7007"},
-                    {"\"diem_ngua_nrs\":12.5", "7007"},
-                    {"\"diem_ngua_nrs\":1e1000000", "7007"},
-                    {"\"diem_ngua_nrs\":3.5", "2003"},
-                    {"\"wheal_count\":-1", "7007"},
-                    {"\"wheal_count\":2147483648", "2003"},
-                    {"\"progression_stage\":\"Peak\"", "7006"},
-                    {"\"local_auas_index\":1.234", "2003"},
-                    {"\"local_auas_index\":1000", "2003"},
-                    {"\"photo_url\":\"javascript:alert(1)\"", "2003"},
+                    {"\"diem_ngua_nrs\":12", "1001"},
+                    {"\"diem_ngua_nrs\":12.5", "1001"},
+                    {"\"diem_ngua_nrs\":1e1000000", "1001"},
+                    {"\"diem_ngua_nrs\":3.5", "1001"},
+                    {"\"wheal_count\":-1", "1001"},
+                    {"\"wheal_count\":2147483648", "1001"},
+                    {"\"progression_stage\":\"Peak\"", "1001"},
+                    {"\"local_auas_index\":1.234", "1001"},
+                    {"\"local_auas_index\":1000", "1001"},
+                    {"\"photo_url\":\"javascript:alert(1)\"", "1001"},
             };
             for (String[] example : cases) {
                 call(post(BASE), owner, body(attachmentId, inEpisode(), "," + example[0]))
@@ -315,8 +319,9 @@ class LesionPhotoApiIntegrationTest {
             }
             call(post(BASE), owner, "{\"attachment_id\":\"" + attachmentId + "\",\"captured_at\":\""
                     + OffsetDateTime.now().plusHours(1) + "\"," + inEpisode() + "}")
-                    .andExpect(jsonPath("$.code").value("2003"))
-                    .andExpect(jsonPath("$.message").value("captured_at must not be in the future"));
+                    .andExpect(jsonPath("$.code").value("1001"))
+                    .andExpect(jsonPath("$.message").value("Request contains invalid fields"))
+                    .andExpect(jsonPath("$.data").doesNotExist());
 
             assertEquals(0, count("anhchuptonthuong", "ma_tep_dinh_kem", attachmentId));
         }
@@ -331,16 +336,16 @@ class LesionPhotoApiIntegrationTest {
 
             call(post(BASE), owner, body(foreignAttachment, inEpisode(), ""))
                     .andExpect(status().isForbidden())
-                    .andExpect(jsonPath("$.code").value("3106"));
+                    .andExpect(jsonPath("$.code").value("1003"));
             call(post(BASE), owner, body(attachmentId, "\"episode_id\":\"" + foreignEpisode + "\"", ""))
-                    .andExpect(jsonPath("$.code").value("3106"));
+                    .andExpect(jsonPath("$.code").value("1003"));
             call(post(BASE), owner,
                     body(attachmentId, "\"location_id\":\"" + givenLocation(foreignEpisode) + "\"", ""))
-                    .andExpect(jsonPath("$.code").value("3106"));
+                    .andExpect(jsonPath("$.code").value("1003"));
             call(post(BASE), otherPatient, body(attachmentId, inEpisode(), ""))
-                    .andExpect(jsonPath("$.code").value("3106"));
+                    .andExpect(jsonPath("$.code").value("1003"));
             call(post(BASE), tokenFor(999_999_999L, "benh_nhan"), body(attachmentId, inEpisode(), ""))
-                    .andExpect(jsonPath("$.code").value("3106"));
+                    .andExpect(jsonPath("$.code").value("1003"));
             call(post(BASE), doctor, body(attachmentId, inEpisode(), "")).andExpect(status().isForbidden());
             call(post(BASE), admin, body(attachmentId, inEpisode(), "")).andExpect(status().isForbidden());
             call(post(BASE), nurse, body(attachmentId, inEpisode(), "")).andExpect(status().isForbidden());
@@ -355,7 +360,7 @@ class LesionPhotoApiIntegrationTest {
 
             call(post(BASE), owner, body(attachmentId, inEpisode(), ""))
                     .andExpect(status().isCreated())
-                    .andExpect(jsonPath("$.code").value("1001"));
+                    .andExpect(jsonPath("$.code").value("1000"));
         }
 
         // covers: AC-1, AC-4
@@ -404,7 +409,7 @@ class LesionPhotoApiIntegrationTest {
                     .andExpect(jsonPath("$.data[1].photo_id").value(middle))
                     .andExpect(jsonPath("$.data[2].photo_id").value(middleTie))
                     .andExpect(jsonPath("$.data[3].photo_id").value(late))
-                    .andExpect(jsonPath("$.data[0].attachment.file_url").value(URL));
+                    .andExpect(jsonPath("$.data[0].attachment.file_url").value(startsWith(SIGNED_FILE_URL)));
             call(get(BASE).param("location_id", String.valueOf(locationId)), owner)
                     .andExpect(jsonPath("$.data.length()").value(2))
                     .andExpect(jsonPath("$.data[0].photo_id").value(early))
@@ -431,21 +436,21 @@ class LesionPhotoApiIntegrationTest {
         @Test
         @DisplayName("[Exception Path] Validates filters and denies missing resources, foreign patients, and nurses")
         void enforcesRules() throws Exception {
-            call(get(BASE), owner).andExpect(jsonPath("$.code").value("2001"));
+            call(get(BASE), owner).andExpect(jsonPath("$.code").value("1001"));
             call(get(BASE).param("episode_id", "").param("location_id", " "), owner)
-                    .andExpect(jsonPath("$.code").value("2001"));
-            call(get(BASE).param("episode_id", "abc"), owner).andExpect(jsonPath("$.code").value("2003"));
-            call(get(BASE).param("episode_id", "999999999"), owner).andExpect(jsonPath("$.code").value("7001"));
-            call(get(BASE).param("location_id", "999999999"), owner).andExpect(jsonPath("$.code").value("7002"));
+                    .andExpect(jsonPath("$.code").value("1001"));
+            call(get(BASE).param("episode_id", "abc"), owner).andExpect(jsonPath("$.code").value("1001"));
+            call(get(BASE).param("episode_id", "999999999"), owner).andExpect(jsonPath("$.code").value("1004"));
+            call(get(BASE).param("location_id", "999999999"), owner).andExpect(jsonPath("$.code").value("1004"));
             call(get(BASE).param("episode_id", String.valueOf(givenEpisode(ownerId)))
                     .param("location_id", String.valueOf(locationId)), owner)
-                    .andExpect(jsonPath("$.code").value("2003"));
-            listByEpisode(otherPatient).andExpect(jsonPath("$.code").value("3106"));
+                    .andExpect(jsonPath("$.code").value("1004"));
+            listByEpisode(otherPatient).andExpect(jsonPath("$.code").value("1003"));
             call(get(BASE).param("location_id", String.valueOf(locationId)), otherPatient)
-                    .andExpect(jsonPath("$.code").value("3106"));
+                    .andExpect(jsonPath("$.code").value("1003"));
             call(get(BASE), nurse)
                     .andExpect(status().isForbidden())
-                    .andExpect(jsonPath("$.code").value("3102"));
+                    .andExpect(jsonPath("$.code").value("1003"));
         }
 
         // covers: AC-8
@@ -478,7 +483,7 @@ class LesionPhotoApiIntegrationTest {
                     .andExpect(jsonPath("$.data.diem_ngua_nrs").value(4))
                     .andExpect(jsonPath("$.data.episode_id").value(episodeId))
                     .andExpect(jsonPath("$.data.location_id").value(locationId))
-                    .andExpect(jsonPath("$.data.attachment.file_url").value(URL));
+                    .andExpect(jsonPath("$.data.attachment.file_url").value(startsWith(SIGNED_FILE_URL)));
             listByEpisode(owner)
                     .andExpect(jsonPath("$.data[0].progression_stage").value("peak"))
                     .andExpect(jsonPath("$.data[0].photo_url").doesNotExist());
@@ -495,7 +500,7 @@ class LesionPhotoApiIntegrationTest {
             call(put(BASE + "/" + id).contentType(MediaType.APPLICATION_JSON), owner).andExpect(status().isOk());
             call(put(BASE + "/" + id), owner, "{\"diem_ngua_nrs\":null}")
                     .andExpect(status().isOk())
-                    .andExpect(jsonPath("$.data.attachment.file_url").value(URL));
+                    .andExpect(jsonPath("$.data.attachment.file_url").value(startsWith(SIGNED_FILE_URL)));
             entityManager.flush();
             assertEquals(before, jdbcTemplate.queryForObject(query, OffsetDateTime.class, id));
 
@@ -510,19 +515,19 @@ class LesionPhotoApiIntegrationTest {
         void enforcesRules() throws Exception {
             long id = createPhoto(inEpisode(), past(1));
 
-            call(put(BASE + "/abc"), owner, "{}").andExpect(jsonPath("$.code").value("2003"));
-            call(put(BASE + "/999999999"), owner, "{}").andExpect(jsonPath("$.code").value("7003"));
-            call(put(BASE + "/" + id), otherPatient, "{}").andExpect(jsonPath("$.code").value("3106"));
+            call(put(BASE + "/abc"), owner, "{}").andExpect(jsonPath("$.code").value("1001"));
+            call(put(BASE + "/999999999"), owner, "{}").andExpect(jsonPath("$.code").value("1004"));
+            call(put(BASE + "/" + id), otherPatient, "{}").andExpect(jsonPath("$.code").value("1003"));
             call(put(BASE + "/" + id), doctor, "{}").andExpect(status().isForbidden());
             call(put(BASE + "/" + id), admin, "{}").andExpect(status().isForbidden());
             call(put(BASE + "/" + id), nurse, "{}").andExpect(status().isForbidden());
             call(put(BASE + "/" + id), owner, "{\"progression_stage\":\"end\"}")
-                    .andExpect(jsonPath("$.code").value("7006"));
+                    .andExpect(jsonPath("$.code").value("1004"));
             call(put(BASE + "/" + id), owner, "{\"diem_dau_nrs\":-1}")
-                    .andExpect(jsonPath("$.code").value("7007"));
+                    .andExpect(jsonPath("$.code").value("1004"));
 
             jdbcTemplate.update("UPDATE anhchuptonthuong SET ma_dot_ton_thuong_da = NULL WHERE ma_anh = ?", id);
-            call(put(BASE + "/" + id), owner, "{}").andExpect(jsonPath("$.code").value("3106"));
+            call(put(BASE + "/" + id), owner, "{}").andExpect(jsonPath("$.code").value("1003"));
         }
 
         // covers: AC-6
@@ -576,7 +581,7 @@ class LesionPhotoApiIntegrationTest {
             assertEquals(1, count("tepdinhkem", "ma_tep_dinh_kem", attachmentId));
             call(delete(BASE + "/" + id), owner)
                     .andExpect(status().isNotFound())
-                    .andExpect(jsonPath("$.code").value("7003"));
+                    .andExpect(jsonPath("$.code").value("1004"));
         }
 
         // covers: AC-7
@@ -585,11 +590,11 @@ class LesionPhotoApiIntegrationTest {
         void enforcesRules() throws Exception {
             long id = createPhoto(inEpisode(), past(1));
 
-            call(delete(BASE + "/" + id), otherPatient).andExpect(jsonPath("$.code").value("3106"));
+            call(delete(BASE + "/" + id), otherPatient).andExpect(jsonPath("$.code").value("1003"));
             call(delete(BASE + "/" + id), doctor).andExpect(status().isForbidden());
             call(delete(BASE + "/" + id), admin).andExpect(status().isForbidden());
             call(delete(BASE + "/" + id), nurse).andExpect(status().isForbidden());
-            call(delete(BASE + "/abc"), owner).andExpect(jsonPath("$.code").value("2003"));
+            call(delete(BASE + "/abc"), owner).andExpect(jsonPath("$.code").value("1001"));
             assertEquals(1, count("anhchuptonthuong", "ma_anh", id));
         }
 

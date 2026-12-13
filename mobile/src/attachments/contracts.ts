@@ -105,6 +105,7 @@ export type BatchUploadItem = {
 export type AttachmentIssue =
   | 'validation'
   | 'file-required'
+  | 'media-type'
   | 'file-too-large'
   | 'attachment-not-found'
   | 'in-use'
@@ -231,10 +232,11 @@ export function validateBatchInput(
 
 export const attachmentIssueMessages: Record<AttachmentIssue, string> = {
   validation: ATTACHMENT_VALIDATION_MESSAGE,
-  'file-required': 'Tệp ảnh là bắt buộc (6001).',
-  'file-too-large': 'Dung lượng tệp vượt quá giới hạn cho phép (6003).',
-  'attachment-not-found': 'Không tìm thấy tệp đính kèm (6005).',
-  'in-use': 'Không thể xóa vì tệp đang được tham chiếu (6007).',
+  'file-required': 'Tệp ảnh là bắt buộc.',
+  'media-type': 'Định dạng tệp không được hỗ trợ.',
+  'file-too-large': 'Dung lượng tệp vượt quá giới hạn cho phép.',
+  'attachment-not-found': 'Không tìm thấy tệp đính kèm.',
+  'in-use': 'Không thể xóa vì tệp đang được tham chiếu.',
   missing: 'Không tìm thấy hồ sơ bệnh án hoặc tài nguyên.',
   forbidden: 'Bạn không có quyền thực hiện thao tác này.',
   expired: 'Phiên đăng nhập đã hết hạn.',
