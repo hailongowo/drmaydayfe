@@ -1,16 +1,16 @@
 import { isObject } from '../auth/contracts.ts';
 import type { Reply } from '../auth/contracts.ts';
 import {
-  AdminRbacError, canAccessAdminRbac, parseAssignment, parseCreatedUser, parseEmployeeProfile,
+  AdminRbacError, canAccessAdminRbac, parseCreatedUser, parseEmployeeProfile,
   parsePatientProfile, parsePermission, parsePermissionList, parsePersonProfile, parseRole,
   parseRoleList, parseUser, parseUsersPage,
 } from './contracts.ts';
 import type {
-  AdminRbacAccess, AdminRbacScope, AdminRbacSource, AdminUser, AdminUsersPage, AssignUserWireBody,
-  CreatedUser, CreatePatientWireBody, CreatePermissionWireBody, CreatePersonWireBody,
+  AdminRbacAccess, AdminRbacScope, AdminRbacSource, AdminUser, AdminUsersPage,
+  CreatedUser, CreatePatientWireBody, CreatePersonWireBody,
   CreateRoleWireBody, CreateStaffWireBody, CreateUserWireBody, EditPermissionWireBody,
   EditUserWireBody, EmployeeProfile, PatientProfile, PermissionItem, PersonProfile, RoleItem,
-  SetRolePermissionsWireBody, StaffAssignment,
+  SetRolePermissionsWireBody,
 } from './contracts.ts';
 import type { PendingAdminRbacMutation } from './cache.ts';
 
@@ -100,16 +100,12 @@ export function matchesPendingMutation(
       return Boolean(state.roles?.some(
         (r) => !pending.existingRoleIds.includes(r.roleId) && r.roleName === pending.roleName,
       ));
-    case 'create-permission':
-      return Boolean(state.permissions?.some(
-        (p) => !pending.existingPermissionIds.includes(p.permissionId) && p.permissionName === pending.permissionName,
-      ));
     case 'edit-permission':
       return Boolean(state.permissions?.some(
-        (p) => p.permissionId === pending.permissionId && p.permissionName === pending.permissionName,
+        (p) => p.permissionId === pending.permissionId &&
+          (pending.description === undefined || p.description === pending.description) &&
+          (pending.groupName === undefined || (p.groupName ?? '') === pending.groupName),
       ));
-    case 'delete-permission':
-      return Boolean(state.permissions && !state.permissions.some((p) => p.permissionId === pending.permissionId));
   }
 }
 
@@ -247,19 +243,7 @@ export class AdminRbacRepository {
     readEnvelope(access, reply, [200], ['1000']);
   }
 
-  // 9. POST /api/v1/admin/users/assign
-  async assignUser(
-    access: AdminRbacAccess,
-    scope: AdminRbacScope,
-    body: AssignUserWireBody,
-    signal: AbortSignal,
-  ): Promise<StaffAssignment> {
-    ensureAdmin(scope);
-    const reply = await this.source.assignUser(access, scope, body, signal);
-    return parseAssignment(readEnvelope(access, reply, [200, 201], ['1000']));
-  }
-
-  // 10. PUT /api/v1/permissions/{id}
+  // PUT /api/v1/permissions/{id}
   async editPermission(
     access: AdminRbacAccess,
     scope: AdminRbacScope,
@@ -272,19 +256,7 @@ export class AdminRbacRepository {
     return parsePermission(readEnvelope(access, reply, [200], ['1000']));
   }
 
-  // 11. DELETE /api/v1/permissions/{id}
-  async deletePermission(
-    access: AdminRbacAccess,
-    scope: AdminRbacScope,
-    id: string,
-    signal: AbortSignal,
-  ): Promise<void> {
-    ensureAdmin(scope);
-    const reply = await this.source.deletePermission(access, scope, id, signal);
-    readEnvelope(access, reply, [200], ['1000']);
-  }
-
-  // 12. POST /api/v1/roles/{role_id}/permissions
+  // PUT /api/v1/roles/{role_id}/permissions
   async setRolePermissions(
     access: AdminRbacAccess,
     scope: AdminRbacScope,
@@ -345,7 +317,7 @@ export class AdminRbacRepository {
     return parseRole(readEnvelope(access, reply, [201, 200], ['1000']));
   }
 
-  // 16. GET /api/v1/roles
+  // GET /api/v1/roles
   async listRoles(
     access: AdminRbacAccess,
     scope: AdminRbacScope,
@@ -356,19 +328,7 @@ export class AdminRbacRepository {
     return parseRoleList(readEnvelope(access, reply, [200], ['1000']));
   }
 
-  // 17. POST /api/v1/permissions
-  async createPermission(
-    access: AdminRbacAccess,
-    scope: AdminRbacScope,
-    body: CreatePermissionWireBody,
-    signal: AbortSignal,
-  ): Promise<PermissionItem> {
-    ensureAdmin(scope);
-    const reply = await this.source.createPermission(access, scope, body, signal);
-    return parsePermission(readEnvelope(access, reply, [201, 200], ['1000']));
-  }
-
-  // 18. GET /api/v1/permissions
+  // GET /api/v1/permissions
   async listPermissions(
     access: AdminRbacAccess,
     scope: AdminRbacScope,

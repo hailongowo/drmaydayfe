@@ -1,11 +1,11 @@
 import { ProfileError } from '../profile/contracts.ts';
 import {
-  canManageTopology, selectBranchClean, toCreateBranchWire, toCreateRoomWire, toDepartmentWire,
+  canManageTopology, selectBranchClean, toCreateBranchWire, toCreateRoomWire,
   toEditBranchWire, toEditRoomWire, TopologyError, topologyErrorMessage, topologyFreshness,
-  validateBranchInput, validateDepartmentInput, validateRoomInput,
+  validateBranchInput, validateRoomInput,
 } from './contracts.ts';
 import type {
-  Branch, Department, Room, TopologyAccess, TopologyIssue, TopologyScope, TopologySelection,
+  Branch, Room, TopologyAccess, TopologyIssue, TopologyScope, TopologySelection,
   TopologyTarget,
 } from './contracts.ts';
 import { filterKey, pruneTopologyCache, TopologyCache } from './cache.ts';
@@ -20,19 +20,15 @@ export type TopologyState = {
   restoring: boolean;
   loadingBranches: boolean;
   loadingRooms: boolean;
-  loadingDepartments: boolean;
   busyAction?: string;
   branches?: Branch[];
   branchesFetchedAt?: number;
   rooms?: Room[];
   roomsFetchedAt?: number;
   roomsFilterBranchId?: string;
-  departments?: Department[];
-  departmentsFetchedAt?: number;
   selection: TopologySelection;
   detailBranch?: Branch;
   detailRoom?: Room;
-  detailDepartment?: Department;
   pendingMutation?: PendingTopologyMutation;
   error?: string;
   fieldErrors: Record<string, string>;
@@ -48,7 +44,6 @@ function initialState(source: 'remote' | 'mock'): TopologyState {
     restoring: false,
     loadingBranches: false,
     loadingRooms: false,
-    loadingDepartments: false,
     selection: {},
     fieldErrors: {},
     storageIssue: false,
@@ -83,7 +78,6 @@ export class TopologyFeature {
   private cacheData: TopologyCacheData = {};
   private generation = 0;
   private opened = false;
-  private departmentsRequest = 0;
   private roomsRequest = 0;
   private controllers = new Set<AbortController>();
 
@@ -153,15 +147,12 @@ export class TopologyFeature {
   private applyCachedView(filterBranchId: string | undefined) {
     const fKey = filterKey(filterBranchId);
     const roomsTimed = this.cacheData.roomsByFilter?.[fKey];
-    const deptsTimed = this.cacheData.departmentsByFilter?.[fKey];
     this.emit({
       branches: this.cacheData.branches?.value,
       branchesFetchedAt: this.cacheData.branches?.fetchedAt,
       rooms: roomsTimed?.value,
       roomsFetchedAt: roomsTimed?.fetchedAt,
       roomsFilterBranchId: filterBranchId,
-      departments: deptsTimed?.value,
-      departmentsFetchedAt: deptsTimed?.fetchedAt,
       pendingMutation: this.cacheData.pendingMutation,
     });
   }
@@ -247,10 +238,8 @@ export class TopologyFeature {
     const beforeBranches = this.cacheData.branches;
     const fKey = filterKey(this.state.selection.branchId);
     const beforeRooms = this.cacheData.roomsByFilter?.[fKey];
-    const beforeDepartments = this.cacheData.departmentsByFilter?.[fKey];
     this.cacheData = pruneTopologyCache(this.cacheData, now);
-    if (beforeBranches !== this.cacheData.branches || beforeRooms !== this.cacheData.roomsByFilter?.[fKey] ||
-        beforeDepartments !== this.cacheData.departmentsByFilter?.[fKey]) {
+    if (beforeBranches !== this.cacheData.branches || beforeRooms !== this.cacheData.roomsByFilter?.[fKey]) {
       this.applyCachedView(this.state.selection.branchId);
     }
   }
@@ -278,13 +267,10 @@ export class TopologyFeature {
     const needBranches = force || !this.cacheData.branches || now - this.cacheData.branches.fetchedAt >= topologyFreshness;
     const cachedRooms = this.cacheData.roomsByFilter?.[fKey];
     const needRooms = force || !cachedRooms || now - cachedRooms.fetchedAt >= topologyFreshness;
-    const cachedDepts = this.cacheData.departmentsByFilter?.[fKey];
-    const needDepts = force || !cachedDepts || now - cachedDepts.fetchedAt >= topologyFreshness;
 
     const tasks: Promise<void>[] = [];
     if (needBranches) tasks.push(this.fetchBranches(gen));
     if (needRooms) tasks.push(this.fetchRooms(gen, branchId));
-    if (needDepts) tasks.push(this.fetchDepartments(gen, branchId));
     await Promise.all(tasks);
   }
 
@@ -297,10 +283,8 @@ export class TopologyFeature {
       selection: {},
       detailBranch: undefined,
       detailRoom: undefined,
-      detailDepartment: undefined,
       loadingBranches: false,
       loadingRooms: false,
-      loadingDepartments: false,
       error: topologyErrorMessage(error.issue, error.code),
     });
     this.persistCache(gen);
@@ -359,8 +343,7 @@ export class TopologyFeature {
       };
       if (this.state.selection.branchId === branchId) {
         const selection = { ...this.state.selection };
-        if (selection.roomId && !rooms.some((room) => room.roomId === selection.roomId &&
-          (!selection.departmentId || room.departmentId === selection.departmentId))) {
+        if (selection.roomId && !rooms.some((room) => room.roomId === selection.roomId)) {
           delete selection.roomId;
           this.cacheData.selection = selection;
         }
@@ -392,58 +375,7 @@ export class TopologyFeature {
     }
   }
 
-  private async fetchDepartments(gen: number, branchId: string | undefined): Promise<void> {
-    if (this.source === 'remote') return;
-    const access = this.access;
-    const scope = this.scope();
-    if (!access || !scope) return;
-    const request = ++this.departmentsRequest;
-    const controller = this.trackController();
-    this.emit({ loadingDepartments: true });
-    try {
-      const departments = await this.repository.listDepartments(access, scope, branchId, controller.signal);
-      if (!this.isActive(gen) || controller.signal.aborted || request !== this.departmentsRequest) return;
-      const fetchedAt = access.now() ?? Date.now();
-      const fKey = filterKey(branchId);
-      this.cacheData = {
-        ...this.cacheData,
-        departmentsByFilter: { ...this.cacheData.departmentsByFilter, [fKey]: { value: departments, fetchedAt } },
-      };
-      if (this.state.selection.branchId === branchId) {
-        const selection = { ...this.state.selection };
-        if (selection.departmentId && !departments.some((dept) => dept.departmentId === selection.departmentId)) {
-          delete selection.departmentId;
-          delete selection.roomId;
-          this.cacheData.selection = selection;
-        }
-        this.emit({
-          selection,
-          departments,
-          departmentsFetchedAt: fetchedAt,
-          loadingDepartments: false,
-        });
-      } else {
-        this.emit({ loadingDepartments: false });
-      }
-      this.persistCache(gen);
-    } catch (error) {
-      if (!this.isActive(gen) || controller.signal.aborted || request !== this.departmentsRequest) return;
-      const mapped = toTopologyError(error, this.state.online);
-      if (this.handleCatalogDenial(gen, mapped)) return;
-      if (mapped.issue === 'scope' || mapped.issue === 'expired') {
-        this.emit({ loadingDepartments: false });
-        return;
-      }
-      this.emit({
-        loadingDepartments: false,
-        error: topologyErrorMessage(mapped.issue, mapped.code),
-      });
-    } finally {
-      this.releaseController(controller);
-    }
-  }
-
-  /** Switching branch always clears stale room & department selection and switches room filter. */
+  /** Switching branch always clears stale room selection and switches room filter. */
   async selectBranch(branchId: string | undefined): Promise<void> {
     const gen = this.generation;
     const nextSelection = selectBranchClean(this.state.selection, branchId);
@@ -457,40 +389,16 @@ export class TopologyFeature {
     this.persistCache(gen);
 
     if (this.state.online && this.access) {
-      await Promise.all([
-        this.fetchRooms(gen, nextSelection.branchId),
-        this.fetchDepartments(gen, nextSelection.branchId),
-      ]);
+      await this.fetchRooms(gen, nextSelection.branchId);
     }
-  }
-
-  selectDepartment(departmentId: string | undefined) {
-    const gen = this.generation;
-    const normalized = departmentId?.trim() || undefined;
-    if (normalized && !this.state.departments?.some((dept) => dept.departmentId === normalized)) return;
-    const currentRoom = this.state.rooms?.find((room) => room.roomId === this.state.selection.roomId);
-    const keepRoom = Boolean(
-      currentRoom && (!normalized || currentRoom.departmentId === normalized),
-    );
-    const nextSelection: TopologySelection = {
-      ...(this.state.selection.branchId ? { branchId: this.state.selection.branchId } : {}),
-      ...(normalized ? { departmentId: normalized } : {}),
-      ...(keepRoom && this.state.selection.roomId ? { roomId: this.state.selection.roomId } : {}),
-    };
-    this.cacheData = { ...this.cacheData, selection: nextSelection };
-    this.emit({ selection: nextSelection, error: undefined, notice: undefined });
-    this.persistCache(gen);
   }
 
   selectRoom(roomId: string | undefined) {
     const gen = this.generation;
     const normalized = roomId?.trim() || undefined;
-    const departmentId = this.state.selection.departmentId;
-    const room = this.state.rooms?.find((item) => item.roomId === normalized &&
-      (!departmentId || item.departmentId === departmentId));
+    const room = this.state.rooms?.find((item) => item.roomId === normalized);
     const nextSelection: TopologySelection = {
       ...(this.state.selection.branchId ? { branchId: this.state.selection.branchId } : {}),
-      ...(this.state.selection.departmentId ? { departmentId: this.state.selection.departmentId } : {}),
       ...(room ? { roomId: room.roomId } : {}),
     };
     this.cacheData = { ...this.cacheData, selection: nextSelection };
@@ -544,36 +452,12 @@ export class TopologyFeature {
     }
   }
 
-  async inspectDepartment(id: string): Promise<Department | undefined> {
-    const access = this.access;
-    const scope = this.scope();
-    if (!access || !scope) return undefined;
-    const gen = this.generation;
-    const controller = this.trackController();
-    try {
-      const detail = await this.repository.getDepartmentDetail(access, scope, id, controller.signal);
-      if (!this.isActive(gen)) return undefined;
-      this.emit({ detailDepartment: detail, error: undefined });
-      return detail;
-    } catch (error) {
-      if (!this.isActive(gen)) return undefined;
-      const mapped = toTopologyError(error, this.state.online);
-      if (mapped.issue !== 'scope' && mapped.issue !== 'expired') {
-        this.emit({ error: topologyErrorMessage(mapped.issue, mapped.code) });
-      }
-      return undefined;
-    } finally {
-      this.releaseController(controller);
-    }
-  }
-
   private guardAdminWrite(actionName: string): { access: TopologyAccess; scope: TopologyScope; gen: number } | undefined {
     if (this.state.busyAction) return undefined;
     if (!this.access) return undefined;
     const scope = this.scope();
     if (!scope) return undefined;
-    if (!canManageTopology(this.access.owner.role) ||
-      (this.source === 'remote' && actionName.endsWith('-department'))) {
+    if (!canManageTopology(this.access.owner.role)) {
       this.emit({ error: topologyErrorMessage('forbidden'), fieldErrors: {}, notice: undefined });
       return undefined;
     }
@@ -743,7 +627,7 @@ export class TopologyFeature {
   }
 
   async createRoom(
-    input: { name: string; branchId: string; departmentId?: string },
+    input: { name: string; branchId: string },
   ): Promise<{ ok: boolean; room?: Room; issue?: TopologyIssue }> {
     const check = validateRoomInput(input, this.state.branches ?? []);
     if (!check.ok) {
@@ -753,7 +637,7 @@ export class TopologyFeature {
     const ctx = this.guardAdminWrite('create-room');
     if (!ctx) return { ok: false, issue: this.state.busyAction ? 'scope' : 'forbidden' };
     const controller = this.trackController();
-    const wire = toCreateRoomWire(input, this.source === 'mock');
+    const wire = toCreateRoomWire(input);
     const pending: PendingTopologyMutation = {
       kind: 'create-room',
       branchId: wire.branch_id,
@@ -795,7 +679,7 @@ export class TopologyFeature {
 
   async editRoom(
     id: string,
-    input: { name: string; branchId: string; departmentId?: string },
+    input: { name: string; branchId: string },
   ): Promise<{ ok: boolean; room?: Room; issue?: TopologyIssue }> {
     const check = validateRoomInput(input, this.state.branches ?? []);
     if (!check.ok) {
@@ -805,7 +689,7 @@ export class TopologyFeature {
     const ctx = this.guardAdminWrite('edit-room');
     if (!ctx) return { ok: false, issue: this.state.busyAction ? 'scope' : 'forbidden' };
     const controller = this.trackController();
-    const wire = toEditRoomWire(input, this.source === 'mock');
+    const wire = toEditRoomWire(input);
     const pending: PendingTopologyMutation = {
       kind: 'edit-room',
       roomId: id,
@@ -862,10 +746,7 @@ export class TopologyFeature {
       const activeFilter = this.state.selection.branchId;
       const nextRooms = (this.state.rooms ?? []).filter((r) => r.roomId !== id);
       const nextSelection = this.state.selection.roomId === id
-        ? {
-            ...(this.state.selection.branchId ? { branchId: this.state.selection.branchId } : {}),
-            ...(this.state.selection.departmentId ? { departmentId: this.state.selection.departmentId } : {}),
-          }
+        ? { ...(this.state.selection.branchId ? { branchId: this.state.selection.branchId } : {}) }
         : this.state.selection;
       this.cacheData = {
         ...this.cacheData,
@@ -893,155 +774,6 @@ export class TopologyFeature {
     }
   }
 
-  async createDepartment(
-    input: { branchId: string; name: string; description: string },
-  ): Promise<{ ok: boolean; department?: Department; issue?: TopologyIssue }> {
-    const check = validateDepartmentInput(input, this.state.branches ?? []);
-    if (!check.ok) {
-      this.emit({ error: check.message, fieldErrors: check.fieldErrors, notice: undefined });
-      return { ok: false, issue: 'validation' };
-    }
-    const ctx = this.guardAdminWrite('create-department');
-    if (!ctx) return { ok: false, issue: this.state.busyAction ? 'scope' : 'forbidden' };
-    const controller = this.trackController();
-    const wire = toDepartmentWire(input);
-    const pending: PendingTopologyMutation = {
-      kind: 'create-department',
-      branchId: wire.branch_id,
-      name: wire.name,
-      existingIds: (this.state.departments ?? []).map((d) => d.departmentId),
-      sentAt: ctx.access.now() ?? Date.now(),
-    };
-    try {
-      const created = await this.repository.createDepartment(ctx.access, ctx.scope, wire, controller.signal);
-      if (!this.isActive(ctx.gen)) return { ok: false, issue: 'scope' };
-      const fetchedAt = ctx.access.now() ?? Date.now();
-      const activeFilter = this.state.selection.branchId;
-      const matchesFilter = !activeFilter || activeFilter === created.branchId;
-      const nextDepts = matchesFilter ? [...(this.state.departments ?? []), created] : this.state.departments;
-      const nextDeptsByFilter = { ...this.cacheData.departmentsByFilter };
-      if (matchesFilter && nextDepts) {
-        nextDeptsByFilter[filterKey(activeFilter)] = { value: nextDepts, fetchedAt };
-      }
-      this.cacheData = {
-        ...this.cacheData,
-        departmentsByFilter: nextDeptsByFilter,
-        pendingMutation: undefined,
-      };
-      this.emit({
-        departments: nextDepts,
-        departmentsFetchedAt: matchesFilter ? fetchedAt : this.state.departmentsFetchedAt,
-        pendingMutation: undefined,
-        busyAction: undefined,
-        notice: `Đã tạo khoa "${created.name}".`,
-      });
-      this.persistCache(ctx.gen);
-      return { ok: true, department: created };
-    } catch (error) {
-      return this.handleMutationError(ctx.gen, error, pending);
-    } finally {
-      this.releaseController(controller);
-    }
-  }
-
-  async editDepartment(
-    id: string,
-    input: { branchId: string; name: string; description: string },
-  ): Promise<{ ok: boolean; department?: Department; issue?: TopologyIssue }> {
-    const check = validateDepartmentInput(input, this.state.branches ?? []);
-    if (!check.ok) {
-      this.emit({ error: check.message, fieldErrors: check.fieldErrors, notice: undefined });
-      return { ok: false, issue: 'validation' };
-    }
-    const ctx = this.guardAdminWrite('edit-department');
-    if (!ctx) return { ok: false, issue: this.state.busyAction ? 'scope' : 'forbidden' };
-    const controller = this.trackController();
-    const wire = toDepartmentWire(input);
-    const pending: PendingTopologyMutation = {
-      kind: 'edit-department',
-      departmentId: id,
-      branchId: wire.branch_id,
-      name: wire.name,
-      description: wire.description,
-      sentAt: ctx.access.now() ?? Date.now(),
-    };
-    try {
-      const updated = await this.repository.editDepartment(ctx.access, ctx.scope, id, wire, controller.signal);
-      if (!this.isActive(ctx.gen)) return { ok: false, issue: 'scope' };
-      const fetchedAt = ctx.access.now() ?? Date.now();
-      const activeFilter = this.state.selection.branchId;
-      const nextDepts = (this.state.departments ?? [])
-        .map((d) => (d.departmentId === id ? updated : d))
-        .filter((d) => (!activeFilter ? true : d.branchId === activeFilter));
-      this.cacheData = {
-        ...this.cacheData,
-        departmentsByFilter: {
-          ...this.cacheData.departmentsByFilter,
-          [filterKey(activeFilter)]: { value: nextDepts, fetchedAt },
-        },
-        pendingMutation: undefined,
-      };
-      this.emit({
-        departments: nextDepts,
-        departmentsFetchedAt: fetchedAt,
-        pendingMutation: undefined,
-        busyAction: undefined,
-        notice: `Đã cập nhật khoa "${updated.name}".`,
-      });
-      this.persistCache(ctx.gen);
-      return { ok: true, department: updated };
-    } catch (error) {
-      return this.handleMutationError(ctx.gen, error, pending);
-    } finally {
-      this.releaseController(controller);
-    }
-  }
-
-  async deleteDepartment(id: string): Promise<{ ok: boolean; issue?: TopologyIssue }> {
-    const ctx = this.guardAdminWrite('delete-department');
-    if (!ctx) return { ok: false, issue: this.state.busyAction ? 'scope' : 'forbidden' };
-    const controller = this.trackController();
-    const pending: PendingTopologyMutation = {
-      kind: 'delete-department',
-      departmentId: id,
-      branchId: this.state.selection.branchId,
-      sentAt: ctx.access.now() ?? Date.now(),
-    };
-    try {
-      await this.repository.deleteDepartment(ctx.access, ctx.scope, id, controller.signal);
-      if (!this.isActive(ctx.gen)) return { ok: false, issue: 'scope' };
-      const fetchedAt = ctx.access.now() ?? Date.now();
-      const activeFilter = this.state.selection.branchId;
-      const nextDepts = (this.state.departments ?? []).filter((d) => d.departmentId !== id);
-      const nextSelection = this.state.selection.departmentId === id
-        ? { ...(this.state.selection.branchId ? { branchId: this.state.selection.branchId } : {}) }
-        : this.state.selection;
-      this.cacheData = {
-        ...this.cacheData,
-        departmentsByFilter: {
-          ...this.cacheData.departmentsByFilter,
-          [filterKey(activeFilter)]: { value: nextDepts, fetchedAt },
-        },
-        selection: nextSelection,
-        pendingMutation: undefined,
-      };
-      this.emit({
-        departments: nextDepts,
-        departmentsFetchedAt: fetchedAt,
-        selection: nextSelection,
-        pendingMutation: undefined,
-        busyAction: undefined,
-        notice: 'Đã xóa khoa.',
-      });
-      this.persistCache(ctx.gen);
-      return { ok: true };
-    } catch (error) {
-      return this.handleMutationError(ctx.gen, error, pending);
-    } finally {
-      this.releaseController(controller);
-    }
-  }
-
   /** Reconciles an unconfirmed offline-after mutation strictly via GET (never replays POST/PUT/DELETE). */
   async reconcilePending(): Promise<'confirmed' | 'not-applied' | 'failed'> {
     const pending = this.state.pendingMutation;
@@ -1054,7 +786,6 @@ export class TopologyFeature {
     const confirmed = matchesPendingMutation(pending, {
       branches: this.state.branches,
       rooms: this.state.rooms,
-      departments: this.state.departments,
     });
     this.cacheData = { ...this.cacheData, pendingMutation: undefined };
     this.emit({

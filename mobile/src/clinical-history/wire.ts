@@ -52,7 +52,7 @@ export const infectionFields = {
 };
 
 export function toClinicalWire(body: { record_id: string }, fields: Record<string, string>) {
-  return { record_id: body.record_id, ...Object.fromEntries(
+  return { record_id: Number(body.record_id), ...Object.fromEntries(
     Object.entries(body).filter(([key]) => Object.hasOwn(fields, key)).map(([key, value]) => [fields[key], value]),
   ) };
 }

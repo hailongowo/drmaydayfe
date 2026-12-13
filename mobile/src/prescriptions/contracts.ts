@@ -205,7 +205,7 @@ export type PrescriptionTarget = {
   recordId?: string;
   patientId?: string;
   assignedDoctorId?: string;
-  origin: 'records' | 'encounters' | 'notifications' | 'link';
+  origin: 'records' | 'encounters' | 'link';
 };
 
 export type PrescriptionProof = {
@@ -299,25 +299,25 @@ export type MedicineDraft = {
 };
 
 export type PrescriptionItemWireBody = {
-  ma_thuoc?: string;
-  ten_thuoc_bo_sung?: string;
-  lieu_dung: string;
-  thoi_gian_dung: string;
-  ma_ke_hoach_dieu_tri?: string;
+  medicine_id?: string;
+  custom_medicine_name?: string;
+  dosage: string;
+  duration: string;
+  treatment_plan_id?: string;
 };
 
 export type CreatePrescriptionWireBody = {
   record_id: number;
   phien_kham_id: number;
-  ngay_ke_don?: string;
-  trang_thai_don?: PrescriptionStatus;
-  ghi_chu_dieu_tri?: string;
+  prescribed_date?: string;
+  prescription_status?: PrescriptionStatus;
+  treatment_notes?: string;
   items: PrescriptionItemWireBody[];
 };
 
 export type UpdatePrescriptionWireBody = {
-  trang_thai_don?: PrescriptionStatus;
-  ghi_chu_dieu_tri?: string;
+  prescription_status?: PrescriptionStatus;
+  treatment_notes?: string;
   items?: PrescriptionItemWireBody[];
 };
 
@@ -633,13 +633,13 @@ export function buildItemWireBody(item: PrescriptionItemDraft): PrescriptionItem
   const tenBoSung = item.tenThuocBoSung.trim();
   const plan = item.maKeHoachDieuTri.trim();
   const wire: PrescriptionItemWireBody = {
-    lieu_dung: item.lieuDung.trim(),
-    thoi_gian_dung: item.thoiGianDung.trim(),
+    dosage: item.lieuDung.trim(),
+    duration: item.thoiGianDung.trim(),
   };
   // Omit the unused XOR key completely so BE checkOptionalText never sees "".
-  if (maThuoc.length > 0) wire.ma_thuoc = maThuoc;
-  if (tenBoSung.length > 0) wire.ten_thuoc_bo_sung = tenBoSung;
-  if (plan.length > 0) wire.ma_ke_hoach_dieu_tri = plan;
+  if (maThuoc.length > 0) wire.medicine_id = maThuoc;
+  if (tenBoSung.length > 0) wire.custom_medicine_name = tenBoSung;
+  if (plan.length > 0) wire.treatment_plan_id = plan;
   return wire;
 }
 
@@ -651,13 +651,13 @@ export function buildCreatePrescriptionBody(
   const body: CreatePrescriptionWireBody = {
     record_id: toSafeIntId(recordId),
     phien_kham_id: toSafeIntId(examId),
-    trang_thai_don: draft.trangThaiDon,
+    prescription_status: draft.trangThaiDon,
     items: draft.items.map(buildItemWireBody),
   };
   const date = draft.ngayKeDon.trim();
-  if (date.length > 0) body.ngay_ke_don = date;
+  if (date.length > 0) body.prescribed_date = date;
   const notes = draft.ghiChuDieuTri.trim();
-  if (notes.length > 0) body.ghi_chu_dieu_tri = notes;
+  if (notes.length > 0) body.treatment_notes = notes;
   return body;
 }
 
@@ -670,8 +670,8 @@ export function buildUpdatePrescriptionBody(
   includeItems: boolean,
 ): UpdatePrescriptionWireBody {
   const body: UpdatePrescriptionWireBody = {
-    trang_thai_don: draft.trangThaiDon,
-    ghi_chu_dieu_tri: draft.ghiChuDieuTri.trim(),
+    prescription_status: draft.trangThaiDon,
+    treatment_notes: draft.ghiChuDieuTri.trim(),
   };
   if (includeItems) {
     body.items = draft.items.map(buildItemWireBody);

@@ -3,7 +3,7 @@ import {
   branchPhonePattern, canManageTopology, canReadTopology, TopologyError, topologyValidationMessage,
 } from './contracts.ts';
 import type {
-  CreateBranchWireBody, CreateRoomWireBody, DepartmentWireBody, EditBranchWireBody,
+  CreateBranchWireBody, CreateRoomWireBody, EditBranchWireBody,
   EditRoomWireBody, TopologyAccess, TopologyScope, TopologySource,
 } from './contracts.ts';
 
@@ -16,17 +16,9 @@ type StoredBranch = {
   hasEmployees?: boolean;
 };
 
-type StoredDepartment = {
-  departmentId: string;
-  branchId: string;
-  name: string;
-  description: string;
-};
-
 type StoredRoom = {
   roomId: string;
   branchId: string;
-  departmentId?: string;
   name: string;
   hasExamSessions?: boolean;
 };
@@ -114,51 +106,24 @@ function seedBranches(scenario: string): Map<string, StoredBranch> {
   ]);
 }
 
-function seedDepartments(scenario: string): Map<string, StoredDepartment> {
-  if (scenario === 'empty' || scenario === 'last-branch') return new Map();
-  return new Map([
-    ['101', {
-      departmentId: '101',
-      branchId: '1',
-      name: 'Khoa Khám bệnh Da liễu',
-      description: 'Tiếp nhận khám mày đay cấp và mạn tính',
-    }],
-    ['102', {
-      departmentId: '102',
-      branchId: '1',
-      name: 'Khoa Dị ứng - Miễn dịch',
-      description: 'Đánh giá CIndU, ASST và nghiệm pháp kích thích',
-    }],
-    ['201', {
-      departmentId: '201',
-      branchId: '2',
-      name: 'Khoa Khám ngoại trú',
-      description: 'Khám và theo dõi tái khám định kỳ',
-    }],
-  ]);
-}
-
 function seedRooms(scenario: string): Map<string, StoredRoom> {
   if (scenario === 'empty' || scenario === 'last-branch') return new Map();
   return new Map([
     ['11', {
       roomId: '11',
       branchId: '1',
-      departmentId: '101',
       name: 'Phòng khám 101 · Có phiên khám',
       hasExamSessions: true,
     }],
     ['12', {
       roomId: '12',
       branchId: '1',
-      departmentId: '102',
       name: 'Phòng khám 102 · Nghiệm pháp',
       hasExamSessions: false,
     }],
     ['21', {
       roomId: '21',
       branchId: '2',
-      departmentId: '201',
       name: 'Phòng khám 201 · Tái khám',
       hasExamSessions: false,
     }],
@@ -169,10 +134,8 @@ export class MockTopologySource implements TopologySource {
   private readonly scenario: string;
   private readonly delayMs?: number;
   private readonly branches: Map<string, StoredBranch>;
-  private readonly departments: Map<string, StoredDepartment>;
   private readonly rooms: Map<string, StoredRoom>;
   private nextBranchId = 10;
-  private nextDepartmentId = 300;
   private nextRoomId = 30;
   private appliedOfflineAfter = false;
 
@@ -180,7 +143,6 @@ export class MockTopologySource implements TopologySource {
     this.scenario = scenario;
     this.delayMs = delayMs;
     this.branches = seedBranches(scenario);
-    this.departments = seedDepartments(scenario);
     this.rooms = seedRooms(scenario);
   }
 
@@ -214,15 +176,6 @@ export class MockTopologySource implements TopologySource {
     };
   }
 
-  private toDepartmentWire(dept: StoredDepartment) {
-    return {
-      department_id: dept.departmentId,
-      branch_id: dept.branchId,
-      name: dept.name,
-      description: dept.description,
-    };
-  }
-
   private toRoomWire(room: StoredRoom) {
     const branch = this.branches.get(room.branchId);
     return {
@@ -230,7 +183,6 @@ export class MockTopologySource implements TopologySource {
       branch_id: room.branchId,
       branch_name: branch?.name ?? '',
       name: room.name,
-      ...(room.departmentId ? { department_id: room.departmentId } : {}),
     };
   }
 
@@ -339,8 +291,7 @@ export class MockTopologySource implements TopologySource {
       return fail(400, '2107', 'Không thể xóa chi nhánh cuối cùng');
     }
     const hasRooms = [...this.rooms.values()].some((room) => room.branchId === id);
-    const hasDepts = [...this.departments.values()].some((dept) => dept.branchId === id);
-    if (hasRooms || hasDepts || branch.hasEmployees) {
+    if (hasRooms || branch.hasEmployees) {
       return fail(400, '2102', 'Chi nhánh vẫn còn phòng khám hoặc nhân viên');
     }
 
@@ -373,17 +324,9 @@ export class MockTopologySource implements TopologySource {
     );
     if (duplicate) return fail(409, '2104', 'Tên phòng khám đã tồn tại trong chi nhánh này');
 
-    let departmentId: string | undefined;
-    if (body.department_id) {
-      const dept = this.departments.get(body.department_id);
-      if (!dept || dept.branchId !== branchId) return fail(400, '2003', 'Khoa không thuộc chi nhánh đã chọn');
-      departmentId = dept.departmentId;
-    }
-
     const room: StoredRoom = {
       roomId: String(this.nextRoomId++),
       branchId,
-      ...(departmentId ? { departmentId } : {}),
       name,
       hasExamSessions: false,
     };
@@ -468,19 +411,6 @@ export class MockTopologySource implements TopologySource {
 
     room.branchId = nextBranchId;
     room.name = nextName;
-    if (body.department_id !== undefined) {
-      const deptId = body.department_id.trim();
-      if (!deptId) {
-        room.departmentId = undefined;
-      } else {
-        const dept = this.departments.get(deptId);
-        if (!dept || dept.branchId !== nextBranchId) return fail(400, '2003', 'Khoa không thuộc chi nhánh');
-        room.departmentId = dept.departmentId;
-      }
-    } else if (room.departmentId) {
-      const existingDept = this.departments.get(room.departmentId);
-      if (!existingDept || existingDept.branchId !== nextBranchId) room.departmentId = undefined;
-    }
 
     this.maybeOfflineAfter();
     return ok(this.toRoomWire(room));
@@ -502,109 +432,5 @@ export class MockTopologySource implements TopologySource {
     this.rooms.delete(id);
     this.maybeOfflineAfter();
     return okVoid();
-  }
-
-  // 11. [MISSING] POST /api/v1/departments
-  async createDepartment(
-    access: TopologyAccess,
-    _scope: TopologyScope,
-    body: DepartmentWireBody,
-    signal: AbortSignal,
-  ): Promise<Reply> {
-    const blocked = await this.gate(access, signal, true);
-    if (blocked) return blocked;
-    const branchId = typeof body.branch_id === 'string' ? body.branch_id.trim() : '';
-    const name = typeof body.name === 'string' ? body.name.trim() : '';
-    const description = typeof body.description === 'string' ? body.description.trim() : '';
-    if (!branchId || !name) return fail(400, '2001', 'Thiếu tham số bắt buộc');
-    const branch = this.branches.get(branchId);
-    if (!branch) return fail(404, '2101', 'Không tìm thấy chi nhánh');
-    if (!branch.status) return fail(400, '2106', 'Chi nhánh không hoạt động');
-
-    const dept: StoredDepartment = {
-      departmentId: String(this.nextDepartmentId++),
-      branchId,
-      name,
-      description,
-    };
-    this.departments.set(dept.departmentId, dept);
-    this.maybeOfflineAfter();
-    return created(this.toDepartmentWire(dept));
-  }
-
-  // 12. [MISSING] GET /api/v1/departments
-  async listDepartments(
-    access: TopologyAccess,
-    _scope: TopologyScope,
-    branchId: string | undefined,
-    signal: AbortSignal,
-  ): Promise<Reply> {
-    const blocked = await this.gate(access, signal, false);
-    if (blocked) return blocked;
-    const list = [...this.departments.values()]
-      .filter((dept) => (branchId ? dept.branchId === branchId : true))
-      .sort((a, b) => Number(a.departmentId) - Number(b.departmentId))
-      .map((dept) => this.toDepartmentWire(dept));
-    return ok(list);
-  }
-
-  // 13. [MISSING] GET /api/v1/departments/{id}
-  async getDepartmentDetail(
-    access: TopologyAccess,
-    _scope: TopologyScope,
-    id: string,
-    signal: AbortSignal,
-  ): Promise<Reply> {
-    const blocked = await this.gate(access, signal, false);
-    if (blocked) return blocked;
-    const dept = this.departments.get(id);
-    if (!dept) return fail(404, '2006', 'Không tìm thấy tài nguyên');
-    return ok(this.toDepartmentWire(dept));
-  }
-
-  // 14. [MISSING] PUT /api/v1/departments/{id}
-  async editDepartment(
-    access: TopologyAccess,
-    _scope: TopologyScope,
-    id: string,
-    body: DepartmentWireBody,
-    signal: AbortSignal,
-  ): Promise<Reply> {
-    const blocked = await this.gate(access, signal, true);
-    if (blocked) return blocked;
-    const dept = this.departments.get(id);
-    if (!dept) return fail(404, '2006', 'Không tìm thấy tài nguyên');
-    const branchId = typeof body.branch_id === 'string' ? body.branch_id.trim() : '';
-    const name = typeof body.name === 'string' ? body.name.trim() : '';
-    const description = typeof body.description === 'string' ? body.description.trim() : '';
-    if (!branchId || !name) return fail(400, '2003', topologyValidationMessage);
-    const branch = this.branches.get(branchId);
-    if (!branch) return fail(404, '2101', 'Không tìm thấy chi nhánh');
-    if (!branch.status) return fail(400, '2106', 'Chi nhánh không hoạt động');
-
-    dept.branchId = branchId;
-    dept.name = name;
-    dept.description = description;
-    this.maybeOfflineAfter();
-    return ok(this.toDepartmentWire(dept));
-  }
-
-  // 15. [MISSING] DELETE /api/v1/departments/{id}
-  async deleteDepartment(
-    access: TopologyAccess,
-    _scope: TopologyScope,
-    id: string,
-    signal: AbortSignal,
-  ): Promise<Reply> {
-    const blocked = await this.gate(access, signal, true);
-    if (blocked) return blocked;
-    const dept = this.departments.get(id);
-    if (!dept) return fail(404, '2006', 'Không tìm thấy tài nguyên');
-    const hasRooms = [...this.rooms.values()].some((room) => room.departmentId === id);
-    if (hasRooms) return fail(400, '2102', 'Khoa vẫn còn phòng khám phụ thuộc');
-
-    this.departments.delete(id);
-    this.maybeOfflineAfter();
-    return ok({});
   }
 }

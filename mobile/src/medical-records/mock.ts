@@ -1,12 +1,14 @@
-import { qaExamIds, qaPatientId, qaRecordId } from '../activity-proms/fixtures.ts';
+const qaRecordId = '63';
+const qaPatientId = '1041';
+const qaExamIds = ['901', '902'] as const;
 import { plusDays } from '../daily-scores/contracts.ts';
 import type { Reply } from '../auth/contracts.ts';
 import {
-  canAcceptRecord, canClassifyRecord, canCompleteRecord, canCreateOrEditRecord, canDeleteRecord,
-  canListRecords, canViewMedicalRecords, isRecordStatus, isRecordType, MedicalRecordError,
+  canCreateOrEditRecord, canDeleteRecord, canListRecords, canViewMedicalRecords,
+  isRecordStatus, isRecordType, MedicalRecordError,
 } from './contracts.ts';
 import type {
-  ClassifyAnswer, CreateRecordWireBody, MedicalRecordsAccess, MedicalRecordsScope,
+  CreateRecordWireBody, MedicalRecordsAccess, MedicalRecordsScope,
   MedicalRecordsSource, RecordQuery, RecordStatus, RecordType, UpdateRecordWireBody,
 } from './contracts.ts';
 
@@ -52,27 +54,6 @@ const knownPatients = new Map<number, string>([
   [542, 'Nguyễn Bình (QA)'],
   [1041, 'Nguyễn An (QA)'],
 ]);
-
-const defaultQuestions = [
-  {
-    question_id: 'Q_THOI_GIAN',
-    question_text: 'Triệu chứng mày đay kéo dài bao lâu?',
-    type_question: 'radio',
-    options: [
-      { id: 1, option_text: 'Dưới 6 tuần', option_value: 'duoi_6_tuan' },
-      { id: 2, option_text: 'Từ 6 tuần trở lên', option_value: 'tu_6_tuan' },
-    ],
-  },
-  {
-    question_id: 'Q_BIEU_HIEN',
-    question_text: 'Bạn có triệu chứng sẩn phù hoặc phù mạch hôm nay?',
-    type_question: 'radio',
-    options: [
-      { id: 3, option_text: 'Không', option_value: 'khong' },
-      { id: 4, option_text: 'Có sẩn phù / phù mạch', option_value: 'co' },
-    ],
-  },
-];
 
 const faults: Record<string, readonly [number, string, string]> = {
   'bad-request': [400, '2003', 'Chọn bệnh nhân và loại bệnh án hợp lệ.'],
@@ -222,7 +203,6 @@ export class MockMedicalRecordsSource implements MedicalRecordsSource {
   private exams: StoredExam[];
   private nextRecordId = 64;
   private readonly writeFaults = new Set<string>();
-  private readonly accepting = new Set<number>();
 
   constructor(scenario = 'happy', delay = scenario === 'slow' ? 2_000 : 250, activityQaDate?: string) {
     this.scenario = scenario;
@@ -389,107 +369,6 @@ export class MockMedicalRecordsSource implements MedicalRecordsSource {
       .filter((exam) => String(exam.patient_id) === patientId)
       .map(({ patient_id: _patientId, ...rest }) => rest);
     return ok(items);
-  }
-
-  async classifyQuestions(_access: MedicalRecordsAccess, scope: MedicalRecordsScope, signal: AbortSignal) {
-    if (!canClassifyRecord(scope.role)) return fail(403, '3106', 'Không có quyền');
-    await pause(this.delay, signal);
-    const fault = this.failure();
-    if (fault) return fault;
-    return ok(this.scenario === 'empty' ? [] : defaultQuestions);
-  }
-
-  async classify(
-    _access: MedicalRecordsAccess,
-    scope: MedicalRecordsScope,
-    answers: ClassifyAnswer[],
-    signal: AbortSignal,
-  ) {
-    if (!canClassifyRecord(scope.role)) return fail(403, '3106', 'Không có quyền');
-    await pause(this.delay, signal);
-    const fault = this.failure();
-    if (fault) return fault;
-    if (!answers.length) return fail(400, '2001', 'Thiếu câu trả lời phân loại');
-    const isAcute = answers.some((a) => a.question_id === 'Q_THOI_GIAN' && a.option_value === 'duoi_6_tuan');
-    return ok(isAcute
-      ? { template_id: 'QA_CAP', template_name: 'Phiếu cấp QA' }
-      : { template_id: 'QA_MAN', template_name: 'Phiếu mạn QA' });
-  }
-
-  async summary(_access: MedicalRecordsAccess, scope: MedicalRecordsScope, recordId: string, signal: AbortSignal) {
-    if (!canViewMedicalRecords(scope.role)) return fail(403, '3106', 'Không có quyền');
-    await pause(this.delay, signal);
-    const fault = this.failure();
-    if (fault) return fault;
-    const record = this.records.find((item) => String(item.record_id) === recordId);
-    if (!record) return fail(404, '4001', 'Không tìm thấy hồ sơ bệnh án');
-    if (scope.role === 'benh_nhan' && String(record.patient_id) !== this.patientOwnerId(scope)) {
-      return fail(403, '3106', 'Không thể truy cập dữ liệu của người dùng khác');
-    }
-    return ok({
-      medical_record_id: record.record_id,
-      status: record.trang_thai,
-      patient_name: record.ho_ten,
-      created_at: record.created_at,
-    });
-  }
-
-  async accept(_access: MedicalRecordsAccess, scope: MedicalRecordsScope, recordId: string, signal: AbortSignal) {
-    if (!canAcceptRecord(scope.role)) return fail(403, '3103', 'Yêu cầu quyền bác sĩ');
-    const numericId = Number(recordId);
-    if (this.accepting.has(numericId)) {
-      await pause(this.delay, signal);
-      return fail(409, '4006', 'Hồ sơ đã có bác sĩ khác nhận');
-    }
-    this.accepting.add(numericId);
-    try {
-      await pause(this.delay, signal);
-      const fault = this.failure();
-      if (fault) return fault;
-      const record = this.records.find((item) => item.record_id === numericId);
-      if (!record) return fail(404, '4001', 'Không tìm thấy hồ sơ bệnh án');
-      if (this.scenario === 'conflict-accept' ||
-          (record.assigned_doctor_id && record.assigned_doctor_id !== scope.accountId) ||
-          record.trang_thai === 'completed' || record.trang_thai === 'cancelled') {
-        return fail(409, '4006', 'Hồ sơ đã có bác sĩ khác nhận hoặc không thể tiếp nhận');
-      }
-      record.assigned_doctor_id = scope.accountId;
-      record.trang_thai = 'in_progress';
-      return ok({
-        record_id: String(record.record_id),
-        assigned_doctor_id: scope.accountId,
-        trang_thai: 'in_progress',
-      });
-    } finally {
-      this.accepting.delete(numericId);
-    }
-  }
-
-  async complete(
-    _access: MedicalRecordsAccess,
-    scope: MedicalRecordsScope,
-    recordId: string,
-    instructions: string,
-    signal: AbortSignal,
-  ) {
-    if (!canCompleteRecord(scope.role)) return fail(403, '3106', 'Không có quyền');
-    await pause(this.delay, signal);
-    const fault = this.failure();
-    if (fault) return fault;
-    const record = this.records.find((item) => String(item.record_id) === recordId);
-    if (!record) return fail(404, '4001', 'Không tìm thấy hồ sơ bệnh án');
-    if (record.trang_thai === 'completed') return fail(400, '4003', 'Hồ sơ bệnh án đã hoàn tất');
-    const trimmed = instructions.trim();
-    if (!trimmed) return fail(400, '2001', 'Nhập dặn dò trước khi chốt hồ sơ');
-    record.trang_thai = 'completed';
-    record.completed_at = '2026-11-27T04:00:00Z';
-    record.instructions = trimmed;
-    return ok({
-      record_id: String(record.record_id),
-      trang_thai: 'completed',
-      completed_at: record.completed_at,
-      instructions: trimmed,
-    });
   }
 
   private patientOwnerId(scope: MedicalRecordsScope) {

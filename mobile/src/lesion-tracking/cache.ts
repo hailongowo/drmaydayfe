@@ -5,7 +5,6 @@ import type {
   LesionEpisode,
   LesionLocation,
   LesionPhoto,
-  LesionPhotoAnalysis,
 } from './contracts.ts';
 
 export type CachedList<T> = {
@@ -13,20 +12,14 @@ export type CachedList<T> = {
   fetchedAt: number;
 };
 
-export type CachedAnalysis = {
-  analysis: LesionPhotoAnalysis;
-  fetchedAt: number;
-};
-
 export type LesionTrackingCacheData = {
   episodes: Record<string, CachedList<LesionEpisode>>;
   locations: Record<string, CachedList<LesionLocation>>;
   photos: Record<string, CachedList<LesionPhoto>>;
-  analyses: Record<string, CachedAnalysis>;
 };
 
 export function emptyLesionTrackingCache(): LesionTrackingCacheData {
-  return { episodes: {}, locations: {}, photos: {}, analyses: {} };
+  return { episodes: {}, locations: {}, photos: {} };
 }
 
 function isRecent(at: number, now: number): boolean {
@@ -52,13 +45,7 @@ export function pruneLesionTrackingCache(data: LesionTrackingCacheData, now: num
       photos[key] = { items: [...entry.items], fetchedAt: entry.fetchedAt };
     }
   }
-  const analyses: Record<string, CachedAnalysis> = {};
-  for (const [key, entry] of Object.entries(data.analyses)) {
-    if (entry && entry.analysis && isRecent(entry.fetchedAt, now)) {
-      analyses[key] = { analysis: { ...entry.analysis }, fetchedAt: entry.fetchedAt };
-    }
-  }
-  return { episodes, locations, photos, analyses };
+  return { episodes, locations, photos };
 }
 
 export class LesionTrackingCache {
@@ -77,8 +64,8 @@ export class LesionTrackingCache {
     if (!isObject(parsed) || parsed.version !== 1 || parsed.scope !== scope || !isObject(parsed.data)) {
       throw new Error('Invalid F20 cache');
     }
-    const { episodes, locations, photos, analyses } = parsed.data;
-    if (!isObject(episodes) || !isObject(locations) || !isObject(photos) || !isObject(analyses)) {
+    const { episodes, locations, photos } = parsed.data;
+    if (!isObject(episodes) || !isObject(locations) || !isObject(photos)) {
       throw new Error('Invalid F20 cache structure');
     }
     return pruneLesionTrackingCache(
@@ -86,7 +73,6 @@ export class LesionTrackingCache {
         episodes: episodes as Record<string, CachedList<LesionEpisode>>,
         locations: locations as Record<string, CachedList<LesionLocation>>,
         photos: photos as Record<string, CachedList<LesionPhoto>>,
-        analyses: analyses as Record<string, CachedAnalysis>,
       },
       now,
     );

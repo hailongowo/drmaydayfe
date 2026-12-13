@@ -128,20 +128,29 @@ test('only the guest continuation accepts a patient login, and it carries no ans
   assert.deepEqual(flow.getSnapshot(), { step: 'closed' });
 });
 
-test('prefill needs matching person and HIS identifiers and uses confirmed fields', () => {
-  const person = { personId: '1045', fields: { full_name: 'Hồ sơ QA', date_of_birth: '1998-03-12' } };
+test('prefill needs matching person identifier and uses confirmed fields', () => {
+  const person = { personId: '1045', fields: { full_name: 'Hồ sơ QA', date_of_birth: null, year_of_birth: '1998', gender: 'Nam' } };
   const patientProfile = { personId: '1045', fields: { his_code: 'QA-00045', occupation: 'Khac' } };
-  const his = { ma_benh_nhan: 'QA-00045', ho_ten: 'HIS QA', gioi_tinh: 'Nam' };
-  assert.deepEqual(prefillIdentity(undefined, patientProfile, his), {});
-  const unrelated = prefillIdentity(person, { ...patientProfile, personId: '1041' }, his);
+  assert.deepEqual(prefillIdentity(undefined, patientProfile), {});
+  const unrelated = prefillIdentity(person, { ...patientProfile, personId: '1041' });
   assert.equal(unrelated.his, undefined);
   assert.equal(unrelated.occupation, undefined);
-  assert.equal(prefillIdentity(person, patientProfile, { ...his, ma_benh_nhan: 'QA-00041' }).gender, undefined);
-  const result = prefillIdentity(person, patientProfile, his);
+  const result = prefillIdentity(person, patientProfile);
   assert.equal(result.name, 'Hồ sơ QA');
   assert.equal(result.year, '1998');
   assert.equal(result.his, 'QA-00045');
   assert.equal(result.gender, 'Nam');
+});
+
+test('red-alert repository accepts HTTP 200 on idempotent resubmit as well as 201', async () => {
+  const repository = new ScreeningRepository(async () => ({
+    status: 200,
+    body: { code: '1000', message: 'OK', data: { ma_luot_sang_loc: 7, co_nguy_co_phan_ve: false } },
+  }));
+  assert.deepEqual(
+    await repository.submit(noFlags, applicationSession, new AbortController().signal),
+    { id: 7, flagged: false },
+  );
 });
 
 test('numeric weeks must be known; six weeks belongs to B without rounding', () => {
@@ -364,7 +373,7 @@ test('returning from intake restores the same handoff only within its original s
   flow.finish();
   const handoff = flow.getHandoffContext();
   const restore = flow.captureHandoff();
-  set({ ...signedIn(), route: 'patient-intake' });
+  set({ ...signedIn(), route: 'medical-records' });
   assert.equal(flow.getSnapshot().step, 'closed');
   set(signedIn());
   restore();

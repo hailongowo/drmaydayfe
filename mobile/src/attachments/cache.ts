@@ -1,7 +1,7 @@
 import { isObject } from '../auth/contracts.ts';
 import type { ProfileStorage } from '../profile/cache.ts';
 import { attachmentsRetention } from './contracts.ts';
-import type { AnswerImageLink, Attachment, AttachmentScopeProof } from './contracts.ts';
+import type { Attachment, AttachmentScopeProof } from './contracts.ts';
 
 export type CachedList<T> = {
   items: T[];
@@ -16,11 +16,10 @@ export type CachedRecordEntry = {
 
 export type AttachmentsCacheData = {
   records: Record<string, CachedRecordEntry>;
-  answerImages: Record<string, CachedList<AnswerImageLink>>;
 };
 
 export function emptyCacheData(): AttachmentsCacheData {
-  return { records: {}, answerImages: {} };
+  return { records: {} };
 }
 
 function isRecent(at: number, now: number): boolean {
@@ -40,12 +39,7 @@ export function pruneAttachmentsCache(data: AttachmentsCacheData, now: number): 
       ...(attachments ? { attachments } : {}),
     };
   }
-  const answerImages: Record<string, CachedList<AnswerImageLink>> = {};
-  for (const [answerId, entry] of Object.entries(data.answerImages)) {
-    if (!entry || !isRecent(entry.fetchedAt, now)) continue;
-    answerImages[answerId] = { items: [...entry.items], fetchedAt: entry.fetchedAt };
-  }
-  return { records, answerImages };
+  return { records };
 }
 
 export class AttachmentsCache {
@@ -64,14 +58,13 @@ export class AttachmentsCache {
     if (!isObject(parsed) || parsed.version !== 1 || parsed.scope !== scope || !isObject(parsed.data)) {
       throw new Error('Invalid F19 cache');
     }
-    const { records, answerImages } = parsed.data;
-    if (!isObject(records) || !isObject(answerImages)) {
+    const { records } = parsed.data;
+    if (!isObject(records)) {
       throw new Error('Invalid F19 cache structure');
     }
     return pruneAttachmentsCache(
       {
         records: records as Record<string, CachedRecordEntry>,
-        answerImages: answerImages as Record<string, CachedList<AnswerImageLink>>,
       },
       now,
     );

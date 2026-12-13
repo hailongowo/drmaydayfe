@@ -3,8 +3,8 @@ import {
   AdminRbacError, allowedOccupations, personPhonePattern,
 } from './contracts.ts';
 import type {
-  AdminRbacAccess, AdminRbacScope, AdminRbacSource, AssignUserWireBody, CreatePatientWireBody,
-  CreatePermissionWireBody, CreatePersonWireBody, CreateRoleWireBody, CreateStaffWireBody,
+  AdminRbacAccess, AdminRbacScope, AdminRbacSource, CreatePatientWireBody,
+  CreatePersonWireBody, CreateRoleWireBody, CreateStaffWireBody,
   CreateUserWireBody, EditPermissionWireBody, EditUserWireBody, SetRolePermissionsWireBody,
 } from './contracts.ts';
 
@@ -12,7 +12,7 @@ type StoredPerson = {
   person_id: number;
   full_name: string;
   phone_number: string;
-  date_of_birth?: string;
+  date_of_birth: number | null;
   gender?: string;
   province_city?: string;
   ward_commune?: string;
@@ -60,19 +60,10 @@ type StoredPermission = {
   permission_id: string;
   permission_name: string;
   description: string;
-  group_name?: string;
+  permission_group?: string;
 };
 
 const defaultBranches = new Set(['1', '2', '3']);
-const defaultDepartmentsByBranch: Record<string, string[]> = {
-  '1': ['101', '102'],
-  '2': ['201'],
-};
-const defaultRoomsByDept: Record<string, string[]> = {
-  '101': ['11'],
-  '102': ['12'],
-  '201': ['21'],
-};
 
 function ok(data?: unknown): Reply {
   return data === undefined
@@ -115,13 +106,11 @@ export class MockAdminRbacSource implements AdminRbacSource {
   private nextUserId = 43;
   private nextStaffId = 10;
   private nextRoleId = 5;
-  private nextPermissionId = 4;
 
   private readonly persons = new Map<number, StoredPerson>();
   private readonly users = new Map<string, StoredUser>();
   private readonly patients = new Map<number, StoredPatient>();
   private readonly staff = new Map<number, StoredStaff>();
-  private readonly assignments = new Map<string, { staff_id: string; user_id: string; branch_id: string; department_id: string; room_id: string }>();
   private readonly roles = new Map<string, StoredRole>();
   private readonly permissions = new Map<string, StoredPermission>();
   private readonly rolePermissions = new Map<string, string[]>();
@@ -144,7 +133,7 @@ export class MockAdminRbacSource implements AdminRbacSource {
       person_id: 1041,
       full_name: 'Nguyễn An (QA)',
       phone_number: '0900000041',
-      date_of_birth: '1998-03-12',
+      date_of_birth: 1998,
       gender: 'Nam',
       created_at: now,
       updated_at: now,
@@ -153,7 +142,7 @@ export class MockAdminRbacSource implements AdminRbacSource {
       person_id: 1042,
       full_name: 'Bác sĩ (QA)',
       phone_number: '0900000042',
-      date_of_birth: '1988-06-15',
+      date_of_birth: 1988,
       gender: 'Nam',
       created_at: now,
       updated_at: now,
@@ -200,19 +189,19 @@ export class MockAdminRbacSource implements AdminRbacSource {
       permission_id: '1',
       permission_name: 'view_medical_records',
       description: 'Xem hồ sơ bệnh án',
-      group_name: 'CLINICAL',
+      permission_group: 'CLINICAL',
     });
     this.permissions.set('2', {
       permission_id: '2',
       permission_name: 'manage_clinical',
       description: 'Quản lý khám lâm sàng',
-      group_name: 'CLINICAL',
+      permission_group: 'CLINICAL',
     });
     this.permissions.set('3', {
       permission_id: '3',
       permission_name: 'manage_users_v1',
       description: 'Quản trị người dùng và phân quyền',
-      group_name: 'USER_MANAGEMENT',
+      permission_group: 'USER_MANAGEMENT',
     });
 
     this.rolePermissions.set('1', ['1', '2', '3']);
@@ -300,11 +289,13 @@ export class MockAdminRbacSource implements AdminRbacSource {
       }
       const id = this.nextPersonId++;
       const now = '2026-11-27T10:00:00Z';
+      const parsedYear = body.date_of_birth ? Number(body.date_of_birth.slice(0, 4)) : NaN;
+      const birthYear = Number.isSafeInteger(parsedYear) ? parsedYear : null;
       const person: StoredPerson = {
         person_id: id,
         full_name: body.full_name.trim(),
         phone_number: body.phone_number.trim(),
-        ...(body.date_of_birth ? { date_of_birth: body.date_of_birth } : {}),
+        date_of_birth: birthYear,
         ...(body.gender ? { gender: body.gender } : {}),
         ...(body.province_city ? { province_city: body.province_city } : {}),
         ...(body.ward_commune ? { ward_commune: body.ward_commune } : {}),
@@ -426,67 +417,29 @@ export class MockAdminRbacSource implements AdminRbacSource {
     return this.run(scope, 'write', true, signal, () => {
       if (!this.users.has(id)) return fail(404, '3007', 'Không tìm thấy tài khoản người dùng');
       this.users.delete(id);
-      this.assignments.delete(id);
       return ok({});
     });
   }
 
-  // 9. POST /api/v1/admin/users/assign
-  assignUser(_access: AdminRbacAccess, scope: AdminRbacScope, body: AssignUserWireBody, signal: AbortSignal) {
-    return this.run(scope, 'write', true, signal, () => {
-      const user = this.users.get(body.user_id);
-      if (!user) return fail(404, '3007', 'Không tìm thấy tài khoản người dùng');
-      const validDepts = defaultDepartmentsByBranch[body.branch_id] ?? [];
-      const validRooms = defaultRoomsByDept[body.department_id] ?? [];
-      if (!defaultBranches.has(body.branch_id) || !validDepts.includes(body.department_id) || !validRooms.includes(body.room_id)) {
-        return fail(400, '2003', 'Phòng hoặc khoa không hợp lệ');
-      }
-      const staffId = this.staff.get(user.person_id)?.staff_id ?? String(this.nextStaffId++);
-      const assigned = {
-        staff_id: staffId,
-        user_id: body.user_id,
-        branch_id: body.branch_id,
-        department_id: body.department_id,
-        room_id: body.room_id,
-      };
-      this.assignments.set(body.user_id, assigned);
-      return ok(assigned);
-    });
-  }
-
-  // 10. PUT /api/v1/permissions/{id}
+  // PUT /api/v1/permissions/{id}
   editPermission(_access: AdminRbacAccess, scope: AdminRbacScope, id: string, body: EditPermissionWireBody, signal: AbortSignal) {
     return this.run(scope, 'write', true, signal, () => {
       const current = this.permissions.get(id);
       if (!current) return fail(404, '2006', 'Không tìm thấy quyền hạn');
-      const nextName = body.permission_name?.trim() || current.permission_name;
-      if (Array.from(this.permissions.values()).some((p) => p.permission_id !== id && p.permission_name === nextName)) {
-        return fail(400, '2005', 'Tên quyền hạn đã tồn tại');
+      if ('permission_name' in (body as Record<string, unknown>)) {
+        return fail(400, '1001', 'Trường không được hỗ trợ');
       }
       const updated: StoredPermission = {
         ...current,
-        permission_name: nextName,
         description: body.description !== undefined ? body.description : current.description,
-        group_name: body.group_name !== undefined ? body.group_name : current.group_name,
+        permission_group: body.permission_group !== undefined ? body.permission_group : current.permission_group,
       };
       this.permissions.set(id, updated);
       return ok(updated);
     });
   }
 
-  // 11. DELETE /api/v1/permissions/{id}
-  deletePermission(_access: AdminRbacAccess, scope: AdminRbacScope, id: string, signal: AbortSignal) {
-    return this.run(scope, 'write', true, signal, () => {
-      if (!this.permissions.has(id)) return fail(404, '2006', 'Không tìm thấy quyền hạn');
-      this.permissions.delete(id);
-      for (const [roleId, permIds] of this.rolePermissions.entries()) {
-        this.rolePermissions.set(roleId, permIds.filter((pid) => pid !== id));
-      }
-      return ok();
-    });
-  }
-
-  // 12. POST /api/v1/roles/{role_id}/permissions
+  // PUT /api/v1/roles/{role_id}/permissions
   setRolePermissions(
     _access: AdminRbacAccess,
     scope: AdminRbacScope,
@@ -498,7 +451,11 @@ export class MockAdminRbacSource implements AdminRbacSource {
       if (!this.roles.has(roleId)) return fail(404, '2006', 'Không tìm thấy vai trò');
       if (!Array.isArray(body.permission_ids)) return fail(400, '2005', 'Danh sách permission_ids không hợp lệ');
       const uniqueIds: string[] = [];
-      for (const id of body.permission_ids) {
+      for (const rawId of body.permission_ids) {
+        if (typeof rawId !== 'number' || !Number.isSafeInteger(rawId) || rawId <= 0) {
+          return fail(400, '2002', 'Kiểu tham số không hợp lệ');
+        }
+        const id = String(rawId);
         if (!this.permissions.has(id)) return fail(400, '2005', 'Quyền hạn không tồn tại');
         if (!uniqueIds.includes(id)) uniqueIds.push(id);
       }
@@ -570,7 +527,7 @@ export class MockAdminRbacSource implements AdminRbacSource {
     });
   }
 
-  // 16. GET /api/v1/roles
+  // GET /api/v1/roles
   listRoles(_access: AdminRbacAccess, scope: AdminRbacScope, signal: AbortSignal) {
     return this.run(scope, 'read', true, signal, () => {
       if (this.scenario === 'empty') return ok([]);
@@ -578,27 +535,7 @@ export class MockAdminRbacSource implements AdminRbacSource {
     });
   }
 
-  // 17. POST /api/v1/permissions
-  createPermission(_access: AdminRbacAccess, scope: AdminRbacScope, body: CreatePermissionWireBody, signal: AbortSignal) {
-    return this.run(scope, 'write', true, signal, () => {
-      const name = body.permission_name?.trim();
-      if (!name) return fail(400, '2001', 'Thiếu tên quyền');
-      if (Array.from(this.permissions.values()).some((p) => p.permission_name.toLowerCase() === name.toLowerCase())) {
-        return fail(409, '2005', 'Quyền đã tồn tại');
-      }
-      const id = String(this.nextPermissionId++);
-      const perm: StoredPermission = {
-        permission_id: id,
-        permission_name: name,
-        description: body.description?.trim() ?? '',
-        ...(body.group_name?.trim() ? { group_name: body.group_name.trim() } : {}),
-      };
-      this.permissions.set(id, perm);
-      return created(perm);
-    });
-  }
-
-  // 18. GET /api/v1/permissions
+  // GET /api/v1/permissions
   listPermissions(_access: AdminRbacAccess, scope: AdminRbacScope, signal: AbortSignal) {
     return this.run(scope, 'read', true, signal, () => {
       if (this.scenario === 'empty') return ok([]);

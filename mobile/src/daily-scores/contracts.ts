@@ -19,27 +19,18 @@ export type Uas = {
   id: string; recordId: string | null; cycleId: string; date: string; day: number;
   hss: number; iss: number; total: number; status: string; medicine: string | null; createdAt?: string;
 };
-export type Aas = {
-  id: string; patientId: string; recordId: string | null; date: string; episode: boolean;
-  time: string | null; parts: (number | null)[]; total: number; updatedAt: string;
-};
 export type Detail = Cycle & { logs: Uas[] };
 export type ScoreInput = { scoreId?: string; recordId: string; date: string; hss: number; iss: number; medicine?: string };
 export type Draft = { scoreId?: string; recordId: string; cycleId: string; date: string; hss?: number; iss?: number };
-export const aasKeys = ['muc_kho_chiu', 'han_che_hoat_dong', 'anh_huong_ngoai_hinh', 'do_nang_tong_the'] as const;
-export type AasBody = Partial<Record<typeof aasKeys[number], number>> & { co_dot_sung_phu?: boolean; thoi_diem_xuat_hien?: string };
 export type Query = { from_date?: string; to_date?: string; cycle_id?: string };
 export type Operation =
   | { kind: 'eligibility' }
   | { kind: 'score'; scoreId?: string; body: { record_id: string; date?: string; hss_score: number; iss_score: number; trang_thai_dung_thuoc?: string } }
   | { kind: 'history'; patientId: string; query: Query }
-  | { kind: 'start'; patientId: string; body: { ngay_bat_dau: string } }
+  | { kind: 'start'; patientId: string; body: { start_date: string } }
   | { kind: 'cycles'; patientId: string }
   | { kind: 'detail'; id: string }
-  | { kind: 'status'; id: string; body: { trang_thai_chu_ky: Status } }
-  | { kind: 'aasCreate'; body: AasBody & { co_dot_sung_phu: boolean; record_id?: string; date?: string } }
-  | { kind: 'aasUpdate'; id: string; body: AasBody }
-  | { kind: 'aasFixture'; patientId: string };
+  | { kind: 'status'; id: string; body: { trang_thai_chu_ky: Status } };
 
 export interface DataSource {
   request(access: ProfileAccess, operation: Operation, signal: AbortSignal, recordId?: string): Promise<Reply>;

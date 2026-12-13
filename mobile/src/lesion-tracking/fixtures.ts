@@ -1,4 +1,4 @@
-import type { DurationUnit, LesionAnalysisStatus, ProgressionMilestone } from './contracts.ts';
+import type { DurationUnit, ProgressionMilestone } from './contracts.ts';
 
 export type StoredLesionEpisode = {
   episode_id: string;
@@ -43,13 +43,6 @@ export type StoredLesionPhoto = {
   url_anh: string | null;
   thoi_diem_tao: string;
   duong_dan_url: string;
-};
-
-export type StoredLesionAnalysis = {
-  photo_id: string;
-  status: LesionAnalysisStatus;
-  so_luong_not_san: number | null;
-  chi_so_auas_cuc_bo: number | null;
 };
 
 export function initialLesionEpisodes(): StoredLesionEpisode[] {
@@ -161,23 +154,6 @@ export function initialLesionPhotos(): StoredLesionPhoto[] {
       url_anh: null,
       thoi_diem_tao: '2026-11-25T10:00:00Z',
       duong_dan_url: 'https://example.invalid/qa-lesion-referenced.jpg',
-    },
-  ];
-}
-
-export function initialLesionAnalyses(): StoredLesionAnalysis[] {
-  return [
-    {
-      photo_id: '1',
-      status: 'completed',
-      so_luong_not_san: 1,
-      chi_so_auas_cuc_bo: null,
-    },
-    {
-      photo_id: '2',
-      status: 'pending',
-      so_luong_not_san: 0,
-      chi_so_auas_cuc_bo: null,
     },
   ];
 }

@@ -7,10 +7,10 @@ import { useState, useSyncExternalStore } from 'react';
 import type { ComponentType, ReactNode } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 import { canManageTopology } from './contracts';
-import type { Branch, Department, Room } from './contracts';
+import type { Branch, Room } from './contracts';
 import type { TopologyFeature } from './state';
 
-type AdminTab = 'branch' | 'room' | 'department';
+type AdminTab = 'branch' | 'room';
 
 export function TopologyScreen({
   feature,
@@ -25,10 +25,10 @@ export function TopologyScreen({
   const isAdmin = canManageTopology(state.role);
   const busy = Boolean(state.busyAction);
   useScreenPanel({ busy });
-  const loading = state.restoring || state.loadingBranches || state.loadingRooms || state.loadingDepartments;
+  const loading = state.restoring || state.loadingBranches || state.loadingRooms;
 
   const [adminTab, setAdminTab] = useState<AdminTab>('branch');
-  const [filters, setFilters] = useState<{ branchId?: string; departmentId?: string }>();
+  const [filters, setFilters] = useState<{ branchId?: string }>();
   // Branch form
   const [editingBranchId, setEditingBranchId] = useState<string | undefined>();
   const [branchName, setBranchName] = useState('');
@@ -39,23 +39,11 @@ export function TopologyScreen({
   const [editingRoomId, setEditingRoomId] = useState<string | undefined>();
   const [roomName, setRoomName] = useState('');
   const [roomBranchId, setRoomBranchId] = useState('');
-  const [roomDepartmentId, setRoomDepartmentId] = useState('');
-  // Department form (mock only)
-  const [editingDeptId, setEditingDeptId] = useState<string | undefined>();
-  const [deptName, setDeptName] = useState('');
-  const [deptBranchId, setDeptBranchId] = useState('');
-  const [deptDesc, setDeptDesc] = useState('');
 
   const branches = state.branches ?? [];
-  const departments = state.departments ?? [];
-  const rooms = (state.rooms ?? []).filter((room) =>
-    state.selection.departmentId
-      ? room.departmentId === state.selection.departmentId
-      : true,
-  );
+  const rooms = state.rooms ?? [];
   const selectedBranch = branches.find((b) => b.branchId === state.selection.branchId);
-  const selectedDepartment = departments.find((d) => d.departmentId === state.selection.departmentId);
-  const selectedRoom = (state.rooms ?? []).find((r) => r.roomId === state.selection.roomId);
+  const selectedRoom = rooms.find((r) => r.roomId === state.selection.roomId);
 
   const fetchedAt = state.roomsFetchedAt ?? state.branchesFetchedAt;
   const activeBranches = branches.filter((b) => b.status);
@@ -82,29 +70,12 @@ export function TopologyScreen({
     setEditingRoomId(room.roomId);
     setRoomName(room.name);
     setRoomBranchId(room.branchId);
-    setRoomDepartmentId(room.departmentId ?? '');
   }
 
   function resetRoomForm() {
     setEditingRoomId(undefined);
     setRoomName('');
     setRoomBranchId(state.selection.branchId ?? '');
-    setRoomDepartmentId('');
-  }
-
-  function startEditDepartment(dept: Department) {
-    setAdminTab('department');
-    setEditingDeptId(dept.departmentId);
-    setDeptName(dept.name);
-    setDeptBranchId(dept.branchId);
-    setDeptDesc(dept.description);
-  }
-
-  function resetDeptForm() {
-    setEditingDeptId(undefined);
-    setDeptName('');
-    setDeptBranchId(state.selection.branchId ?? '');
-    setDeptDesc('');
   }
 
   async function submitBranch() {
@@ -128,29 +99,12 @@ export function TopologyScreen({
       ? await feature.editRoom(editingRoomId, {
           name: roomName,
           branchId: roomBranchId,
-          ...(state.source === 'mock' ? { departmentId: roomDepartmentId } : {}),
         })
       : await feature.createRoom({
           name: roomName,
           branchId: roomBranchId,
-          ...(state.source === 'mock' && roomDepartmentId ? { departmentId: roomDepartmentId } : {}),
         });
     if (result.ok) resetRoomForm();
-  }
-
-  async function submitDepartment() {
-    const result = editingDeptId
-      ? await feature.editDepartment(editingDeptId, {
-          branchId: deptBranchId,
-          name: deptName,
-          description: deptDesc,
-        })
-      : await feature.createDepartment({
-          branchId: deptBranchId,
-          name: deptName,
-          description: deptDesc,
-        });
-    if (result.ok) resetDeptForm();
   }
 
   return (
@@ -192,7 +146,6 @@ export function TopologyScreen({
         <Text style={styles.value}>
           {`Chi nhánh: ${selectedBranch ? selectedBranch.name : 'Chưa chọn (đang xem tất cả)'}`}
         </Text>
-        {state.source === 'mock' && <Text style={styles.value}>{`Khoa: ${selectedDepartment?.name ?? 'Chưa chọn'}`}</Text>}
         <Text style={styles.value}>
           {`Phòng khám: ${selectedRoom ? `${selectedRoom.name} (${selectedRoom.branchName})` : 'Chưa chọn'}`}
         </Text>
@@ -200,11 +153,10 @@ export function TopologyScreen({
 
       <View style={styles.rowActions}>
         <Action label="Bộ lọc" secondary onPress={() => setFilters({
-          branchId: state.selection.branchId, departmentId: state.selection.departmentId,
+          branchId: state.selection.branchId,
         })} />
         <Action label="Xóa bộ lọc" secondary onPress={() => {
           if (state.selection.branchId) void feature.selectBranch(undefined);
-          else feature.selectDepartment(undefined);
         }} />
       </View>
       {filters && <Overlay title="Bộ lọc phòng khám" close={() => setFilters(undefined)}>
@@ -212,23 +164,11 @@ export function TopologyScreen({
         <Action label="Tất cả chi nhánh" secondary={Boolean(filters.branchId)} onPress={() => setFilters({})} />
         {branches.map((branch) => <Action key={branch.branchId} label={branch.name}
           secondary={filters.branchId !== branch.branchId} onPress={() => setFilters({ branchId: branch.branchId })} />)}
-        {state.source === 'mock' && <>
-        <Text style={styles.heading}>Khoa</Text>
-        <Action label="Tất cả khoa" secondary={Boolean(filters.departmentId)}
-          onPress={() => setFilters({ branchId: filters.branchId })} />
-        {departments.filter((department) => !filters.branchId || department.branchId === filters.branchId)
-          .map((department) => <Action key={department.departmentId} label={department.name}
-            secondary={filters.departmentId !== department.departmentId}
-            onPress={() => setFilters({ ...filters, departmentId: department.departmentId })} />)}
-        </>}
         <Action label="Áp dụng" onPress={() => {
           setFilters(undefined);
-          if (filters.branchId === state.selection.branchId) feature.selectDepartment(filters.departmentId);
-          else void feature.selectBranch(filters.branchId).then(() => {
-            if (feature.getSnapshot().selection.branchId === filters.branchId && filters.departmentId) {
-              feature.selectDepartment(filters.departmentId);
-            }
-          });
+          if (filters.branchId !== state.selection.branchId) {
+            void feature.selectBranch(filters.branchId);
+          }
         }} />
       </Overlay>}
 
@@ -281,57 +221,11 @@ export function TopologyScreen({
         )}
       </View>
 
-      {/* Departments section */}
-      {state.source === 'mock' && <View style={styles.card}>
-        <Text accessibilityRole="header" style={styles.heading}>2. Khoa</Text>
-        {state.departments?.length === 0 && !loading ? (
-          <Feedback>Chưa có dữ liệu</Feedback>
-        ) : (
-          <View style={styles.list}>
-            <Pressable
-              accessibilityRole="button"
-              onPress={() => feature.selectDepartment(undefined)}
-              style={[styles.chip, !state.selection.departmentId && styles.chipSelected]}
-            >
-              <Text style={styles.chipText}>Tất cả khoa</Text>
-            </Pressable>
-            {departments.map((dept) => {
-              const selected = state.selection.departmentId === dept.departmentId;
-              return (
-                <View key={dept.departmentId} style={[styles.itemCard, selected && styles.itemSelected]}>
-                  <Pressable
-                    accessibilityRole="button"
-                    testID={`topology-department-${dept.departmentId}`}
-                    onPress={() => feature.selectDepartment(dept.departmentId)}
-                    style={styles.itemBody}
-                  >
-                    <Text style={styles.itemTitle}>{dept.name}</Text>
-                    {Boolean(dept.description) && <Text style={styles.muted}>{dept.description}</Text>}
-                  </Pressable>
-                  {isAdmin && (
-                    <View style={styles.rowActions}>
-                      <Action label="Sửa" secondary disabled={busy} onPress={() => startEditDepartment(dept)} />
-                      <Action
-                        label="Xóa"
-                        secondary
-                        pending={state.busyAction === 'delete-department'}
-                        disabled={busy || !state.online}
-                        onPress={() => void feature.deleteDepartment(dept.departmentId)}
-                      />
-                    </View>
-                  )}
-                </View>
-              );
-            })}
-          </View>
-        )}
-      </View>}
-
       {/* Rooms list */}
       <View style={styles.card}>
         <Text accessibilityRole="header" style={styles.heading}>
-          {state.source === 'remote' ? 'Phòng khám theo chi nhánh' : selectedDepartment ? '3. Phòng khám theo khoa đã chọn' :
-            state.selection.branchId ? '3. Phòng khám theo chi nhánh đã chọn' : '3. Tất cả phòng khám'}
+          {state.source === 'remote' ? 'Phòng khám theo chi nhánh' :
+            state.selection.branchId ? '2. Phòng khám theo chi nhánh đã chọn' : '2. Tất cả phòng khám'}
         </Text>
         {state.rooms && rooms.length === 0 && !loading ? (
           <Feedback>Chưa có dữ liệu</Feedback>
@@ -380,11 +274,6 @@ export function TopologyScreen({
             <Pressable onPress={() => setAdminTab('room')} style={[styles.chip, adminTab === 'room' && styles.chipSelected]}>
               <Text style={styles.chipText}>Phòng khám</Text>
             </Pressable>
-            {state.source === 'mock' && (
-              <Pressable onPress={() => setAdminTab('department')} style={[styles.chip, adminTab === 'department' && styles.chipSelected]}>
-                <Text style={styles.chipText}>Khoa</Text>
-              </Pressable>
-            )}
           </View>
 
           {adminTab === 'branch' && (
@@ -455,10 +344,7 @@ export function TopologyScreen({
                   <Pressable
                     key={branch.branchId}
                     disabled={state.source === 'remote' && Boolean(editingRoomId)}
-                    onPress={() => {
-                      setRoomBranchId(branch.branchId);
-                      setRoomDepartmentId('');
-                    }}
+                    onPress={() => setRoomBranchId(branch.branchId)}
                     style={[styles.chip, roomBranchId === branch.branchId && styles.chipSelected]}
                   >
                     <Text style={styles.chipText}>{branch.name}</Text>
@@ -473,49 +359,6 @@ export function TopologyScreen({
                 disabled={busy || !state.online}
               />
               {editingRoomId && <Action label="Hủy sửa" secondary disabled={busy} onPress={resetRoomForm} />}
-            </View>
-          )}
-
-          {adminTab === 'department' && state.source === 'mock' && (
-            <View style={styles.form}>
-              <Text style={styles.label}>{editingDeptId ? `Sửa khoa #${editingDeptId}` : 'Tạo khoa mới'}</Text>
-              <FocusedInput
-                accessibilityLabel="Tên khoa"
-                placeholder="Tên khoa *"
-                editable={!busy}
-                value={deptName}
-                onChangeText={setDeptName}
-                style={[styles.input, state.fieldErrors.name && styles.invalid]}
-              />
-              {state.fieldErrors.name && <Feedback error>{state.fieldErrors.name}</Feedback>}
-              <FocusedInput
-                accessibilityLabel="Mô tả khoa"
-                placeholder="Mô tả khoa"
-                editable={!busy}
-                value={deptDesc}
-                onChangeText={setDeptDesc}
-                style={styles.input}
-              />
-              <Text style={styles.muted}>Chọn chi nhánh đang hoạt động:</Text>
-              <View style={styles.metaRow}>
-                {activeBranches.map((branch) => (
-                  <Pressable
-                    key={branch.branchId}
-                    onPress={() => setDeptBranchId(branch.branchId)}
-                    style={[styles.chip, deptBranchId === branch.branchId && styles.chipSelected]}
-                  >
-                    <Text style={styles.chipText}>{branch.name}</Text>
-                  </Pressable>
-                ))}
-              </View>
-              {state.fieldErrors.branchId && <Feedback error>{state.fieldErrors.branchId}</Feedback>}
-              <Action
-                label={editingDeptId ? 'Lưu khoa' : 'Tạo khoa'}
-                onPress={() => void submitDepartment()}
-                pending={state.busyAction === 'create-department' || state.busyAction === 'edit-department'}
-                disabled={busy || !state.online}
-              />
-              {editingDeptId && <Action label="Hủy sửa" secondary disabled={busy} onPress={resetDeptForm} />}
             </View>
           )}
         </View>

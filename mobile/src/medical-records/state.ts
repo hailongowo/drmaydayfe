@@ -1,20 +1,20 @@
 import type { CachedExamHistory, CachedRecordDetail, CachedRecordPage, MedicalRecordsCache } from './cache.ts';
 import {
-  buildCreateRecordBody, buildUpdateRecordBody, canAcceptRecord, canClassifyRecord, canCompleteRecord,
-  canCreateOrEditRecord, canDeleteRecord, canListRecords, canViewMedicalRecords, firstRecordQuery,
-  freshness, MedicalRecordError, normalizeRecordQuery, retention,
+  buildCreateRecordBody, buildUpdateRecordBody, canCreateOrEditRecord, canDeleteRecord,
+  canListRecords, canViewMedicalRecords, firstRecordQuery, freshness, MedicalRecordError,
+  normalizeRecordQuery, retention,
 } from './contracts.ts';
 import type {
-  ClassifyAnswer, ClassifyQuestion, ClassifyResult, CreateRecordInput, ExamHistoryItem,
-  MedicalRecord, MedicalRecordIssue, MedicalRecordsAccess, MedicalRecordsScope,
-  MedicalRecordsSourceMode, RecordQuery, RecordSummary, UpdateRecordInput,
+  CreateRecordInput, ExamHistoryItem, MedicalRecord, MedicalRecordIssue,
+  MedicalRecordsAccess, MedicalRecordsScope, MedicalRecordsSourceMode, RecordQuery,
+  UpdateRecordInput,
 } from './contracts.ts';
 import type { MedicalRecordsRepository } from './repository.ts';
 
 type Active = { access: MedicalRecordsAccess; key: string; scope: MedicalRecordsScope };
 type UnconfirmedCreate = { patientId: string; loaiBenhAn: 'CAP' | 'MAN'; knownRecordIds: Set<string> };
 
-export type MedicalRecordsView = 'list' | 'detail' | 'history' | 'classify';
+export type MedicalRecordsView = 'list' | 'detail' | 'history';
 
 export type MedicalRecordsState = {
   source: MedicalRecordsSourceMode;
@@ -32,17 +32,12 @@ export type MedicalRecordsState = {
   detailCached?: boolean;
   detailReading?: boolean;
   detailIssue?: MedicalRecordIssue;
-  summary?: RecordSummary;
   historyPatientId?: string;
   history?: CachedExamHistory;
   historyCached?: boolean;
   historyReading?: boolean;
   historyIssue?: MedicalRecordIssue;
   selectedExam?: ExamHistoryItem;
-  classifyQuestions?: ClassifyQuestion[];
-  classifyResult?: ClassifyResult;
-  classifyReading?: boolean;
-  classifyIssue?: MedicalRecordIssue;
   busy?: boolean;
   unconfirmedCreate?: boolean;
   writeIssue?: MedicalRecordIssue;
@@ -75,8 +70,6 @@ export class MedicalRecordsFeature {
   private listRequest?: AbortController;
   private detailRequest?: AbortController;
   private historyRequest?: AbortController;
-  private viewBeforeClassify?: Exclude<MedicalRecordsView, 'classify'>;
-  private classifyRequest?: AbortController;
   private writeRequest?: AbortController;
   private pendingCreate?: UnconfirmedCreate;
 
@@ -137,9 +130,6 @@ export class MedicalRecordsFeature {
     this.listRequest?.abort();
     this.detailRequest?.abort();
     this.historyRequest?.abort();
-    this.classifyRequest?.abort();
-    this.classifyRequest = undefined;
-    this.viewBeforeClassify = undefined;
     this.writeRequest?.abort();
     this.listRequest = this.detailRequest = this.historyRequest = this.writeRequest = undefined;
     this.reset(initial(this.sourceMode));
@@ -158,7 +148,7 @@ export class MedicalRecordsFeature {
     this.detailRequest?.abort();
     this.historyRequest?.abort();
     this.listRequest = this.detailRequest = this.historyRequest = undefined;
-    this.update({ reading: false, detailReading: false, historyReading: false, classifyReading: false });
+    this.update({ reading: false, detailReading: false, historyReading: false });
   }
 
   setOnline(online: boolean) {
@@ -181,7 +171,6 @@ export class MedicalRecordsFeature {
     if (this.state.page && now - this.state.page.fetchedAt >= retention) changes.page = undefined;
     if (this.state.detail && now - this.state.detail.fetchedAt >= retention) {
       changes.detail = undefined;
-      changes.summary = undefined;
     }
     if (this.state.history && now - this.state.history.fetchedAt >= retention) {
       changes.history = undefined;
@@ -204,7 +193,6 @@ export class MedicalRecordsFeature {
       issue: undefined,
       detailRecordId: undefined,
       detail: undefined,
-      summary: undefined,
       historyPatientId: patientId.trim(),
       history: undefined,
       selectedExam: undefined,
@@ -321,7 +309,6 @@ export class MedicalRecordsFeature {
       view: 'detail',
       detailRecordId: id,
       detail: same ? this.state.detail : undefined,
-      summary: same ? this.state.summary : undefined,
       detailReading: true,
       detailIssue: undefined,
       writeIssue: undefined,
@@ -346,17 +333,11 @@ export class MedicalRecordsFeature {
       };
       this.update({ detail, detailCached: false });
       await this.cache.saveDetail(active.key, active.scope, id, detail, current).catch(() => undefined);
-      if (current()) {
-        const summary = this.sourceMode === 'mock'
-          ? await this.repository.summary(active.access, active.scope, id, request.signal).catch(() => undefined)
-          : undefined;
-        if (current() && summary) this.update({ summary });
-      }
     } catch (error) {
       if (!current()) return;
       const issue = issueFrom(error);
       if (issue === 'forbidden' || issue === 'missing') {
-        this.update({ detail: undefined, summary: undefined, detailIssue: issue });
+        this.update({ detail: undefined, detailIssue: issue });
         const now = active.access.now();
         if (now !== undefined) {
           await this.cache.evictDetail(active.key, active.scope, id, now, () => this.active === active).catch(() => undefined);
@@ -554,127 +535,11 @@ export class MedicalRecordsFeature {
         view: 'list',
         detailRecordId: undefined,
         detail: undefined,
-        summary: undefined,
         page: this.state.page && nextRows
           ? { ...this.state.page, rows: nextRows, totalElements: Math.max(0, this.state.page.totalElements - 1) }
           : this.state.page,
         notice: 'Đã xóa hồ sơ.',
       });
-      return true;
-    } catch (error) {
-      if (this.current(active, request)) this.report(active, issueFrom(error), 'writeIssue');
-      return false;
-    } finally {
-      this.endWrite(request);
-    }
-  }
-
-  async loadClassifyQuestions() {
-    const active = this.scope();
-    if (!active || !this.visible || this.denied || this.state.view === 'classify') return;
-    if (!canClassifyRecord(active.scope.role)) {
-      this.update({ classifyIssue: 'forbidden' });
-      return;
-    }
-    if (!this.state.online) {
-      this.update({ classifyIssue: 'offline' });
-      return;
-    }
-    const request = new AbortController();
-    this.classifyRequest = request;
-    this.viewBeforeClassify = this.state.view;
-    this.update({ view: 'classify', classifyReading: true, classifyIssue: undefined, classifyResult: undefined });
-    try {
-      const questions = await this.repository.classifyQuestions(active.access, active.scope, request.signal);
-      if (!this.current(active, request) || this.classifyRequest !== request) return;
-      this.update({ classifyQuestions: questions, classifyReading: false });
-    } catch (error) {
-      if (this.current(active, request) && this.classifyRequest === request) {
-        this.update({ classifyReading: false });
-        this.report(active, issueFrom(error), 'classifyIssue');
-      }
-    }
-  }
-
-  closeClassify() {
-    if (this.state.view !== 'classify') return;
-    this.classifyRequest?.abort();
-    this.classifyRequest = undefined;
-    this.update({
-      view: this.viewBeforeClassify ?? (canListRecords(this.state.role) ? 'list' : 'history'),
-      classifyReading: false, classifyQuestions: undefined, classifyResult: undefined, classifyIssue: undefined,
-    });
-    this.viewBeforeClassify = undefined;
-  }
-
-  async classify(answers: ClassifyAnswer[]): Promise<ClassifyResult | undefined> {
-    const active = this.writable(canClassifyRecord);
-    if (!active) return undefined;
-    if (!answers.length) {
-      this.update({ classifyIssue: 'validation' });
-      return undefined;
-    }
-    const request = this.beginWrite();
-    try {
-      const result = await this.repository.classify(active.access, active.scope, answers, request.signal);
-      if (!this.current(active, request)) return undefined;
-      this.update({ classifyResult: result, classifyIssue: undefined });
-      return result;
-    } catch (error) {
-      if (this.current(active, request)) this.report(active, issueFrom(error), 'classifyIssue');
-      return undefined;
-    } finally {
-      this.endWrite(request);
-    }
-  }
-
-  async accept(recordId: string): Promise<boolean> {
-    const active = this.writable(canAcceptRecord);
-    if (!active) return false;
-    const request = this.beginWrite();
-    try {
-      const accepted = await this.repository.accept(active.access, active.scope, recordId, request.signal);
-      if (!this.current(active, request)) return false;
-      const base = this.state.detail?.record ?? this.state.page?.rows.find((row) => row.recordId === recordId);
-      if (base) {
-        await this.applyRecordUpdate(
-          active,
-          { ...base, trangThai: accepted.trangThai, assignedDoctorId: accepted.assignedDoctorId },
-          'Đã nhận ca thành công.',
-        );
-      } else {
-        this.update({ notice: 'Đã nhận ca thành công.' });
-      }
-      return true;
-    } catch (error) {
-      if (this.current(active, request)) this.report(active, issueFrom(error), 'writeIssue');
-      return false;
-    } finally {
-      this.endWrite(request);
-    }
-  }
-
-  async complete(recordId: string, instructions: string): Promise<boolean> {
-    const active = this.writable(canCompleteRecord);
-    if (!active) return false;
-    if (!instructions.trim()) {
-      this.update({ writeIssue: 'validation' });
-      return false;
-    }
-    const request = this.beginWrite();
-    try {
-      const completed = await this.repository.complete(active.access, active.scope, recordId, instructions, request.signal);
-      if (!this.current(active, request)) return false;
-      const base = this.state.detail?.record ?? this.state.page?.rows.find((row) => row.recordId === recordId);
-      if (base) {
-        await this.applyRecordUpdate(
-          active,
-          { ...base, trangThai: completed.trangThai, completedAt: completed.completedAt, instructions: completed.instructions },
-          'Đã chốt hồ sơ thành công.',
-        );
-      } else {
-        this.update({ notice: 'Đã chốt hồ sơ thành công.' });
-      }
       return true;
     } catch (error) {
       if (this.current(active, request)) this.report(active, issueFrom(error), 'writeIssue');
@@ -775,7 +640,7 @@ export class MedicalRecordsFeature {
   private report(
     active: Active,
     issue: MedicalRecordIssue,
-    field: 'issue' | 'detailIssue' | 'historyIssue' | 'classifyIssue' | 'writeIssue',
+    field: 'issue' | 'detailIssue' | 'historyIssue' | 'writeIssue',
   ) {
     if (issue === 'expired') active.access.invalidate('expired');
     else this.update({ [field]: issue });

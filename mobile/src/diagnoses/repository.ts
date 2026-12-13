@@ -4,7 +4,7 @@ import {
   DiagnosesError, isCsuSubtype, isDiagnosisRecordType, isDiseaseCourse, isPrimaryDiagnosis,
 } from './contracts.ts';
 import type {
-  AcuteDiagnosis, ChronicDiagnosis, DecisionSupportResult, DiagnosesAccess, DiagnosesScope,
+  AcuteDiagnosis, ChronicDiagnosis, DiagnosesAccess, DiagnosesScope,
   DiagnosesSource, DiagnosisRecord, DiagnosisRecordType,
   UpsertAcuteDiagnosisWireBody, UpsertChronicDiagnosisWireBody,
 } from './contracts.ts';
@@ -147,7 +147,6 @@ export function readDiagnosis(
   const chungDaVeNoi = optionalBool((cached ? raw.chungDaVeNoi : raw.dermographism ?? raw.chung_da_ve_noi));
   const mayDayCholinergic = optionalBool((cached ? raw.mayDayCholinergic : raw.cholinergic_urticaria ?? raw.may_day_cholinergic));
   const mayDayDoLanh = optionalBool((cached ? raw.mayDayDoLanh : raw.cold_urticaria ?? raw.may_day_do_lanh));
-  const mayDayDoNong = optionalBool(raw[cached ? 'mayDayDoNong' : 'may_day_do_nong']);
   const mayDayAdrenergic = optionalBool((cached ? raw.mayDayAdrenergic : raw.adrenergic_urticaria ?? raw.may_day_adrenergic));
   const mayDayDoNuoc = optionalBool((cached ? raw.mayDayDoNuoc : raw.aquagenic_urticaria ?? raw.may_day_do_nuoc));
   const mayDayDoAnhSang = optionalBool((cached ? raw.mayDayDoAnhSang : raw.solar_urticaria ?? raw.may_day_do_anh_sang));
@@ -162,7 +161,6 @@ export function readDiagnosis(
   if (chungDaVeNoi !== undefined) out.chungDaVeNoi = chungDaVeNoi;
   if (mayDayCholinergic !== undefined) out.mayDayCholinergic = mayDayCholinergic;
   if (mayDayDoLanh !== undefined) out.mayDayDoLanh = mayDayDoLanh;
-  if (mayDayDoNong !== undefined) out.mayDayDoNong = mayDayDoNong;
   if (mayDayAdrenergic !== undefined) out.mayDayAdrenergic = mayDayAdrenergic;
   if (mayDayDoNuoc !== undefined) out.mayDayDoNuoc = mayDayDoNuoc;
   if (mayDayDoAnhSang !== undefined) out.mayDayDoAnhSang = mayDayDoAnhSang;
@@ -225,24 +223,5 @@ export class DiagnosesRepository {
     const reply = await this.source.upsertChronicDiagnosis(access, scope, body, signal);
     const data = checkReply(reply);
     return readDiagnosis(data, 'MAN', false) as ChronicDiagnosis;
-  }
-
-  async loadDecisionSupport(
-    access: DiagnosesAccess,
-    scope: DiagnosesScope,
-    examId: string,
-    signal: AbortSignal,
-  ): Promise<DecisionSupportResult> {
-    const reply = await this.source.getDecisionSupport(access, scope, examId, signal);
-    const data = checkReply(reply);
-    if (!isObject(data) || typeof data.exam_id !== 'string' || typeof data.status !== 'string' ||
-        typeof data.phan_nhom_csu !== 'string') {
-      throw new DiagnosesError('data');
-    }
-    return {
-      examId: data.exam_id,
-      status: data.status,
-      phanNhomCsu: data.phan_nhom_csu,
-    };
   }
 }

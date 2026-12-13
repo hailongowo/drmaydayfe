@@ -1,13 +1,14 @@
-import { qaExamIds, qaRecordId } from '../activity-proms/fixtures.ts';
+const qaRecordId = '63';
+const qaExamIds = ['901', '902'] as const;
 import { plusDays } from '../daily-scores/contracts.ts';
 import type { Reply } from '../auth/contracts.ts';
 import {
-  canManageEncounters, canSubmitPatientFollowUp, canViewEncounters, EncounterError,
-  isAdherenceOption, isExamType, isResponseOption, todayIsoDate, validIsoDate,
+  canManageEncounters, canViewEncounters, EncounterError,
+  isExamType, todayIsoDate, validIsoDate,
 } from './contracts.ts';
 import type {
   CreateExamWireBody, EncountersScope, EncountersSource, ExamType,
-  PatientFollowUpWireBody, RecordType, UpdateExamWireBody,
+  RecordType, UpdateExamWireBody,
 } from './contracts.ts';
 
 type StoredRecordOwner = {
@@ -35,16 +36,6 @@ type StoredExam = {
   huong_xu_tri_lan_sau: string | null;
   dan_do: string | null;
   chi_tiet_lam_sang: Record<string, unknown>;
-};
-
-type StoredFollowUp = {
-  exam_id: string;
-  tuan_thu: string;
-  ly_do: string[];
-  tac_dung_phu: string | null;
-  dap_ung: string;
-  cau_hoi: string;
-  attachment_ids: string[];
 };
 
 const knownRecords: readonly StoredRecordOwner[] = [
@@ -165,20 +156,6 @@ function initialExams(): StoredExam[] {
   ];
 }
 
-function initialFollowUps(): StoredFollowUp[] {
-  return [
-    {
-      exam_id: '82',
-      tuan_thu: 'Dung deu',
-      ly_do: [],
-      tac_dung_phu: null,
-      dap_ung: 'Do mot phan',
-      cau_hoi: '',
-      attachment_ids: ['91'],
-    },
-  ];
-}
-
 function toListWire(exam: StoredExam) {
   return {
     exam_id: exam.exam_id,
@@ -253,7 +230,6 @@ export class MockEncountersSource implements EncountersSource {
   private readonly scenario: string;
   private readonly delayOverride?: number;
   private exams: StoredExam[] = initialExams();
-  private followUps: StoredFollowUp[] = initialFollowUps();
   private nextExamId = 90;
 
   constructor(scenario = 'happy', delayOverride?: number, activityQaDate?: string) {
@@ -439,50 +415,6 @@ export class MockEncountersSource implements EncountersSource {
       if (body.dan_do !== undefined) exam.dan_do = body.dan_do;
 
       return ok(toMutationWire(exam));
-    });
-  }
-
-  getPatientFollowUp(scope: EncountersScope, examId: string, signal: AbortSignal): Promise<Reply> {
-    return this.run(signal, false, () => {
-      if (!canViewEncounters(scope.role)) return fail(403, '3106', 'Không có quyền');
-      const exam = this.exams.find((item) => item.exam_id === examId.trim());
-      if (!exam) return fail(404, '5008', 'Phiên khám không tồn tại');
-      const record = this.recordOwner(exam.record_id);
-      if (!record || !this.canAccessRecord(scope, record)) return fail(403, '3106', 'Không có quyền');
-
-      const existing = this.followUps.find((item) => item.exam_id === exam.exam_id);
-      if (!existing) return fail(404, '2006', 'Chưa có thông tin tự khai tái khám');
-      return ok({ ...existing, ly_do: [...existing.ly_do], attachment_ids: [...existing.attachment_ids] });
-    });
-  }
-
-  upsertPatientFollowUp(
-    scope: EncountersScope,
-    examId: string,
-    body: PatientFollowUpWireBody,
-    signal: AbortSignal,
-  ): Promise<Reply> {
-    return this.run(signal, true, () => {
-      if (!canSubmitPatientFollowUp(scope.role)) return fail(403, '3106', 'Không có quyền');
-      const exam = this.exams.find((item) => item.exam_id === examId.trim());
-      if (!exam) return fail(404, '5008', 'Phiên khám không tồn tại');
-      const record = this.recordOwner(exam.record_id);
-      if (!record || record.patientAccountId !== scope.accountId) return fail(403, '3106', 'Không có quyền');
-
-      if (!isAdherenceOption(body.tuan_thu) || !isResponseOption(body.dap_ung)) {
-        return fail(400, '2003', 'Dữ liệu tự khai tái khám không hợp lệ');
-      }
-      const next: StoredFollowUp = {
-        exam_id: exam.exam_id,
-        tuan_thu: body.tuan_thu,
-        ly_do: [...body.ly_do],
-        tac_dung_phu: body.tac_dung_phu,
-        dap_ung: body.dap_ung,
-        cau_hoi: body.cau_hoi,
-        attachment_ids: [...body.attachment_ids],
-      };
-      this.followUps = [next, ...this.followUps.filter((item) => item.exam_id !== exam.exam_id)];
-      return ok({ ...next, ly_do: [...next.ly_do], attachment_ids: [...next.attachment_ids] });
     });
   }
 }

@@ -2,14 +2,14 @@ import { FocusedInput } from '../ui/FocusedInput';
 import { formatVietnameseDateTime } from '../ui/vietnameseDate';
 import { colors } from '../ui/theme';
 import { useScreenPanel } from '../ui/screenNavigation';
-import { useState, useSyncExternalStore } from 'react';
+import { useSyncExternalStore } from 'react';
 import type { ComponentType, ReactNode } from 'react';
 import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 import {
-  canCreateLabRequests, canWriteLabResults, formatLabValue, labFields, triStateLabels,
+  canWriteLabResults, formatLabValue, labFields, triStateLabels,
   triStateLabValues, validationErrorMessage,
 } from './contracts';
-import type { LabIssue, LabRequestItemInput, TriStateLabValue } from './contracts';
+import type { LabIssue, TriStateLabValue } from './contracts';
 import type { LabsFeature } from './state';
 
 type ActionProps = { label: string; onPress: () => void; disabled?: boolean; pending?: boolean; secondary?: boolean };
@@ -96,14 +96,11 @@ export function LabsScreen({
   Feedback: ComponentType<{ children: ReactNode; error?: boolean }>;
 }) {
   const state = useSyncExternalStore(feature.subscribe, feature.getSnapshot);
-  const [orderNote, setOrderNote] = useState('');
-  const [orderItems, setOrderItems] = useState<LabRequestItemInput[]>([{ testName: '', description: '' }]);
 
   const subtype = state.proof?.subtype ?? state.result?.loai ?? state.target?.subtype;
   const recordId = state.proof?.recordId ?? state.result?.recordId ?? state.target?.recordId;
   const examId = state.proof?.examId ?? state.target?.examId;
   const canWrite = canWriteLabResults(state.role);
-  const canOrder = canCreateLabRequests(state.role, state.source);
   const busy = Boolean(state.busyAction);
   useScreenPanel({ busy });
   const writeBlocked = !state.online || busy;
@@ -116,19 +113,6 @@ export function LabsScreen({
     (spec) => !spec.hisReadOnly && !spec.computedReadOnly &&
       (spec.group === 'common' || (subtype && spec.group === subtype)),
   );
-
-  const submitOrder = async () => {
-    if (!recordId) return;
-    const ok = await feature.createOrder({
-      medicalRecordId: recordId,
-      note: orderNote,
-      items: orderItems,
-    });
-    if (ok) {
-      setOrderNote('');
-      setOrderItems([{ testName: '', description: '' }]);
-    }
-  };
 
   return (
     <>
@@ -171,66 +155,7 @@ export function LabsScreen({
 
       {state.proof && (
         <>
-          {/* Section 1: Multi-item lab order */}
-          <View style={styles.card}>
-            <Text accessibilityRole="header" style={styles.subtitle}>Chỉ định xét nghiệm</Text>
-                {state.requests.length === 0 ? (
-                  <Feedback>Chưa có chỉ định xét nghiệm nào cho hồ sơ này.</Feedback>
-                ) : (
-                  state.requests.map((order) => (
-                    <View key={order.id} style={styles.item}>
-                      <Text style={styles.itemTitle}>{`Chỉ định #${order.id} · ${order.status}`}</Text>
-                      {order.note ? <Text style={styles.label}>{`Ghi chú: ${order.note}`}</Text> : null}
-                      {order.items.map((item) => (
-                        <Text key={item.id} style={styles.label}>
-                          {`• ${item.testName}${item.description ? ` — ${item.description}` : ''}`}
-                        </Text>
-                      ))}
-                    </View>
-                  ))
-                )}
-
-                {canOrder && recordId && (
-                  <View style={styles.item}>
-                    <Text style={styles.itemTitle}>Tạo chỉ định nhiều hạng mục</Text>
-                    <Field label="Ghi chú chỉ định (tùy chọn)" value={orderNote} disabled={writeBlocked}
-                      onChange={setOrderNote} />
-                    {orderItems.map((item, idx) => (
-                      <View key={idx} style={styles.subCard}>
-                        <Field
-                          label={`Tên xét nghiệm #${idx + 1} (bắt buộc)`}
-                          value={item.testName}
-                          disabled={writeBlocked}
-                          onChange={(testName) => setOrderItems((prev) => prev.map((it, i) => i === idx ? { ...it, testName } : it))}
-                        />
-                        <Field
-                          label={`Mô tả #${idx + 1} (tùy chọn)`}
-                          value={item.description ?? ''}
-                          disabled={writeBlocked}
-                          onChange={(description) => setOrderItems((prev) => prev.map((it, i) => i === idx ? { ...it, description } : it))}
-                        />
-                        {orderItems.length > 1 && (
-                          <Action label="Xóa hạng mục" secondary disabled={writeBlocked}
-                            onPress={() => setOrderItems((prev) => prev.filter((_, i) => i !== idx))} />
-                        )}
-                      </View>
-                    ))}
-                    <View style={styles.row}>
-                      <Action label="+ Thêm hạng mục" secondary disabled={writeBlocked}
-                        onPress={() => setOrderItems((prev) => [...prev, { testName: '', description: '' }])} />
-                      {state.pendingOrder ? (
-                        <Action label="Đối soát chỉ định" pending={state.busyAction === 'order'} disabled={writeBlocked}
-                          onPress={() => void feature.reconcileOrder()} />
-                      ) : (
-                        <Action label="Gửi chỉ định" pending={state.busyAction === 'order'} disabled={writeBlocked}
-                          onPress={() => void submitOrder()} />
-                      )}
-                    </View>
-                  </View>
-                )}
-          </View>
-
-          {/* Section 2: HIS & Computed Read-only results */}
+          {/* Section 1: HIS & Computed Read-only results */}
           <View style={styles.card}>
             <Text accessibilityRole="header" style={styles.subtitle}>Kết quả HIS & giá trị tính sẵn (chỉ đọc)</Text>
             {state.result === null && <Feedback>Chưa có dữ liệu.</Feedback>}

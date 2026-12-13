@@ -316,13 +316,6 @@ export class ProvocationFeature {
       : { kind: 'createSession', target, body });
   }
 
-  deleteSession() {
-    const { target, result } = this.view;
-    return target && result
-      ? this.write({ kind: 'deleteSession', target, id: String(result.ma_phien_nghiem_phap) })
-      : Promise.resolve(false);
-  }
-
   async readType(id: string) {
     const active = this.active;
     if (!active || !this.opened || this.view.target || !this.view.online || this.view.writing || this.view.loading) return;
@@ -498,9 +491,7 @@ export class ProvocationFeature {
         return { value: await this.repo.getSession(active.scope, operation.target, operation.id, signal), comparable: true };
       }
       const [value] = await this.repo.listSessions(active.scope, operation.target, signal);
-      return operation.kind === 'deleteSession'
-        ? { value: value && String(value.ma_phien_nghiem_phap) === operation.id ? value : undefined, comparable: true }
-        : { value, comparable: true };
+      return { value, comparable: true };
     }
     if (operation.kind === 'updateType') {
       return { value: await this.repo.getType(active.scope, operation.id, signal), comparable: true };

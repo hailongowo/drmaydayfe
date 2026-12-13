@@ -11,7 +11,7 @@ import { editableFields, fields, validateChanges } from '../src/profile/fields.t
 import { MockProfileSource } from '../src/profile/mock.ts';
 import { RemoteProfileSource } from '../src/profile/remote.ts';
 import { ProfileRepository, readProfile } from '../src/profile/repository.ts';
-import { hisProfileMessage, ProfileFeature } from '../src/profile/state.ts';
+import { ProfileFeature } from '../src/profile/state.ts';
 
 const time = Date.parse('2026-11-27T12:00:00Z');
 const key = 'a'.repeat(64);
@@ -63,8 +63,7 @@ function memoryStorage() {
 function build({ scenario, source = 'mock', wrap = (mock) => mock, storage = memoryStorage(),
                  access = owner(), online = true, cache = new ProfileCache(storage), environment = 'qa' } = {}) {
   const mock = new MockProfileSource(scenario, allow);
-  const feature = new ProfileFeature(source, environment, new ProfileRepository(wrap(mock)), cache,
-    source === 'mock' ? mock : undefined);
+  const feature = new ProfileFeature(source, environment, new ProfileRepository(wrap(mock)), cache);
   feature.activate(access, key, online);
   feature.open();
   return { mock, storage, cache, feature };
@@ -108,7 +107,7 @@ test('remote port covers all six routes with scoped Bearer and snake_case bodies
     assert.equal(write.headers['Content-Type'], 'application/json');
     assert.equal(write.redirect, 'error');
     assert.equal(write.credentials, 'omit');
-    const expected = { ...update, person_id: 1041 };
+    const expected = section === 'person' ? { ...update } : { ...update, person_id: 1041 };
     if (section === 'employee') expected.branch_id = 2;
     assert.deepEqual(JSON.parse(write.body), expected);
   }
@@ -127,25 +126,41 @@ test('mapper keeps nullable fields, calendar date and IDs and rejects malformed 
   assert.throws(() => readProfile('employee', { person_id: 1042, branch_id: '1' }), { kind: 'data' });
 });
 
-test('remote profile reads official fields and hides the retired HIS endpoint', async () => {
+test('remote profile reads official fields including integer birth year', async () => {
   const calls = [];
   const source = new RemoteProfileSource('https://qa.example.invalid', async (url, request) => {
     calls.push({ url, ...request });
     const result = ok(url.endsWith('/person')
-      ? { person_id: 1041, full_name: 'Synthetic F03', street_address: 'QA address' }
+      ? { person_id: 1041, full_name: 'Synthetic F03', date_of_birth: 1994, street_address: 'QA address' }
       : { person_id: 1041, his_code: '000042' });
     return { status: result.status, json: async () => result.body };
   });
-  const feature = new ProfileFeature('remote', 'qa', new ProfileRepository(source), new ProfileCache(memoryStorage()),
-    new MockProfileSource('happy', allow));
+  const feature = new ProfileFeature('remote', 'qa', new ProfileRepository(source), new ProfileCache(memoryStorage()));
   feature.activate(owner(), key, true);
   feature.open();
   await ready(feature);
-  assert.equal(feature.canOpenHis(), false);
-  await feature.openHis();
   assert.deepEqual(calls.map(call => new URL(call.url).pathname).sort(),
     ['/api/v1/profile/patient', '/api/v1/profile/person']);
-  assert.equal(feature.getSnapshot().his, undefined);
+  assert.equal(feature.getSnapshot().person.fields.date_of_birth, null);
+  assert.equal(feature.getSnapshot().person.fields.year_of_birth, '1994');
+});
+
+test('person integer date_of_birth maps to year_of_birth and updates cleanly via LocalDate', async () => {
+  const person = readProfile('person', { person_id: 1041, full_name: 'QA', date_of_birth: 1992 });
+  assert.equal(person.fields.date_of_birth, null);
+  assert.equal(person.fields.year_of_birth, '1992');
+  assert.throws(() => readProfile('person', { person_id: 1041, full_name: 'QA', date_of_birth: 0 }), { kind: 'data' });
+  assert.throws(() => readProfile('person', { person_id: 1041, full_name: 'QA', date_of_birth: 1992.5 }), { kind: 'data' });
+
+  const { feature } = build();
+  await ready(feature);
+  assert.equal(feature.getSnapshot().person.fields.date_of_birth, null);
+  assert.equal(feature.getSnapshot().person.fields.year_of_birth, '1998');
+  feature.setField('person', 'date_of_birth', '1995-04-10');
+  await feature.save();
+  assert.equal(feature.getSnapshot().writes.person.kind, 'saved');
+  assert.equal(feature.getSnapshot().person.fields.date_of_birth, null);
+  assert.equal(feature.getSnapshot().person.fields.year_of_birth, '1995');
 });
 
 
@@ -178,6 +193,7 @@ test('edit policy permits local BHYT and protects HIS fields', () => {
   assert.deepEqual(keys('employee', 'bac_si', { branch_id: '1' }), []);
   assert.deepEqual(keys('person', 'admin', {}), []);
   assert.ok(validateChanges({ phone_number: '090000041' }, fields.person, time).phone_number);
+  assert.equal(validateChanges({ health_insurance_number: '' }, fields.patient, time).health_insurance_number, undefined);
 });
 
 test('remote retry saves only failed BHYT and restores the confirmed profile offline', async () => {
@@ -191,7 +207,8 @@ test('remote retry saves only failed BHYT and restores the confirmed profile off
     const section = url.split('/').at(-1);
     if (request.method === 'PUT') {
       const changes = JSON.parse(request.body);
-      assert.equal(changes.person_id, 1041);
+      if (section === 'person') assert.equal(changes.person_id, undefined);
+      else assert.equal(changes.person_id, 1041);
       writes.push(section);
       if (section === 'patient' && rejectInsurance) {
         rejectInsurance = false;
@@ -240,7 +257,7 @@ test('invalid draft highlights fields and sends zero mutations', async () => {
   assert.equal(mutations, 0);
 });
 
-test('mock enforces exact patient owner, employee branch and HIS assignment', async () => {
+test('mock enforces exact patient owner and employee branch', async () => {
   const mock = new MockProfileSource('happy', allow);
   const repo = new ProfileRepository(mock);
   await assert.rejects(repo.put(owner(), 'patient', '1045', { occupation: 'Khac' }, signal()),
@@ -249,14 +266,6 @@ test('mock enforces exact patient owner, employee branch and HIS assignment', as
     { status: 400, code: '2003' });
   const result = await repo.put(owner(42), 'employee', '1042', { branch_id: '2' }, signal());
   assert.equal(result.fields.branch_id, '2');
-  for (const id of [42, 45]) {
-    const his = await mock.his(owner(id), '1045', signal());
-    assert.deepEqual(Object.keys(his), ['ma_benh_nhan', 'ho_ten', 'ngay_sinh', 'gioi_tinh', 'noi_lam_viec']);
-  }
-  for (const id of [41, 43, 44]) {
-    await assert.rejects(mock.his(owner(id), '1045', signal()), { status: 403 });
-  }
-  await assert.rejects(mock.his(owner(42), '1041', signal()), { status: 403 });
 });
 
 test('remote never turns failed reads into mock data and keeps typed errors', async () => {
@@ -269,7 +278,6 @@ test('remote never turns failed reads into mock data and keeps typed errors', as
     assert.equal(feature.getSnapshot().reads.person.status, status);
     assert.equal(feature.getSnapshot().reads.person.code, code);
     assert.equal(feature.getSnapshot().person, undefined);
-    assert.equal(feature.canOpenHis(), false);
   }
   const { feature } = build({ scenario: 'malformed' });
   await eventually(() => feature.getSnapshot().reads.person?.kind === 'data');
@@ -550,7 +558,7 @@ test('F01 switches accounts without applying an old F03 401, even for the same a
       }
       return mock.request(access, request, requestSignal);
     },
-  }), cache, mock);
+  }), cache);
   let raw = null;
   let keys = 0;
   const store = new SecureSessionStore({

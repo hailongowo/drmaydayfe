@@ -22,13 +22,11 @@ import type {
   LesionTrackingSource,
 } from './contracts.ts';
 import {
-  initialLesionAnalyses,
   initialLesionEpisodes,
   initialLesionLocations,
   initialLesionPhotos,
 } from './fixtures.ts';
 import type {
-  StoredLesionAnalysis,
   StoredLesionEpisode,
   StoredLesionLocation,
   StoredLesionPhoto,
@@ -122,7 +120,6 @@ export class MockLesionTrackingSource implements LesionTrackingSource {
   private readonly episodes = new Map<string, StoredLesionEpisode>();
   private readonly locations = new Map<string, StoredLesionLocation>();
   private readonly photos = new Map<string, StoredLesionPhoto>();
-  private readonly analyses = new Map<string, StoredLesionAnalysis>();
   private readonly verifier: LesionScopeVerifier;
   private readonly lookupAttachment: LesionAttachmentLookup;
   private scenario: string;
@@ -147,15 +144,10 @@ export class MockLesionTrackingSource implements LesionTrackingSource {
     for (const ep of initialLesionEpisodes()) this.episodes.set(ep.episode_id, { ...ep });
     for (const loc of initialLesionLocations()) this.locations.set(loc.location_id, { ...loc });
     for (const ph of initialLesionPhotos()) this.photos.set(ph.photo_id, { ...ph });
-    for (const an of initialLesionAnalyses()) this.analyses.set(an.photo_id, { ...an });
   }
 
   setScenario(scenario: string) {
     this.scenario = scenario;
-  }
-
-  setAnalysis(photoId: string, analysis: StoredLesionAnalysis) {
-    this.analyses.set(photoId, { ...analysis });
   }
 
   async request(access: ProfileAccess, operation: LesionTrackingOperation, signal: AbortSignal): Promise<Reply> {
@@ -236,9 +228,6 @@ export class MockLesionTrackingSource implements LesionTrackingSource {
         break;
       case 'deletePhoto':
         reply = this.handleDeletePhoto(actor, operation.id);
-        break;
-      case 'getPhotoAnalysis':
-        reply = this.handleGetPhotoAnalysis(actor, operation.id);
         break;
     }
 
@@ -603,13 +592,6 @@ export class MockLesionTrackingSource implements LesionTrackingSource {
       duong_dan_url: attachment.duongDanUrl,
     };
     this.photos.set(id, photo);
-    // New photos start with AI analysis pending (must NOT unlink photo).
-    this.analyses.set(id, {
-      photo_id: id,
-      status: 'pending',
-      so_luong_not_san: photo.so_luong_not_san ?? 0,
-      chi_so_auas_cuc_bo: photo.chi_so_auas_cuc_bo,
-    });
     return created(toWirePhoto(photo, false));
   }
 
@@ -692,43 +674,6 @@ export class MockLesionTrackingSource implements LesionTrackingSource {
 
     // Only delete the lesion photo record; never delete the underlying F19 attachment.
     this.photos.delete(id);
-    this.analyses.delete(id);
     return ok({});
-  }
-
-  private handleGetPhotoAnalysis(actor: LesionActorScope, id: string): Reply {
-    if (!validPositiveId(id)) return fail(404, '7003', 'Lesion photo not found');
-    const existing = this.photos.get(id);
-    if (!existing) return fail(404, '7003', 'Lesion photo not found');
-    const ep = existing.episode_id ? this.episodes.get(existing.episode_id) : undefined;
-    if (!ep || !this.canReadEpisode(actor, ep)) return fail(403, '3106', 'Cannot access another user data');
-
-    if (this.scenario === 'ai-error') {
-      return fail(500, '9999', 'Dịch vụ AI tạm thời không phản hồi');
-    }
-    if (this.scenario === 'ai-pending') {
-      return ok({
-        photo_id: id,
-        status: 'pending',
-        so_luong_not_san: existing.so_luong_not_san ?? 0,
-        chi_so_auas_cuc_bo: null,
-      });
-    }
-    if (this.scenario === 'ai-null') {
-      return ok({
-        photo_id: id,
-        status: null,
-        so_luong_not_san: existing.so_luong_not_san ?? 0,
-        chi_so_auas_cuc_bo: null,
-      });
-    }
-
-    const analysis = this.analyses.get(id) ?? {
-      photo_id: id,
-      status: 'pending' as const,
-      so_luong_not_san: existing.so_luong_not_san ?? 0,
-      chi_so_auas_cuc_bo: existing.chi_so_auas_cuc_bo,
-    };
-    return ok({ ...analysis });
   }
 }

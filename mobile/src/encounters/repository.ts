@@ -1,12 +1,12 @@
 import { isObject } from '../auth/contracts.ts';
 import type { Reply } from '../auth/contracts.ts';
 import {
-  EncounterError, isAdherenceOption, isExamType, isRecordType, isResponseOption,
-  normalizeId, sanitizeExamDetailForRole, sanitizeListItemForRole, validIsoDate,
+  EncounterError, isExamType, isRecordType, normalizeId,
+  sanitizeExamDetailForRole, sanitizeListItemForRole, validIsoDate,
 } from './contracts.ts';
 import type {
   CreateExamWireBody, EncountersScope, EncountersSource, ExamDetail, ExamListItem,
-  PatientFollowUp, PatientFollowUpWireBody, UpdateExamWireBody,
+  UpdateExamWireBody,
 } from './contracts.ts';
 
 function readEnvelope(reply: Reply, okCodes: readonly string[] = ['1000']) {
@@ -142,36 +142,6 @@ export function readExamDetail(raw: unknown, camel = false): ExamDetail {
   };
 }
 
-export function readPatientFollowUp(raw: unknown, camel = false): PatientFollowUp {
-  if (!isObject(raw)) throw new EncounterError('data');
-  const examId = normalizeId(camel ? raw.examId : raw.exam_id);
-  const tuanThu = camel ? raw.tuanThu : raw.tuan_thu;
-  const lyDo = camel ? raw.lyDo : raw.ly_do;
-  const tacDungPhu = camel ? raw.tacDungPhu : raw.tac_dung_phu;
-  const dapUng = camel ? raw.dapUng : raw.dap_ung;
-  const cauHoi = camel ? raw.cauHoi : raw.cau_hoi;
-  const attachmentIds = camel ? raw.attachmentIds : raw.attachment_ids;
-
-  if (!isAdherenceOption(tuanThu)) throw new EncounterError('data');
-  if (!Array.isArray(lyDo) || !lyDo.every((item) => typeof item === 'string')) throw new EncounterError('data');
-  if (tacDungPhu !== null && typeof tacDungPhu !== 'string') throw new EncounterError('data');
-  if (!isResponseOption(dapUng)) throw new EncounterError('data');
-  if (typeof cauHoi !== 'string') throw new EncounterError('data');
-  if (!Array.isArray(attachmentIds) || !attachmentIds.every((item) => typeof item === 'string')) {
-    throw new EncounterError('data');
-  }
-
-  return {
-    examId,
-    tuanThu,
-    lyDo: [...lyDo],
-    tacDungPhu,
-    dapUng,
-    cauHoi,
-    attachmentIds: [...attachmentIds],
-  };
-}
-
 export class EncountersRepository {
   private readonly source: EncountersSource;
 
@@ -207,22 +177,5 @@ export class EncountersRepository {
     const reply = await this.source.updateExam(scope, examId, body, signal);
     const data = readEnvelope(reply, ['1000']);
     return sanitizeExamDetailForRole(readExamDetail(data, false), scope.role);
-  }
-
-  async getPatientFollowUp(scope: EncountersScope, examId: string, signal: AbortSignal): Promise<PatientFollowUp> {
-    const reply = await this.source.getPatientFollowUp(scope, examId, signal);
-    const data = readEnvelope(reply, ['1000']);
-    return readPatientFollowUp(data, false);
-  }
-
-  async upsertPatientFollowUp(
-    scope: EncountersScope,
-    examId: string,
-    body: PatientFollowUpWireBody,
-    signal: AbortSignal,
-  ): Promise<PatientFollowUp> {
-    const reply = await this.source.upsertPatientFollowUp(scope, examId, body, signal);
-    const data = readEnvelope(reply, ['1000']);
-    return readPatientFollowUp(data, false);
   }
 }

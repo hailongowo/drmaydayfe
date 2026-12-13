@@ -42,7 +42,7 @@ export class RemoteClinicalHistorySource implements ClinicalHistorySource {
       '/api/v1/self-history',
       'PUT',
       signal,
-      { ...body, record_id: recordId },
+      { ...body, record_id: Number(recordId) },
     );
   }
 

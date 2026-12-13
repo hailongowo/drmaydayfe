@@ -1,14 +1,14 @@
 import {
-  buildUpsertWireBody, canCreateLabRequests, canReadLabs, canWriteLabResults, draftFromResult,
-  emptyLabDraft, labsFreshness, validateLabDraft, validateLabRequestInput, validPositiveId,
+  buildUpsertWireBody, canReadLabs, canWriteLabResults, draftFromResult,
+  emptyLabDraft, labsFreshness, validateLabDraft, validPositiveId,
 } from './contracts.ts';
 import type {
-  CreateLabRequestInput, LabDraft, LabIssue, LabProof, LabRequest, LabResult, LabsAccess,
+  LabDraft, LabIssue, LabProof, LabResult, LabsAccess,
   LabsScope, LabSubtype, LabTarget,
 } from './contracts.ts';
 import { pruneLabsCache } from './cache.ts';
-import type { LabCacheEntry, LabsCache, LabsCacheData, PendingOrder, PendingUpsert } from './cache.ts';
-import { issueFromError, matchesOrderRequest, matchesUpsertPayload, sameLabProof } from './repository.ts';
+import type { LabCacheEntry, LabsCache, LabsCacheData, PendingUpsert } from './cache.ts';
+import { issueFromError, matchesUpsertPayload, sameLabProof } from './repository.ts';
 import type { LabsRepository } from './repository.ts';
 
 export type LabsSnapshot = {
@@ -20,17 +20,14 @@ export type LabsSnapshot = {
   result?: LabResult | null;
   fetchedAt?: number;
   cached: boolean;
-  requests: LabRequest[];
-  requestsFetchedAt?: number;
   draft: LabDraft;
   fieldErrors: Record<string, string>;
   loading: boolean;
-  busyAction?: 'upsert' | 'order';
+  busyAction?: 'upsert';
   issue?: LabIssue;
   writeIssue?: LabIssue;
   notice?: string;
   pendingUpsert?: PendingUpsert;
-  pendingOrder?: PendingOrder;
 };
 
 type Active = {
@@ -46,7 +43,6 @@ const initial = (source: 'remote' | 'mock', role = '', online = true): LabsSnaps
   role,
   source,
   cached: false,
-  requests: [],
   draft: emptyLabDraft(),
   fieldErrors: {},
   loading: false,
@@ -133,7 +129,7 @@ export class LabsFeature {
       this.request?.abort();
       this.request = undefined;
       this.update({ loading: false, busyAction: undefined });
-    } else if (this.state.target && !this.state.pendingUpsert && !this.state.pendingOrder) {
+    } else if (this.state.target && !this.state.pendingUpsert) {
       void this.refresh(false);
     }
   }
@@ -151,10 +147,7 @@ export class LabsFeature {
         result: undefined,
         fetchedAt: undefined,
         cached: false,
-        requests: [],
-        requestsFetchedAt: undefined,
         pendingUpsert: undefined,
-        pendingOrder: undefined,
       });
     }
   }
@@ -225,37 +218,18 @@ export class LabsFeature {
       }
 
       const staleResult = !entry?.result || force || (now - entry.result.fetchedAt >= labsFreshness);
-      let latestProof = proof;
       if (staleResult) {
         const fetched = await this.repo.getResult(active.access, active.scope, target, controller.signal, proof);
         if (!current()) return;
-        latestProof = fetched.proof;
         const fetchedAt = active.access.now()!;
         entry = {
-          ...(entry ?? { proof: latestProof }),
-          proof: latestProof,
+          ...(entry ?? { proof: fetched.proof }),
+          proof: fetched.proof,
           result: { value: fetched.result, fetchedAt },
         };
         active.data[target.examId] = entry;
         this.applyEntry(entry, false);
         await this.persist(active);
-      }
-
-      if (this.source === 'mock' && latestProof.recordId) {
-        const staleReq = !entry?.requests || force || (now - entry.requests.fetchedAt >= labsFreshness);
-        if (staleReq) {
-          const orders = await this.repo.listRequests(active.access, active.scope, latestProof.recordId, controller.signal);
-          if (!current()) return;
-          const fetchedAt = active.access.now()!;
-          entry = {
-            ...(entry ?? { proof: latestProof }),
-            proof: latestProof,
-            requests: { value: orders, fetchedAt },
-          };
-          active.data[target.examId] = entry;
-          this.update({ requests: orders, requestsFetchedAt: fetchedAt });
-          await this.persist(active);
-        }
       }
     } catch (error) {
       if (!current()) return;
@@ -414,120 +388,6 @@ export class LabsFeature {
     }
   }
 
-  async createOrder(input: CreateLabRequestInput): Promise<boolean> {
-    const active = this.active;
-    const proof = this.state.proof;
-    if (!active || !proof || this.state.busyAction || this.state.pendingOrder) return false;
-    if (!canCreateLabRequests(active.scope.role, this.source)) {
-      this.update({ writeIssue: 'forbidden' });
-      return false;
-    }
-    let body;
-    try {
-      body = validateLabRequestInput(input);
-    } catch (error) {
-      this.update({ writeIssue: issueFromError(error).issue });
-      return false;
-    }
-    if (!this.state.online) {
-      this.update({ writeIssue: 'offline' });
-      return false;
-    }
-
-    const existingIds = this.state.requests.map((item) => item.id);
-    const controller = new AbortController();
-    this.request?.abort();
-    this.request = controller;
-    const gen = ++this.generation;
-    const current = () => this.active === active && this.request === controller &&
-      this.generation === gen && !controller.signal.aborted && active.access.now() !== undefined;
-
-    this.update({ busyAction: 'order', writeIssue: undefined, notice: undefined });
-    try {
-      const createdOrder = await this.repo.createRequest(active.access, active.scope, input, controller.signal);
-      if (!current()) return false;
-      const now = active.access.now()!;
-      const nextRequests = [createdOrder, ...this.state.requests];
-      const existing = active.data[proof.examId] ?? { proof };
-      active.data[proof.examId] = {
-        ...existing,
-        requests: { value: nextRequests, fetchedAt: now },
-        pendingOrder: undefined,
-      };
-      this.update({
-        requests: nextRequests,
-        requestsFetchedAt: now,
-        pendingOrder: undefined,
-        notice: `Đã tạo chỉ định xét nghiệm #${createdOrder.id} (${createdOrder.items.length} hạng mục).`,
-      });
-      await this.persist(active);
-      return true;
-    } catch (error) {
-      if (!current()) return false;
-      const err = issueFromError(error);
-      if (err.issue === 'offline-after' || err.issue === 'timeout') {
-        const now = active.access.now()!;
-        const pendingOrder: PendingOrder = { body, existingIds, sentAt: now };
-        const existing = active.data[proof.examId] ?? { proof };
-        active.data[proof.examId] = { ...existing, pendingOrder };
-        this.update({ pendingOrder, writeIssue: 'offline-after' });
-        await this.persist(active);
-        return false;
-      }
-      await this.handleError(active, proof.examId, err, true);
-      return false;
-    } finally {
-      if (current()) this.update({ busyAction: undefined });
-    }
-  }
-
-  async reconcileOrder(): Promise<boolean> {
-    const active = this.active;
-    const proof = this.state.proof;
-    const pending = this.state.pendingOrder;
-    if (!active || !proof || !pending || this.state.busyAction) return false;
-    if (!this.state.online) {
-      this.update({ writeIssue: 'offline' });
-      return false;
-    }
-    const controller = new AbortController();
-    this.request?.abort();
-    this.request = controller;
-    const gen = ++this.generation;
-    const current = () => this.active === active && this.request === controller &&
-      this.generation === gen && !controller.signal.aborted && active.access.now() !== undefined;
-
-    this.update({ busyAction: 'order', writeIssue: undefined, notice: undefined });
-    try {
-      const orders = await this.repo.listRequests(active.access, active.scope, pending.body.medical_record_id, controller.signal);
-      if (!current()) return false;
-      const now = active.access.now()!;
-      const confirmed = matchesOrderRequest(orders, pending);
-      const existing = active.data[proof.examId] ?? { proof };
-      active.data[proof.examId] = {
-        ...existing,
-        requests: { value: orders, fetchedAt: now },
-        pendingOrder: undefined,
-      };
-      this.update({
-        requests: orders,
-        requestsFetchedAt: now,
-        pendingOrder: undefined,
-        notice: confirmed
-          ? 'Đối soát thành công: chỉ định đã được ghi nhận, không tạo trùng.'
-          : 'Chưa thấy chỉ định trên máy chủ. Bạn có thể tạo lại.',
-      });
-      await this.persist(active);
-      return confirmed;
-    } catch (error) {
-      if (!current()) return false;
-      await this.handleError(active, proof.examId, error, true);
-      return false;
-    } finally {
-      if (current()) this.update({ busyAction: undefined });
-    }
-  }
-
   private applyEntry(entry: LabCacheEntry, cached: boolean) {
     const result = entry.result?.value;
     const draft = entry.draft?.value ?? draftFromResult(result);
@@ -536,11 +396,8 @@ export class LabsFeature {
       result,
       fetchedAt: entry.result?.fetchedAt,
       cached,
-      requests: entry.requests?.value ?? [],
-      requestsFetchedAt: entry.requests?.fetchedAt,
       draft,
       pendingUpsert: entry.pendingUpsert,
-      pendingOrder: entry.pendingOrder,
     });
   }
 
@@ -559,9 +416,7 @@ export class LabsFeature {
         result: undefined,
         fetchedAt: undefined,
         cached: false,
-        requests: [],
         pendingUpsert: undefined,
-        pendingOrder: undefined,
         ...(isWrite ? { writeIssue: err.issue } : { issue: err.issue }),
       });
       return;

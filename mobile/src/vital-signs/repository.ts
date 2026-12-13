@@ -49,11 +49,11 @@ export function readVitalSign(raw: unknown, cached = false): VitalSignEntry {
     throw new VitalSignsError('data');
   }
 
-  const machLanPhut = optionalPositiveInt(cached ? raw.machLanPhut : raw.mach_lan_phut);
-  const huyetApTamThu = optionalPositiveInt(cached ? raw.huyetApTamThu : raw.huyet_ap_tam_thu);
-  const huyetApTamTruong = optionalPositiveInt(cached ? raw.huyetApTamTruong : raw.huyet_ap_tam_truong);
-  const nhipThoLanPhut = optionalPositiveInt(cached ? raw.nhipThoLanPhut : raw.nhip_tho_lan_phut);
-  const spo2PhanTram = optionalSpo2(cached ? raw.spo2PhanTram : raw.spo2_phan_tram);
+  const machLanPhut = optionalPositiveInt(cached ? raw.machLanPhut : raw.heart_rate ?? raw.mach_lan_phut);
+  const huyetApTamThu = optionalPositiveInt(cached ? raw.huyetApTamThu : raw.systolic_blood_pressure ?? raw.huyet_ap_tam_thu);
+  const huyetApTamTruong = optionalPositiveInt(cached ? raw.huyetApTamTruong : raw.diastolic_blood_pressure ?? raw.huyet_ap_tam_truong);
+  const nhipThoLanPhut = optionalPositiveInt(cached ? raw.nhipThoLanPhut : raw.respiratory_rate ?? raw.nhip_tho_lan_phut);
+  const spo2PhanTram = optionalSpo2(cached ? raw.spo2PhanTram : raw.oxygen_saturation ?? raw.spo2_phan_tram);
   const coBatThuongCoQuan = optionalBoolean(cached ? raw.coBatThuongCoQuan : raw.co_bat_thuong_co_quan);
   const batThuongCoQuanGhiRo = optionalString(cached ? raw.batThuongCoQuanGhiRo : raw.bat_thuong_co_quan_ghi_ro);
 
@@ -73,19 +73,31 @@ export function readVitalSign(raw: unknown, cached = false): VitalSignEntry {
 
 function readReplyError(reply: Reply): VitalSignsError {
   const code = isObject(reply.body) && typeof reply.body.code === 'string' ? reply.body.code : undefined;
-  if (reply.status === 401 || code === '3001' || code === '3002' || code === '3003') {
+  if (
+    reply.status === 401
+    || code === '1002' || code === '1007' || code === '1008'
+    || code === '3001' || code === '3002' || code === '3003'
+  ) {
     return new VitalSignsError('expired', code);
   }
-  if (reply.status === 403 || code === '3102' || code === '3106') {
+  if (reply.status === 403 || code === '1003' || code === '3102' || code === '3106') {
     return new VitalSignsError('forbidden', code);
   }
-  if (reply.status === 404 || code === '2006' || code === '5008') {
+  if (reply.status === 404 || code === '1004' || code === '2006' || code === '5008') {
     return new VitalSignsError('missing', code);
   }
-  if (reply.status === 400 || code === '2001' || code === '2002' || code === '2003') {
+  if (
+    reply.status === 400
+    || code === '1001' || code === '1005' || code === '1009' || code === '1010'
+    || code === '2001' || code === '2002' || code === '2003'
+  ) {
     return new VitalSignsError('validation', code);
   }
-  if (reply.status >= 500 || code === '9999') {
+  if (
+    reply.status >= 500
+    || code === '1006' || code === '1011' || code === '1012'
+    || code === '9999'
+  ) {
     return new VitalSignsError('server', code);
   }
   return new VitalSignsError('data', code);

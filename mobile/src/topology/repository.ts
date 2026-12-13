@@ -1,11 +1,10 @@
 import { isObject } from '../auth/contracts.ts';
 import type { Reply } from '../auth/contracts.ts';
 import {
-  parseBranch, parseBranchList, parseDepartment, parseDepartmentList, parseRoom, parseRoomList,
-  TopologyError,
+  parseBranch, parseBranchList, parseRoom, parseRoomList, TopologyError,
 } from './contracts.ts';
 import type {
-  Branch, CreateBranchWireBody, CreateRoomWireBody, Department, DepartmentWireBody,
+  Branch, CreateBranchWireBody, CreateRoomWireBody,
   EditBranchWireBody, EditRoomWireBody, Room, TopologyAccess, TopologyScope, TopologySource,
 } from './contracts.ts';
 import type { PendingTopologyMutation } from './cache.ts';
@@ -30,9 +29,6 @@ function readEnvelope(
   if (code === '2102') throw new TopologyError('branch-dependencies', '2102', reply.status);
   if (code === '2105') throw new TopologyError('room-has-exams', '2105', reply.status);
   if (code === '2106') throw new TopologyError('branch-inactive', '2106', reply.status);
-  if (code === '2109') throw new TopologyError('department-duplicate', code, reply.status);
-  if (code === '2110') throw new TopologyError('department-has-rooms', code, reply.status);
-  if (code === '2111') throw new TopologyError('department-branch-mismatch', code, reply.status);
   if (reply.status === 409 || code === '2104') throw new TopologyError('room-duplicate', code ?? '2104', 409);
   if (reply.status === 404 || code === '2006' || code === '2101' || code === '2103') {
     throw new TopologyError('not-found', code ?? '2006', 404);
@@ -51,7 +47,7 @@ function readEnvelope(
 
 export function matchesPendingMutation(
   pending: PendingTopologyMutation,
-  state: { branches?: readonly Branch[]; rooms?: readonly Room[]; departments?: readonly Department[] },
+  state: { branches?: readonly Branch[]; rooms?: readonly Room[] },
 ): boolean {
   switch (pending.kind) {
     case 'create-branch':
@@ -81,20 +77,6 @@ export function matchesPendingMutation(
     }
     case 'delete-room':
       return Boolean(state.rooms && !state.rooms.some((r) => r.roomId === pending.roomId));
-    case 'create-department':
-      return Boolean(state.departments?.some(
-        (d) => !pending.existingIds.includes(d.departmentId) &&
-          d.branchId === pending.branchId && d.name === pending.name,
-      ));
-    case 'edit-department': {
-      const target = state.departments?.find((d) => d.departmentId === pending.departmentId);
-      return Boolean(
-        target && target.branchId === pending.branchId &&
-        target.name === pending.name && target.description === pending.description,
-      );
-    }
-    case 'delete-department':
-      return Boolean(state.departments && !state.departments.some((d) => d.departmentId === pending.departmentId));
   }
 }
 
@@ -206,62 +188,6 @@ export class TopologyRepository {
     signal: AbortSignal,
   ): Promise<void> {
     const reply = await this.source.deleteRoom(access, scope, id, signal);
-    readEnvelope(access, reply, [200], ['1000']);
-  }
-
-  // Departments
-  async createDepartment(
-    access: TopologyAccess,
-    scope: TopologyScope,
-    body: DepartmentWireBody,
-    signal: AbortSignal,
-  ): Promise<Department> {
-    const reply = await this.source.createDepartment(access, scope, body, signal);
-    return parseDepartment(readEnvelope(access, reply, [201, 200], ['1000']));
-  }
-
-  async listDepartments(
-    access: TopologyAccess,
-    scope: TopologyScope,
-    branchId: string | undefined,
-    signal: AbortSignal,
-  ): Promise<Department[]> {
-    const reply = await this.source.listDepartments(access, scope, branchId, signal);
-    const entries = parseDepartmentList(readEnvelope(access, reply, [200], ['1000']));
-    if (branchId && entries.some((entry) => entry.branchId !== branchId)) {
-      throw new TopologyError('data');
-    }
-    return entries;
-  }
-
-  async getDepartmentDetail(
-    access: TopologyAccess,
-    scope: TopologyScope,
-    id: string,
-    signal: AbortSignal,
-  ): Promise<Department> {
-    const reply = await this.source.getDepartmentDetail(access, scope, id, signal);
-    return parseDepartment(readEnvelope(access, reply, [200], ['1000']));
-  }
-
-  async editDepartment(
-    access: TopologyAccess,
-    scope: TopologyScope,
-    id: string,
-    body: DepartmentWireBody,
-    signal: AbortSignal,
-  ): Promise<Department> {
-    const reply = await this.source.editDepartment(access, scope, id, body, signal);
-    return parseDepartment(readEnvelope(access, reply, [200], ['1000']));
-  }
-
-  async deleteDepartment(
-    access: TopologyAccess,
-    scope: TopologyScope,
-    id: string,
-    signal: AbortSignal,
-  ): Promise<void> {
-    const reply = await this.source.deleteDepartment(access, scope, id, signal);
     readEnvelope(access, reply, [200], ['1000']);
   }
 }

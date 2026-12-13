@@ -9,11 +9,9 @@ import type { ProfileRepository } from '../profile/repository.ts';
 import {
   AttachmentsError,
   canUseAttachments,
-  validAnswerId,
   validPositiveId,
 } from './contracts.ts';
 import type {
-  AnswerImageLink,
   Attachment,
   AttachmentIssue,
   AttachmentsSource,
@@ -116,17 +114,6 @@ export function parseAttachment(raw: unknown): Attachment {
   };
 }
 
-export function parseAnswerImageLink(raw: unknown): AnswerImageLink {
-  if (!isObject(raw)) bad();
-  if (!validAnswerId(raw.answer_id)) bad();
-  return {
-    id: asIdString(raw.id),
-    answerId: (raw.answer_id as string).trim(),
-    attachmentId: asIdString(raw.attachment_id),
-    optionValue: asString(raw.option_value),
-  };
-}
-
 export function createQaAttachmentsVerifier(
   profileRepo: ProfileRepository,
   recordsSource: MockMedicalRecordsSource,
@@ -221,37 +208,6 @@ export class AttachmentsRepository {
 
   async deleteAttachment(access: ProfileAccess, id: string, signal: AbortSignal): Promise<void> {
     const reply = await this.source.request(access, { kind: 'deleteAttachment', id }, signal);
-    unwrap(reply, [200], ['1000']);
-  }
-
-  async linkAnswerImage(
-    access: ProfileAccess,
-    input: { answerId: string; attachmentId: string; optionValue: string },
-    signal: AbortSignal,
-  ): Promise<AnswerImageLink> {
-    const reply = await this.source.request(
-      access,
-      {
-        kind: 'linkAnswer',
-        answerId: input.answerId,
-        attachmentId: input.attachmentId,
-        optionValue: input.optionValue,
-      },
-      signal,
-    );
-    const data = unwrap(reply, [201], ['1000']);
-    return parseAnswerImageLink(data);
-  }
-
-  async listAnswerImages(access: ProfileAccess, answerId: string, signal: AbortSignal): Promise<AnswerImageLink[]> {
-    const reply = await this.source.request(access, { kind: 'listAnswerImages', answerId }, signal);
-    const data = unwrap(reply, [200], ['1000']);
-    if (!Array.isArray(data)) bad();
-    return data.map(parseAnswerImageLink);
-  }
-
-  async unlinkAnswerImage(access: ProfileAccess, id: string, signal: AbortSignal): Promise<void> {
-    const reply = await this.source.request(access, { kind: 'unlinkAnswer', id }, signal);
     unwrap(reply, [200], ['1000']);
   }
 }

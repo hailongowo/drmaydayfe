@@ -1,7 +1,7 @@
 import { isObject } from '../auth/contracts.ts';
 import type { ProfileStorage } from '../profile/cache.ts';
 import { topologyRetention } from './contracts.ts';
-import type { Branch, Department, Room, TopologyScope, TopologySelection } from './contracts.ts';
+import type { Branch, Room, TopologyScope, TopologySelection } from './contracts.ts';
 
 export type Timed<T> = { value: T; fetchedAt: number };
 
@@ -11,15 +11,11 @@ export type PendingTopologyMutation =
   | { kind: 'delete-branch'; branchId: string; sentAt: number }
   | { kind: 'create-room'; branchId: string; name: string; existingIds: string[]; sentAt: number }
   | { kind: 'edit-room'; roomId: string; branchId: string; name: string; sentAt: number }
-  | { kind: 'delete-room'; roomId: string; branchId?: string; sentAt: number }
-  | { kind: 'create-department'; branchId: string; name: string; existingIds: string[]; sentAt: number }
-  | { kind: 'edit-department'; departmentId: string; branchId: string; name: string; description: string; sentAt: number }
-  | { kind: 'delete-department'; departmentId: string; branchId?: string; sentAt: number };
+  | { kind: 'delete-room'; roomId: string; branchId?: string; sentAt: number };
 
 export type TopologyCacheData = {
   branches?: Timed<Branch[]>;
   roomsByFilter?: Partial<Record<string, Timed<Room[]>>>;
-  departmentsByFilter?: Partial<Record<string, Timed<Department[]>>>;
   selection?: TopologySelection;
   pendingMutation?: PendingTopologyMutation;
 };
@@ -47,13 +43,6 @@ export function pruneTopologyCache(data: TopologyCacheData, now: number): Topolo
       if (entry && withinRetention(entry.fetchedAt, now)) roomsByFilter[key] = entry;
     }
     if (Object.keys(roomsByFilter).length > 0) next.roomsByFilter = roomsByFilter;
-  }
-  if (data.departmentsByFilter && isObject(data.departmentsByFilter)) {
-    const departmentsByFilter: Partial<Record<string, Timed<Department[]>>> = {};
-    for (const [key, entry] of Object.entries(data.departmentsByFilter)) {
-      if (entry && withinRetention(entry.fetchedAt, now)) departmentsByFilter[key] = entry;
-    }
-    if (Object.keys(departmentsByFilter).length > 0) next.departmentsByFilter = departmentsByFilter;
   }
   if (data.selection && (next.branches || next.roomsByFilter)) {
     next.selection = data.selection;

@@ -86,7 +86,7 @@ async function prepare(h) {
   await h.feature.answer('iss', 2);
 }
 
-test('F15 opt-in is source-specific and remote history is scoped to the selected record', async () => {
+test('F15 opt-in is source-specific and remote requests match backend API spec', async () => {
   assert.equal(enabled('mock', 'mock', '1'), true);
   assert.equal(enabled('remote', 'remote'), true);
   for (const config of [['remote', 'mock', '1'], ['mock', 'remote', '1'], ['mock', 'mock']]) {
@@ -94,12 +94,22 @@ test('F15 opt-in is source-specific and remote history is scoped to the selected
   }
   const calls = [];
   const remote = remoteDailyScores('https://qa.example.test', async (url, options) => {
-    calls.push([url, options.method]);
+    calls.push([url, options.method, options.body ? JSON.parse(options.body) : undefined]);
     return Response.json({ code: '1000', data: [] });
   });
   const access = { authorize: (send) => send('qa-token') };
   await remote.request(access, { kind: 'history', patientId: '1041', query: {} }, signal, '63');
-  assert.deepEqual(calls, [['https://qa.example.test/api/v1/uas7-scores/patient/1041?record_id=63', 'GET']]);
+  await remote.request(access, { kind: 'cycles', patientId: '1041' }, signal, '63');
+  await remote.request(access, { kind: 'detail', id: '71' }, signal, '63');
+  await remote.request(access, { kind: 'start', patientId: '1041', body: { start_date: date } }, signal);
+  await remote.request(access, { kind: 'score', body: { record_id: '63', date, hss_score: 1, iss_score: 2 } }, signal);
+  assert.deepEqual(calls, [
+    ['https://qa.example.test/api/v1/uas7-scores/patient/1041', 'GET', undefined],
+    ['https://qa.example.test/api/v1/patients/1041/uas7-cycles', 'GET', undefined],
+    ['https://qa.example.test/api/v1/uas7-cycles/71', 'GET', undefined],
+    ['https://qa.example.test/api/v1/patients/1041/uas7-cycles', 'POST', { start_date: date }],
+    ['https://qa.example.test/api/v1/uas7-scores', 'POST', { record_id: 63, date, hss_score: 1, iss_score: 2 }],
+  ]);
 });
 
 test('official UAS7 eligibility supports a MAN record before its first cycle and handles missing records', async () => {
@@ -140,17 +150,21 @@ test('doctor reads only assigned records and scoped cycle count, updated F07 ass
   assert.equal((await h.repo.detail(h.access(doctor), '1041', '71', signal, '63')).validDays, 1);
   assert.equal((await h.repo.cycles(h.access(doctor), '1041', signal, '63'))[0].validDays, 1);
   assert.deepEqual((await h.repo.history(h.access(doctor), '1041', {}, signal)).map(({ recordId }) => recordId), ['63']);
-  assert.equal((await h.repo.aasFixture(h.access(doctor), '1041', signal, '63')).length, 1);
   await assert.rejects(h.repo.detail(h.access(otherDoctor), '1041', '71', signal), { issue: 'forbidden' });
   await assert.rejects(h.repo.score(h.access(doctor), score(), '71', signal), { issue: 'forbidden' });
   await assert.rejects(h.repo.target(h.access(nurse), '63', signal), { issue: 'forbidden' });
   await assert.rejects(h.repo.target(h.access(admin), '63', signal), { issue: 'forbidden' });
-  assert.equal((await raw(h, admin, { kind: 'start', patientId: '1041', body: { ngay_bat_dau: date } })).status, 201);
+  assert.equal((await raw(h, admin, { kind: 'start', patientId: '1041', body: { start_date: date } })).status, 201);
+  let reassigned = false;
+  const origDailyScoreRecords = h.records.dailyScoreRecords.bind(h.records);
+  h.records.dailyScoreRecords = async (...args) => {
+    const list = await origDailyScoreRecords(...args);
+    return reassigned ? list.map((rec) => rec.recordId === '63' ? { ...rec, assignedDoctorId: otherDoctor.accountId } : rec) : list;
+  };
   h.activate(doctor);
   await h.feature.open('63');
   assert.ok(h.feature.getSnapshot().confirmed);
-  const accepted = await h.records.accept(h.access(otherDoctor), { ...otherDoctor, personId: '1142', source: 'mock', environment: 'qa' }, '63', signal);
-  assert.equal(accepted.status, 200);
+  reassigned = true;
   await h.feature.refresh();
   assert.equal(h.feature.getSnapshot().issue, 'forbidden');
   assert.equal(h.feature.getSnapshot().confirmed, undefined);
@@ -353,23 +367,6 @@ test('pending from previous process remains uncertain if a reset mock finds noth
   assert.equal(resumed.feature.getSnapshot().uncertain, true);
   await resumed.feature.submit();
   assert.equal(count(resumed, 'score'), 0);
-});
-
-test('AAS technical fixture validates fields, clears parts, keeps owner and date', async () => {
-  const h = harness();
-  const body = { co_dot_sung_phu: true, record_id: '63', date, muc_kho_chiu: 3,
-    han_che_hoat_dong: 3, anh_huong_ngoai_hinh: 3, do_nang_tong_the: 3 };
-  await assert.rejects(h.repo.aasCreate(h.access(), { ...body, muc_kho_chiu: 7 }, signal), { code: '5012' });
-  await assert.rejects(h.repo.aasCreate(h.access(), { ...body, do_nang_tong_the: undefined }, signal), { code: '5013' });
-  await assert.rejects(h.repo.aasCreate(h.access(), { ...body, co_dot_sung_phu: false }, signal), { code: '5013' });
-  const created = await h.repo.aasCreate(h.access(), body, signal);
-  assert.equal(created.total, 12);
-  await assert.rejects(h.repo.aasCreate(h.access(), body, signal), { code: '5011' });
-  await assert.rejects(h.repo.aasUpdate(h.access(), '999', {}, signal), { code: '5014' });
-  await assert.rejects(h.repo.aasUpdate(h.access(otherPatient), created.id, {}, signal), { issue: 'forbidden' });
-  const updated = await h.repo.aasUpdate(h.access(), created.id, { co_dot_sung_phu: false, muc_kho_chiu: 3 }, signal);
-  assert.deepEqual(updated.parts, [null, null, null, null]);
-  assert.deepEqual([updated.date, updated.patientId, updated.total], [date, '1041', 0]);
 });
 
 test('errors preserve or evict the correct cached view, expired session invalidates', async () => {

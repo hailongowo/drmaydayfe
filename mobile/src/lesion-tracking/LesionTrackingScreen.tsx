@@ -315,20 +315,18 @@ export function LesionTrackingScreen({
         </View>
       )}
 
-      {/* 3. Ảnh ba mốc & AI */}
+      {/* 3. Ảnh ba mốc */}
       {selectedEpisode && (
         <View style={styles.card}>
           <Text style={styles.sectionTitle}>
             {selectedLocation
-              ? `3. Ảnh ba mốc & AI · Vị trí #${selectedLocation.locationId} (${selectedLocation.viTriCoThe})`
-              : `3. Ảnh ba mốc & AI · Đợt #${selectedEpisode.episodeId}`}
+              ? `3. Ảnh ba mốc · Vị trí #${selectedLocation.locationId} (${selectedLocation.viTriCoThe})`
+              : `3. Ảnh ba mốc · Đợt #${selectedEpisode.episodeId}`}
           </Text>
           {state.photos.length === 0 ? (
             <Feedback>Chưa có dữ liệu</Feedback>
           ) : (
             state.photos.map((photo) => {
-              const ai = state.analyses[photo.photoId];
-              const aiErr = state.analysisErrors[photo.photoId];
               return (
                 <View key={photo.photoId} style={styles.item}>
                   <Text style={styles.itemTitle}>
@@ -338,17 +336,7 @@ export function LesionTrackingScreen({
                   <Text style={styles.meta}>
                     {`NRS Ngứa: ${photo.diemNguaNrs ?? '—'} · Đau: ${photo.diemDauNrs ?? '—'} · Bỏng rát: ${photo.diemBongRatNrs ?? '—'} · Nốt sẩn: ${photo.soLuongNotSan ?? '—'}`}
                   </Text>
-                  {feature.sourceKind === 'mock' && <Text style={styles.meta}>
-                    {ai
-                      ? `AI: ${ai.status ?? 'chưa có trạng thái'} · Nốt sẩn AI: ${ai.soLuongNotSan ?? '—'} · aUAS cục bộ: ${ai.chiSoAuasCucBo ?? '—'}`
-                      : aiErr
-                        ? `AI tạm chưa có kết quả (${aiErr}) — ảnh vẫn được giữ nguyên.`
-                        : 'AI: chưa kiểm tra.'}
-                  </Text>}
                   <View style={styles.row}>
-                    {feature.sourceKind === 'mock' && <Action label="Kiểm tra AI" secondary pending={state.busy === 'analysis'}
-                      disabled={!state.online || Boolean(state.busy)}
-                      onPress={() => { setErrorAnchor(`photo:${photo.photoId}`); void feature.refreshAnalysis(photo.photoId); }} />}
                     {state.canWrite && (
                       <Action label="Xóa bản ghi ảnh" secondary pending={state.busy === 'delete-photo'}
                         disabled={writeBlocked} onPress={() => {

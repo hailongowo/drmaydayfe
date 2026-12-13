@@ -1,4 +1,3 @@
-import type { Reply } from '../auth/contracts.ts';
 import { AuthError } from '../auth/issues.ts';
 import { apiOrigin, requestApi } from '../auth/remote.ts';
 import { DiagnosesError } from './contracts.ts';
@@ -45,10 +44,6 @@ export class RemoteDiagnosesSource implements DiagnosesSource {
     signal: AbortSignal,
   ) {
     return this.send(access, 'PUT', '/api/v1/chronic-diagnosis', body, signal);
-  }
-
-  async getDecisionSupport(): Promise<Reply> {
-    throw new DiagnosesError('unsupported');
   }
 
   private async send(

@@ -4,12 +4,10 @@ import type { EncountersRepository } from '../encounters/repository.ts';
 import type { MedicalRecordsRepository } from '../medical-records/repository.ts';
 import type { ProfileRepository } from '../profile/repository.ts';
 import {
-  canCreateLabRequests, canReadLabs, canWriteLabResults, LabsError, parseLabRequest,
-  parseLabResult, validateLabRequestInput, validPositiveId,
+  canReadLabs, canWriteLabResults, LabsError, parseLabResult, validPositiveId,
 } from './contracts.ts';
 import type {
-  CreateLabRequestInput, CreateLabRequestWireBody, LabProof, LabRequest, LabResult,
-  LabsAccess, LabsScope, LabsSource, LabTarget, UpsertLabWireBody,
+  LabProof, LabResult, LabsAccess, LabsScope, LabsSource, LabTarget, UpsertLabWireBody,
 } from './contracts.ts';
 
 export type LabsVerifier = (
@@ -205,54 +203,38 @@ export function createRemoteLabsVerifier(
 
 export function matchesUpsertPayload(result: LabResult | null, payload: UpsertLabWireBody): boolean {
   if (!result) return false;
-  if (result.phienKhamId !== String(payload.phien_kham_id)) return false;
+  if (result.phienKhamId !== String(payload.exam_id)) return false;
   if (result.recordId !== null && result.recordId !== String(payload.record_id)) return false;
   const eq = <T>(actual: T | null, expected: T | undefined) => (expected === undefined ? actual === null : actual === expected);
   const commonOk =
     eq(result.wbc, payload.wbc) &&
     eq(result.crp, payload.crp) &&
-    eq(result.igeToanPhan, payload.ige_toan_phan) &&
-    eq(result.xetNghiemKhac, payload.xet_nghiem_khac) &&
-    eq(result.canLamSangKhacGhiChu, payload.can_lam_sang_khac_ghi_chu);
+    eq(result.igeToanPhan, payload.total_ige) &&
+    eq(result.xetNghiemKhac, payload.other_tests) &&
+    eq(result.canLamSangKhacGhiChu, payload.other_lab_notes);
   if (!commonOk) return false;
   if (result.loai === 'CAP') {
-    return eq(result.lym, payload.lym) &&
-      eq(result.neu, payload.neu) &&
-      eq(result.plt, payload.plt) &&
-      eq(result.tryptaseCap, payload.tryptase_cap) &&
-      eq(result.tryptaseNen, payload.tryptase_nen);
+    return eq(result.lym, payload.lymphocytes) &&
+      eq(result.neu, payload.neutrophils) &&
+      eq(result.plt, payload.platelets) &&
+      eq(result.tryptaseCap, payload.acute_tryptase) &&
+      eq(result.tryptaseNen, payload.baseline_tryptase);
   }
-  return eq(result.testHuyetThanhTuThan, payload.test_huyet_thanh_tu_than) &&
-    eq(result.asstDuongKinhMm, payload.asst_duong_kinh_mm) &&
-    eq(result.batKetQua, payload.bat_ket_qua) &&
-    eq(result.igeKhangTpoKetQua, payload.ige_khang_tpo_ket_qua) &&
-    eq(result.igeKhangIl24KetQua, payload.ige_khang_il24_ket_qua) &&
-    eq(result.anaHep2, payload.ana_hep2) &&
-    eq(result.eo, payload.eo) &&
-    eq(result.baBachCau, payload.ba_bach_cau) &&
+  return eq(result.testHuyetThanhTuThan, payload.autologous_serum_skin_test_result) &&
+    eq(result.asstDuongKinhMm, payload.asst_wheal_diameter_mm) &&
+    eq(result.batKetQua, payload.basophil_activation_test_result) &&
+    eq(result.igeKhangTpoKetQua, payload.anti_tpo_ige_result) &&
+    eq(result.igeKhangIl24KetQua, payload.anti_il24_ige_result) &&
+    eq(result.anaHep2, payload.ana_hep2_result) &&
+    eq(result.eo, payload.eosinophils) &&
+    eq(result.baBachCau, payload.basophils) &&
     eq(result.antiTpo, payload.anti_tpo) &&
     eq(result.tsh, payload.tsh) &&
     eq(result.ft4, payload.ft4) &&
     eq(result.ft3, payload.ft3) &&
-    eq(result.mauLang1h, payload.mau_lang_1h) &&
-    eq(result.mauLang2h, payload.mau_lang_2h) &&
-    eq(result.sieuAmTuyenGiap, payload.sieu_am_tuyen_giap);
-}
-
-export function matchesOrderRequest(
-  orders: readonly LabRequest[],
-  pending: { body: CreateLabRequestWireBody; existingIds: readonly string[] },
-): boolean {
-  const existing = new Set(pending.existingIds);
-  return orders.some((order) => {
-    if (existing.has(order.id)) return false;
-    if (order.medicalRecordId !== pending.body.medical_record_id) return false;
-    if (order.note !== (pending.body.note ?? '')) return false;
-    if (order.items.length !== pending.body.items.length) return false;
-    return order.items.every((item, idx) =>
-      item.testName === pending.body.items[idx].test_name &&
-      item.description === (pending.body.items[idx].description ?? ''));
-  });
+    eq(result.mauLang1h, payload.esr_1h) &&
+    eq(result.mauLang2h, payload.esr_2h) &&
+    eq(result.sieuAmTuyenGiap, payload.thyroid_ultrasound);
 }
 
 export class LabsRepository {
@@ -315,45 +297,11 @@ export class LabsRepository {
     }
     if (!isObject(reply.body)) throw new LabsError('data');
     const result = parseLabResult(reply.body.data);
-    if (result.phienKhamId !== String(body.phien_kham_id)) throw new LabsError('data');
+    if (result.phienKhamId !== String(body.exam_id)) throw new LabsError('data');
     return {
       proof: { ...proof, recordId: proof.recordId ?? result.recordId ?? String(body.record_id), subtype: result.loai },
       result,
       created: isCreated,
     };
-  }
-
-  async createRequest(
-    access: LabsAccess,
-    scope: LabsScope,
-    input: CreateLabRequestInput,
-    signal: AbortSignal,
-  ): Promise<LabRequest> {
-    if (!canCreateLabRequests(scope.role, scope.source)) {
-      throw new LabsError('forbidden', '3106');
-    }
-    const wire = validateLabRequestInput(input);
-    const reply = await this.source.createLabRequest(access, scope, wire, signal);
-    if (signal.aborted || access.now() === undefined) throw new LabsError('scope');
-    const code = isObject(reply.body) && typeof reply.body.code === 'string' ? reply.body.code : undefined;
-    if (reply.status !== 201) throw mapHttpError(reply);
-    if (!isObject(reply.body) || code !== '1000') throw new LabsError('data');
-    return parseLabRequest(reply.body.data);
-  }
-
-  async listRequests(
-    access: LabsAccess,
-    scope: LabsScope,
-    recordId: string,
-    signal: AbortSignal,
-  ): Promise<LabRequest[]> {
-    if (!canReadLabs(scope.role)) throw new LabsError('forbidden', '3106');
-    if (!validPositiveId(recordId)) throw new LabsError('validation', '2001');
-    const reply = await this.source.listLabRequests(access, scope, recordId, signal);
-    if (signal.aborted || access.now() === undefined) throw new LabsError('scope');
-    const code = isObject(reply.body) && typeof reply.body.code === 'string' ? reply.body.code : undefined;
-    if (reply.status !== 200) throw mapHttpError(reply);
-    if (!isObject(reply.body) || code !== '1000' || !Array.isArray(reply.body.data)) throw new LabsError('data');
-    return reply.body.data.map(parseLabRequest);
   }
 }

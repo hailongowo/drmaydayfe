@@ -314,30 +314,30 @@ export class MockPrescriptionsSource implements PrescriptionsSource {
     for (let i = 0; i < items.length; i += 1) {
       const item = items[i];
       if (!item) return fail(400, '2003', `Thuốc thứ ${i + 1}: không được để trống`);
-      const hasCode = item.ma_thuoc !== undefined && item.ma_thuoc !== null;
-      const hasName = item.ten_thuoc_bo_sung !== undefined && item.ten_thuoc_bo_sung !== null;
+      const hasCode = item.medicine_id !== undefined && item.medicine_id !== null;
+      const hasName = item.custom_medicine_name !== undefined && item.custom_medicine_name !== null;
       if (hasCode === hasName) {
-        return fail(400, '8004', `Thuốc thứ ${i + 1}: phải có đúng một trong ma_thuoc hoặc ten_thuoc_bo_sung`);
+        return fail(400, '8004', `Thuốc thứ ${i + 1}: phải có đúng một trong medicine_id hoặc custom_medicine_name`);
       }
       if (hasCode) {
-        if (item.ma_thuoc!.trim() === '' || item.ma_thuoc!.length > MEDICATION_ID_MAX) {
-          return fail(400, '2003', `Thuốc thứ ${i + 1}: ma_thuoc không hợp lệ`);
+        if (item.medicine_id!.trim() === '' || item.medicine_id!.length > MEDICATION_ID_MAX) {
+          return fail(400, '2003', `Thuốc thứ ${i + 1}: medicine_id không hợp lệ`);
         }
-        if (!this.medicines.has(item.ma_thuoc!)) {
-          return fail(404, '8005', `Mã thuốc ${item.ma_thuoc} không tồn tại trong danh mục thuốc`);
+        if (!this.medicines.has(item.medicine_id!)) {
+          return fail(404, '8005', `Mã thuốc ${item.medicine_id} không tồn tại trong danh mục thuốc`);
         }
-      } else if (item.ten_thuoc_bo_sung!.trim() === '' || item.ten_thuoc_bo_sung!.length > ADDITIONAL_NAME_MAX) {
-        return fail(400, '2003', `Thuốc thứ ${i + 1}: ten_thuoc_bo_sung không hợp lệ`);
+      } else if (item.custom_medicine_name!.trim() === '' || item.custom_medicine_name!.length > ADDITIONAL_NAME_MAX) {
+        return fail(400, '2003', `Thuốc thứ ${i + 1}: custom_medicine_name không hợp lệ`);
       }
-      if (!item.lieu_dung || item.lieu_dung.trim() === '' || item.lieu_dung.length > DOSAGE_MAX) {
-        return fail(400, '2001', `Thuốc thứ ${i + 1}: lieu_dung là bắt buộc`);
+      if (!item.dosage || item.dosage.trim() === '' || item.dosage.length > DOSAGE_MAX) {
+        return fail(400, '2001', `Thuốc thứ ${i + 1}: dosage là bắt buộc`);
       }
-      if (!item.thoi_gian_dung || item.thoi_gian_dung.trim() === '' || item.thoi_gian_dung.length > DURATION_MAX) {
-        return fail(400, '2001', `Thuốc thứ ${i + 1}: thoi_gian_dung là bắt buộc`);
+      if (!item.duration || item.duration.trim() === '' || item.duration.length > DURATION_MAX) {
+        return fail(400, '2001', `Thuốc thứ ${i + 1}: duration là bắt buộc`);
       }
-      if (item.ma_ke_hoach_dieu_tri !== undefined &&
-          (item.ma_ke_hoach_dieu_tri.trim() === '' || item.ma_ke_hoach_dieu_tri.length > TREATMENT_PLAN_ID_MAX)) {
-        return fail(400, '2003', `Thuốc thứ ${i + 1}: ma_ke_hoach_dieu_tri không hợp lệ`);
+      if (item.treatment_plan_id !== undefined &&
+          (item.treatment_plan_id.trim() === '' || item.treatment_plan_id.length > TREATMENT_PLAN_ID_MAX)) {
+        return fail(400, '2003', `Thuốc thứ ${i + 1}: treatment_plan_id không hợp lệ`);
       }
     }
     return undefined;
@@ -377,11 +377,11 @@ export class MockPrescriptionsSource implements PrescriptionsSource {
   private saveItems(items: PrescriptionItemWireBody[]): StoredItem[] {
     return items.map((item) => ({
       chi_tiet_id: String(++this.nextItemId),
-      ma_thuoc: item.ma_thuoc ?? null,
-      ten_thuoc_bo_sung: item.ten_thuoc_bo_sung ?? null,
-      lieu_dung: item.lieu_dung,
-      thoi_gian_dung: item.thoi_gian_dung,
-      ma_ke_hoach_dieu_tri: item.ma_ke_hoach_dieu_tri ?? null,
+      ma_thuoc: item.medicine_id ?? null,
+      ten_thuoc_bo_sung: item.custom_medicine_name ?? null,
+      lieu_dung: item.dosage,
+      thoi_gian_dung: item.duration,
+      ma_ke_hoach_dieu_tri: item.treatment_plan_id ?? null,
     }));
   }
 
@@ -403,8 +403,8 @@ export class MockPrescriptionsSource implements PrescriptionsSource {
     const accessErr = this.checkRecordAccess(scope, recordId);
     if (accessErr) return accessErr;
 
-    const status = body.trang_thai_don ?? 'DANG_DIEU_TRI';
-    if (!isPrescriptionStatus(status)) return fail(400, '2003', 'trang_thai_don không hợp lệ');
+    const status = body.prescription_status ?? 'DANG_DIEU_TRI';
+    if (!isPrescriptionStatus(status)) return fail(400, '2003', 'prescription_status không hợp lệ');
     const itemsErr = this.validateItems(body.items);
     if (itemsErr) return itemsErr;
 
@@ -413,9 +413,9 @@ export class MockPrescriptionsSource implements PrescriptionsSource {
       prescription_id: id,
       record_id: recordId,
       phien_kham_id: examId,
-      ngay_ke_don: body.ngay_ke_don ?? '2026-11-27',
+      ngay_ke_don: body.prescribed_date ?? '2026-11-27',
       trang_thai_don: status,
-      ghi_chu_dieu_tri: body.ghi_chu_dieu_tri ?? null,
+      ghi_chu_dieu_tri: body.treatment_notes ?? null,
       ngung_thuoc_lan_sau: false,
       items: this.saveItems(body.items),
     };
@@ -470,12 +470,12 @@ export class MockPrescriptionsSource implements PrescriptionsSource {
     const accessErr = this.checkRecordAccess(scope, existing.record_id);
     if (accessErr) return accessErr;
 
-    if (body.trang_thai_don !== undefined) {
-      if (!isPrescriptionStatus(body.trang_thai_don)) return fail(400, '2003', 'trang_thai_don không hợp lệ');
-      existing.trang_thai_don = body.trang_thai_don;
+    if (body.prescription_status !== undefined) {
+      if (!isPrescriptionStatus(body.prescription_status)) return fail(400, '2003', 'prescription_status không hợp lệ');
+      existing.trang_thai_don = body.prescription_status;
     }
-    if (body.ghi_chu_dieu_tri !== undefined) {
-      existing.ghi_chu_dieu_tri = body.ghi_chu_dieu_tri;
+    if (body.treatment_notes !== undefined) {
+      existing.ghi_chu_dieu_tri = body.treatment_notes;
     }
     if (body.items !== undefined) {
       const itemsErr = this.validateItems(body.items);

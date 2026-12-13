@@ -42,11 +42,11 @@ export type Operation =
   | { kind: 'createType'; body: TypeWrite }
   | { kind: 'updateType'; id: string; body: TypeWrite }
   | { kind: 'listSessions'; target: Target }
-  | { kind: 'getSession' | 'deleteSession'; target: Target; id: string }
+  | { kind: 'getSession'; target: Target; id: string }
   | { kind: 'createSession'; target: Target; body: SessionWrite }
   | { kind: 'updateSession'; target: Target; id: string; body: SessionWrite; previousResultIds?: string[] };
 export type Mutation = Extract<Operation, { body: unknown }> |
-  { kind: 'deleteType'; id: string } | { kind: 'deleteSession'; target: Target; id: string };
+  { kind: 'deleteType'; id: string };
 export interface DataSource { request(scope: Scope, op: Operation, signal: AbortSignal): Promise<Reply> }
 export type Issue = 'unsupported' | 'validation' | 'data' | 'offline' | 'offline-after' | 'timeout'
   | 'expired' | 'forbidden' | 'missing' | 'conflict' | 'server' | 'storage';
@@ -94,8 +94,7 @@ function nonblank(value: unknown): string {
 export function readTypeWrite(raw: unknown): TypeWrite {
   const data = object(raw);
   const ten_nghiem_phap = nonblank(data.ten_nghiem_phap);
-  if (ten_nghiem_phap.length > 150 || typeof data.phuong_phap_thuc_hien !== 'string' ||
-      !Number.isSafeInteger(data.thoi_gian_chuan)) return invalid();
+  if (ten_nghiem_phap.length > 150 || typeof data.phuong_phap_thuc_hien !== 'string') return invalid();
   return {
     ten_nghiem_phap, phuong_phap_thuc_hien: data.phuong_phap_thuc_hien.trim(),
     thoi_gian_chuan: decimal(data.thoi_gian_chuan, 10, 2),

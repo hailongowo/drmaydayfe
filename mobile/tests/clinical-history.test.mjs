@@ -14,7 +14,7 @@ import {
 } from '../src/clinical-history/contracts.ts';
 import { MockClinicalHistorySource } from '../src/clinical-history/mock.ts';
 import { RemoteClinicalHistorySource } from '../src/clinical-history/remote.ts';
-import { ClinicalHistoryRepository } from '../src/clinical-history/repository.ts';
+import { ClinicalHistoryRepository, readAllergyContext } from '../src/clinical-history/repository.ts';
 import { ClinicalHistoryFeature } from '../src/clinical-history/state.ts';
 
 const testKey = '31'.repeat(32);
@@ -363,23 +363,32 @@ test('remote HTTP source handles 201/1000 and 200/1000 self-history, reports ser
   await feature.openForRecord('61');
   assert.equal(snap().history?.recordId, '61');
 
-  // 1st PUT -> 201/1000, record_id is sent in the DTO
+  // 1st PUT -> 201/1000, record_id is sent as integer in the DTO
   assert.equal(await feature.saveSelfHistory({ tienSuCoDia: 'KHONG_RO' }), true);
   const firstPut = requests.find((r) => r.url.endsWith('/self-history'));
-  assert.equal(firstPut.body.record_id, '61');
+  assert.equal(firstPut.body.record_id, 61);
   assert.equal(snap().history?.selfHistory?.data.tienSuCoDia, 'KHONG_RO');
 
   // 2nd PUT -> 200/1000
   assert.equal(await feature.saveSelfHistory({ tienSuCoDia: 'KHONG' }), true);
   assert.equal(snap().history?.selfHistory?.data.tienSuCoDia, 'KHONG');
 
-  // Failed remote writes preserve the server error without mock fallback.
+  // Failed remote writes preserve the server error without mock fallback and send integer record_id.
   assert.equal(await feature.saveAllergyContext({ thucAnNghiNgo: 'Tôm' }), false);
   assert.equal(snap().writeIssue, 'server');
+  assert.equal(requests.find((r) => r.url.endsWith('/allergy-context')).body.record_id, 61);
   assert.equal(await feature.savePreviousEpisodes({ tungCoDotTuongTu: true, soDotTruoc: '1' }), false);
   assert.equal(snap().writeIssue, 'server');
+  assert.equal(requests.find((r) => r.url.endsWith('/previous-episodes')).body.record_id, 61);
   assert.equal(await feature.saveInfectionStatus({ hoHapHo: true }), false);
   assert.equal(snap().writeIssue, 'server');
+  assert.equal(requests.find((r) => r.url.endsWith('/infection-status')).body.record_id, 61);
+
+  // Allergy context wire response maps allergy_context_id -> maHoanCanhKhoiPhat
+  const parsedAllergy = readAllergyContext({ record_id: 61, allergy_context_id: 77, suspected_food: 'Tôm' });
+  assert.equal(parsedAllergy.recordId, '61');
+  assert.equal(parsedAllergy.maHoanCanhKhoiPhat, '77');
+  assert.equal(parsedAllergy.thucAnNghiNgo, 'Tôm');
 
   // Server 500 error propagates cleanly without fallback to mock
   const failingFetch = async () => new Response(JSON.stringify({ code: '9999', message: 'Lỗi' }), {

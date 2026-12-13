@@ -2,9 +2,8 @@ import { mockAccounts } from '../auth/mock.ts';
 import type { MockAccount } from '../auth/mock.ts';
 import type { Reply } from '../auth/contracts.ts';
 import { ProfileError, profileSection } from './contracts.ts';
-import type { Owner, ProfileAccess, ProfileRequest, ProfileSource, Section } from './contracts.ts';
+import type { ProfileAccess, ProfileRequest, ProfileSource, Section } from './contracts.ts';
 import { fields, validateChanges } from './fields.ts';
-import { readData, readHis } from './repository.ts';
 
 type Wire = Record<string, string | number | null>;
 const ok = (data: Wire): Reply => ({ status: 200, body: { code: '1000', message: 'Thành công', data } });
@@ -18,19 +17,12 @@ const accessErrors: Record<string, Reply> = {
   malformed: { status: 200, body: { code: '1000', message: 'Thành công', data: [] } },
 };
 
-const hisPatientId = '1045';
-const assignedEmployee = '42';
-export function mockHisTarget(owner: Owner) {
-  if ((owner.role === 'benh_nhan' && owner.accountId === '45') ||
-      (owner.role === 'bac_si' && owner.accountId === assignedEmployee)) return hisPatientId;
-}
-
 function createFixtures(additionalAccounts: readonly MockAccount[]) {
   return new Map([...mockAccounts, ...additionalAccounts].map(({ id, name, phone, role }) => {
     const personId = id + 1000;
     const person: Wire = {
       person_id: personId, full_name: name, phone_number: phone,
-      date_of_birth: '1998-03-12', gender: 'Nam',
+      date_of_birth: 1998, gender: 'Nam',
       created_at: '2026-11-25T02:00:00Z', updated_at: '2026-11-25T02:00:00Z',
     };
     const extension = profileSection(role);
@@ -117,24 +109,17 @@ export class MockProfileSource implements ProfileSource {
     }
 
     Object.assign(record, changes);
-    if (section === 'person') record.updated_at = new Date(now).toISOString();
+    if (section === 'person') {
+      if (typeof changes.date_of_birth === 'string') {
+        record.date_of_birth = Number(changes.date_of_birth.slice(0, 4));
+      }
+      record.updated_at = new Date(now).toISOString();
+    }
     if ((patientWrite && this.scenario === 'offline-after') ||
         (section === 'person' && !this.appliedScenario && this.scenario === 'offline-after-person')) {
       this.appliedScenario = true;
       throw new ProfileError('timeout');
     }
     return ok({ ...record });
-  }
-
-  async his(access: ProfileAccess, patientId: string, signal: AbortSignal) {
-    await this.wait(signal, this.scenario === 'slow' ? 2000 : 250);
-    if (access.now() === undefined || signal.aborted) throw new ProfileError('scope');
-    const reply = mockHisTarget(access.owner) === patientId
-      ? ok({
-          ma_benh_nhan: 'HIS-QA-0045', ho_ten: 'Bệnh nhân HIS (QA)', ngay_sinh: '1998-03-12',
-          gioi_tinh: 'Nam', noi_lam_viec: 'Đơn vị giả lập QA',
-        })
-      : fail(403, '3106');
-    return readHis(readData(reply));
   }
 }

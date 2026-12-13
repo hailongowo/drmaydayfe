@@ -54,8 +54,6 @@ export function AttachmentsScreen({
 }) {
   const state = useSyncExternalStore(feature.subscribe, feature.getSnapshot);
   const [recordInput, setRecordInput] = useState(state.recordId);
-  const [answerInput, setAnswerInput] = useState(state.answerId ?? '');
-  const [optionInput, setOptionInput] = useState(state.optionValue);
 
   const busy = Boolean(state.busy);
   const hasRecord = validPositiveId(state.recordId);
@@ -64,7 +62,6 @@ export function AttachmentsScreen({
   const hasQueued = state.batch.some((item) => item.status === 'queued');
   const hasFailed = state.batch.some((item) => item.status === 'failed');
   const batchIssue = state.issue === 'validation' || state.issue === 'storage' ? state.issue : undefined;
-  const linkedAttachmentIds = new Set(state.answerLinks.map((link) => link.attachmentId));
 
   return (
     <>
@@ -76,7 +73,7 @@ export function AttachmentsScreen({
       </View>
 
       <View style={styles.card}>
-        <Text style={styles.sectionTitle}>Ngữ cảnh hồ sơ & câu trả lời</Text>
+        <Text style={styles.sectionTitle}>Ngữ cảnh hồ sơ</Text>
         {state.target?.label && <Text style={styles.meta}>{state.target.label}</Text>}
         <View style={styles.field}>
           <Text style={styles.label}>Mã hồ sơ bệnh án</Text>
@@ -89,33 +86,11 @@ export function AttachmentsScreen({
             style={styles.input}
           />
         </View>
-        <View style={styles.field}>
-          <Text style={styles.label}>Mã câu trả lời (tùy chọn)</Text>
-          <FocusedInput
-            accessibilityLabel="Mã câu trả lời"
-            editable={!busy}
-            placeholder="Ví dụ: ans-1"
-            value={answerInput}
-            onChangeText={setAnswerInput}
-            style={styles.input}
-          />
-        </View>
-        <View style={styles.field}>
-          <Text style={styles.label}>Giá trị lựa chọn</Text>
-          <FocusedInput
-            accessibilityLabel="Giá trị lựa chọn"
-            editable={!busy}
-            placeholder="co"
-            value={optionInput}
-            onChangeText={setOptionInput}
-            style={styles.input}
-          />
-        </View>
         <Action
           label="Mở kho ảnh của hồ sơ"
           secondary
           disabled={busy}
-          onPress={() => void feature.selectRecord(recordInput.trim(), answerInput.trim(), optionInput.trim() || 'co')}
+          onPress={() => void feature.selectRecord(recordInput.trim())}
         />
       </View>
 
@@ -234,34 +209,6 @@ export function AttachmentsScreen({
 
       </View>
 
-      {state.answerId && (
-        <View style={styles.card}>
-          <Text style={styles.sectionTitle}>{`Ảnh đang gắn với câu trả lời ${state.answerId}`}</Text>
-          {state.answerLinks.length === 0 ? (
-            <Feedback>Chưa có dữ liệu</Feedback>
-          ) : (
-            state.answerLinks.map((link) => {
-              const file = state.attachments.find((a) => a.attachmentId === link.attachmentId);
-              return (
-                <View key={link.id} style={styles.item}>
-                  <Text style={styles.itemTitle}>
-                    {`Liên kết #${link.id} · Ảnh #${link.attachmentId}${file ? ` (${file.tenTepGoc})` : ''}`}
-                  </Text>
-                  <Text style={styles.meta}>{`option_value: ${link.optionValue}`}</Text>
-                  <Action
-                    label="Gỡ khỏi câu trả lời (giữ tệp gốc)"
-                    secondary
-                    pending={state.busy === 'unlink'}
-                    disabled={writeBlocked}
-                    onPress={() => void feature.unlinkAnswerImage(link.id)}
-                  />
-                </View>
-              );
-            })
-          )}
-        </View>
-      )}
-
       <View style={styles.card}>
         <Text style={styles.sectionTitle}>{hasRecord ? `Kho ảnh hồ sơ #${state.recordId}` : 'Kho ảnh hồ sơ'}</Text>
         {!state.loading && !state.online && !state.fetchedAt && !state.issue && (
@@ -279,15 +226,6 @@ export function AttachmentsScreen({
             {item.moTaTep && <Text style={styles.meta}>{attachmentDescription(item.moTaTep)}</Text>}
             <Text style={styles.meta}>{`Tạo lúc: ${formatVietnameseDateTime(item.thoiDiemTao)}`}</Text>
             <View style={styles.row}>
-              {state.answerId && !linkedAttachmentIds.has(item.attachmentId) && (
-                <Action
-                  label={`Gắn vào ${state.answerId}`}
-                  secondary
-                  pending={state.busy === 'link'}
-                  disabled={writeBlocked}
-                  onPress={() => void feature.linkAttachment(item.attachmentId)}
-                />
-              )}
               {state.target?.origin && state.target.origin !== 'home' && state.target.origin !== 'link' && (
                 <Action
                   label="Dùng ảnh này"

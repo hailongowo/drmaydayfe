@@ -2,7 +2,7 @@ import { AuthError } from '../auth/issues.ts';
 import { apiOrigin, requestApi } from '../auth/remote.ts';
 import { LabsError } from './contracts.ts';
 import type {
-  CreateLabRequestWireBody, LabsAccess, LabsScope, LabsSource, UpsertLabWireBody,
+  LabsAccess, LabsScope, LabsSource, UpsertLabWireBody,
 } from './contracts.ts';
 
 type FetchFn = Parameters<typeof requestApi>[0];
@@ -26,18 +26,10 @@ export class RemoteLabsSource implements LabsSource {
     return this.send(access, '/api/v1/lab-results', 'PUT', signal, body);
   }
 
-  async createLabRequest(): Promise<never> {
-    throw new LabsError('forbidden');
-  }
-
-  async listLabRequests(): Promise<never> {
-    throw new LabsError('forbidden');
-  }
-
   private async send(
     access: LabsAccess,
     path: string,
-    method: 'GET' | 'PUT' | 'POST',
+    method: 'GET' | 'PUT',
     signal: AbortSignal,
     body?: object,
   ) {

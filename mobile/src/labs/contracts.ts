@@ -41,10 +41,6 @@ export function canWriteLabResults(role: string): boolean {
   return role === 'bac_si' || role === 'admin';
 }
 
-export function canCreateLabRequests(role: string, source: 'remote' | 'mock'): boolean {
-  return source === 'mock' && role === 'bac_si';
-}
-
 export function validPositiveId(value: unknown): value is string {
   if (typeof value !== 'string' || !/^[1-9][0-9]*$/.test(value)) return false;
   const num = Number(value);
@@ -115,35 +111,35 @@ export type LabFieldSpec = {
 /** Complete clinical metadata for STT 137–156 plus CAP DTO fields & DB-computed ratios. */
 export const labFields: readonly LabFieldSpec[] = [
   // Doctor-editable MAN fields (STT 137–141)
-  { key: 'testHuyetThanhTuThan', wireKey: 'test_huyet_thanh_tu_than', stt: 137, label: 'Test huyết thanh tự thân (ASST)', group: 'MAN', inputType: 'triState' },
-  { key: 'asstDuongKinhMm', wireKey: 'asst_duong_kinh_mm', stt: 138, label: 'Đường kính sẩn phù ASST', unit: 'mm', group: 'MAN', inputType: 'number' },
-  { key: 'batKetQua', wireKey: 'bat_ket_qua', stt: 139, label: 'Basophil Activation Test (BAT)', group: 'MAN', inputType: 'triState' },
-  { key: 'igeKhangTpoKetQua', wireKey: 'ige_khang_tpo_ket_qua', stt: 140, label: 'IgE kháng TPO (định tính)', group: 'MAN', inputType: 'triState' },
-  { key: 'igeKhangIl24KetQua', wireKey: 'ige_khang_il24_ket_qua', stt: 141, label: 'IgE kháng IL-24', group: 'MAN', inputType: 'triState' },
+  { key: 'testHuyetThanhTuThan', wireKey: 'autologous_serum_skin_test_result', stt: 137, label: 'Test huyết thanh tự thân (ASST)', group: 'MAN', inputType: 'triState' },
+  { key: 'asstDuongKinhMm', wireKey: 'asst_wheal_diameter_mm', stt: 138, label: 'Đường kính sẩn phù ASST', unit: 'mm', group: 'MAN', inputType: 'number' },
+  { key: 'batKetQua', wireKey: 'basophil_activation_test_result', stt: 139, label: 'Basophil Activation Test (BAT)', group: 'MAN', inputType: 'triState' },
+  { key: 'igeKhangTpoKetQua', wireKey: 'anti_tpo_ige_result', stt: 140, label: 'IgE kháng TPO (định tính)', group: 'MAN', inputType: 'triState' },
+  { key: 'igeKhangIl24KetQua', wireKey: 'anti_il24_ige_result', stt: 141, label: 'IgE kháng IL-24', group: 'MAN', inputType: 'triState' },
   // Common doctor-editable fields (STT 142, 156)
-  { key: 'canLamSangKhacGhiChu', wireKey: 'can_lam_sang_khac_ghi_chu', stt: 142, label: '5.2. Cận lâm sàng khác (ghi chú tự do)', group: 'common', inputType: 'multiline' },
-  { key: 'xetNghiemKhac', wireKey: 'xet_nghiem_khac', stt: 156, label: 'Xét nghiệm khác', group: 'common', inputType: 'text' },
+  { key: 'canLamSangKhacGhiChu', wireKey: 'other_lab_notes', stt: 142, label: '5.2. Cận lâm sàng khác (ghi chú tự do)', group: 'common', inputType: 'multiline' },
+  { key: 'xetNghiemKhac', wireKey: 'other_tests', stt: 156, label: 'Xét nghiệm khác', group: 'common', inputType: 'text' },
   // HIS read-only common fields (STT 143, 146, 152)
   { key: 'wbc', wireKey: 'wbc', stt: 143, label: 'WBC', unit: 'G/L', group: 'common', inputType: 'number', hisReadOnly: true },
   { key: 'crp', wireKey: 'crp', stt: 146, label: 'CRP', unit: 'mg/L', group: 'common', inputType: 'number', hisReadOnly: true },
-  { key: 'igeToanPhan', wireKey: 'ige_toan_phan', stt: 152, label: 'IgE toàn phần', unit: 'IU/mL', group: 'common', inputType: 'number', hisReadOnly: true },
+  { key: 'igeToanPhan', wireKey: 'total_ige', stt: 152, label: 'IgE toàn phần', unit: 'IU/mL', group: 'common', inputType: 'number', hisReadOnly: true },
   // HIS read-only MAN fields (STT 144, 145, 147–151, 153–155)
-  { key: 'eo', wireKey: 'eo', stt: 144, label: 'EO', unit: 'G/L', group: 'MAN', inputType: 'number', hisReadOnly: true },
-  { key: 'baBachCau', wireKey: 'ba_bach_cau', stt: 145, label: 'BA', unit: 'G/L', group: 'MAN', inputType: 'number', hisReadOnly: true },
-  { key: 'mauLang1h', wireKey: 'mau_lang_1h', stt: 147, label: 'Máu lắng - 1h', unit: 'mm', group: 'MAN', inputType: 'number', hisReadOnly: true },
-  { key: 'mauLang2h', wireKey: 'mau_lang_2h', stt: 148, label: 'Máu lắng - 2h', unit: 'mm', group: 'MAN', inputType: 'number', hisReadOnly: true },
+  { key: 'eo', wireKey: 'eosinophils', stt: 144, label: 'EO', unit: 'G/L', group: 'MAN', inputType: 'number', hisReadOnly: true },
+  { key: 'baBachCau', wireKey: 'basophils', stt: 145, label: 'BA', unit: 'G/L', group: 'MAN', inputType: 'number', hisReadOnly: true },
+  { key: 'mauLang1h', wireKey: 'esr_1h', stt: 147, label: 'Máu lắng - 1h', unit: 'mm', group: 'MAN', inputType: 'number', hisReadOnly: true },
+  { key: 'mauLang2h', wireKey: 'esr_2h', stt: 148, label: 'Máu lắng - 2h', unit: 'mm', group: 'MAN', inputType: 'number', hisReadOnly: true },
   { key: 'ft3', wireKey: 'ft3', stt: 149, label: 'FT3', unit: 'pmol/L', group: 'MAN', inputType: 'number', hisReadOnly: true },
   { key: 'ft4', wireKey: 'ft4', stt: 150, label: 'FT4', unit: 'pmol/L', group: 'MAN', inputType: 'number', hisReadOnly: true },
   { key: 'tsh', wireKey: 'tsh', stt: 151, label: 'TSH', unit: 'μU/mL', group: 'MAN', inputType: 'number', hisReadOnly: true },
   { key: 'antiTpo', wireKey: 'anti_tpo', stt: 153, label: 'Anti-TPO định lượng', unit: 'IU/mL', group: 'MAN', inputType: 'number', hisReadOnly: true },
-  { key: 'anaHep2', wireKey: 'ana_hep2', stt: 154, label: 'ANA Hep2', group: 'MAN', inputType: 'binary', hisReadOnly: true },
-  { key: 'sieuAmTuyenGiap', wireKey: 'sieu_am_tuyen_giap', stt: 155, label: 'Siêu âm tuyến giáp (mô tả)', group: 'MAN', inputType: 'text', hisReadOnly: true },
+  { key: 'anaHep2', wireKey: 'ana_hep2_result', stt: 154, label: 'ANA Hep2', group: 'MAN', inputType: 'binary', hisReadOnly: true },
+  { key: 'sieuAmTuyenGiap', wireKey: 'thyroid_ultrasound', stt: 155, label: 'Siêu âm tuyến giáp (mô tả)', group: 'MAN', inputType: 'text', hisReadOnly: true },
   // CAP-only DTO fields (doctor-editable) + computed ratios (read-only)
-  { key: 'lym', wireKey: 'lym', label: 'Lymphocytes (LYM)', unit: 'G/L', group: 'CAP', inputType: 'number' },
-  { key: 'neu', wireKey: 'neu', label: 'Neutrophils (NEU)', unit: 'G/L', group: 'CAP', inputType: 'number' },
-  { key: 'plt', wireKey: 'plt', label: 'Platelets (PLT)', unit: 'G/L', group: 'CAP', inputType: 'number' },
-  { key: 'tryptaseCap', wireKey: 'tryptase_cap', label: 'Tryptase cấp', unit: 'μg/L', group: 'CAP', inputType: 'number' },
-  { key: 'tryptaseNen', wireKey: 'tryptase_nen', label: 'Tryptase nền', unit: 'μg/L', group: 'CAP', inputType: 'number' },
+  { key: 'lym', wireKey: 'lymphocytes', label: 'Lymphocytes (LYM)', unit: 'G/L', group: 'CAP', inputType: 'number' },
+  { key: 'neu', wireKey: 'neutrophils', label: 'Neutrophils (NEU)', unit: 'G/L', group: 'CAP', inputType: 'number' },
+  { key: 'plt', wireKey: 'platelets', label: 'Platelets (PLT)', unit: 'G/L', group: 'CAP', inputType: 'number' },
+  { key: 'tryptaseCap', wireKey: 'acute_tryptase', label: 'Tryptase cấp', unit: 'μg/L', group: 'CAP', inputType: 'number' },
+  { key: 'tryptaseNen', wireKey: 'baseline_tryptase', label: 'Tryptase nền', unit: 'μg/L', group: 'CAP', inputType: 'number' },
   { key: 'nlr', wireKey: 'nlr', label: 'Tỷ lệ NLR (NEU/LYM)', group: 'CAP', inputType: 'number', computedReadOnly: true },
   { key: 'plr', wireKey: 'plr', label: 'Tỷ lệ PLR (PLT/LYM)', group: 'CAP', inputType: 'number', computedReadOnly: true },
 ];
@@ -240,59 +236,35 @@ export function draftFromResult(result: LabResult | null | undefined): LabDraft 
 
 export type UpsertLabWireBody = {
   record_id: number;
-  phien_kham_id: number;
+  exam_id: number;
   wbc?: number;
   crp?: number;
-  ige_toan_phan?: number;
-  xet_nghiem_khac?: string;
-  can_lam_sang_khac_ghi_chu?: string;
-  thoi_diem_thuc_hien?: string;
+  total_ige?: number;
+  other_tests?: string;
+  other_lab_notes?: string;
+  performed_at?: string;
   // CAP
-  lym?: number;
-  neu?: number;
-  plt?: number;
-  tryptase_cap?: number;
-  tryptase_nen?: number;
+  lymphocytes?: number;
+  neutrophils?: number;
+  platelets?: number;
+  acute_tryptase?: number;
+  baseline_tryptase?: number;
   // MAN
-  test_huyet_thanh_tu_than?: TriStateLabValue;
-  ige_khang_tpo_ket_qua?: TriStateLabValue;
-  bat_ket_qua?: TriStateLabValue;
-  ige_khang_il24_ket_qua?: TriStateLabValue;
-  ana_hep2?: BinaryLabValue;
-  asst_duong_kinh_mm?: number;
-  eo?: number;
-  ba_bach_cau?: number;
+  autologous_serum_skin_test_result?: TriStateLabValue;
+  anti_tpo_ige_result?: TriStateLabValue;
+  basophil_activation_test_result?: TriStateLabValue;
+  anti_il24_ige_result?: TriStateLabValue;
+  ana_hep2_result?: BinaryLabValue;
+  asst_wheal_diameter_mm?: number;
+  eosinophils?: number;
+  basophils?: number;
   anti_tpo?: number;
   tsh?: number;
   ft4?: number;
   ft3?: number;
-  mau_lang_2h?: number;
-  mau_lang_1h?: number;
-  sieu_am_tuyen_giap?: string;
-};
-
-export type LabRequestItemInput = { testName: string; description?: string };
-export type CreateLabRequestInput = {
-  medicalRecordId: string;
-  note?: string;
-  items: LabRequestItemInput[];
-};
-
-export type CreateLabRequestWireBody = {
-  medical_record_id: string;
-  note?: string;
-  items: { test_name: string; description?: string }[];
-};
-
-export type LabRequestItem = { id: string; testName: string; description: string };
-export type LabRequest = {
-  id: string;
-  medicalRecordId: string;
-  requestedBy: string;
-  status: string;
-  note: string;
-  items: LabRequestItem[];
-  createdAt: string;
+  esr_2h?: number;
+  esr_1h?: number;
+  thyroid_ultrasound?: string;
 };
 
 export type LabTarget = {
@@ -301,7 +273,7 @@ export type LabTarget = {
   subtype?: LabSubtype;
   patientId?: string;
   assignedDoctorId?: string;
-  origin?: 'encounters' | 'medical-records' | 'notifications' | 'link';
+  origin?: 'encounters' | 'medical-records' | 'link';
 };
 
 export type LabProof = {
@@ -327,8 +299,6 @@ export type LabsAccess = ProfileAccess;
 export interface LabsSource {
   getLabResults(access: LabsAccess, scope: LabsScope, examId: string, signal: AbortSignal): Promise<Reply>;
   upsertLabResults(access: LabsAccess, scope: LabsScope, body: UpsertLabWireBody, signal: AbortSignal): Promise<Reply>;
-  createLabRequest(access: LabsAccess, scope: LabsScope, body: CreateLabRequestWireBody, signal: AbortSignal): Promise<Reply>;
-  listLabRequests(access: LabsAccess, scope: LabsScope, recordId: string, signal: AbortSignal): Promise<Reply>;
 }
 
 export function isTriStateLabValue(value: unknown): value is TriStateLabValue {
@@ -469,69 +439,50 @@ export function buildUpsertWireBody(
 
   const body: UpsertLabWireBody = {
     record_id: toSafeIntId(recordId),
-    phien_kham_id: toSafeIntId(examId),
+    exam_id: toSafeIntId(examId),
   };
 
   // Preserve confirmed common HIS fields & performed timestamp
   if (confirmed) {
     if (confirmed.wbc !== null) body.wbc = confirmed.wbc;
     if (confirmed.crp !== null) body.crp = confirmed.crp;
-    if (confirmed.igeToanPhan !== null) body.ige_toan_phan = confirmed.igeToanPhan;
-    if (confirmed.thoiDiemThucHien !== null) body.thoi_diem_thuc_hien = confirmed.thoiDiemThucHien;
+    if (confirmed.igeToanPhan !== null) body.total_ige = confirmed.igeToanPhan;
+    if (confirmed.thoiDiemThucHien !== null) body.performed_at = confirmed.thoiDiemThucHien;
   }
 
-  if (parsed.canLamSangKhacGhiChu !== null) body.can_lam_sang_khac_ghi_chu = parsed.canLamSangKhacGhiChu;
-  if (parsed.xetNghiemKhac !== null) body.xet_nghiem_khac = parsed.xetNghiemKhac;
+  if (parsed.canLamSangKhacGhiChu !== null) body.other_lab_notes = parsed.canLamSangKhacGhiChu;
+  if (parsed.xetNghiemKhac !== null) body.other_tests = parsed.xetNghiemKhac;
 
   if (subtype === 'CAP') {
-    if (parsed.lym !== null) body.lym = parsed.lym;
-    if (parsed.neu !== null) body.neu = parsed.neu;
-    if (parsed.plt !== null) body.plt = parsed.plt;
-    if (parsed.tryptaseCap !== null) body.tryptase_cap = parsed.tryptaseCap;
-    if (parsed.tryptaseNen !== null) body.tryptase_nen = parsed.tryptaseNen;
+    if (parsed.lym !== null) body.lymphocytes = parsed.lym;
+    if (parsed.neu !== null) body.neutrophils = parsed.neu;
+    if (parsed.plt !== null) body.platelets = parsed.plt;
+    if (parsed.tryptaseCap !== null) body.acute_tryptase = parsed.tryptaseCap;
+    if (parsed.tryptaseNen !== null) body.baseline_tryptase = parsed.tryptaseNen;
   } else {
     // Preserve confirmed MAN HIS fields
     if (confirmed && confirmed.loai === 'MAN') {
-      if (confirmed.eo !== null) body.eo = confirmed.eo;
-      if (confirmed.baBachCau !== null) body.ba_bach_cau = confirmed.baBachCau;
-      if (confirmed.mauLang1h !== null) body.mau_lang_1h = confirmed.mauLang1h;
-      if (confirmed.mauLang2h !== null) body.mau_lang_2h = confirmed.mauLang2h;
+      if (confirmed.eo !== null) body.eosinophils = confirmed.eo;
+      if (confirmed.baBachCau !== null) body.basophils = confirmed.baBachCau;
+      if (confirmed.mauLang1h !== null) body.esr_1h = confirmed.mauLang1h;
+      if (confirmed.mauLang2h !== null) body.esr_2h = confirmed.mauLang2h;
       if (confirmed.ft3 !== null) body.ft3 = confirmed.ft3;
       if (confirmed.ft4 !== null) body.ft4 = confirmed.ft4;
       if (confirmed.tsh !== null) body.tsh = confirmed.tsh;
       if (confirmed.antiTpo !== null) body.anti_tpo = confirmed.antiTpo;
-      if (confirmed.anaHep2 !== null) body.ana_hep2 = confirmed.anaHep2;
-      if (confirmed.sieuAmTuyenGiap !== null) body.sieu_am_tuyen_giap = confirmed.sieuAmTuyenGiap;
+      if (confirmed.anaHep2 !== null) body.ana_hep2_result = confirmed.anaHep2;
+      if (confirmed.sieuAmTuyenGiap !== null) body.thyroid_ultrasound = confirmed.sieuAmTuyenGiap;
     }
-    if (parsed.testHuyetThanhTuThan !== null) body.test_huyet_thanh_tu_than = parsed.testHuyetThanhTuThan;
+    if (parsed.testHuyetThanhTuThan !== null) body.autologous_serum_skin_test_result = parsed.testHuyetThanhTuThan;
     if (parsed.testHuyetThanhTuThan === 'Duong tinh' && parsed.asstDuongKinhMm !== null) {
-      body.asst_duong_kinh_mm = parsed.asstDuongKinhMm;
+      body.asst_wheal_diameter_mm = parsed.asstDuongKinhMm;
     }
-    if (parsed.batKetQua !== null) body.bat_ket_qua = parsed.batKetQua;
-    if (parsed.igeKhangTpoKetQua !== null) body.ige_khang_tpo_ket_qua = parsed.igeKhangTpoKetQua;
-    if (parsed.igeKhangIl24KetQua !== null) body.ige_khang_il24_ket_qua = parsed.igeKhangIl24KetQua;
+    if (parsed.batKetQua !== null) body.basophil_activation_test_result = parsed.batKetQua;
+    if (parsed.igeKhangTpoKetQua !== null) body.anti_tpo_ige_result = parsed.igeKhangTpoKetQua;
+    if (parsed.igeKhangIl24KetQua !== null) body.anti_il24_ige_result = parsed.igeKhangIl24KetQua;
   }
 
   return body;
-}
-
-export function validateLabRequestInput(input: CreateLabRequestInput): CreateLabRequestWireBody {
-  if (!validPositiveId(input.medicalRecordId.trim())) throw new LabsError('validation', '2001');
-  const items = input.items
-    .map((item) => ({
-      test_name: item.testName.trim(),
-      ...(item.description?.trim() ? { description: item.description.trim() } : {}),
-    }))
-    .filter((item) => item.test_name.length > 0);
-  if (items.length === 0 || items.length !== input.items.length) {
-    throw new LabsError('validation', '2003');
-  }
-  const note = input.note?.trim();
-  return {
-    medical_record_id: input.medicalRecordId.trim(),
-    ...(note ? { note } : {}),
-    items,
-  };
 }
 
 function optionalNonNegativeNumber(raw: unknown): number | null {
@@ -605,36 +556,6 @@ export function parseLabResult(raw: unknown): LabResult {
     mauLang2h: optionalNonNegativeNumber((raw.esr_2h ?? raw.mau_lang_2h)),
     mauLang1h: optionalNonNegativeNumber((raw.esr_1h ?? raw.mau_lang_1h)),
     sieuAmTuyenGiap: optionalString((raw.thyroid_ultrasound ?? raw.sieu_am_tuyen_giap)),
-  };
-}
-
-export function parseLabRequest(raw: unknown): LabRequest {
-  if (!isObject(raw)) throw new LabsError('data');
-  const id = normalizeId(raw.id);
-  const medicalRecordId = normalizeId(raw.medical_record_id);
-  const requestedBy = normalizeId(raw.requested_by);
-  if (!id || !medicalRecordId || !requestedBy || typeof raw.status !== 'string' || typeof raw.created_at !== 'string' ||
-      !Array.isArray(raw.items)) {
-    throw new LabsError('data');
-  }
-  const items: LabRequestItem[] = raw.items.map((item) => {
-    if (!isObject(item)) throw new LabsError('data');
-    const itemId = normalizeId(item.id);
-    if (!itemId || typeof item.test_name !== 'string' || !item.test_name.trim()) throw new LabsError('data');
-    return {
-      id: itemId,
-      testName: item.test_name,
-      description: typeof item.description === 'string' ? item.description : '',
-    };
-  });
-  return {
-    id,
-    medicalRecordId,
-    requestedBy,
-    status: raw.status,
-    note: typeof raw.note === 'string' ? raw.note : '',
-    items,
-    createdAt: raw.created_at,
   };
 }
 

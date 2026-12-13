@@ -445,12 +445,35 @@ test('F13 remote HTTP adapter sends exact contracts, never falls back to mock, a
       return new Response(JSON.stringify({
         code: '1000',
         message: 'Thành công',
-        data: [{ lesion_detail_id: '1', exam_id: '83', loai_benh_an: 'CAP', vi_tri_ton_thuong: 'Chi tren' }],
+        data: [{
+          lesion_detail_id: 1,
+          exam_id: 83,
+          record_type: 'CAP',
+          location: 'Chi tren',
+          lesion_type: 'San phu',
+          maximum_size_mm: 12.5,
+          other_lesion_type: 'Do hong',
+          average_duration: 3.5,
+          special_location_details: 'Ranh gioi ro',
+        }],
+      }), { status: 200, headers: { 'content-type': 'application/json' } });
+    }
+    if (url.includes('/api/v1/lesion-details?exam_id=82')) {
+      return new Response(JSON.stringify({
+        code: '1000',
+        message: 'Thành công',
+        data: [{
+          lesion_detail_id: 2,
+          exam_id: 82,
+          record_type: 'MAN',
+          wheal_characteristic_id: 1,
+          wheal_characteristic_name: 'Sẩn phù hình vòng',
+        }],
       }), { status: 200, headers: { 'content-type': 'application/json' } });
     }
     if (url.endsWith('/api/v1/lesion-details') && init.method === 'POST') {
       return new Response(JSON.stringify({
-        code: '3102',
+        code: '1003',
         message: 'Access Denied',
       }), { status: 403, headers: { 'content-type': 'application/json' } });
     }
@@ -458,7 +481,17 @@ test('F13 remote HTTP adapter sends exact contracts, never falls back to mock, a
       return new Response(JSON.stringify({
         code: '1000',
         message: 'Thành công',
-        data: { lesion_detail_id: '1', exam_id: '83', loai_benh_an: 'CAP', vi_tri_ton_thuong: 'Cang tay' },
+        data: {
+          lesion_detail_id: 1,
+          exam_id: 83,
+          record_type: 'CAP',
+          location: 'Cang tay',
+          lesion_type: 'San phu',
+          maximum_size_mm: 9,
+          other_lesion_type: 'Do nhat',
+          average_duration: 2,
+          special_location_details: 'Da cap nhat',
+        },
       }), { status: 200, headers: { 'content-type': 'application/json' } });
     }
     if (url.includes('/api/v1/lesion-details/CAP/1') && init.method === 'DELETE') {
@@ -475,8 +508,22 @@ test('F13 remote HTTP adapter sends exact contracts, never falls back to mock, a
 
   await h.feature.openForExam('83', 'CAP');
   assert.equal(h.snap().list?.items.length, 1);
+  assert.equal(h.snap().list?.items[0].viTriTonThuong, 'Chi tren');
+  assert.equal(h.snap().list?.items[0].loaiTonThuong, 'San phu');
+  assert.equal(h.snap().list?.items[0].kichThuocMm, 12.5);
+  assert.equal(h.snap().list?.items[0].mauSac, 'Do hong');
+  assert.equal(h.snap().list?.items[0].thoiGianTonTaiGio, 3.5);
+  assert.equal(h.snap().list?.items[0].moTaChiTiet, 'Ranh gioi ro');
   assert.deepEqual(h.snap().catalog?.items, []);
   assert.ok(requests.some((r) => r.method === 'GET' && r.url.endsWith('/api/v1/wheal-characteristics')));
+
+  // MAN canonical response fields
+  await h.feature.openForExam('82', 'MAN');
+  assert.equal(h.snap().list?.items.length, 1);
+  assert.equal(h.snap().list?.items[0].maDacDiemSanPhu, '1');
+  assert.equal(h.snap().list?.items[0].tenDacDiem, 'Sẩn phù hình vòng');
+
+  await h.feature.openForExam('83', 'CAP');
 
   // 403 from BE does NOT fallback to mock
   const denied = await h.feature.addBulk('83', 'CAP', [{ viTriTonThuong: 'Tay' }]);
@@ -486,6 +533,10 @@ test('F13 remote HTTP adapter sends exact contracts, never falls back to mock, a
   // PUT & DELETE include record_type in the path
   const updated = await h.feature.updateDetail('1', 'CAP', { viTriTonThuong: 'Cang tay' });
   assert.equal(updated?.viTriTonThuong, 'Cang tay');
+  assert.equal(updated?.kichThuocMm, 9);
+  assert.equal(updated?.mauSac, 'Do nhat');
+  assert.equal(updated?.thoiGianTonTaiGio, 2);
+  assert.equal(updated?.moTaChiTiet, 'Da cap nhat');
   const removed = await h.feature.deleteDetail('1', 'CAP');
   assert.equal(removed, true);
 

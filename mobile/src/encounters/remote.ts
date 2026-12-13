@@ -4,8 +4,8 @@ import type { CreateExamWireBody, EncountersScope, EncountersSource, UpdateExamW
 
 function examBody(body: CreateExamWireBody | UpdateExamWireBody) {
   return {
-    ...('record_id' in body ? { record_id: body.record_id, visit_number: body.lan_kham_thu } : {}),
-    clinic_id: body.ma_phong_kham,
+    ...('record_id' in body ? { record_id: Number(body.record_id), visit_number: body.lan_kham_thu } : {}),
+    ...(body.ma_phong_kham !== undefined ? { clinic_id: Number(body.ma_phong_kham) } : {}),
     exam_date: body.ngay_kham,
     exam_session_type: body.loai_phien_kham,
     serum_sample_collected: body.luu_huyet_thanh,
@@ -16,10 +16,6 @@ function examBody(body: CreateExamWireBody | UpdateExamWireBody) {
     next_visit_plan: body.huong_xu_tri_lan_sau,
     instructions: body.dan_do,
   };
-}
-
-async function followUpUnavailable(): Promise<never> {
-  throw new EncounterError('forbidden');
 }
 
 export function remoteEncounters(
@@ -37,7 +33,5 @@ export function remoteEncounters(
     listExams: (s, record, sig) => send(s, `?record_id=${id(record)}`, 'GET', sig),
     getExamDetail: (s, exam, sig) => send(s, `/${id(exam)}`, 'GET', sig),
     updateExam: (s, exam, body, sig) => send(s, `/${id(exam)}`, 'PUT', sig, examBody(body)),
-    getPatientFollowUp: followUpUnavailable,
-    upsertPatientFollowUp: followUpUnavailable,
   };
 }

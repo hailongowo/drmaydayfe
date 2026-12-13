@@ -287,11 +287,11 @@ export function createRemotePrescriptionsVerifier(
 
 function sameItem(actual: PrescriptionItem, expected: PrescriptionItemWireBody): boolean {
   const eq = (a: string | null, b: string | undefined) => (b === undefined ? a === null : a === b);
-  return eq(actual.maThuoc, expected.ma_thuoc) &&
-    eq(actual.tenThuocBoSung, expected.ten_thuoc_bo_sung) &&
-    actual.lieuDung === expected.lieu_dung &&
-    actual.thoiGianDung === expected.thoi_gian_dung &&
-    eq(actual.maKeHoachDieuTri, expected.ma_ke_hoach_dieu_tri);
+  return eq(actual.maThuoc, expected.medicine_id) &&
+    eq(actual.tenThuocBoSung, expected.custom_medicine_name) &&
+    actual.lieuDung === expected.dosage &&
+    actual.thoiGianDung === expected.duration &&
+    eq(actual.maKeHoachDieuTri, expected.treatment_plan_id);
 }
 
 function sameItems(actual: PrescriptionItem[], expected: PrescriptionItemWireBody[]): boolean {
@@ -311,10 +311,10 @@ export function matchesPendingCreate(list: Prescription[], pending: PendingCreat
 export function matchesPendingUpdate(list: Prescription[], pending: PendingUpdate): boolean {
   const target = list.find((p) => p.prescriptionId === pending.prescriptionId);
   if (!target) return false;
-  if (pending.body.trang_thai_don !== undefined && target.trangThaiDon !== pending.body.trang_thai_don) {
+  if (pending.body.prescription_status !== undefined && target.trangThaiDon !== pending.body.prescription_status) {
     return false;
   }
-  if (pending.body.ghi_chu_dieu_tri !== undefined && (target.ghiChuDieuTri ?? '') !== pending.body.ghi_chu_dieu_tri) {
+  if (pending.body.treatment_notes !== undefined && (target.ghiChuDieuTri ?? '') !== pending.body.treatment_notes) {
     return false;
   }
   if (pending.body.items !== undefined && !sameItems(target.items, pending.body.items)) {

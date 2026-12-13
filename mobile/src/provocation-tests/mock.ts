@@ -13,7 +13,7 @@ const ok = (data: unknown, status = 200): Reply => ({
 
 const failures: Record<string, Reply> = {
   '400': fail(400, '2003'), '401': fail(401, '3002'), '403': fail(403, '3106'),
-  '404': fail(404, '2006'), '500': fail(500, '9999'), malformed: ok(null),
+  '404': fail(404, '1004'), '500': fail(500, '9999'), malformed: ok(null),
 };
 
 function pause(ms: number, signal: AbortSignal): Promise<void> {
@@ -71,7 +71,7 @@ export class MockProvocationSource implements DataSource {
       throw error;
     }
     if (this.scenario === 'offline-after' && reply.status < 300 &&
-        ('body' in op || op.kind === 'deleteSession' || op.kind === 'deleteType')) {
+        ('body' in op || op.kind === 'deleteType')) {
       throw new ProvocationError('offline-after');
     }
     return reply;
@@ -81,7 +81,7 @@ export class MockProvocationSource implements DataSource {
     if (op.kind === 'listTypes') return ok([...this.types.values()]);
     const id = 'id' in op ? Number(op.id) : this.nextType;
     const before = this.types.get(id);
-    if (op.kind !== 'createType' && !before) return fail(404, '2006');
+    if (op.kind !== 'createType' && !before) return fail(404, '1004');
     if (op.kind === 'getType') return ok(before);
     if (op.kind === 'deleteType') {
       if ([...this.sessions.values()].some(({ results }) => results.some((row) => row.loai_nghiem_phap === id))) {
@@ -107,12 +107,8 @@ export class MockProvocationSource implements DataSource {
     const id = 'id' in op ? Number(op.id) : this.nextSession;
     const before = this.sessions.get(id);
     if (before && before.phien_kham_id !== examId) return fail(403, '3106');
-    if (op.kind !== 'createSession' && !before) return fail(404, '2006');
+    if (op.kind !== 'createSession' && !before) return fail(404, '1004');
     if (op.kind === 'getSession') return ok(before);
-    if (op.kind === 'deleteSession') {
-      this.sessions.delete(id);
-      return ok({});
-    }
     if (!('body' in op)) throw new ProvocationError('data');
     const body = readSessionWrite(op.body, examId);
     if (body.results.some((row) => !this.types.has(row.loai_nghiem_phap))) return fail(400, '2003');

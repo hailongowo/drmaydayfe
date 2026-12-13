@@ -110,14 +110,6 @@ export type CreateRecordWireBody = {
 
 export type UpdateRecordWireBody = Omit<CreateRecordWireBody, 'patient_id' | 'loai_benh_an'>;
 
-export type ClassifyOption = { id: number; optionText: string; optionValue: string };
-export type ClassifyQuestion = { questionId: string; questionText: string; typeQuestion: string; options: ClassifyOption[] };
-export type ClassifyAnswer = { question_id: string; option_value: string };
-export type ClassifyResult = { templateId: string; templateName: string };
-export type RecordSummary = { medicalRecordId: string; status: string; patientName: string; createdAt?: string };
-export type AcceptResult = { recordId: string; assignedDoctorId: string; trangThai: RecordStatus };
-export type CompletionResult = { recordId: string; trangThai: RecordStatus; completedAt: string; instructions: string };
-
 export type MedicalRecordsScope = {
   accountId: string;
   role: string;
@@ -140,11 +132,6 @@ export interface MedicalRecordsSource {
   update(access: MedicalRecordsAccess, scope: MedicalRecordsScope, recordId: string, body: UpdateRecordWireBody, signal: AbortSignal): Promise<Reply>;
   remove(access: MedicalRecordsAccess, scope: MedicalRecordsScope, recordId: string, signal: AbortSignal): Promise<Reply>;
   history(access: MedicalRecordsAccess, scope: MedicalRecordsScope, patientId: string, signal: AbortSignal): Promise<Reply>;
-  classifyQuestions(access: MedicalRecordsAccess, scope: MedicalRecordsScope, signal: AbortSignal): Promise<Reply>;
-  classify(access: MedicalRecordsAccess, scope: MedicalRecordsScope, answers: ClassifyAnswer[], signal: AbortSignal): Promise<Reply>;
-  summary(access: MedicalRecordsAccess, scope: MedicalRecordsScope, recordId: string, signal: AbortSignal): Promise<Reply>;
-  accept(access: MedicalRecordsAccess, scope: MedicalRecordsScope, recordId: string, signal: AbortSignal): Promise<Reply>;
-  complete(access: MedicalRecordsAccess, scope: MedicalRecordsScope, recordId: string, instructions: string, signal: AbortSignal): Promise<Reply>;
 }
 
 export const firstRecordQuery: RecordQuery = { page: 1, size: 20 };
@@ -163,10 +150,7 @@ export const canViewMedicalRecords = (role: string) =>
   role === 'bac_si' || role === 'admin' || role === 'benh_nhan';
 export const canListRecords = (role: string) => role === 'bac_si' || role === 'admin';
 export const canCreateOrEditRecord = (role: string) => role === 'bac_si' || role === 'admin';
-export const canDeleteRecord = (role: string) => role === 'admin';
-export const canAcceptRecord = (role: string) => role === 'bac_si';
-export const canCompleteRecord = canCreateOrEditRecord;
-export const canClassifyRecord = canViewMedicalRecords;
+export const canDeleteRecord = (role: string) => role === 'admin' || role === 'bac_si';
 
 export const isRecordType = (value: unknown): value is RecordType =>
   recordTypes.some((item) => item === value);

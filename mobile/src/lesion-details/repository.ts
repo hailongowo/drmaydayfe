@@ -52,15 +52,15 @@ export function readLesionDetail(raw: unknown, cached = false): LesionDetailEntr
   if (upper !== 'CAP' && upper !== 'MAN') throw new LesionDetailsError('data');
   const loaiBenhAn: LesionSubtype = upper;
 
-  const viTriTonThuong = optionalString(cached ? raw.viTriTonThuong : raw.vi_tri_ton_thuong);
-  const loaiTonThuong = optionalString(cached ? raw.loaiTonThuong : raw.loai_ton_thuong);
-  const kichThuocMm = optionalNumber(cached ? raw.kichThuocMm : raw.kich_thuoc_mm, false);
-  const mauSac = optionalString(cached ? raw.mauSac : raw.mau_sac);
-  const thoiGianTonTaiGio = optionalNumber(cached ? raw.thoiGianTonTaiGio : raw.thoi_gian_ton_tai_gio, true);
-  const moTaChiTiet = optionalString(cached ? raw.moTaChiTiet : raw.mo_ta_chi_tiet);
+  const viTriTonThuong = optionalString(cached ? raw.viTriTonThuong : raw.location ?? raw.vi_tri_ton_thuong);
+  const loaiTonThuong = optionalString(cached ? raw.loaiTonThuong : raw.lesion_type ?? raw.loai_ton_thuong);
+  const kichThuocMm = optionalNumber(cached ? raw.kichThuocMm : raw.maximum_size_mm ?? raw.kich_thuoc_mm, false);
+  const mauSac = optionalString(cached ? raw.mauSac : raw.other_lesion_type ?? raw.mau_sac);
+  const thoiGianTonTaiGio = optionalNumber(cached ? raw.thoiGianTonTaiGio : raw.average_duration ?? raw.thoi_gian_ton_tai_gio, true);
+  const moTaChiTiet = optionalString(cached ? raw.moTaChiTiet : raw.special_location_details ?? raw.mo_ta_chi_tiet);
 
-  const maDacDiemSanPhu = optionalId(cached ? raw.maDacDiemSanPhu : raw.ma_dac_diem_san_phu);
-  const tenDacDiem = optionalString(cached ? raw.tenDacDiem : raw.ten_dac_diem);
+  const maDacDiemSanPhu = optionalId(cached ? raw.maDacDiemSanPhu : raw.wheal_characteristic_id ?? raw.ma_dac_diem_san_phu);
+  const tenDacDiem = optionalString(cached ? raw.tenDacDiem : raw.wheal_characteristic_name ?? raw.ten_dac_diem);
   const giaTriGhiNhan = optionalString(cached ? raw.giaTriGhiNhan : raw.gia_tri_ghi_nhan);
   const viTriGhiNhan = optionalString(cached ? raw.viTriGhiNhan : raw.vi_tri_ghi_nhan);
   const ghiChu = optionalString(cached ? raw.ghiChu : raw.ghi_chu);
@@ -98,22 +98,34 @@ export function readWhealCharacteristic(raw: unknown, cached = false): WhealChar
 
 function readReplyError(reply: Reply): LesionDetailsError {
   const code = isObject(reply.body) && typeof reply.body.code === 'string' ? reply.body.code : undefined;
-  if (reply.status === 401 || code === '3001' || code === '3002' || code === '3003') {
+  if (
+    reply.status === 401
+    || code === '1002' || code === '1007' || code === '1008'
+    || code === '3001' || code === '3002' || code === '3003'
+  ) {
     return new LesionDetailsError('expired', code);
   }
-  if (reply.status === 403 || code === '3102' || code === '3106') {
+  if (reply.status === 403 || code === '1003' || code === '3102' || code === '3106') {
     return new LesionDetailsError('forbidden', code);
   }
-  if (reply.status === 404 || code === '2006' || code === '5008' || code === '7010') {
+  if (reply.status === 404 || code === '1004' || code === '2006' || code === '5008' || code === '7010') {
     return new LesionDetailsError('missing', code);
   }
-  if (reply.status === 409 || code === '2005' || code === '4007' || code === '4008') {
+  if (reply.status === 409 || code === '1005' || code === '2005' || code === '4007' || code === '4008') {
     return new LesionDetailsError('conflict', code);
   }
-  if (reply.status === 400 || code === '2001' || code === '2002' || code === '2003') {
+  if (
+    reply.status === 400
+    || code === '1001' || code === '1009' || code === '1010'
+    || code === '2001' || code === '2002' || code === '2003'
+  ) {
     return new LesionDetailsError('validation', code);
   }
-  if (reply.status >= 500 || code === '9999') {
+  if (
+    reply.status >= 500
+    || code === '1006' || code === '1011' || code === '1012'
+    || code === '9999'
+  ) {
     return new LesionDetailsError('server', code);
   }
   return new LesionDetailsError('data', code);

@@ -32,25 +32,15 @@ export type Branch = {
   status: boolean;
 };
 
-export type Department = {
-  departmentId: string;
-  branchId: string;
-  name: string;
-  description: string;
-};
-
 export type Room = {
   roomId: string;
   branchId: string;
   branchName: string;
   name: string;
-  /** Optional mock-only field for 3-tier tree (Chi nhánh → Khoa → Phòng); never present/sent on remote. */
-  departmentId?: string;
 };
 
 export type TopologySelection = {
   branchId?: string;
-  departmentId?: string;
   roomId?: string;
 };
 
@@ -84,19 +74,11 @@ export type EditBranchWireBody = {
 export type CreateRoomWireBody = {
   branch_id: string;
   name: string;
-  department_id?: string;
 };
 
 export type EditRoomWireBody = {
   branch_id?: string;
   name?: string;
-  department_id?: string;
-};
-
-export type DepartmentWireBody = {
-  branch_id: string;
-  name: string;
-  description: string;
 };
 
 export type TopologyIssue =
@@ -105,9 +87,6 @@ export type TopologyIssue =
   | 'branch-dependencies'
   | 'branch-inactive'
   | 'room-has-exams'
-  | 'department-duplicate'
-  | 'department-has-rooms'
-  | 'department-branch-mismatch'
   | 'room-duplicate'
   | 'not-found'
   | 'forbidden'
@@ -148,12 +127,6 @@ export interface TopologySource {
   getRoomDetail(access: TopologyAccess, scope: TopologyScope, id: string, signal: AbortSignal): Promise<Reply>;
   editRoom(access: TopologyAccess, scope: TopologyScope, id: string, body: EditRoomWireBody, signal: AbortSignal): Promise<Reply>;
   deleteRoom(access: TopologyAccess, scope: TopologyScope, id: string, signal: AbortSignal): Promise<Reply>;
-  // Departments (5 · [MISSING] on remote)
-  createDepartment(access: TopologyAccess, scope: TopologyScope, body: DepartmentWireBody, signal: AbortSignal): Promise<Reply>;
-  listDepartments(access: TopologyAccess, scope: TopologyScope, branchId: string | undefined, signal: AbortSignal): Promise<Reply>;
-  getDepartmentDetail(access: TopologyAccess, scope: TopologyScope, id: string, signal: AbortSignal): Promise<Reply>;
-  editDepartment(access: TopologyAccess, scope: TopologyScope, id: string, body: DepartmentWireBody, signal: AbortSignal): Promise<Reply>;
-  deleteDepartment(access: TopologyAccess, scope: TopologyScope, id: string, signal: AbortSignal): Promise<Reply>;
 }
 
 export type ValidationResult =
@@ -204,29 +177,7 @@ export function validateRoomInput(
   return { ok: true };
 }
 
-export function validateDepartmentInput(
-  input: { name: string; branchId: string; description?: string },
-  branches: readonly Branch[],
-): ValidationResult {
-  const fieldErrors: Record<string, string> = {};
-  const name = input.name.trim();
-  const branchId = input.branchId.trim();
-
-  if (!name) fieldErrors.name = 'Nhập tên khoa.';
-  else if (name.length > 150) fieldErrors.name = 'Tên khoa tối đa 150 ký tự.';
-
-  const branch = branches.find((item) => item.branchId === branchId);
-  if (!branchId || !branch || !branch.status) {
-    fieldErrors.branchId = 'Chọn chi nhánh đang hoạt động.';
-  }
-
-  if (Object.keys(fieldErrors).length > 0) {
-    return { ok: false, message: topologyValidationMessage, fieldErrors };
-  }
-  return { ok: true };
-}
-
-/** Switching branch in the filter/selection form always clears stale room and department choices. */
+/** Switching branch in the filter/selection form always clears stale room choices. */
 export function selectBranchClean(
   current: TopologySelection,
   nextBranchId: string | undefined,
@@ -258,40 +209,21 @@ export function toEditBranchWire(
 }
 
 export function toCreateRoomWire(
-  input: { name: string; branchId: string; departmentId?: string },
-  includeDepartment: boolean,
+  input: { name: string; branchId: string },
 ): CreateRoomWireBody {
-  const body: CreateRoomWireBody = {
+  return {
     branch_id: input.branchId.trim(),
     name: input.name.trim(),
   };
-  if (includeDepartment && input.departmentId?.trim()) {
-    body.department_id = input.departmentId.trim();
-  }
-  return body;
 }
 
 export function toEditRoomWire(
-  input: { name?: string; branchId?: string; departmentId?: string },
-  includeDepartment: boolean,
+  input: { name?: string; branchId?: string },
 ): EditRoomWireBody {
   const body: EditRoomWireBody = {};
   if (input.name !== undefined) body.name = input.name.trim();
   if (input.branchId !== undefined) body.branch_id = input.branchId.trim();
-  if (includeDepartment && input.departmentId !== undefined) {
-    body.department_id = input.departmentId.trim();
-  }
   return body;
-}
-
-export function toDepartmentWire(
-  input: { branchId: string; name: string; description: string },
-): DepartmentWireBody {
-  return {
-    branch_id: input.branchId.trim(),
-    name: input.name.trim(),
-    description: input.description.trim(),
-  };
 }
 
 function readIdString(value: unknown): string | undefined {
@@ -339,48 +271,17 @@ export function parseRoom(raw: unknown): Room {
   if (!roomId || !branchId || typeof name !== 'string') {
     throw new TopologyError('data');
   }
-  const deptRaw = raw.department_id;
-  let departmentId: string | undefined;
-  if (deptRaw !== undefined && deptRaw !== null && deptRaw !== '') {
-    departmentId = readIdString(deptRaw);
-    if (!departmentId) throw new TopologyError('data');
-  }
   return {
     roomId,
     branchId,
     branchName: typeof raw.branch_name === 'string' ? raw.branch_name : '',
     name,
-    ...(departmentId ? { departmentId } : {}),
   };
 }
 
 export function parseRoomList(raw: unknown): Room[] {
   if (!Array.isArray(raw)) throw new TopologyError('data');
   return raw.map(parseRoom);
-}
-
-export function parseDepartment(raw: unknown): Department {
-  if (!isObject(raw)) throw new TopologyError('data');
-  const departmentId = readIdString(raw.department_id);
-  const branchId = readIdString(raw.branch_id);
-  if (!departmentId || !branchId || typeof raw.name !== 'string') {
-    throw new TopologyError('data');
-  }
-  const descRaw = raw.description;
-  if (descRaw !== undefined && descRaw !== null && typeof descRaw !== 'string') {
-    throw new TopologyError('data');
-  }
-  return {
-    departmentId,
-    branchId,
-    name: raw.name,
-    description: typeof descRaw === 'string' ? descRaw : '',
-  };
-}
-
-export function parseDepartmentList(raw: unknown): Department[] {
-  if (!Array.isArray(raw)) throw new TopologyError('data');
-  return raw.map(parseDepartment);
 }
 
 export function topologyErrorMessage(issue: TopologyIssue, code?: string): string {
@@ -390,17 +291,11 @@ export function topologyErrorMessage(issue: TopologyIssue, code?: string): strin
     case 'last-branch':
       return 'Không thể xóa chi nhánh cuối cùng (2107).';
     case 'branch-dependencies':
-      return 'Chi nhánh vẫn còn phòng khám, khoa hoặc nhân viên phụ thuộc (2102).';
+      return 'Chi nhánh vẫn còn phòng khám hoặc nhân viên phụ thuộc (2102).';
     case 'branch-inactive':
       return 'Chi nhánh đang ngừng hoạt động, không thể gắn phòng khám (2106).';
     case 'room-has-exams':
       return 'Phòng khám đã có phiên khám, không thể xóa hoặc đổi chi nhánh (2105).';
-    case 'department-duplicate':
-      return 'Tên khoa đã tồn tại trong chi nhánh này (2109).';
-    case 'department-has-rooms':
-      return 'Khoa vẫn còn phòng khám (2110).';
-    case 'department-branch-mismatch':
-      return 'Khoa không thuộc chi nhánh đã chọn (2111).';
     case 'room-duplicate':
       return 'Tên phòng khám đã tồn tại trong chi nhánh này (2104).';
     case 'not-found':

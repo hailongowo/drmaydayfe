@@ -1,7 +1,7 @@
 import { isId, isObject } from '../auth/contracts.ts';
 import type { Reply } from '../auth/contracts.ts';
 import { ProfileError } from './contracts.ts';
-import type { Fields, HisProfile, ProfileAccess, ProfileData, ProfileSource, Section } from './contracts.ts';
+import type { Fields, ProfileAccess, ProfileData, ProfileSource, Section } from './contracts.ts';
 import { calendarDate, fields } from './fields.ts';
 
 export function idString(value: unknown): value is string {
@@ -22,8 +22,10 @@ export function readProfile(section: Section, data: unknown, saved = false): Pro
     throw new ProfileError('data');
   }
   const values: Fields = {};
+  const dobIsYear = !saved && section === 'person' && typeof data.date_of_birth === 'number';
   const profileFields = {
     ...data,
+    ...(dobIsYear ? { date_of_birth: null, year_of_birth: data.date_of_birth } : {}),
     address_line: data.street_address ?? data.address_line,
     emergency_contact_name_address: data.emergency_contact_name_and_address ?? data.emergency_contact_name_address,
     emergency_contact_phone: data.emergency_contact_phone_number ?? data.emergency_contact_phone,
@@ -61,16 +63,6 @@ export function readProfile(section: Section, data: unknown, saved = false): Pro
   return { personId: String(data.person_id), fields: values };
 }
 
-export function readHis(data: unknown): HisProfile {
-  if (!isObject(data)) throw new ProfileError('data');
-  const { ma_benh_nhan, ho_ten, ngay_sinh, gioi_tinh, noi_lam_viec } = data;
-  if (typeof ma_benh_nhan !== 'string' || !ma_benh_nhan.trim() || typeof ho_ten !== 'string' || !ho_ten.trim() ||
-      (ngay_sinh !== null && (typeof ngay_sinh !== 'string' || !calendarDate(ngay_sinh))) ||
-      (gioi_tinh !== null && typeof gioi_tinh !== 'string') ||
-      (noi_lam_viec !== null && typeof noi_lam_viec !== 'string')) throw new ProfileError('data');
-  return { ma_benh_nhan, ho_ten, ngay_sinh, gioi_tinh, noi_lam_viec };
-}
-
 export class ProfileRepository {
   private readonly source: ProfileSource;
 
@@ -80,12 +72,6 @@ export class ProfileRepository {
 
   async get(access: ProfileAccess, section: Section, signal: AbortSignal) {
     return readProfile(section, readData(await this.source.request(access, { section }, signal)));
-  }
-
-  async getStoredHis(access: ProfileAccess, patientId: string, signal: AbortSignal) {
-    if (!idString(patientId)) throw new ProfileError('data');
-    if (!this.source.requestHis) throw new ProfileError('scope');
-    return readHis(readData(await this.source.requestHis(access, patientId, signal)));
   }
 
   async put(access: ProfileAccess, section: Section, personId: string,
@@ -100,7 +86,7 @@ export class ProfileRepository {
       if (key === 'branch_id' && !idString(value)) throw new ProfileError('data');
       body[key] = key === 'branch_id' ? Number(value) : value;
     }
-    body.person_id = Number(personId);
+    if (section !== 'person') body.person_id = Number(personId);
     const result = readProfile(section, readData(await this.source.request(access, { section, body }, signal)));
     if (result.personId !== personId) throw new ProfileError('data');
     return result;

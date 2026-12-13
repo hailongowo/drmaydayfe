@@ -4,10 +4,10 @@ import type { MockMedicalRecordsSource } from '../medical-records/mock.ts';
 import { ProfileError } from '../profile/contracts.ts';
 import type { ProfileAccess } from '../profile/contracts.ts';
 import type { ProfileRepository } from '../profile/repository.ts';
-import { aasKeys, calendar, DailyError, dayNumber, eligibleRecord, integer, plusDays, statuses, timeline } from './contracts.ts';
-import type { Aas, AasBody, Cycle, DataSource, Detail, Eligibility, Issue, Operation, Query, ScoreInput, Status, Uas, Verify } from './contracts.ts';
+import { calendar, DailyError, dayNumber, eligibleRecord, integer, plusDays, statuses, timeline } from './contracts.ts';
+import type { Cycle, DataSource, Detail, Eligibility, Issue, Operation, Query, ScoreInput, Status, Uas, Verify } from './contracts.ts';
 
-const createKinds = ['score', 'start', 'aasCreate'];
+const createKinds = ['score', 'start'];
 const issues: Record<number, Issue> = { 400: 'validation', 401: 'expired', 403: 'forbidden', 404: 'missing', 409: 'conflict' };
 export function issueOf(error: unknown): DailyError {
   if (error instanceof DailyError) return error;
@@ -87,17 +87,6 @@ function readDetail(raw: unknown, cycleId: string, patientId: string, recordId?:
   const detail = { ...cycle, logs };
   if (cycle.validDays !== undefined && cycle.validDays !== timeline(detail).validDays) bad();
   return detail;
-}
-function readAas(raw: unknown): Aas {
-  const row = object(raw);
-  const episode = bool(row.co_dot_sung_phu);
-  const parts = aasKeys.map((key) => row[key] == null ? null : number(row[key], 0, 3));
-  if (parts.some((part) => episode !== (part !== null))) bad();
-  const total = parts.reduce<number>((sum, part) => sum + (part ?? 0), 0);
-  if (row.diem_aas_ngay !== total) bad();
-  return { id: id(row.aas_id), patientId: id(row.patient_id), recordId: nullableId(row.record_id),
-    date: date(row.ngay_theo_doi), episode, time: shortText(row.thoi_diem_xuat_hien), parts, total,
-    updatedAt: timestamp(row.thoi_diem_cap_nhat) };
 }
 
 export function assignedDailyDoctor(record: { recordId: string; patientId: string; assignedDoctorId?: string },
@@ -207,26 +196,13 @@ export class DailyScoresRepository {
     return { ...detail, logs };
   }
   async start(access: ProfileAccess, patientId: string, start: string, signal: AbortSignal) {
-    const result = readCycle(await this.request(access, { kind: 'start', patientId, body: { ngay_bat_dau: start } }, signal));
+    const result = readCycle(await this.request(access, { kind: 'start', patientId, body: { start_date: start } }, signal));
     if (result.patientId !== patientId || result.start !== start || result.status !== 'DANG_THEO_DOI') bad();
     return result;
   }
   async status(access: ProfileAccess, patientId: string, cycleId: string, status: Status, signal: AbortSignal) {
     const result = readCycle(await this.request(access, { kind: 'status', id: cycleId, body: { trang_thai_chu_ky: status } }, signal));
     if (result.patientId !== patientId || result.id !== cycleId || result.status !== status) bad();
-    return result;
-  }
-  async aasFixture(access: ProfileAccess, patientId: string, signal: AbortSignal, recordId?: string) {
-    const rows = array(await this.request(access, { kind: 'aasFixture', patientId }, signal, recordId)).map(readAas);
-    if (rows.some((row) => row.patientId !== patientId || (recordId && row.recordId !== recordId))) bad();
-    return rows;
-  }
-  async aasCreate(access: ProfileAccess, body: AasBody & { co_dot_sung_phu: boolean; record_id?: string; date?: string }, signal: AbortSignal) {
-    return readAas(await this.request(access, { kind: 'aasCreate', body }, signal));
-  }
-  async aasUpdate(access: ProfileAccess, id: string, body: AasBody, signal: AbortSignal) {
-    const result = readAas(await this.request(access, { kind: 'aasUpdate', id, body }, signal));
-    if (result.id !== id) bad();
     return result;
   }
 }

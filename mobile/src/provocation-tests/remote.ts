@@ -87,13 +87,12 @@ export function remoteProvocation(
         const value = data(reply);
         return mapped(reply, Array.isArray(value) ? value.map(mapType) : mapType(value));
       }
-      if (operation.kind === 'deleteSession') throw new ProvocationError('unsupported');
       const { recordId, examId } = operation.target;
       const path = `/medical-records/${encodeURIComponent(recordId)}/exams/${encodeURIComponent(examId)}/stimulation-test-session`;
       const previous = await send(path, 'GET');
       const prior = successful(previous) ? mapSession(data(previous)) : undefined;
       if (operation.kind === 'listSessions' || operation.kind === 'getSession') {
-        if (operation.kind === 'listSessions' && previous.status === 404 && isObject(previous.body) && previous.body.code === '4001') {
+        if (operation.kind === 'listSessions' && previous.status === 404 && isObject(previous.body) && previous.body.code === '1004') {
           return mapped(previous, [], 200);
         }
         return prior ? mapped(previous, operation.kind === 'listSessions' ? [prior] : prior) : previous;

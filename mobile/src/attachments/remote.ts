@@ -40,9 +40,6 @@ export function remoteAttachments(
         switch (op.kind) {
           case 'list': return { method: 'GET', path: `/attachments?record_id=${id(op.recordId)}` } as const;
           case 'deleteAttachment': return { method: 'DELETE', path: `/attachments/${id(op.id)}` } as const;
-          case 'listAnswerImages':
-          case 'unlinkAnswer':
-          case 'linkAnswer': throw new AttachmentsError('unsupported');
         }
       })();
       return access.authorize(token => requestApi(fetch, base + endpoint.path, 10_000, {

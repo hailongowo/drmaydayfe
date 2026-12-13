@@ -39,7 +39,7 @@ export const fields: Record<Section, readonly Field[]> = {
     { key: 'occupation', label: 'Nghề nghiệp', options: occupations },
     { key: 'ethnicity', label: 'Dân tộc', limit: 50 },
     { key: 'workplace', label: 'Nơi làm việc', readOnly: true },
-    { key: 'health_insurance_number', label: 'Số thẻ BHYT', limit: 30, required: true },
+    { key: 'health_insurance_number', label: 'Số thẻ BHYT', limit: 30 },
     { key: 'health_insurance_valid_until', label: 'BHYT có giá trị đến', day: true },
     { key: 'emergency_contact_name_address', label: 'Họ tên, địa chỉ người nhà' },
     { key: 'emergency_contact_phone', label: 'Số điện thoại người nhà', phone: true },

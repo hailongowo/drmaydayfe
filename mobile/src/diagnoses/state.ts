@@ -5,7 +5,7 @@ import {
   freshness, normalizeRecordIdInput, retention, sanitizeChronicInput,
 } from './contracts.ts';
 import type {
-  AcuteDiagnosisInput, ChronicDiagnosisInput, DecisionSupportResult, DiagnosesAccess,
+  AcuteDiagnosisInput, ChronicDiagnosisInput, DiagnosesAccess,
   DiagnosesFieldErrors, DiagnosesIssue, DiagnosesScope, DiagnosesSourceMode, DiagnosisDraft,
   DiagnosisRecord, DiagnosisRecordType,
 } from './contracts.ts';
@@ -36,9 +36,6 @@ export type DiagnosesSnapshot = {
   notice?: string;
   unconfirmedWrite?: UnconfirmedDiagnosisWrite;
   examId?: string;
-  decisionSupport?: DecisionSupportResult;
-  cdssReading: boolean;
-  cdssIssue?: DiagnosesIssue;
 };
 
 const initial = (source: DiagnosesSourceMode): DiagnosesSnapshot => ({
@@ -50,7 +47,6 @@ const initial = (source: DiagnosesSourceMode): DiagnosesSnapshot => ({
   cached: false,
   reading: false,
   submitting: false,
-  cdssReading: false,
 });
 
 function toIssue(error: unknown, fallback: DiagnosesIssue): DiagnosesIssue {
@@ -74,7 +70,6 @@ export class DiagnosesFeature {
   private active = false;
   private readController?: AbortController;
   private writeController?: AbortController;
-  private cdssController?: AbortController;
 
   constructor(
     mode: DiagnosesSourceMode,
@@ -125,8 +120,7 @@ export class DiagnosesFeature {
     this.scope = undefined;
     this.readController?.abort();
     this.writeController?.abort();
-    this.cdssController?.abort();
-    this.readController = this.writeController = this.cdssController = undefined;
+    this.readController = this.writeController = undefined;
     this.reset(initial(this.mode));
   }
 
@@ -139,10 +133,9 @@ export class DiagnosesFeature {
   leave() {
     this.active = false;
     this.readController?.abort();
-    this.cdssController?.abort();
-    this.readController = this.cdssController = undefined;
-    if (this.state.reading || this.state.cdssReading) {
-      this.update({ reading: false, cdssReading: false });
+    this.readController = undefined;
+    if (this.state.reading) {
+      this.update({ reading: false });
     }
   }
 
@@ -192,7 +185,6 @@ export class DiagnosesFeature {
       return;
     }
     this.readController?.abort();
-    this.cdssController?.abort();
     this.update({
       recordId: normalized,
       recordLabel: label,
@@ -207,11 +199,8 @@ export class DiagnosesFeature {
       fieldErrors: undefined,
       notice: undefined,
       unconfirmedWrite: undefined,
-      decisionSupport: undefined,
-      cdssIssue: undefined,
     });
     await this.refresh(true);
-    if (examId) void this.loadDecisionSupport(examId);
   }
 
   async selectRecord(rawRecordId: string) {
@@ -324,44 +313,6 @@ export class DiagnosesFeature {
       this.update({ reading: false, readIssue: issue });
     } finally {
       if (this.readController === controller) this.readController = undefined;
-    }
-  }
-
-  async loadDecisionSupport(rawExamId?: string) {
-    if (this.mode !== 'mock') return;
-    const access = this.access;
-    const scope = this.scope;
-    if (!access || !scope) return;
-    const examId = (rawExamId ?? this.state.examId ?? '').trim();
-    if (!examId) return;
-
-    if (!this.state.online) {
-      this.update({ examId, cdssReading: false, cdssIssue: 'offline' });
-      return;
-    }
-
-    const generation = this.generation;
-    const isCurrent = () => this.generation === generation && this.access === access && access.now() !== undefined;
-    this.cdssController?.abort();
-    const controller = new AbortController();
-    this.cdssController = controller;
-    this.update({ examId, cdssReading: true, cdssIssue: undefined });
-
-    try {
-      const result = await this.repository.loadDecisionSupport(access, scope, examId, controller.signal);
-      if (!isCurrent() || this.cdssController !== controller) return;
-      this.update({ decisionSupport: result, cdssReading: false, cdssIssue: undefined });
-    } catch (error) {
-      if (!isCurrent() || this.cdssController !== controller) return;
-      const issue = toIssue(error, 'server');
-      if (issue === 'expired') {
-        this.update({ cdssReading: false });
-        access.invalidate('expired');
-        return;
-      }
-      this.update({ decisionSupport: undefined, cdssReading: false, cdssIssue: issue });
-    } finally {
-      if (this.cdssController === controller) this.cdssController = undefined;
     }
   }
 

@@ -134,7 +134,7 @@ export function readSelfHistory(raw: unknown, cached = false): SelfHistory {
 export function readAllergyContext(input: unknown, cached = false): AllergyContext {
   if (!isObject(input)) throw new ClinicalHistoryError('data');
   let raw: Record<string, unknown> = input;
-  if (!cached) raw = fromClinicalWire(raw, { ...allergyFields, ma_hoan_canh: 'allergy_context_id' });
+  if (!cached) raw = fromClinicalWire(raw, { ...allergyFields, ma_hoan_canh_khoi_phat: 'allergy_context_id' });
   const recordId = normalizeId(raw[cached ? 'recordId' : 'record_id']);
   const maHoanCanhKhoiPhat = optId(raw[cached ? 'maHoanCanhKhoiPhat' : 'ma_hoan_canh_khoi_phat']);
 

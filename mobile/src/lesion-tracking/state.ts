@@ -18,7 +18,6 @@ import type {
   LesionEpisode,
   LesionLocation,
   LesionPhoto,
-  LesionPhotoAnalysis,
   LesionTrackingIssue,
   LesionTrackingTarget,
   MilestoneComparison,
@@ -41,8 +40,7 @@ export type LesionTrackingBusy =
   | 'delete-location'
   | 'create-photo'
   | 'update-photo'
-  | 'delete-photo'
-  | 'analysis';
+  | 'delete-photo';
 
 export type LesionTrackingSnapshot = {
   active: boolean;
@@ -59,8 +57,6 @@ export type LesionTrackingSnapshot = {
   selectedLocationId?: string;
   photos: LesionPhoto[];
   comparison: MilestoneComparison;
-  analyses: Record<string, LesionPhotoAnalysis>;
-  analysisErrors: Record<string, LesionTrackingIssue>;
   prefilledAttachmentId?: string;
   fetchedAt?: number;
   issue?: LesionTrackingIssue;
@@ -85,8 +81,6 @@ function initialSnapshot(): LesionTrackingSnapshot {
     locations: [],
     photos: [],
     comparison: emptyComparison,
-    analyses: {},
-    analysisErrors: {},
     fieldErrors: [],
     uncertain: false,
   };
@@ -286,12 +280,6 @@ export class LesionTrackingFeature {
     const photoEntry = this.cacheData.photos[pKey];
     const photos = photoEntry ? [...photoEntry.items] : [];
 
-    const analyses: Record<string, LesionPhotoAnalysis> = {};
-    for (const photo of photos) {
-      const cached = this.cacheData.analyses[photo.photoId];
-      if (cached) analyses[photo.photoId] = cached.analysis;
-    }
-
     const fetchedAt = photoEntry?.fetchedAt ?? locEntry?.fetchedAt ?? epEntry?.fetchedAt;
     this.emit({
       episodes,
@@ -300,7 +288,6 @@ export class LesionTrackingFeature {
       selectedLocationId,
       photos,
       comparison: groupPhotosForComparison(photos),
-      analyses,
       fetchedAt,
     });
   }
@@ -367,26 +354,6 @@ export class LesionTrackingFeature {
         };
       }
 
-      const analyses: Record<string, LesionPhotoAnalysis> = {};
-      const analysisErrors: Record<string, LesionTrackingIssue> = {};
-      for (const photo of this.sourceKind === 'mock' ? photos : []) {
-        try {
-          const analysis = await this.repository.getPhotoAnalysis(access, photo.photoId, controller.signal);
-          if (gen !== this.generation || this.access !== access) return;
-          analyses[photo.photoId] = analysis;
-          this.cacheData.analyses[photo.photoId] = { analysis, fetchedAt: this.now(access) };
-        } catch (err) {
-          if (gen !== this.generation || this.access !== access) return;
-          const mapped = issueFromError(err);
-          if (mapped.issue === 'expired') {
-            access.invalidate('expired');
-            return;
-          }
-          // Never unlink or drop a photo if AI analysis is pending/unavailable/errors.
-          analysisErrors[photo.photoId] = mapped.issue;
-        }
-      }
-
       await this.persistCache(access, gen);
       if (gen !== this.generation || this.access !== access) return;
 
@@ -398,8 +365,6 @@ export class LesionTrackingFeature {
         selectedLocationId,
         photos,
         comparison: groupPhotosForComparison(photos),
-        analyses,
-        analysisErrors,
         fetchedAt: this.now(access),
         uncertain: false,
         issue: undefined,
@@ -482,19 +447,6 @@ export class LesionTrackingFeature {
         items: photos,
         fetchedAt: this.now(access),
       };
-      const analyses: Record<string, LesionPhotoAnalysis> = {};
-      const analysisErrors: Record<string, LesionTrackingIssue> = {};
-      for (const photo of this.sourceKind === 'mock' ? photos : []) {
-        try {
-          const analysis = await this.repository.getPhotoAnalysis(access, photo.photoId, controller.signal);
-          if (gen !== this.generation || this.access !== access) return;
-          analyses[photo.photoId] = analysis;
-          this.cacheData.analyses[photo.photoId] = { analysis, fetchedAt: this.now(access) };
-        } catch (err) {
-          if (gen !== this.generation || this.access !== access) return;
-          analysisErrors[photo.photoId] = issueFromError(err).issue;
-        }
-      }
       await this.persistCache(access, gen);
       if (gen !== this.generation || this.access !== access) return;
       this.emit({
@@ -503,8 +455,6 @@ export class LesionTrackingFeature {
         selectedLocationId,
         photos,
         comparison: groupPhotosForComparison(photos),
-        analyses,
-        analysisErrors,
         fetchedAt: this.now(access),
       });
     } catch (error) {
@@ -535,27 +485,12 @@ export class LesionTrackingFeature {
         items: photos,
         fetchedAt: this.now(access),
       };
-      const analyses: Record<string, LesionPhotoAnalysis> = {};
-      const analysisErrors: Record<string, LesionTrackingIssue> = {};
-      for (const photo of this.sourceKind === 'mock' ? photos : []) {
-        try {
-          const analysis = await this.repository.getPhotoAnalysis(access, photo.photoId, controller.signal);
-          if (gen !== this.generation || this.access !== access) return;
-          analyses[photo.photoId] = analysis;
-          this.cacheData.analyses[photo.photoId] = { analysis, fetchedAt: this.now(access) };
-        } catch (err) {
-          if (gen !== this.generation || this.access !== access) return;
-          analysisErrors[photo.photoId] = issueFromError(err).issue;
-        }
-      }
       await this.persistCache(access, gen);
       if (gen !== this.generation || this.access !== access) return;
       this.emit({
         loading: false,
         photos,
         comparison: groupPhotosForComparison(photos),
-        analyses,
-        analysisErrors,
         fetchedAt: this.now(access),
       });
     } catch (error) {
@@ -698,47 +633,6 @@ export class LesionTrackingFeature {
       return true;
     });
     return Boolean(ok);
-  }
-
-  async refreshAnalysis(photoId: string): Promise<LesionPhotoAnalysis | undefined> {
-    const access = this.access;
-    if (!access || !canViewLesionTracking(access.owner.role) || this.state.busy) return undefined;
-    if (!this.state.online) {
-      this.emit({ issue: 'offline', issueCode: undefined });
-      return undefined;
-    }
-    const gen = this.generation;
-    const controller = new AbortController();
-    this.emit({ busy: 'analysis', issue: undefined, issueCode: undefined });
-    try {
-      const analysis = await this.repository.getPhotoAnalysis(access, photoId, controller.signal);
-      if (gen !== this.generation || this.access !== access) return undefined;
-      this.cacheData.analyses[photoId] = { analysis, fetchedAt: this.now(access) };
-      await this.persistCache(access, gen);
-      if (gen !== this.generation || this.access !== access) return undefined;
-      const nextErrors = { ...this.state.analysisErrors };
-      delete nextErrors[photoId];
-      this.emit({
-        busy: false,
-        analyses: { ...this.state.analyses, [photoId]: analysis },
-        analysisErrors: nextErrors,
-        notice: analysis.status === 'completed'
-          ? `AI ảnh #${photoId}: hoàn tất (${analysis.soLuongNotSan ?? 0} nốt sẩn).`
-          : `AI ảnh #${photoId}: chưa có kết quả (${analysis.status ?? 'null'}) — ảnh vẫn được giữ nguyên.`,
-      });
-      return analysis;
-    } catch (error) {
-      if (gen !== this.generation || this.access !== access) return undefined;
-      const mapped = issueFromError(error);
-      if (mapped.issue === 'expired') { access.invalidate('expired'); return undefined; }
-      // Keep the photo linked; record only the analysis error for this photoId.
-      this.emit({
-        busy: false,
-        analysisErrors: { ...this.state.analysisErrors, [photoId]: mapped.issue },
-        notice: `Chưa lấy được kết quả AI cho ảnh #${photoId} — ảnh vẫn được giữ nguyên.`,
-      });
-      return undefined;
-    }
   }
 
   private async runMutation<T>(

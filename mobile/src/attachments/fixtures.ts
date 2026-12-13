@@ -14,13 +14,6 @@ export type StoredAttachment = {
   referencedByLesionPhoto?: boolean;
 };
 
-export type StoredAnswerImage = {
-  id: string;
-  answer_id: string;
-  attachment_id: string;
-  option_value: string;
-};
-
 export function initialAttachments(): StoredAttachment[] {
   return [
     {
@@ -72,13 +65,6 @@ export function initialAttachments(): StoredAttachment[] {
       mo_ta_tep: '[Góc chụp: Toàn cảnh (toan_canh)] Ảnh thuộc hồ sơ #61 (patient 541)',
       thoi_diem_tao: '2026-11-24T08:00:00Z',
     },
-  ];
-}
-
-export function initialAnswerImages(): StoredAnswerImage[] {
-  return [
-    { id: '1', answer_id: 'ans-1', attachment_id: '91', option_value: 'co' },
-    { id: '2', answer_id: 'ans-2', attachment_id: '91', option_value: 'co' },
   ];
 }
 

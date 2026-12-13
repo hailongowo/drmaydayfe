@@ -1,8 +1,6 @@
 import { fetch } from 'expo/fetch';
 import { CryptoDigestAlgorithm, digestStringAsync, randomUUID } from 'expo-crypto';
 import * as SecureStore from 'expo-secure-store';
-import { Platform } from 'react-native';
-import { knownRole } from './auth/contracts';
 import { MockDataSource } from './auth/mock';
 import { RemoteDataSource } from './auth/remote';
 import { AuthRepository } from './auth/repository';
@@ -19,20 +17,10 @@ import { mockScreening } from './triage/mock';
 import { redAlertActions, remoteScreening } from './triage/remote';
 import { ScreeningRepository } from './triage/repository';
 import { TriageFlow, triageEnabled } from './triage/state';
-import { notificationsEnabled } from './notifications/contracts';
-import { NotificationCache } from './notifications/cache';
-import { MockNotificationSource } from './notifications/mock';
-import { NotificationRepository } from './notifications/repository';
-import { NotificationFeature } from './notifications/state';
 import { MockRecoverySource } from './recovery/mock';
 import { RemoteRecoverySource } from './recovery/remote';
 import { RecoveryRepository } from './recovery/repository';
 import { RecoveryFlow } from './recovery/state';
-import { DirectoryCache } from './patient-directory/cache';
-import { canSearch, directoryEnabled } from './patient-directory/contracts';
-import { MockDirectorySource } from './patient-directory/mock';
-import { DirectoryRepository } from './patient-directory/repository';
-import { DirectoryFeature } from './patient-directory/state';
 import { MedicalRecordsCache } from './medical-records/cache';
 import { canViewMedicalRecords, resolveMedicalRecordsSource } from './medical-records/contracts';
 import { MockMedicalRecordsSource } from './medical-records/mock';
@@ -45,16 +33,6 @@ import { MockEncountersSource, qaDoctorEmployees } from './encounters/mock';
 import { remoteEncounters } from './encounters/remote';
 import { EncountersRepository } from './encounters/repository';
 import { EncountersFeature } from './encounters/state';
-import { DynamicFormsCache } from './dynamic-forms/cache';
-import { canViewDynamicForms, dynamicFormsEnabled } from './dynamic-forms/contracts';
-import { MockDynamicFormsSource } from './dynamic-forms/mock';
-import { DynamicFormsRepository } from './dynamic-forms/repository';
-import { DynamicFormsFeature } from './dynamic-forms/state';
-import { PatientIntakeCache } from './patient-intake/cache';
-import { canUsePatientIntake, patientIntakeEnabled } from './patient-intake/contracts';
-import { MockPatientIntakeSource } from './patient-intake/mock';
-import { PatientIntakeRepository } from './patient-intake/repository';
-import { PatientIntakeFeature } from './patient-intake/state';
 import { ClinicalHistoryCache } from './clinical-history/cache';
 import { canViewClinicalHistory, resolveClinicalHistorySource } from './clinical-history/contracts';
 import { MockClinicalHistorySource } from './clinical-history/mock';
@@ -88,11 +66,6 @@ import { LesionDetailsFeature } from './lesion-details/state';
 import { DailyScoresCache } from './daily-scores/cache';
 import { canOpen as canOpenDailyScores, enabled as dailyScoresEnabled, DailyError } from './daily-scores/contracts';
 import { MockDailyScoresSource } from './daily-scores/mock';
-import { ActivityCache } from './activity-proms/cache';
-import { ActivityError, canRead as canReadActivity } from './activity-proms/contracts';
-import { MockActivitySource } from './activity-proms/mock';
-import { ActivityRepository, verifyActivityScope } from './activity-proms/repository';
-import { ActivityFeature } from './activity-proms/state';
 import { localDate } from './daily-scores/contracts';
 import { DailyScoresRepository, recordVerifier } from './daily-scores/repository';
 import { remoteDailyScores } from './daily-scores/remote';
@@ -150,10 +123,6 @@ const source = __DEV__ && process.env.EXPO_PUBLIC_INTERNAL_FIXTURES === '1' ? 'm
 const fixtureOptIn = source === 'mock' ? '1' : undefined;
 export const profileEnabled = true;
 export const triageAvailable = triageEnabled(source, fixtureOptIn);
-export const notificationsAvailable = (Platform.OS === 'ios' || Platform.OS === 'android') &&
-  source === 'mock' && notificationsEnabled(source, fixtureOptIn);
-export const directoryAvailable = (Platform.OS === 'ios' || Platform.OS === 'android') &&
-  source === 'mock' && directoryEnabled(source, fixtureOptIn);
 const medicalRecordsMode = resolveMedicalRecordsSource(source);
 export const medicalRecordsAvailable = medicalRecordsMode !== 'off';
 export const dailyScoresAvailable = dailyScoresEnabled(source, medicalRecordsMode, fixtureOptIn);
@@ -161,11 +130,8 @@ const dailyScoresAccounts = source === 'mock' && dailyScoresAvailable
   ? [{ id: 142, name: 'Bác sĩ không được giao (QA)', phone: '0900000142', role: 'bac_si', roleId: 2 }]
   : [];
 export const encountersAvailable = encountersEnabled(source, fixtureOptIn);
-export const activityPromsAvailable = source === 'mock' && encountersAvailable && dailyScoresAvailable;
-const activityQaDate = source === 'mock' && activityPromsAvailable ? localDate(Date.now()) : undefined;
+const activityQaDate = source === 'mock' ? localDate(Date.now()) : undefined;
 export const provocationTestsAvailable = provocationEnabled(source, fixtureOptIn);
-export const dynamicFormsAvailable = source === 'mock' && dynamicFormsEnabled(source, fixtureOptIn);
-export const patientIntakeAvailable = source === 'mock' && patientIntakeEnabled(source, fixtureOptIn);
 const clinicalHistoryMode = resolveClinicalHistorySource(source);
 export const clinicalHistoryAvailable = clinicalHistoryMode !== 'off';
 const vitalSignsMode = resolveVitalSignsSource(source);
@@ -195,13 +161,9 @@ export const featureSource = {
   'auth-login': source,
   profile: source,
   'patient-triage': triageAvailable ? source : 'off',
-  'push-notifications': notificationsAvailable ? source : 'off',
   'account-recovery': source,
-  'patient-directory': directoryAvailable ? source : 'off',
   'medical-records': medicalRecordsMode,
   'encounters-follow-up': encountersAvailable ? source : 'off',
-  'dynamic-forms': dynamicFormsAvailable ? source : 'off',
-  'patient-intake': patientIntakeAvailable ? source : 'off',
   'clinical-history': clinicalHistoryMode,
   'vital-signs': vitalSignsMode,
   'exam-findings': examFindingsMode,
@@ -209,7 +171,6 @@ export const featureSource = {
   'lesion-details': lesionDetailsMode,
   'provocation-tests': provocationTestsAvailable ? source : 'off',
   'daily-scores': dailyScoresAvailable ? source : 'off',
-  'activity-proms': activityPromsAvailable ? source : 'off',
   labs: labsMode,
   prescriptions: prescriptionsMode,
   attachments: attachmentsAvailable ? source : 'off',
@@ -228,19 +189,13 @@ const dataSource = authMock ?? new RemoteDataSource(origin, fetch, __DEV__);
 const key = 'drmayday.auth.session';
 const options = { keychainAccessible: SecureStore.WHEN_UNLOCKED_THIS_DEVICE_ONLY };
 const cache = new ProfileCache(nativeProfileStorage);
-const notificationCache = new NotificationCache(encryptedCacheStorage('notifications'), source,
-  source === 'mock' ? 'qa' : (origin ?? ''));
-const directoryCache = new DirectoryCache(encryptedCacheStorage('patient-directory'));
 const medicalRecordsCache = new MedicalRecordsCache(encryptedCacheStorage('medical-records'));
 const encountersCache = new EncountersCache(encryptedCacheStorage('encounters'));
-const dynamicFormsCache = new DynamicFormsCache(encryptedCacheStorage('dynamic-forms'));
-const patientIntakeCache = new PatientIntakeCache(encryptedCacheStorage('patient-intake'));
 const clinicalHistoryCache = new ClinicalHistoryCache(encryptedCacheStorage('clinical-history'));
 const vitalSignsCache = new VitalSignsCache(encryptedCacheStorage('vital-signs'));
 const examFindingsCache = new ExamFindingsCache(encryptedCacheStorage('exam-findings'));
 const diagnosesCache = new DiagnosesCache(encryptedCacheStorage('diagnoses'));
 const lesionDetailsCache = new LesionDetailsCache(encryptedCacheStorage('lesion-details'));
-const activityPromsCache = new ActivityCache(encryptedCacheStorage('activity-proms'));
 const dailyScoresCache = new DailyScoresCache(encryptedCacheStorage('daily-scores'));
 const provocationCache = new ProvocationCache(encryptedCacheStorage('provocation-tests'));
 const labsCache = new LabsCache(encryptedCacheStorage('labs'));
@@ -298,32 +253,6 @@ export const clinicalHistory = new ClinicalHistoryFeature(
   new ClinicalHistoryRepository(clinicalHistorySource),
   clinicalHistoryCache,
 );
-// These features are QA fixtures only. Never send their payloads to the backend.
-async function unavailable(): Promise<never> {
-  throw new Error('Feature unavailable in remote mode');
-}
-
-export const patientIntake = new PatientIntakeFeature(
-  source,
-  source === 'mock' ? 'qa' : (origin ?? ''),
-  new PatientIntakeRepository(source === 'mock'
-    ? new MockPatientIntakeSource(process.env.EXPO_PUBLIC_PATIENT_INTAKE_MOCK_SCENARIO)
-    : { createMyRecord: unavailable, getAnswers: unavailable, putAnswers: unavailable }),
-  patientIntakeCache,
-);
-export const dynamicForms = new DynamicFormsFeature(
-  source,
-  source === 'mock' ? 'qa' : (origin ?? ''),
-  new DynamicFormsRepository(source === 'mock'
-    ? new MockDynamicFormsSource(process.env.EXPO_PUBLIC_DYNAMIC_FORMS_MOCK_SCENARIO)
-    : {
-      getAnswers: unavailable, putAnswers: unavailable, createTemplate: unavailable,
-      listTemplates: unavailable, getTemplate: unavailable, updateTemplate: unavailable,
-      deleteTemplate: unavailable, createSection: unavailable, updateSection: unavailable,
-      deleteSection: unavailable, createQuestion: unavailable, updateQuestion: unavailable, deleteQuestion: unavailable,
-    }),
-  dynamicFormsCache,
-);
 const encountersRepository = new EncountersRepository(source === 'mock'
   ? new MockEncountersSource(process.env.EXPO_PUBLIC_ENCOUNTERS_MOCK_SCENARIO, undefined, activityQaDate)
   : remoteEncounters(origin, fetch, __DEV__));
@@ -354,11 +283,6 @@ export const provocationTests = new ProvocationFeature(
   source, source === 'mock' ? 'qa' : (origin ?? ''),
 );
 export const provocationEmployeeId = (accountId: string) => provocationTestsAvailable ? qaDoctorEmployees.get(accountId) : undefined;
-export const directory = new DirectoryFeature(
-  new DirectoryRepository(source === 'remote' ? { list: unavailable, create: unavailable }
-    : new MockDirectorySource(process.env.EXPO_PUBLIC_PATIENT_DIRECTORY_MOCK_SCENARIO)),
-  directoryCache, source, source === 'mock' ? 'qa' : (origin ?? ''),
-);
 const medicalRecordsSource = medicalRecordsMode === 'mock'
   ? new MockMedicalRecordsSource(process.env.EXPO_PUBLIC_MEDICAL_RECORDS_MOCK_SCENARIO, undefined, activityQaDate)
   : new RemoteMedicalRecordsSource(origin, fetch, __DEV__);
@@ -369,26 +293,11 @@ export const medicalRecords = new MedicalRecordsFeature(
   medicalRecordsRepository,
   medicalRecordsCache,
 );
-const installationKey = 'drmayday.notifications.installation';
-
-async function installationId() {
-  const stored = await SecureStore.getItemAsync(installationKey, options);
-  if (stored) return stored;
-  const id = randomUUID();
-  await SecureStore.setItemAsync(installationKey, id, options);
-  return id;
-}
-
-export const notifications = new NotificationFeature(
-  new NotificationRepository(source === 'remote' ? { request: unavailable, inspectBinding: unavailable, endSession() {} }
-    : new MockNotificationSource(process.env.EXPO_PUBLIC_NOTIFICATIONS_MOCK_SCENARIO)),
-  notificationCache, installationId, Platform.OS === 'ios' ? 'ios' : 'android',
-);
 const mockProfile = source === 'mock' ? new MockProfileSource(process.env.EXPO_PUBLIC_PROFILE_MOCK_SCENARIO, undefined, dailyScoresAccounts) : undefined;
 const profileSource = mockProfile ?? new RemoteProfileSource(origin, fetch, __DEV__);
 const profileRepository = new ProfileRepository(profileSource);
 export const profile = new ProfileFeature(source, source === 'mock' ? 'qa' : (origin ?? ''),
-  profileRepository, cache, mockProfile);
+  profileRepository, cache);
 const labsSource = labsMode === 'mock'
   ? new MockLabsSource(process.env.EXPO_PUBLIC_LABS_MOCK_SCENARIO)
   : new RemoteLabsSource(origin, fetch, __DEV__);
@@ -445,15 +354,6 @@ const dailyScoresRepository: DailyScoresRepository = new DailyScoresRepository(
 );
 export const dailyScores = new DailyScoresFeature(dailyScoresRepository, dailyScoresCache, randomUUID(),
   source, source === 'mock' ? 'qa' : (origin ?? ''));
-const verifyActivity: ReturnType<typeof verifyActivityScope> = mockProfile && medicalRecordsSource instanceof MockMedicalRecordsSource
-    ? verifyActivityScope(encountersRepository, medicalRecordsSource, new ProfileRepository(mockProfile))
-    : async () => { throw new ActivityError('unsupported'); };
-export const activityProms = new ActivityFeature(
-  new ActivityRepository(source === 'remote' ? { request: unavailable }
-    : new MockActivitySource(verifyActivity, process.env.EXPO_PUBLIC_ACTIVITY_PROMS_MOCK_SCENARIO),
-    verifyActivity, encountersRepository, dailyScoresRepository),
-  activityPromsCache, randomUUID(), source, source === 'mock' ? 'qa' : (origin ?? ''),
-);
 const verifyAttachments: AttachmentsVerifier = mockProfile && medicalRecordsSource instanceof MockMedicalRecordsSource
   ? createQaAttachmentsVerifier(new ProfileRepository(mockProfile), medicalRecordsSource)
   : async (access, recordId, signal) => {
@@ -473,39 +373,7 @@ export const attachments = new AttachmentsFeature(
   attachmentsCache,
   nativeTempMediaStore,
   source === 'mock' ? qaMediaPicker : nativeMediaPicker,
-  (target, attachmentId) => {
-    if (target.origin === 'patient-intake' && (target.questionKey || target.answerId)) {
-      const question = target.questionKey ?? target.answerId!;
-      const current = patientIntake.getSnapshot().formAnswers[question]?.attachmentIds ?? [];
-      if (!current.includes(attachmentId)) {
-        patientIntake.toggleSimulatedPhoto(question, attachmentId);
-      }
-    } else if (target.origin === 'dynamic-forms' && (target.questionKey || target.answerId)) {
-      const question = target.questionKey ?? target.answerId!;
-      const entry = dynamicForms.getSnapshot().formAnswers[question];
-      const current = entry?.attachmentIds ?? [];
-      if (!current.includes(attachmentId)) {
-        dynamicForms.setAnswer(question, { ...entry, attachmentIds: [...current, attachmentId] });
-      }
-    } else if (target.origin === 'encounters' && target.examId) {
-      const snap = encounters.getSnapshot();
-      const draft = snap.followUpDraft;
-      const confirmed = snap.followUp;
-      const baseIds = draft?.attachmentIds ?? confirmed?.attachmentIds ?? [];
-      if (!baseIds.includes(attachmentId)) {
-        const tacDungPhu = draft?.tacDungPhu ?? confirmed?.tacDungPhu ?? '';
-        void encounters.saveFollowUpDraft(target.examId, {
-          tuanThu: draft?.tuanThu ?? confirmed?.tuanThu ?? 'Uong du lieu',
-          lyDo: [...(draft?.lyDo ?? confirmed?.lyDo ?? [])],
-          hasTacDungPhu: draft?.hasTacDungPhu ?? Boolean(confirmed?.tacDungPhu),
-          tacDungPhu,
-          dapUng: draft?.dapUng ?? confirmed?.dapUng ?? 'Do mot phan',
-          cauHoi: draft?.cauHoi ?? confirmed?.cauHoi ?? '',
-          attachmentIds: [...baseIds, attachmentId],
-        });
-      }
-    }
-  },
+  undefined,
   source,
 );
 const verifyLesionTracking = lesionTrackingAvailable && mockProfile && medicalRecordsSource instanceof MockMedicalRecordsSource
@@ -556,8 +424,6 @@ export const adminRbac = new AdminRbacFeature(
   topologyAvailable
     ? {
         listBranches: (access, signal) => topologyRepository.listBranches(access, adminRbacTopologyScope(access), signal),
-        listDepartments: (access, branchId, signal) =>
-          topologyRepository.listDepartments(access, adminRbacTopologyScope(access), branchId, signal),
         listRooms: (access, branchId, signal) =>
           topologyRepository.listRooms(access, adminRbacTopologyScope(access), branchId, signal),
       }
@@ -586,19 +452,14 @@ const storage = new SecureSessionStore(
   async () => {
     const results = await Promise.allSettled([
       cache.clear(),
-      notificationCache.clear(),
-      directoryCache.clear(),
       medicalRecordsCache.clear(),
       encountersCache.clear(),
-      dynamicFormsCache.clear(),
-      patientIntakeCache.clear(),
       clinicalHistoryCache.clear(),
       vitalSignsCache.clear(),
       examFindingsCache.clear(),
       diagnosesCache.clear(),
       provocationCache.clear(),
       dailyScoresCache.clear(),
-      activityPromsCache.clear(),
       lesionDetailsCache.clear(),
       labsCache.clear(),
       prescriptionsCache.clear(),
@@ -622,23 +483,7 @@ export const auth = new AuthSession(new AuthRepository(dataSource), storage, und
   open: () => profile.open(),
   stop: () => profile.stop(),
   refresh: () => profile.refresh(),
-}, notificationsAvailable ? {
-  supports: knownRole,
-  createKey: createProfileKey,
-  activate: (access, key, online) => void notifications.activate(access, key, online),
-  setOnline: (online) => notifications.setOnline(online),
-  detach: (token) => notifications.detach(token),
-  stop: () => notifications.stop(),
-} : undefined, directoryAvailable ? {
-  supports: canSearch,
-  createKey: createProfileKey,
-  activate: (access, key, online) => directory.activate(access, key, online),
-  setOnline: (online) => directory.setOnline(online),
-  open: () => directory.open(),
-  leave: () => directory.leave(),
-  refresh: () => directory.refresh(),
-  stop: () => directory.stop(),
-} : undefined, medicalRecordsAvailable ? {
+}, undefined, undefined, medicalRecordsAvailable ? {
   supports: canViewMedicalRecords,
   canOpen: canOpenMedicalRecords,
   createKey: createProfileKey,
@@ -657,25 +502,7 @@ export const auth = new AuthSession(new AuthRepository(dataSource), storage, und
   leave: () => encounters.leave(),
   refresh: () => encounters.refresh(),
   stop: () => encounters.stop(),
-} : undefined, dynamicFormsAvailable ? {
-  supports: canViewDynamicForms,
-  createKey: createProfileKey,
-  activate: (access, key, online) => dynamicForms.activate(access, key, online),
-  setOnline: (online) => dynamicForms.setOnline(online),
-  open: () => dynamicForms.open(),
-  leave: () => dynamicForms.leave(),
-  refresh: () => dynamicForms.refresh(),
-  stop: () => dynamicForms.stop(),
-} : undefined, patientIntakeAvailable ? {
-  supports: canUsePatientIntake,
-  createKey: createProfileKey,
-  activate: (access, key, online) => patientIntake.activate(access, key, online),
-  setOnline: (online) => patientIntake.setOnline(online),
-  open: () => patientIntake.open(),
-  leave: () => patientIntake.leave(),
-  refresh: () => patientIntake.refresh(),
-  stop: () => patientIntake.stop(),
-} : undefined, clinicalHistoryAvailable ? {
+} : undefined, undefined, undefined, clinicalHistoryAvailable ? {
   supports: canViewClinicalHistory,
   createKey: createProfileKey,
   activate: (access, key, online) => clinicalHistory.activate(access, key, online),
@@ -738,16 +565,7 @@ export const auth = new AuthSession(new AuthRepository(dataSource), storage, und
   leave: () => dailyScores.leave(),
   refresh: () => dailyScores.refresh(),
   stop: () => dailyScores.stop(),
-} : undefined, activityPromsAvailable ? {
-  supports: canReadActivity,
-  createKey: createProfileKey,
-  activate: (access, key, online) => activityProms.activate(access, key, online),
-  setOnline: (online) => activityProms.setOnline(online),
-  open: (target) => activityProms.open(target),
-  leave: () => activityProms.leave(),
-  refresh: () => activityProms.refresh(),
-  stop: () => activityProms.stop(),
-} : undefined, labsAvailable ? {
+} : undefined, undefined, labsAvailable ? {
   supports: canReadLabs,
   createKey: createProfileKey,
   activate: (access, key, online) => labs.activate(access, key, online),

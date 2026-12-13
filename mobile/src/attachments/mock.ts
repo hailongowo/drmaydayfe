@@ -4,12 +4,11 @@ import {
   AttachmentsError,
   canUseAttachments,
   MAX_FILE_BYTES,
-  validAnswerId,
   validPositiveId,
 } from './contracts.ts';
 import type { AttachmentsOperation, AttachmentsSource, AttachmentsVerifier } from './contracts.ts';
-import { initialAnswerImages, initialAttachments } from './fixtures.ts';
-import type { StoredAnswerImage, StoredAttachment } from './fixtures.ts';
+import { initialAttachments } from './fixtures.ts';
+import type { StoredAttachment } from './fixtures.ts';
 
 const ok = (data: unknown = {}): Reply => ({
   status: 200,
@@ -63,13 +62,11 @@ function toWireAttachment(item: StoredAttachment) {
 
 export class MockAttachmentsSource implements AttachmentsSource {
   private readonly attachments = new Map<string, StoredAttachment>();
-  private readonly answerImages = new Map<string, StoredAnswerImage>();
   private readonly verify: AttachmentsVerifier;
   private scenario: string;
   private readonly wait: (signal: AbortSignal, ms: number) => Promise<void>;
   private readonly now: () => number;
   private nextAttachmentId = 100;
-  private nextLinkId = 10;
   private uploadCount = 0;
   private partialFailedOnce = false;
   private offlineAfterTwoOnce = false;
@@ -85,7 +82,6 @@ export class MockAttachmentsSource implements AttachmentsSource {
     this.wait = wait;
     this.now = now;
     for (const item of initialAttachments()) this.attachments.set(item.attachment_id, { ...item });
-    for (const link of initialAnswerImages()) this.answerImages.set(link.id, { ...link });
   }
 
   setScenario(scenario: string) {
@@ -116,8 +112,7 @@ export class MockAttachmentsSource implements AttachmentsSource {
     await this.wait(signal, this.scenario === 'slow' ? 2_000 : 250);
     if (signal.aborted) throw new AttachmentsError('scope');
 
-    const isMutation = operation.kind === 'upload' || operation.kind === 'deleteAttachment'
-      || operation.kind === 'linkAnswer' || operation.kind === 'unlinkAnswer';
+    const isMutation = operation.kind === 'upload' || operation.kind === 'deleteAttachment';
 
     if (Object.hasOwn(scenarioFailures, this.scenario)) {
       // Allow read-only scenarios to fail on reads too; error-code scenarios like 6001/6003/6007 apply on matching ops.
@@ -128,8 +123,8 @@ export class MockAttachmentsSource implements AttachmentsSource {
       }
     }
 
-    if (this.scenario === 'empty' && (operation.kind === 'list' || operation.kind === 'listAnswerImages')) {
-      if (operation.kind === 'list') await this.verifyRecord(access, operation.recordId, signal);
+    if (this.scenario === 'empty' && operation.kind === 'list') {
+      await this.verifyRecord(access, operation.recordId, signal);
       return ok([]);
     }
 
@@ -143,15 +138,6 @@ export class MockAttachmentsSource implements AttachmentsSource {
         break;
       case 'deleteAttachment':
         reply = await this.handleDeleteAttachment(access, operation.id, signal);
-        break;
-      case 'linkAnswer':
-        reply = await this.handleLinkAnswer(access, operation, signal);
-        break;
-      case 'listAnswerImages':
-        reply = await this.handleListAnswerImages(access, operation.answerId, signal);
-        break;
-      case 'unlinkAnswer':
-        reply = await this.handleUnlinkAnswer(access, operation.id, signal);
         break;
     }
 
@@ -240,66 +226,10 @@ export class MockAttachmentsSource implements AttachmentsSource {
     const denied = await this.verifyRecord(access, existing.record_id, signal);
     if (denied) return denied;
 
-    const linkedToAnswer = [...this.answerImages.values()].some((link) => link.attachment_id === id);
-    if (existing.referencedByLesionPhoto || linkedToAnswer) {
+    if (existing.referencedByLesionPhoto) {
       return fail(409, '6007', 'Attachment is in use');
     }
     this.attachments.delete(id);
-    return ok({});
-  }
-
-  private async handleLinkAnswer(
-    access: ProfileAccess,
-    operation: Extract<AttachmentsOperation, { kind: 'linkAnswer' }>,
-    signal: AbortSignal,
-  ): Promise<Reply> {
-    if (!validAnswerId(operation.answerId) || !validPositiveId(operation.attachmentId) || !operation.optionValue.trim()) {
-      return fail(400, '2001', 'Thiếu tham số bắt buộc');
-    }
-    const attachment = this.attachments.get(operation.attachmentId);
-    if (!attachment) return fail(404, '6005', 'Attachment not found');
-    const denied = await this.verifyRecord(access, attachment.record_id, signal);
-    if (denied) return denied;
-
-    const duplicate = [...this.answerImages.values()].find(
-      (link) => link.answer_id === operation.answerId && link.attachment_id === operation.attachmentId,
-    );
-    if (duplicate) return created({ ...duplicate });
-
-    const link: StoredAnswerImage = {
-      id: String(++this.nextLinkId),
-      answer_id: operation.answerId.trim(),
-      attachment_id: operation.attachmentId,
-      option_value: operation.optionValue.trim(),
-    };
-    this.answerImages.set(link.id, link);
-    return created({ ...link });
-  }
-
-  private async handleListAnswerImages(access: ProfileAccess, answerId: string, signal: AbortSignal): Promise<Reply> {
-    if (!validAnswerId(answerId)) return fail(400, '2001', 'Thiếu answer_id');
-    const links = [...this.answerImages.values()].filter((link) => link.answer_id === answerId.trim());
-    const allowed: StoredAnswerImage[] = [];
-    for (const link of links) {
-      const attachment = this.attachments.get(link.attachment_id);
-      if (!attachment) continue;
-      const denied = await this.verifyRecord(access, attachment.record_id, signal);
-      if (!denied) allowed.push({ ...link });
-    }
-    return ok(allowed);
-  }
-
-  private async handleUnlinkAnswer(access: ProfileAccess, id: string, signal: AbortSignal): Promise<Reply> {
-    if (!validPositiveId(id)) return fail(404, '2006', 'Không tìm thấy liên kết ảnh');
-    const link = this.answerImages.get(id);
-    if (!link) return fail(404, '2006', 'Không tìm thấy liên kết ảnh');
-    const attachment = this.attachments.get(link.attachment_id);
-    if (attachment) {
-      const denied = await this.verifyRecord(access, attachment.record_id, signal);
-      if (denied) return denied;
-    }
-    // Only remove the link; never delete the underlying attachment file.
-    this.answerImages.delete(id);
     return ok({});
   }
 }

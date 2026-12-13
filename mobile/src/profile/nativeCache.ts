@@ -10,7 +10,7 @@ export async function createProfileKey() {
 }
 
 export function encryptedCacheStorage(
-  namespace: 'profile' | 'notifications' | 'patient-directory' | 'medical-records' | 'encounters' | 'dynamic-forms' | 'patient-intake' | 'clinical-history' | 'vital-signs' | 'exam-findings' | 'diagnoses' | 'lesion-details' | 'provocation-tests' | 'daily-scores' | 'activity-proms' | 'labs' | 'prescriptions' | 'attachments' | 'lesion-tracking' | 'topology' | 'admin-rbac',
+  namespace: 'profile' | 'medical-records' | 'encounters' | 'clinical-history' | 'vital-signs' | 'exam-findings' | 'diagnoses' | 'lesion-details' | 'provocation-tests' | 'daily-scores' | 'labs' | 'prescriptions' | 'attachments' | 'lesion-tracking' | 'topology' | 'admin-rbac',
 ): ProfileStorage {
   const indexKey = `drmayday.${namespace}.cache.slot`;
   function slot(index: '0' | '1') {

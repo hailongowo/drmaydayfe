@@ -4,7 +4,7 @@ import {
   validationErrorMessage,
 } from './contracts.ts';
 import type {
-  BinaryLabValue, CreateLabRequestWireBody, LabsAccess, LabsScope, LabsSource, LabSubtype,
+  BinaryLabValue, LabsAccess, LabsScope, LabsSource, LabSubtype,
   TriStateLabValue, UpsertLabWireBody,
 } from './contracts.ts';
 
@@ -54,16 +54,6 @@ type StoredLabResult = {
   sieu_am_tuyen_giap: string | null;
 };
 
-type StoredLabRequest = {
-  id: string;
-  medical_record_id: string;
-  requested_by: string;
-  status: string;
-  note: string;
-  items: { id: string; test_name: string; description: string }[];
-  created_at: string;
-};
-
 const knownRecords = new Map<string, { patientAccountId: string; patientPersonIds: readonly string[]; assignedDoctorAccountId: string }>([
   ['61', { patientAccountId: '41', patientPersonIds: ['541', '1041'], assignedDoctorAccountId: '42' }],
   ['62', { patientAccountId: '41', patientPersonIds: ['541', '1041'], assignedDoctorAccountId: '42' }],
@@ -79,11 +69,11 @@ const knownExams: readonly KnownExam[] = [
   { examId: '902', recordId: '63', subtype: 'MAN', patientAccountId: '41', patientPersonIds: ['1041'], assignedDoctorAccountId: '42' },
 ];
 
-const capOnlyKeys: readonly (keyof UpsertLabWireBody)[] = ['lym', 'neu', 'plt', 'tryptase_cap', 'tryptase_nen'];
+const capOnlyKeys: readonly (keyof UpsertLabWireBody)[] = ['lymphocytes', 'neutrophils', 'platelets', 'acute_tryptase', 'baseline_tryptase'];
 const manOnlyKeys: readonly (keyof UpsertLabWireBody)[] = [
-  'test_huyet_thanh_tu_than', 'ige_khang_tpo_ket_qua', 'bat_ket_qua', 'ige_khang_il24_ket_qua',
-  'ana_hep2', 'asst_duong_kinh_mm', 'eo', 'ba_bach_cau', 'anti_tpo', 'tsh', 'ft4', 'ft3',
-  'mau_lang_2h', 'mau_lang_1h', 'sieu_am_tuyen_giap',
+  'autologous_serum_skin_test_result', 'anti_tpo_ige_result', 'basophil_activation_test_result', 'anti_il24_ige_result',
+  'ana_hep2_result', 'asst_wheal_diameter_mm', 'eosinophils', 'basophils', 'anti_tpo', 'tsh', 'ft4', 'ft3',
+  'esr_2h', 'esr_1h', 'thyroid_ultrasound',
 ];
 
 const faults: Record<string, readonly [number, string, string]> = {
@@ -195,10 +185,7 @@ export class MockLabsSource implements LabsSource {
   private readonly scenario: string;
   private readonly delayOverride?: number;
   private readonly results = initialResults();
-  private readonly requests: StoredLabRequest[] = [];
   private nextResultId = 3;
-  private nextRequestId = 9;
-  private nextItemId = 10;
 
   constructor(scenario = 'happy', delayOverride?: number) {
     this.scenario = scenario || 'happy';
@@ -263,11 +250,11 @@ export class MockLabsSource implements LabsSource {
       if (typeof body.record_id !== 'number' || !Number.isSafeInteger(body.record_id) || body.record_id <= 0) {
         return fail(400, '2001', 'Thiếu tham số bắt buộc: record_id');
       }
-      if (typeof body.phien_kham_id !== 'number' || !Number.isSafeInteger(body.phien_kham_id) || body.phien_kham_id <= 0) {
-        return fail(400, '2001', 'Thiếu tham số bắt buộc: phien_kham_id');
+      if (typeof body.exam_id !== 'number' || !Number.isSafeInteger(body.exam_id) || body.exam_id <= 0) {
+        return fail(400, '2001', 'Thiếu tham số bắt buộc: exam_id');
       }
       const recordId = String(body.record_id);
-      const examId = String(body.phien_kham_id);
+      const examId = String(body.exam_id);
       if (!knownRecords.has(recordId)) return fail(404, '4001', 'Không tìm thấy hồ sơ bệnh án');
       const exam = knownExams.find((item) => item.examId === examId && item.recordId === recordId);
       if (!exam) return fail(404, '5008', 'Không tìm thấy phiên khám');
@@ -279,8 +266,8 @@ export class MockLabsSource implements LabsSource {
       }
 
       const numericKeys: (keyof UpsertLabWireBody)[] = [
-        'wbc', 'crp', 'ige_toan_phan', 'lym', 'neu', 'plt', 'tryptase_cap', 'tryptase_nen',
-        'asst_duong_kinh_mm', 'eo', 'ba_bach_cau', 'anti_tpo', 'tsh', 'ft4', 'ft3', 'mau_lang_2h', 'mau_lang_1h',
+        'wbc', 'crp', 'total_ige', 'lymphocytes', 'neutrophils', 'platelets', 'acute_tryptase', 'baseline_tryptase',
+        'asst_wheal_diameter_mm', 'eosinophils', 'basophils', 'anti_tpo', 'tsh', 'ft4', 'ft3', 'esr_2h', 'esr_1h',
       ];
       for (const key of numericKeys) {
         const value = body[key];
@@ -291,26 +278,26 @@ export class MockLabsSource implements LabsSource {
 
       if (exam.subtype === 'MAN') {
         const triFields = [
-          body.test_huyet_thanh_tu_than, body.ige_khang_tpo_ket_qua,
-          body.bat_ket_qua, body.ige_khang_il24_ket_qua,
+          body.autologous_serum_skin_test_result, body.anti_tpo_ige_result,
+          body.basophil_activation_test_result, body.anti_il24_ige_result,
         ];
         if (triFields.some((v) => v !== undefined && v !== null && !isTriStateLabValue(v))) {
           return fail(400, '2003', validationErrorMessage);
         }
-        if (body.ana_hep2 !== undefined && body.ana_hep2 !== null && !isBinaryLabValue(body.ana_hep2)) {
+        if (body.ana_hep2_result !== undefined && body.ana_hep2_result !== null && !isBinaryLabValue(body.ana_hep2_result)) {
           return fail(400, '2003', validationErrorMessage);
         }
-        if (body.asst_duong_kinh_mm !== undefined && body.asst_duong_kinh_mm !== null &&
-            body.test_huyet_thanh_tu_than !== 'Duong tinh') {
-          return fail(400, '8105', 'Chỉ được nhập asst_duong_kinh_mm khi test_huyet_thanh_tu_than = Duong tinh');
+        if (body.asst_wheal_diameter_mm !== undefined && body.asst_wheal_diameter_mm !== null &&
+            body.autologous_serum_skin_test_result !== 'Duong tinh') {
+          return fail(400, '8105', 'Chỉ được nhập asst_wheal_diameter_mm khi autologous_serum_skin_test_result = Duong tinh');
         }
       }
 
       const existing = this.results.get(examId);
       const isCreated = !existing;
-      const lym = exam.subtype === 'CAP' ? (body.lym ?? null) : null;
-      const neu = exam.subtype === 'CAP' ? (body.neu ?? null) : null;
-      const plt = exam.subtype === 'CAP' ? (body.plt ?? null) : null;
+      const lym = exam.subtype === 'CAP' ? (body.lymphocytes ?? null) : null;
+      const neu = exam.subtype === 'CAP' ? (body.neutrophils ?? null) : null;
+      const plt = exam.subtype === 'CAP' ? (body.platelets ?? null) : null;
       const ratios = exam.subtype === 'CAP' ? computeRatios(lym, neu, plt) : { nlr: null, plr: null };
 
       // Full-replace PUT matching LabResultServiceImpl.upsertLabResults
@@ -321,82 +308,35 @@ export class MockLabsSource implements LabsSource {
         loai: exam.subtype,
         wbc: body.wbc ?? null,
         crp: body.crp ?? null,
-        ige_toan_phan: body.ige_toan_phan ?? null,
-        xet_nghiem_khac: body.xet_nghiem_khac ?? null,
-        can_lam_sang_khac_ghi_chu: body.can_lam_sang_khac_ghi_chu ?? null,
-        thoi_diem_thuc_hien: body.thoi_diem_thuc_hien ?? '2026-11-25T02:00:00Z',
+        ige_toan_phan: body.total_ige ?? null,
+        xet_nghiem_khac: body.other_tests ?? null,
+        can_lam_sang_khac_ghi_chu: body.other_lab_notes ?? null,
+        thoi_diem_thuc_hien: body.performed_at ?? '2026-11-25T02:00:00Z',
         lym,
         neu,
         plt,
-        tryptase_cap: exam.subtype === 'CAP' ? (body.tryptase_cap ?? null) : null,
-        tryptase_nen: exam.subtype === 'CAP' ? (body.tryptase_nen ?? null) : null,
+        tryptase_cap: exam.subtype === 'CAP' ? (body.acute_tryptase ?? null) : null,
+        tryptase_nen: exam.subtype === 'CAP' ? (body.baseline_tryptase ?? null) : null,
         nlr: ratios.nlr,
         plr: ratios.plr,
-        test_huyet_thanh_tu_than: exam.subtype === 'MAN' ? (body.test_huyet_thanh_tu_than ?? null) : null,
-        ige_khang_tpo_ket_qua: exam.subtype === 'MAN' ? (body.ige_khang_tpo_ket_qua ?? null) : null,
-        bat_ket_qua: exam.subtype === 'MAN' ? (body.bat_ket_qua ?? null) : null,
-        ige_khang_il24_ket_qua: exam.subtype === 'MAN' ? (body.ige_khang_il24_ket_qua ?? null) : null,
-        ana_hep2: exam.subtype === 'MAN' ? (body.ana_hep2 ?? null) : null,
-        asst_duong_kinh_mm: exam.subtype === 'MAN' ? (body.asst_duong_kinh_mm ?? null) : null,
-        eo: exam.subtype === 'MAN' ? (body.eo ?? null) : null,
-        ba_bach_cau: exam.subtype === 'MAN' ? (body.ba_bach_cau ?? null) : null,
+        test_huyet_thanh_tu_than: exam.subtype === 'MAN' ? (body.autologous_serum_skin_test_result ?? null) : null,
+        ige_khang_tpo_ket_qua: exam.subtype === 'MAN' ? (body.anti_tpo_ige_result ?? null) : null,
+        bat_ket_qua: exam.subtype === 'MAN' ? (body.basophil_activation_test_result ?? null) : null,
+        ige_khang_il24_ket_qua: exam.subtype === 'MAN' ? (body.anti_il24_ige_result ?? null) : null,
+        ana_hep2: exam.subtype === 'MAN' ? (body.ana_hep2_result ?? null) : null,
+        asst_duong_kinh_mm: exam.subtype === 'MAN' ? (body.asst_wheal_diameter_mm ?? null) : null,
+        eo: exam.subtype === 'MAN' ? (body.eosinophils ?? null) : null,
+        ba_bach_cau: exam.subtype === 'MAN' ? (body.basophils ?? null) : null,
         anti_tpo: exam.subtype === 'MAN' ? (body.anti_tpo ?? null) : null,
         tsh: exam.subtype === 'MAN' ? (body.tsh ?? null) : null,
         ft4: exam.subtype === 'MAN' ? (body.ft4 ?? null) : null,
         ft3: exam.subtype === 'MAN' ? (body.ft3 ?? null) : null,
-        mau_lang_2h: exam.subtype === 'MAN' ? (body.mau_lang_2h ?? null) : null,
-        mau_lang_1h: exam.subtype === 'MAN' ? (body.mau_lang_1h ?? null) : null,
-        sieu_am_tuyen_giap: exam.subtype === 'MAN' ? (body.sieu_am_tuyen_giap ?? null) : null,
+        mau_lang_2h: exam.subtype === 'MAN' ? (body.esr_2h ?? null) : null,
+        mau_lang_1h: exam.subtype === 'MAN' ? (body.esr_1h ?? null) : null,
+        sieu_am_tuyen_giap: exam.subtype === 'MAN' ? (body.thyroid_ultrasound ?? null) : null,
       };
       this.results.set(examId, next);
       return isCreated ? created(toWire(next)) : ok(toWire(next));
-    });
-  }
-
-  createLabRequest(_access: LabsAccess, scope: LabsScope, body: CreateLabRequestWireBody, signal: AbortSignal): Promise<Reply> {
-    return this.run(signal, true, () => {
-      if (scope.role !== 'bac_si') return fail(403, '3106', 'Chỉ bác sĩ được phân công mới được tạo chỉ định');
-      const record = knownRecords.get(body.medical_record_id);
-      if (!record) return fail(404, '4001', 'Không tìm thấy hồ sơ bệnh án');
-      if (record.assignedDoctorAccountId !== scope.accountId) {
-        return fail(403, '3106', 'Bác sĩ chưa được phân công vào hồ sơ');
-      }
-      if (!Array.isArray(body.items) || body.items.length === 0 || body.items.some((item) => !item.test_name?.trim())) {
-        return fail(400, '2003', 'Cần ít nhất một hạng mục xét nghiệm hợp lệ');
-      }
-      const order: StoredLabRequest = {
-        id: String(this.nextRequestId++),
-        medical_record_id: body.medical_record_id,
-        requested_by: scope.accountId,
-        status: 'pending',
-        note: body.note ?? '',
-        items: body.items.map((item) => ({
-          id: String(this.nextItemId++),
-          test_name: item.test_name.trim(),
-          description: item.description?.trim() ?? '',
-        })),
-        created_at: '2026-11-25T02:00:00Z',
-      };
-      this.requests.unshift(order);
-      return created(order);
-    });
-  }
-
-  listLabRequests(_access: LabsAccess, scope: LabsScope, recordId: string, signal: AbortSignal): Promise<Reply> {
-    return this.run(signal, false, () => {
-      if (!canReadLabs(scope.role)) return fail(403, '3106', 'Không có quyền');
-      const record = knownRecords.get(recordId);
-      if (!record) return fail(404, '4001', 'Không tìm thấy hồ sơ bệnh án');
-      if (scope.role === 'bac_si' && record.assignedDoctorAccountId !== scope.accountId) {
-        return fail(403, '3106', 'Không có quyền');
-      }
-      if (scope.role === 'benh_nhan') {
-        const owns = scope.personId
-          ? record.patientPersonIds.includes(scope.personId)
-          : record.patientAccountId === scope.accountId;
-        if (!owns) return fail(403, '3106', 'Không thể truy cập dữ liệu của người dùng khác');
-      }
-      return ok(this.requests.filter((item) => item.medical_record_id === recordId));
     });
   }
 }

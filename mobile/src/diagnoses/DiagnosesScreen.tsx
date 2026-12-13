@@ -144,17 +144,12 @@ export function DiagnosesScreen({
   const state = useSyncExternalStore(feature.subscribe, feature.getSnapshot);
   useScreenPanel({ busy: Boolean(state.submitting) });
   const [recordInput, setRecordInput] = useState(state.recordId);
-  const [examInput, setExamInput] = useState(state.examId ?? '82');
   const [acuteForm, setAcuteForm] = useState<AcuteDiagnosisInput>(() => emptyAcuteInput(state.recordId));
   const [chronicForm, setChronicForm] = useState<ChronicDiagnosisInput>(() => emptyChronicInput(state.recordId));
 
   useEffect(() => {
     setRecordInput(state.recordId);
   }, [state.recordId]);
-
-  useEffect(() => {
-    if (state.examId) setExamInput(state.examId);
-  }, [state.examId]);
 
   useEffect(() => {
     if (state.draft && state.draft.recordId === state.recordId) {
@@ -258,36 +253,9 @@ export function DiagnosesScreen({
         )}
       </View>
 
-      {state.source === 'mock' && <View style={styles.card}>
-        <Text style={styles.sectionTitle}>3. Gợi ý hỗ trợ quyết định (CDSS)</Text>
-        <Field
-          label="Mã phiên khám"
-          value={examInput}
-          onChange={setExamInput}
-          keyboardType="number-pad"
-          placeholder="Ví dụ: 82"
-          disabled={state.cdssReading}
-        />
-        <Action
-          label="Tải thông tin phiên"
-          secondary
-          pending={state.cdssReading}
-          disabled={!state.online || state.cdssReading}
-          onPress={() => void feature.loadDecisionSupport(examInput)}
-        />
-        {state.cdssIssue && <Feedback error>{issueMessages[state.cdssIssue]}</Feedback>}
-        {state.decisionSupport && (
-          <View style={styles.summaryBox}>
-            <Text style={styles.meta}>Phân nhóm đã ghi nhận</Text>
-            <Text style={styles.summaryLine}>{`Phiên #${state.decisionSupport.examId} · Trạng thái: ${state.decisionSupport.status}`}</Text>
-            <Text style={styles.summaryLine}>{`Phân nhóm CSU: ${state.decisionSupport.phanNhomCsu}`}</Text>
-          </View>
-        )}
-      </View>}
-
       {state.loaiBenhAn === 'MAN' && (
         <View style={styles.card}>
-          <Text style={styles.sectionTitle}>4. Chẩn đoán mạn tính (§6 · MAN)</Text>
+          <Text style={styles.sectionTitle}>3. Chẩn đoán mạn tính (§6 · MAN)</Text>
           <ChoiceRow
             title="6.1. Chẩn đoán chính (chọn một)"
             options={primaryDiagnosisValues}
@@ -321,8 +289,6 @@ export function DiagnosesScreen({
                 onToggle={() => setChronicForm((p) => ({ ...p, mayDayCholinergic: !p.mayDayCholinergic }))} />
               <ToggleRow label="Mày đay do lạnh" value={chronicForm.mayDayDoLanh} disabled={busy}
                 onToggle={() => setChronicForm((p) => ({ ...p, mayDayDoLanh: !p.mayDayDoLanh }))} />
-              <ToggleRow label="Mày đay do nóng" value={chronicForm.mayDayDoNong} disabled={busy}
-                onToggle={() => setChronicForm((p) => ({ ...p, mayDayDoNong: !p.mayDayDoNong }))} />
 
               <Text style={styles.label}>— Nhóm khác</Text>
               <ToggleRow label="Mày đay adrenergic" value={chronicForm.mayDayAdrenergic} disabled={busy}
@@ -395,7 +361,7 @@ export function DiagnosesScreen({
 
       {state.loaiBenhAn === 'CAP' && (
         <View style={styles.card}>
-          <Text style={styles.sectionTitle}>4. Chẩn đoán cấp tính (§6 · CAP)</Text>
+          <Text style={styles.sectionTitle}>3. Chẩn đoán cấp tính (§6 · CAP)</Text>
           <ToggleRow label="Nhập viện" value={acuteForm.nhapVien} disabled={busy}
             onToggle={() => setAcuteForm((p) => ({ ...p, nhapVien: !p.nhapVien }))} />
           <ToggleRow label="Chẩn đoán sốc phản vệ" value={acuteForm.cdSocPhanVe} disabled={busy}

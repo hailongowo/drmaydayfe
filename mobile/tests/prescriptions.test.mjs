@@ -12,7 +12,6 @@ import { MockMedicalRecordsSource } from '../src/medical-records/mock.ts';
 import { RemoteMedicalRecordsSource } from '../src/medical-records/remote.ts';
 import { MockProfileSource } from '../src/profile/mock.ts';
 import { ProfileRepository } from '../src/profile/repository.ts';
-import { resolveDestination } from '../src/notifications/destination.ts';
 import { PrescriptionsCache } from '../src/prescriptions/cache.ts';
 import {
   buildItemWireBody, buildUpdatePrescriptionBody, buildUpsertStopBody, canManageMedicines,
@@ -121,15 +120,18 @@ test('F18 source resolution, RBAC helpers, leading-zero ma_thuoc, STT 179 defaul
   const itemWire = buildItemWireBody({
     mode: 'catalog', maThuoc: '001', tenThuocBoSung: '', lieuDung: '1v', thoiGianDung: '14 ngày', maKeHoachDieuTri: '',
   });
-  assert.equal(itemWire.ma_thuoc, '001');
-  assert.equal('ten_thuoc_bo_sung' in itemWire, false);
-  assert.equal('ma_ke_hoach_dieu_tri' in itemWire, false);
+  assert.equal(itemWire.medicine_id, '001');
+  assert.equal(itemWire.dosage, '1v');
+  assert.equal(itemWire.duration, '14 ngày');
+  assert.equal('custom_medicine_name' in itemWire, false);
+  assert.equal('treatment_plan_id' in itemWire, false);
 
   const metaOnly = buildUpdatePrescriptionBody({
     ngayKeDon: '', trangThaiDon: 'HOAN_THANH', ghiChuDieuTri: 'Ghi chú mới', selectedGroups: [], items: [],
   }, false);
   assert.equal('items' in metaOnly, false);
-  assert.equal(metaOnly.trang_thai_don, 'HOAN_THANH');
+  assert.equal(metaOnly.prescription_status, 'HOAN_THANH');
+  assert.equal(metaOnly.treatment_notes, 'Ghi chú mới');
 
   // Stop validation: Khac requires muc_dich_khac_ghi_ro; non-Khac omits muc_dich_khac_ghi_ro
   const stopBad = validateStopDraft({
@@ -219,7 +221,7 @@ test('F18 business errors 8001, 8003, 8004, 8005, 8201, 8202 and client validati
     repo.createPrescription(access, scope, {
       record_id: 61,
       phien_kham_id: 81,
-      items: [{ ma_thuoc: '001', ten_thuoc_bo_sung: 'Trùng', lieu_dung: '1v', thoi_gian_dung: '7d' }],
+      items: [{ medicine_id: '001', custom_medicine_name: 'Trùng', dosage: '1v', duration: '7d' }],
     }, signal),
     { issue: 'item-conflict', code: '8004' },
   );
@@ -227,12 +229,12 @@ test('F18 business errors 8001, 8003, 8004, 8005, 8201, 8202 and client validati
     repo.createPrescription(access, scope, {
       record_id: 61,
       phien_kham_id: 81,
-      items: [{ ma_thuoc: 'KHONG_TON_TAI', lieu_dung: '1v', thoi_gian_dung: '7d' }],
+      items: [{ medicine_id: 'KHONG_TON_TAI', dosage: '1v', duration: '7d' }],
     }, signal),
     { issue: 'med-not-found', code: '8005' },
   );
   await assert.rejects(
-    repo.updatePrescription(access, scope, '9999', { ghi_chu_dieu_tri: 'x' }, signal),
+    repo.updatePrescription(access, scope, '9999', { treatment_notes: 'x' }, signal),
     { issue: 'missing', code: '8003' },
   );
   await assert.rejects(
@@ -425,14 +427,22 @@ test('F18 remote adapter calls 5 real endpoints with Long IDs, covers 5 /medicin
   const repo = new PrescriptionsRepository(remote, createRemotePrescriptionsVerifier(medRepo, profileRepo));
 
   await repo.createPrescription(access, scope, {
-    record_id: 61, phien_kham_id: 82, items: [{ ma_thuoc: '001', lieu_dung: '1v', thoi_gian_dung: '7d' }],
+    record_id: 61, phien_kham_id: 82, prescribed_date: '2026-11-27', prescription_status: 'DANG_DIEU_TRI',
+    treatment_notes: 'Remote', items: [{ medicine_id: '001', dosage: '1v', duration: '7d' }],
   }, signal);
   assert.equal(calls.at(-1).body.record_id, 61);
   assert.equal(calls.at(-1).body.phien_kham_id, undefined);
-  assert.equal(calls.at(-1).body.items[0].ma_thuoc, '001');
+  assert.equal(calls.at(-1).body.prescribed_date, '2026-11-27');
+  assert.equal(calls.at(-1).body.prescription_status, 'DANG_DIEU_TRI');
+  assert.equal(calls.at(-1).body.treatment_notes, 'Remote');
+  assert.equal(calls.at(-1).body.items[0].medicine_id, '001');
+  assert.equal(calls.at(-1).body.items[0].dosage, '1v');
+  assert.equal(calls.at(-1).body.items[0].duration, '7d');
 
-  await repo.updatePrescription(access, scope, '10', { trang_thai_don: 'HOAN_THANH', ghi_chu_dieu_tri: 'Updated' }, signal);
+  await repo.updatePrescription(access, scope, '10', { prescription_status: 'HOAN_THANH', treatment_notes: 'Updated' }, signal);
   assert.equal(calls.at(-1).url, 'https://api.example.test/api/v1/prescriptions/10');
+  assert.equal(calls.at(-1).body.prescription_status, 'HOAN_THANH');
+  assert.equal(calls.at(-1).body.treatment_notes, 'Updated');
   assert.equal('items' in calls.at(-1).body, false);
 
   await repo.upsertStopMedication(access, scope, { don_thuoc_id: 10, instructions: [] }, signal);
@@ -450,20 +460,11 @@ test('F18 remote adapter calls 5 real endpoints with Long IDs, covers 5 /medicin
   assert.equal(calls.some((c) => c.url.endsWith('/patients/541/medical-records/history')), true);
 });
 
-test('F18 opens F21 prescription notification (reference_id 83) via F08 -> F07 fallback verifier', async () => {
-  const doctorScope = { accountId: '42', role: 'bac_si', installation: 'i1', device: 'ios' };
-  const patientScope = { accountId: '41', role: 'benh_nhan', installation: 'i2', device: 'android' };
-  const nurseScope = { accountId: '43', role: 'dieu_duong', installation: 'i3', device: 'android' };
-  const docNotice = { id: '3', user_id: '42', type: 'prescription', reference_id: '83', title: 'Đơn thuốc', body: 'Mở', is_read: false, created_at: '2026-11-25T02:00:00Z' };
-  const patNotice = { ...docNotice, user_id: '41' };
-  assert.equal(resolveDestination(doctorScope, docNotice), 'prescription');
-  assert.equal(resolveDestination(patientScope, patNotice), 'prescription');
-  assert.equal(resolveDestination(nurseScope, { ...docNotice, user_id: '43' }), 'unverified');
-
+test('F18 opens prescription by examId 83 via F08 -> F07 fallback verifier', async () => {
   const { clock, feature } = qaHarness();
   const doctor = { accountId: '42', role: 'bac_si', expiresAt: baseTime + 3_600_000 };
   feature.activate(makeAccess(doctor, clock), keyA, true);
-  await feature.open({ examId: '83', origin: 'notifications' });
+  await feature.open({ examId: '83', origin: 'link' });
   const snap = feature.getSnapshot();
   assert.equal(snap.issue, undefined);
   assert.equal(snap.proof.examId, '83');

@@ -7,13 +7,13 @@ import { AuthRepository } from '../src/auth/repository.ts';
 import { MockDataSource, mockPassword } from '../src/auth/mock.ts';
 import { EncountersCache } from '../src/encounters/cache.ts';
 import {
-  buildCreateExamBody, buildPatientFollowUpBody, buildUpdateExamBody,
+  buildCreateExamBody, buildUpdateExamBody,
   canViewEncounters, encountersEnabled, retention,
 } from '../src/encounters/contracts.ts';
 import { MockEncountersSource } from '../src/encounters/mock.ts';
+import { remoteEncounters } from '../src/encounters/remote.ts';
 import { EncountersRepository } from '../src/encounters/repository.ts';
 import { editDraftKey, EncountersFeature } from '../src/encounters/state.ts';
-import { resolveDestination } from '../src/notifications/destination.ts';
 
 const doctorOwner = { accountId: '42', role: 'bac_si', expiresAt: 1_900_000_000_000 };
 const patientOwner = { accountId: '41', role: 'benh_nhan', expiresAt: 1_900_000_000_000 };
@@ -51,7 +51,7 @@ function encryptedStorage() {
 
 function harness(scenario = 'happy', { delay = 0, source = new MockEncountersSource(scenario, delay), storage = encryptedStorage() } = {}) {
   const calls = [];
-  for (const method of ['createExam', 'listExams', 'getExamDetail', 'updateExam', 'getPatientFollowUp', 'upsertPatientFollowUp']) {
+  for (const method of ['createExam', 'listExams', 'getExamDetail', 'updateExam']) {
     const original = source[method].bind(source);
     source[method] = (...args) => {
       calls.push({ method, args });
@@ -237,49 +237,25 @@ test('patient view strips tom_tat_buoi_kham and huong_xu_tri_lan_sau from both s
   assert.equal(patientRun.feature.getSnapshot().writeIssue, 'forbidden');
 });
 
-test('patient B.9/B.10 follow-up validates conditional fields, saves simulated attachments, and reloads offline', async () => {
-  assert.throws(() => buildPatientFollowUpBody({
-    tuanThu: 'Khong deu',
-    lyDo: [],
-    hasTacDungPhu: false,
-    tacDungPhu: '',
-    dapUng: 'Do mot phan',
-    cauHoi: '',
-    attachmentIds: [],
-  }), { issue: 'validation' });
-
-  const cleanBody = buildPatientFollowUpBody({
-    tuanThu: 'Dung deu',
-    lyDo: ['Quen uong'],
-    hasTacDungPhu: false,
-    tacDungPhu: 'Buồn ngủ',
-    dapUng: 'Do nhieu',
-    cauHoi: 'Có cần xét nghiệm lại không?',
-    attachmentIds: ['91', '92'],
+test('remoteEncounters sends numeric record_id and clinic_id on POST /api/v1/exams and PUT /api/v1/exams/:id', async () => {
+  const calls = [];
+  const remote = remoteEncounters('https://qa.example.test', async (url, options) => {
+    calls.push({ url, method: options.method, body: options.body ? JSON.parse(options.body) : undefined });
+    return Response.json({
+      code: '1000',
+      data: {
+        exam_id: 91, record_id: 61, record_type: 'MAN', visit_number: 3, exam_date: '2026-11-27',
+        doctor_id: 42, clinic_id: 2, serum_sample_collected: false, has_fever: false,
+      },
+    }, { status: options.method === 'POST' ? 201 : 200 });
   });
-  assert.deepEqual(cleanBody.ly_do, []);
-  assert.equal(cleanBody.tac_dung_phu, null);
-
-  const { feature, access } = harness();
-  feature.activate(access(patientOwner), keyPatient, true);
-  await feature.openExam('82', '61');
-
-  const saved = await feature.savePatientFollowUp('82', {
-    tuanThu: 'Khong deu',
-    lyDo: ['Quen uong'],
-    hasTacDungPhu: true,
-    tacDungPhu: 'Buồn ngủ nhẹ',
-    dapUng: 'Do mot phan',
-    cauHoi: 'Nên uống buổi tối được không?',
-    attachmentIds: ['91', '92'],
-  });
-  assert.equal(saved, true);
-  assert.deepEqual(feature.getSnapshot().followUp.attachmentIds, ['91', '92']);
-
-  feature.setOnline(false);
-  await feature.openExam('82', '61');
-  assert.equal(feature.getSnapshot().followUp.tacDungPhu, 'Buồn ngủ nhẹ');
-  assert.equal(feature.getSnapshot().followUpCached, true);
+  const scope = { accountId: '42', role: 'bac_si', environment: 'qa', source: 'remote', authorize: (s) => s('tok') };
+  const signal = new AbortController().signal;
+  await remote.createExam(scope, { record_id: '61', ma_phong_kham: '2', lan_kham_thu: 3, ngay_kham: '2026-11-27' }, signal);
+  await remote.updateExam(scope, '91', { ma_phong_kham: '2', dan_do: 'Tái khám' }, signal);
+  assert.strictEqual(calls[0].body.record_id, 61);
+  assert.strictEqual(calls[0].body.clinic_id, 2);
+  assert.strictEqual(calls[1].body.clinic_id, 2);
 });
 
 test('slow double-submit sends only one mutation and stale session callbacks are discarded', async () => {
@@ -315,8 +291,6 @@ test('offline-after blocks duplicate writes until explicit GET reconciliation su
       if (dropAfter) throw new (await import('../src/encounters/contracts.ts')).EncounterError('offline-after');
       return reply;
     },
-    getPatientFollowUp: (scope, examId, signal) => base.getPatientFollowUp(scope, examId, signal),
-    upsertPatientFollowUp: (scope, examId, body, signal) => base.upsertPatientFollowUp(scope, examId, body, signal),
   };
 
   const { feature, calls, access } = harness('happy', { source: proxy });
@@ -445,11 +419,9 @@ test('F21 appointment notification resolves to F08 encounter and opens seeded ex
     created_at: '2026-11-25T08:00:00Z',
     updated_at: '2026-11-25T08:00:00Z',
   };
-  assert.equal(resolveDestination(scope, apptNotice), 'encounter');
-
   const { feature, access } = harness();
   feature.activate(access(patientOwner), keyPatient, true);
-  await feature.openExam(apptNotice.reference_id);
+  await feature.openExam('81');
   const detail = feature.getSnapshot().detail;
   assert.equal(detail.examId, '81');
   assert.equal(detail.recordId, '61');

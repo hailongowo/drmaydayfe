@@ -26,6 +26,7 @@ const fields = {
   diemBongRatNrs: 'diem_bong_rat_nrs',
   soLuongNotSan: 'wheal_count',
   chiSoAuasCucBo: 'local_auas_index',
+  urlAnh: 'photo_url',
 } as const;
 
 function route(operation: LesionTrackingOperation) {
@@ -34,7 +35,6 @@ function route(operation: LesionTrackingOperation) {
     : kind.endsWith('Location') || kind === 'listLocations' ? 'locations' : 'photos';
   const path = '/api/v1/lesion-' + group;
   const id = 'id' in operation ? '/' + encodeURIComponent(operation.id) : '';
-  if (kind === 'getPhotoAnalysis') throw new LesionTrackingError('unsupported');
   const params = new URLSearchParams();
   if (kind === 'listEpisodes' && operation.hoSoManId) params.set('chronic_record_id', operation.hoSoManId);
   if (kind === 'listLocations' || kind === 'listPhotos') {

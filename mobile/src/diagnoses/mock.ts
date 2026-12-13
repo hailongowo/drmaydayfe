@@ -62,7 +62,6 @@ function seedRecords(): StoredRecord[] {
         chung_da_ve_noi: false,
         may_day_cholinergic: false,
         may_day_do_lanh: false,
-        may_day_do_nong: false,
         may_day_adrenergic: false,
         may_day_do_nuoc: false,
         may_day_do_anh_sang: false,
@@ -102,10 +101,6 @@ export class MockDiagnosesSource implements DiagnosesSource {
   private delayMs?: number;
   private records: StoredRecord[] = seedRecords();
   private readonly writeFaults = new Set<string>();
-  private readonly cdss = new Map<string, { exam_id: string; status: string; phan_nhom_csu: string }>([
-    ['82', { exam_id: '82', status: 'completed', phan_nhom_csu: 'Ghi nhận QA' }],
-    ['81', { exam_id: '81', status: 'completed', phan_nhom_csu: 'CSU Type I' }],
-  ]);
 
   constructor(scenario = 'happy', delayMs?: number) {
     this.scenario = scenario.trim().toLowerCase() || 'happy';
@@ -271,21 +266,5 @@ export class MockDiagnosesSource implements DiagnosesSource {
 
     if (simulateLoss && this.scenario === 'offline-after') throw new DiagnosesError('offline-after');
     return ok({ ...saved });
-  }
-
-  async getDecisionSupport(
-    _access: DiagnosesAccess,
-    scope: DiagnosesScope,
-    examId: string,
-    signal: AbortSignal,
-  ): Promise<Reply> {
-    if (!canManageDiagnoses(scope.role)) return fail(403, '3106', 'Không có quyền');
-    await pause(this.delay(), signal);
-    const fault = this.fault();
-    if (fault) return fault;
-
-    const item = this.cdss.get(examId);
-    if (!item) return fail(404, '2006', 'Không tìm thấy tài nguyên');
-    return ok({ ...item });
   }
 }

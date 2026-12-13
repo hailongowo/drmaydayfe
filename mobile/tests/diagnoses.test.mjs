@@ -99,7 +99,7 @@ function memoryKeyStore() {
   };
 }
 
-test('F12 happy path MAN reflects confirmed diagnosis onto F07 A0 and loads CDSS QA mock', async () => {
+test('F12 happy path MAN reflects confirmed diagnosis onto F07 A0', async () => {
   assert.equal(resolveDiagnosesSource('remote'), 'remote');
   assert.equal(resolveDiagnosesSource('mock'), 'mock');
   assert.equal(resolveDiagnosesSource('remote', 'off'), 'off');
@@ -128,10 +128,6 @@ test('F12 happy path MAN reflects confirmed diagnosis onto F07 A0 and loads CDSS
 
   assert.equal(h.snap().loaiBenhAn, 'MAN');
   assert.equal(h.snap().confirmed?.data?.loaiBenhAn, 'MAN');
-
-  await h.feature.loadDecisionSupport('82');
-  assert.equal(h.snap().decisionSupport?.examId, '82');
-  assert.equal(h.snap().decisionSupport?.phanNhomCsu, 'Ghi nhận QA');
 
   await h.feature.submitChronic({
     ...emptyChronicInput('61'),
@@ -197,7 +193,6 @@ test('F12 client validation rejects invalid inputs with 0 mutation and omits ghi
     getRecordDetail: (...args) => mock.getRecordDetail(...args),
     upsertAcuteDiagnosis: (...args) => { mutations += 1; return mock.upsertAcuteDiagnosis(...args); },
     upsertChronicDiagnosis: (...args) => { mutations += 1; return mock.upsertChronicDiagnosis(...args); },
-    getDecisionSupport: (...args) => mock.getDecisionSupport(...args),
   };
   const h = harness({ source: spySource });
   await h.start();
@@ -223,6 +218,7 @@ test('F12 client validation rejects invalid inputs with 0 mutation and omits ghi
   }, 'MAN');
   assert.equal(cleanBody.record_id, 61);
   assert.equal('may_day_cam_ung_khac_ghi_ro' in cleanBody, false);
+  assert.equal('may_day_do_nong' in cleanBody, false);
   assert.equal('phan_nhom_csu' in cleanBody, false);
 
   // Mismatched type caught by client validation when record type is known -> 0 mutation
@@ -347,7 +343,6 @@ test('F12 slow double-submit sends only one mutation and logout cancels stale ca
     getRecordDetail: (...args) => mock.getRecordDetail(...args),
     upsertAcuteDiagnosis: (...args) => mock.upsertAcuteDiagnosis(...args),
     upsertChronicDiagnosis: (...args) => { putCount += 1; return mock.upsertChronicDiagnosis(...args); },
-    getDecisionSupport: (...args) => mock.getDecisionSupport(...args),
   };
   const h = harness({ source: spySource });
   await h.start();
@@ -449,7 +444,7 @@ test('F12 error codes 400/401/403/404/500 and malformed JSON preserve valid cach
   assert.equal(h.snap().confirmed?.data?.phanNhomCsu, 'Khong xac dinh');
 });
 
-test('F12 remote HTTP adapter uses integer record_id, Bearer auth, retired decision support, and no mock fallback', async () => {
+test('F12 remote HTTP adapter uses integer record_id, Bearer auth, and no mock fallback', async () => {
   const calls = [];
   let nextResponse = {
     status: 200,
@@ -482,11 +477,7 @@ test('F12 remote HTTP adapter uses integer record_id, Bearer auth, retired decis
   assert.equal(calls[0].headers.Authorization, 'Bearer qa-token');
   assert.equal(h.snap().confirmed?.data?.chanDoanChinh, 'CSU');
 
-  await h.feature.loadDecisionSupport('82');
-  assert.equal(calls.length, 1);
-  assert.equal(h.snap().decisionSupport, undefined);
-
-  // PUT /api/v1/chronic-diagnosis serializes record_id as integer
+  // PUT /api/v1/chronic-diagnosis serializes record_id as integer and omits non-spec may_day_do_nong
   nextResponse = {
     status: 200,
     body: {
@@ -501,6 +492,7 @@ test('F12 remote HTTP adapter uses integer record_id, Bearer auth, retired decis
   assert.equal(calls[1].url, 'https://api.drmayday.test/api/v1/chronic-diagnosis');
   assert.equal(calls[1].body.record_id, 61);
   assert.equal(typeof calls[1].body.record_id, 'number');
+  assert.equal('may_day_do_nong' in calls[1].body, false);
   assert.equal(h.snap().confirmed?.data?.phanNhomCsu, 'CSU Type IIb');
 
   // Remote 500 error does NOT fall back to mock

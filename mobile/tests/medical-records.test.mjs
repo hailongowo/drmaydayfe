@@ -90,19 +90,19 @@ function harness({
   return { repository, cache, feature, storage, time, invalidations, access, snap, start };
 }
 
-test('F07 resolves source from auth mode with explicit remote/mock/off override and restricts delete to admin', () => {
+test('F07 resolves source from auth mode with explicit remote/mock/off override and allows delete for admin and doctor', () => {
   assert.equal(resolveMedicalRecordsSource('remote'), 'remote');
   assert.equal(resolveMedicalRecordsSource('mock'), 'mock');
   assert.equal(resolveMedicalRecordsSource('remote', 'mock'), 'mock');
   assert.equal(resolveMedicalRecordsSource('mock', 'remote'), 'remote');
   assert.equal(resolveMedicalRecordsSource('mock', 'off'), 'off');
   assert.equal(canDeleteRecord('admin'), true);
-  assert.equal(canDeleteRecord('bac_si'), false);
+  assert.equal(canDeleteRecord('bac_si'), true);
   assert.equal(canDeleteRecord('benh_nhan'), false);
   assert.equal(canDeleteRecord('dieu_duong'), false);
 });
 
-test('doctor completes list, filter, pagination, detail, accept, complete, update and classify in QA mock', async () => {
+test('doctor completes list, filter, pagination, detail, update and delete in QA mock', async () => {
   const { feature, snap, start } = harness();
   await start();
   assert.ok(snap().page.rows.length >= 2);
@@ -115,32 +115,16 @@ test('doctor completes list, filter, pagination, detail, accept, complete, updat
     assert.equal(snap().page.totalPages, 2);
   }
 
-  // Detail + summary + accept + update + complete
+  // Detail + update + delete (per spec hasAnyRole('ADMIN','DOCTOR'))
   await feature.openDetail('61');
   assert.equal(snap().detail.record.recordId, '61');
   assert.equal(snap().detail.allergyContext, undefined);
-  assert.equal(snap().summary.medicalRecordId, '61');
-  assert.equal(await feature.accept('61'), true);
-  assert.equal(snap().detail.record.trangThai, 'in_progress');
-  assert.equal(snap().detail.record.assignedDoctorId, '42');
   const updated = await feature.updateRecord('61', { chanDoanBanDauPhongKham: 'CSU cập nhật' });
   assert.equal(updated.chanDoanBanDauPhongKham, 'CSU cập nhật');
-  assert.equal(await feature.complete('61', 'Uống thuốc đúng giờ'), true);
-  assert.equal(snap().detail.record.trangThai, 'completed');
-  assert.equal(snap().detail.record.instructions, 'Uống thuốc đúng giờ');
-  // Re-completing returns 4003
-  assert.equal(await feature.complete('61', 'Chốt lại'), false);
-  assert.equal(snap().writeIssue, 'already-completed');
-
-  // Doctor cannot delete (restricted to admin per 5.pdf)
-  assert.equal(await feature.remove('62'), false);
-  assert.equal(snap().writeIssue, 'forbidden');
-
-  // Classify questions & submit
-  await feature.loadClassifyQuestions();
-  assert.equal(snap().classifyQuestions.length, 2);
-  const classified = await feature.classify([{ question_id: 'Q_THOI_GIAN', option_value: 'duoi_6_tuan' }]);
-  assert.equal(classified.templateId, 'QA_CAP');
+  // Record 61 has children -> child-conflict; record 62 has no children -> doctor can delete
+  assert.equal(await feature.remove('61'), false);
+  assert.equal(snap().writeIssue, 'child-conflict');
+  assert.equal(await feature.remove('62'), true);
 });
 
 test('validation rejects invalid type, missing patient_id, bad status and family history without emitting mutation', async () => {
@@ -165,7 +149,7 @@ test('validation rejects invalid type, missing patient_id, bad status and family
   assert.equal(calls, 0);
 });
 
-test('enforces active record conflict (4006), child data delete conflict (4007), admin delete and concurrent accept', async () => {
+test('enforces active record conflict (4006), child data delete conflict (4007) and admin delete', async () => {
   const source = new MockMedicalRecordsSource('happy', 0);
   const doctor = harness({ source, owner: { accountId: '42', role: 'bac_si' } });
   await doctor.start();
@@ -182,19 +166,6 @@ test('enforces active record conflict (4006), child data delete conflict (4007),
   assert.equal(await admin.feature.remove('61'), false);
   assert.equal(admin.snap().writeIssue, 'child-conflict');
   assert.equal(await admin.feature.remove('62'), true);
-
-  // Concurrent accept by two doctors: only one succeeds
-  const slowSource = new MockMedicalRecordsSource('happy', 30);
-  const repo = new MedicalRecordsRepository(slowSource);
-  const d1 = { ...doctorScope, accountId: '42' };
-  const d2 = { ...doctorScope, accountId: '49' };
-  const results = await Promise.allSettled([
-    repo.accept(makeAccess(d1), d1, '61', signal()),
-    repo.accept(makeAccess(d2), d2, '61', signal()),
-  ]);
-  assert.equal(results.filter((r) => r.status === 'fulfilled').length, 1);
-  const rejected = results.find((r) => r.status === 'rejected');
-  assert.equal(rejected.reason.issue, 'accept-conflict');
 });
 
 test('patient uses person_id distinct from account_id, views distinct exam_id rows and is blocked from others', async () => {
@@ -205,10 +176,6 @@ test('patient uses person_id distinct from account_id, views distinct exam_id ro
   await start();
   assert.equal(snap().view, 'history');
   assert.equal(snap().historyPatientId, '1041');
-  await feature.loadClassifyQuestions();
-  assert.equal(snap().view, 'classify');
-  feature.closeClassify();
-  assert.equal(snap().view, 'history');
   assert.deepEqual(snap().history.items.map((item) => item.examId), ['85', '84']);
   feature.selectExam('84');
   assert.equal(snap().selectedExam.examId, '84');
@@ -291,14 +258,14 @@ test('AES-256-GCM cache isolates account/role/source, supports offline read, enf
     await assert.rejects(cache.loadDetail(testKey, { ...doctorScope, ...changed }, '61', time.now));
   }
 
-  // Offline restore reads cached list, detail and history, and blocks write/delete/complete
+  // Offline restore reads cached list, detail and history, and blocks write/delete
   const restored = harness({ storage });
   await restored.start(false);
   assert.equal(restored.snap().cached, true);
   assert.ok(restored.snap().page.rows.length >= 2);
   await restored.feature.openDetail('61');
   assert.equal(restored.snap().detail.record.recordId, '61');
-  assert.equal(await restored.feature.complete('61', 'Dặn dò'), false);
+  assert.equal(await restored.feature.remove('62'), false);
   assert.equal(restored.snap().writeIssue, 'offline');
   assert.equal(await restored.feature.create({ patientId: '542', loaiBenhAn: 'CAP' }), undefined);
   assert.equal(restored.snap().writeIssue, 'offline');
@@ -363,13 +330,6 @@ test('RemoteMedicalRecordsSource maps official record endpoints and never calls 
 
   await repo.remove(access, remoteAdmin, '70', signal());
   assert.equal(requests.at(-1).method, 'DELETE');
-
-  // The retired workflow is available only in the internal fixture.
-  await assert.rejects(repo.classifyQuestions(access, remoteAdmin, signal()), { issue: 'forbidden' });
-  await assert.rejects(repo.classify(access, remoteAdmin, [{ question_id: 'Q', option_value: '1' }], signal()), { issue: 'forbidden' });
-  await assert.rejects(repo.summary(access, remoteAdmin, '70', signal()), { issue: 'forbidden' });
-  await assert.rejects(repo.accept(access, { ...doctorScope, source: 'remote' }, '70', signal()), { issue: 'forbidden' });
-  await assert.rejects(repo.complete(access, remoteAdmin, '70', 'Dặn dò', signal()), { issue: 'forbidden' });
   assert.equal(requests.length, 6);
 });
 

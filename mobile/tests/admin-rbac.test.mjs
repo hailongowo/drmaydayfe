@@ -10,7 +10,7 @@ import { TopologyRepository } from '../src/topology/repository.ts';
 import { AdminRbacCache } from '../src/admin-rbac/cache.ts';
 import {
   adminRbacRetention, adminRbacValidationMessage, buildRoleTree, canAccessAdminRbac,
-  canReadOwnPermissions, resolveAdminRbacSource, resolveOwnRoleId,
+  canReadOwnPermissions, parsePersonProfile, resolveAdminRbacSource, resolveOwnRoleId,
 } from '../src/admin-rbac/contracts.ts';
 import { MockAdminRbacSource } from '../src/admin-rbac/mock.ts';
 import { RemoteAdminRbacSource } from '../src/admin-rbac/remote.ts';
@@ -63,7 +63,6 @@ function makeTopologyReader() {
   });
   return {
     listBranches: (access, signal) => topoRepo.listBranches(access, scope(access), signal),
-    listDepartments: (access, branchId, signal) => topoRepo.listDepartments(access, scope(access), branchId, signal),
     listRooms: (access, branchId, signal) => topoRepo.listRooms(access, scope(access), branchId, signal),
   };
 }
@@ -171,9 +170,10 @@ test('sequential onboarding preserves person_id on createUser failure and retrie
   feature.activate(makeAccess({ accountId: '44', role: 'admin' }, clock), keyA, true, 1);
   await feature.open();
 
-  // Step 1: Create person -> person_id = 52
-  const pRes = await feature.createPerson({ fullName: 'Trần Bình (QA)', phoneNumber: '0900000099', gender: 'Nam' });
+  // Step 1: Create person -> person_id = 52 (mock returns integer birth year like backend)
+  const pRes = await feature.createPerson({ fullName: 'Trần Bình (QA)', phoneNumber: '0900000099', dateOfBirth: '1992-05-10', gender: 'Nam' });
   assert.equal(pRes.ok, true);
+  assert.equal(pRes.person?.dateOfBirth, '1992');
   const personId = pRes.person.personId;
   assert.equal(createPersonCalls, 1);
 
@@ -206,23 +206,13 @@ test('sequential onboarding preserves person_id on createUser failure and retrie
   assert.equal(staffRes.ok, true);
   assert.equal(staffRes.staff?.branchId, '1');
 
-  // Step 4: Assign user to F23 branch/department/room (mock QA)
-  const assignRes = await feature.assignUser({
-    userId: uOk.user.userId,
-    branchId: '1',
-    departmentId: '101',
-    roomId: '11',
-  });
-  assert.equal(assignRes.ok, true);
-  assert.equal(assignRes.assignment?.roomId, '11');
-
-  // Step 5: Set role permissions replaces entire set and reloads via GET
+  // Step 4: Set role permissions replaces entire set and reloads via GET
   const permRes = await feature.setRolePermissions('2', ['1', '2', '3']);
   assert.equal(permRes.ok, true);
   assert.equal(permRes.permissions?.length, 3);
 });
 
-test('POST /roles/{role_id}/permissions replaces full permission set and reload confirms removed permission is gone', async () => {
+test('PUT /roles/{role_id}/permissions replaces full permission set and reload confirms removed permission is gone', async () => {
   const { clock, feature } = qaHarness('happy');
   feature.activate(makeAccess({ accountId: '44', role: 'admin' }, clock), keyA, true, 1);
   await feature.open();
@@ -239,13 +229,11 @@ test('POST /roles/{role_id}/permissions replaces full permission set and reload 
   const adminNode = feature.getSnapshot().roleTree.find((n) => n.role.roleId === '1');
   assert.equal(adminNode?.children.some((c) => c.role.roleName === 'le_tan'), true);
 
-  // Create, edit, and delete permission; revoke single role permission
-  const permCreate = await feature.createPermission({ permissionName: 'export_reports', description: 'Xuất báo cáo', groupName: 'REPORT' });
-  assert.equal(permCreate.ok, true);
-  const permEdit = await feature.editPermission(permCreate.permission.permissionId, { permissionName: 'export_reports_v2', description: 'Mới' });
+  // Edit permission metadata (only permission_group & description) and revoke single role permission
+  const permEdit = await feature.editPermission('1', { description: 'Mới', groupName: 'CLINICAL_V2' });
   assert.equal(permEdit.ok, true);
-  const permDel = await feature.deletePermission(permCreate.permission.permissionId);
-  assert.equal(permDel.ok, true);
+  assert.equal(permEdit.permission?.description, 'Mới');
+  assert.equal(permEdit.permission?.groupName, 'CLINICAL_V2');
 
   const revoke = await feature.deleteRolePermission('2', '2');
   assert.equal(revoke.ok, true);
@@ -324,17 +312,12 @@ test('non-admin roles can read own role permissions but are blocked (403/3102) o
   }
 });
 
-test('remote admin loads departments and rooms for the selected branch', async () => {
+test('remote admin loads rooms for the selected branch', async () => {
   const branchId = '3';
-  const department = { departmentId: '12', branchId, name: 'QA department' };
-  const room = { roomId: '19', branchId, departmentId: department.departmentId, name: 'QA room' };
+  const room = { roomId: '19', branchId, branchName: 'Branch 3', name: 'QA room' };
   const repository = new AdminRbacRepository(new MockAdminRbacSource('happy', 0));
   const feature = new AdminRbacFeature('remote', 'qa', repository, new AdminRbacCache(encryptedStorage()), {
     listBranches: async () => [],
-    listDepartments: async (_access, selected) => {
-      assert.equal(selected, branchId);
-      return [department];
-    },
     listRooms: async (_access, selected) => {
       assert.equal(selected, branchId);
       return [room];
@@ -344,13 +327,11 @@ test('remote admin loads departments and rooms for the selected branch', async (
 
   await feature.loadTopologyForBranch(branchId);
 
-  assert.deepEqual(feature.getSnapshot().departments, [department]);
   assert.deepEqual(feature.getSnapshot().rooms, [room]);
 });
 
-test('remote mode uses the official F24 endpoints and propagates server errors', async () => {
+test('remote mode uses the official F24 endpoints, numeric IDs, integer birth year, and permission metadata payload', async () => {
   const calls = [];
-  const assignment = { user_id: '41', branch_id: '1', department_id: '101', room_id: '11' };
   const role = { role_id: '88', role_name: 'qa_role', role_description: null, display_name: 'QA Role' };
   const permission = { permission_id: '89', permission_name: 'view_medical_records', description: null };
   const fakeFetch = async (url, options) => {
@@ -397,7 +378,7 @@ test('remote mode uses the official F24 endpoints and propagates server errors',
         json: async () => ({
           code: '1000',
           message: 'Tạo thành công',
-          data: { person_id: 52, full_name: 'Nguyễn An', phone_number: '0900000041', created_at: '2026-11-25T02:00:00Z', updated_at: '2026-11-25T02:00:00Z' },
+          data: { person_id: 52, full_name: 'Nguyễn An', phone_number: '0900000041', date_of_birth: 1995, created_at: '2026-11-25T02:00:00Z', updated_at: '2026-11-25T02:00:00Z' },
         }),
       };
     }
@@ -436,11 +417,8 @@ test('remote mode uses the official F24 endpoints and propagates server errors',
     if (path === '/api/v1/permissions/1' && options.method === 'PUT') {
       return {
         status: 200,
-        json: async () => ({ code: '1000', message: 'Thành công', data: { permission_id: '1', permission_name: 'view_v2', description: 'D', group_name: 'G' } }),
+        json: async () => ({ code: '1000', message: 'Thành công', data: { permission_id: '1', permission_name: 'view_medical_records', description: 'D', permission_group: 'G' } }),
       };
-    }
-    if (path === '/api/v1/permissions/1' && options.method === 'DELETE') {
-      return { status: 200, json: async () => ({ code: '1000', message: 'Thành công' }) };
     }
     if (path === '/api/v1/roles/4/permissions' && options.method === 'PUT') {
       return { status: 200, json: async () => ({ code: '1000', message: 'Thành công' }) };
@@ -466,26 +444,30 @@ test('remote mode uses the official F24 endpoints and propagates server errors',
 
   assert.equal((await repo.listUsers(access, scope, 1, 20, signal)).content.length, 1);
   assert.equal((await repo.getUserDetails(access, scope, '41', signal)).userId, '41');
-  assert.equal((await repo.createPerson(access, scope, { full_name: 'Nguyễn An', phone_number: '0900000041' }, signal)).personId, '52');
+  const createdPerson = await repo.createPerson(access, scope, { full_name: 'Nguyễn An', phone_number: '0900000041' }, signal);
+  assert.equal(createdPerson.personId, '52');
+  assert.equal(createdPerson.dateOfBirth, '1995');
+  assert.equal(parsePersonProfile({ person_id: 1, full_name: 'A', phone_number: '0900000001', date_of_birth: null }).dateOfBirth, null);
   assert.equal((await repo.createUser(access, scope, { person_id: 52, role_id: 4, username: 'qa41', password: 'p', is_active: true }, signal)).userId, '41');
   assert.equal(typeof calls.at(-1).body.person_id, 'number');
   assert.equal(typeof calls.at(-1).body.is_active, 'boolean');
   assert.equal((await repo.createPatient(access, scope, { person_id: 52, his_code: 'HIS-52' }, signal)).personId, '52');
   assert.equal((await repo.createStaff(access, scope, { person_id: 52, branch_id: 1 }, signal)).branchId, '1');
   assert.equal((await repo.editUser(access, scope, '41', { role_id: '4', is_active: '1' }, signal)).fullName, 'Nguyễn An');
-  assert.ok(calls.some(call => call.url.endsWith('/users/41/role') && call.method === 'PUT'));
+  assert.ok(calls.some(call => call.url.endsWith('/users/41/role') && call.method === 'PUT' && call.body.role_id === 4));
   assert.ok(calls.some(call => call.url.endsWith('/users/41') && call.method === 'PUT' && call.body.is_active === true));
-  assert.equal((await repo.editPermission(access, scope, '1', { permission_name: 'view_v2' }, signal)).permissionName, 'view_v2');
-  await assert.rejects(() => repo.deletePermission(access, scope, '1', signal), { issue: 'forbidden' });
-  await repo.setRolePermissions(access, scope, '4', { permission_ids: ['1'] }, signal);
+  const editedPerm = await repo.editPermission(access, scope, '1', { permission_group: 'G', description: 'D' }, signal);
+  assert.equal(editedPerm.groupName, 'G');
+  assert.deepEqual(calls.at(-1).body, { permission_group: 'G', description: 'D' });
+  assert.equal('permission_name' in calls.at(-1).body, false);
+  await repo.setRolePermissions(access, scope, '4', { permission_ids: [1] }, signal);
+  assert.deepEqual(calls.at(-1).body, { permission_ids: [1] });
   assert.equal((await repo.getRolePermissions(access, scope, '4', signal)).length, 1);
   await repo.deleteRolePermission(access, scope, '4', '1', signal);
 
   await repo.deleteUser(access, scope, '41', signal);
-  await assert.rejects(() => repo.assignUser(access, scope, assignment, signal), { issue: 'forbidden' });
   assert.equal((await repo.createRole(access, scope, { role_name: role.role_name, parent_role_id: '2' }, signal)).parentRoleId, null);
   assert.equal((await repo.listRoles(access, scope, signal))[0].roleId, '88');
-  await assert.rejects(() => repo.createPermission(access, scope, { permission_name: permission.permission_name }, signal), { issue: 'forbidden' });
   assert.equal((await repo.listPermissions(access, scope, signal))[0].permissionId, '89');
   assert.equal((await repo.getOwnPermissions(access, scope, signal))[0].permissionName, 'view_medical_records');
   assert.equal(calls.length, 18);
@@ -541,14 +523,11 @@ test('slow double-submit applies once, offline blocks mutations, and offline-aft
   assert.equal(second.ok, false);
   assert.equal(feature.getSnapshot().roles.length, before + 1);
 
-  // Offline blocks role permission change & assignment immediately
+  // Offline blocks role permission change immediately
   feature.setOnline(false);
   const offPerm = await feature.setRolePermissions('2', ['1']);
   assert.equal(offPerm.ok, false);
   assert.equal(offPerm.issue, 'unsent');
-  const offAssign = await feature.assignUser({ userId: '42', branchId: '1', departmentId: '101', roomId: '11' });
-  assert.equal(offAssign.ok, false);
-  assert.equal(offAssign.issue, 'unsent');
 
   // offline-after reconciles strictly via GET (no replay of POST)
   let postCount = 0;

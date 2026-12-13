@@ -124,14 +124,12 @@ function ScreeningHistory({ flow, Action, Feedback }: { flow: TriageFlow; Action
   </>;
 }
 
-export function TriageScreen({ flow, state, profile, online, emergencyNumber, canOpenHis, openHis, retryProfile, continueIntake, Action, Feedback }: {
+export function TriageScreen({ flow, state, profile, online, emergencyNumber, retryProfile, continueIntake, Action, Feedback }: {
   flow: TriageFlow;
   state: ReturnType<TriageFlow['getSnapshot']>;
   profile?: ProfileState;
   online: boolean;
   emergencyNumber?: string;
-  canOpenHis: boolean;
-  openHis: () => void;
   retryProfile: () => void;
   continueIntake?: () => void;
   Action: Action;
@@ -180,7 +178,7 @@ export function TriageScreen({ flow, state, profile, online, emergencyNumber, ca
       break;
     }
     case 'identity': {
-      const prefill = prefillIdentity(profile?.person, profile?.details, profile?.his);
+      const prefill = prefillIdentity(profile?.person, profile?.details);
       const values = { ...prefill, ...state.identity };
       const pending = profile?.restoring || Boolean(profile?.reading);
       const issue = profile?.reads.person ?? profile?.reads.patient;
@@ -193,9 +191,6 @@ export function TriageScreen({ flow, state, profile, online, emergencyNumber, ca
           {!pending && !profile?.person && <Feedback>Chưa có hồ sơ để điền trước.</Feedback>}
           {issue && <Feedback error>{profileMessage(issue)}</Feedback>}
           {issue && online && <Action label="Tải lại hồ sơ" secondary onPress={retryProfile} />}
-          {canOpenHis && <Action label={mock ? 'Đọc HIS mô phỏng' : 'Xem hồ sơ HIS đã lưu'} secondary pending={profile?.hisPending} onPress={openHis} />}
-          {profile?.hisIssue && <Feedback error>{profileMessage(profile.hisIssue)}</Feedback>}
-          {profile?.his && <Feedback>{mock ? 'Nguồn HIS mô phỏng' : 'Hồ sơ HIS đã lưu'} · {formatVietnameseDateTime(profile.his.fetchedAt)}</Feedback>}
           {identityFields.map(([key, label, keyboardType]) => <Field key={key} label={label} keyboardType={keyboardType}
             value={values[key] ?? ''} onChangeText={(value) => flow.editIdentity(key, value)} />)}
           <Choices label="Giới tính của bạn?" options={Object.values(genders)}

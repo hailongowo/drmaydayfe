@@ -105,15 +105,6 @@ export type LesionPhoto = {
   attachment?: LesionPhotoAttachment;
 };
 
-export type LesionAnalysisStatus = 'pending' | 'processing' | 'completed' | 'failed' | null;
-
-export type LesionPhotoAnalysis = {
-  photoId: string;
-  status: LesionAnalysisStatus;
-  soLuongNotSan: number | null;
-  chiSoAuasCucBo: number | null;
-};
-
 export type CreateEpisodeInput = {
   hoSoManId?: string;
   tenDotTonThuongDa: string;
@@ -248,8 +239,7 @@ export type LesionTrackingOperation =
   | { kind: 'createPhoto'; input: CreatePhotoInput }
   | { kind: 'listPhotos'; locationId?: string; episodeId?: string }
   | { kind: 'updatePhoto'; id: string; input: UpdatePhotoInput }
-  | { kind: 'deletePhoto'; id: string }
-  | { kind: 'getPhotoAnalysis'; id: string };
+  | { kind: 'deletePhoto'; id: string };
 
 export interface LesionTrackingSource {
   request(access: ProfileAccess, operation: LesionTrackingOperation, signal: AbortSignal): Promise<Reply>;

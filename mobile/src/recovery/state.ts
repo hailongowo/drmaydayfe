@@ -138,12 +138,13 @@ export class RecoveryFlow {
     if (this.state.screen !== 'forgot' && this.state.screen !== 'reset') return;
     const phone = (this.state.screen === 'reset' ? this.state.phone ?? rawPhone : rawPhone).trim();
     const error = phoneError(phone);
+    const normalized = signupPhone(phone);
     await this.run('forgot', error ? { phone: error } : {}, async (signal) => {
-      await this.repository.forgot({ phone }, signal);
+      await this.repository.forgot({ phone: normalized }, signal);
       return () => this.update({
-        screen: 'reset', phone, qaCode: this.qaCode?.(phone), codeVersion: (this.state.codeVersion ?? 0) + 1,
+        screen: 'reset', phone: normalized, qaCode: this.qaCode?.(normalized), codeVersion: (this.state.codeVersion ?? 0) + 1,
       });
-    }, phone);
+    }, normalized);
   }
 
   async reset(input: NewPassword & { reset_token: string }) {

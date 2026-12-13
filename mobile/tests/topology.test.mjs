@@ -8,8 +8,7 @@ import { MockDataSource, mockAccounts, mockPassword } from '../src/auth/mock.ts'
 import { TopologyCache } from '../src/topology/cache.ts';
 import {
   canManageTopology, canReadTopology, resolveTopologySource, selectBranchClean,
-  topologyRetention, topologyValidationMessage, validateBranchInput, validateDepartmentInput,
-  validateRoomInput,
+  topologyRetention, topologyValidationMessage, validateBranchInput, validateRoomInput,
 } from '../src/topology/contracts.ts';
 import { MockTopologySource } from '../src/topology/mock.ts';
 import { RemoteTopologySource } from '../src/topology/remote.ts';
@@ -61,7 +60,7 @@ function qaHarness(scenario = 'happy', { delay = 0, storage = encryptedStorage()
   return { clock, source, repo, cache, storage, feature };
 }
 
-test('F23 source resolution, RBAC helpers, and selectBranchClean clearing stale room/department', () => {
+test('F23 source resolution, RBAC helpers, and selectBranchClean clearing stale room', () => {
   assert.equal(resolveTopologySource('remote'), 'remote');
   assert.equal(resolveTopologySource('mock'), 'mock');
   assert.equal(resolveTopologySource('remote', 'off'), 'off');
@@ -77,13 +76,12 @@ test('F23 source resolution, RBAC helpers, and selectBranchClean clearing stale 
   assert.equal(canManageTopology('dieu_duong'), false);
   assert.equal(canManageTopology('benh_nhan'), false);
 
-  const cleared = selectBranchClean({ branchId: '1', departmentId: '101', roomId: '11' }, '2');
+  const cleared = selectBranchClean({ branchId: '1', roomId: '11' }, '2');
   assert.deepEqual(cleared, { branchId: '2' });
   assert.equal(cleared.roomId, undefined);
-  assert.equal(cleared.departmentId, undefined);
 
-  const same = selectBranchClean({ branchId: '1', departmentId: '101', roomId: '11' }, '1');
-  assert.deepEqual(same, { branchId: '1', departmentId: '101', roomId: '11' });
+  const same = selectBranchClean({ branchId: '1', roomId: '11' }, '1');
+  assert.deepEqual(same, { branchId: '1', roomId: '11' });
 });
 
 test('all authenticated roles can read, filter by branch_id, select place, and switching branch clears old room', async () => {
@@ -97,13 +95,11 @@ test('all authenticated roles can read, filter by branch_id, select place, and s
     await feature.selectBranch('1');
     assert.equal(feature.getSnapshot().selection.branchId, '1');
     assert.equal(feature.getSnapshot().rooms?.every((r) => r.branchId === '1'), true);
-    assert.equal(feature.getSnapshot().departments?.every((d) => d.branchId === '1'), true);
 
-    feature.selectDepartment('101');
     feature.selectRoom('11');
-    assert.deepEqual(feature.getSnapshot().selection, { branchId: '1', departmentId: '101', roomId: '11' });
+    assert.deepEqual(feature.getSnapshot().selection, { branchId: '1', roomId: '11' });
 
-    // Switching branch must immediately clear stale room and department
+    // Switching branch must immediately clear stale room
     await feature.selectBranch('2');
     assert.deepEqual(feature.getSnapshot().selection, { branchId: '2' });
     assert.equal(feature.getSnapshot().rooms?.length, 1);
@@ -111,7 +107,7 @@ test('all authenticated roles can read, filter by branch_id, select place, and s
   }
 });
 
-test('admin completes all 15 CRUD operations on mock (branches, rooms, departments)', async () => {
+test('admin completes all 10 CRUD operations on mock (branches and rooms)', async () => {
   const { clock, feature } = qaHarness('happy');
   feature.activate(makeAccess({ accountId: '41', role: 'admin' }, clock), keyA, true);
   await feature.open();
@@ -136,29 +132,9 @@ test('admin completes all 15 CRUD operations on mock (branches, rooms, departmen
   assert.equal(editedBranch.ok, true);
   assert.equal(editedBranch.branch?.phone, null);
 
-  // Department CRUD (5)
-  const createdDept = await feature.createDepartment({
-    branchId: newBranchId,
-    name: 'Khoa Khám mới',
-    description: 'Tiếp nhận bệnh nhân mới',
-  });
-  assert.equal(createdDept.ok, true);
-  const newDeptId = createdDept.department.departmentId;
-  const deptDetail = await feature.inspectDepartment(newDeptId);
-  assert.equal(deptDetail?.name, 'Khoa Khám mới');
-
-  const editedDept = await feature.editDepartment(newDeptId, {
-    branchId: newBranchId,
-    name: 'Khoa Khám tổng hợp',
-    description: 'Cập nhật mô tả',
-  });
-  assert.equal(editedDept.ok, true);
-  assert.equal(editedDept.department?.name, 'Khoa Khám tổng hợp');
-
   // Room CRUD (5)
   const createdRoom = await feature.createRoom({
     branchId: newBranchId,
-    departmentId: newDeptId,
     name: 'Phòng 501',
   });
   assert.equal(createdRoom.ok, true);
@@ -168,20 +144,18 @@ test('admin completes all 15 CRUD operations on mock (branches, rooms, departmen
 
   const editedRoom = await feature.editRoom(newRoomId, {
     branchId: newBranchId,
-    departmentId: newDeptId,
     name: 'Phòng 501B',
   });
   assert.equal(editedRoom.ok, true);
   assert.equal(editedRoom.room?.name, 'Phòng 501B');
 
-  // Delete in dependency order: room -> department -> branch
+  // Delete in dependency order: room -> branch
   assert.equal((await feature.deleteRoom(newRoomId)).ok, true);
-  assert.equal((await feature.deleteDepartment(newDeptId)).ok, true);
   assert.equal((await feature.deleteBranch(newBranchId)).ok, true);
   assert.equal(feature.getSnapshot().branches?.some((b) => b.branchId === newBranchId), false);
 });
 
-test('client validation blocks invalid branch/room/department with exact message and 0 mutations', async () => {
+test('client validation blocks invalid branch/room with exact message and 0 mutations', async () => {
   let mutationCalls = 0;
   const { clock, source, cache } = qaHarness('happy');
   const spySource = new Proxy(source, {
@@ -217,14 +191,9 @@ test('client validation blocks invalid branch/room/department with exact message
   assert.equal(r2.ok, false);
   assert.equal(feature.getSnapshot().error, topologyValidationMessage);
 
-  const d1 = await feature.createDepartment({ name: 'Khoa X', branchId: '4', description: '' });
-  assert.equal(d1.ok, false);
-  assert.equal(feature.getSnapshot().error, topologyValidationMessage);
-
   // Pure helper checks
   assert.equal(validateBranchInput({ name: 'A', address: 'B', phone: 'abc' }).ok, false);
   assert.equal(validateRoomInput({ name: 'P1', branchId: '4' }, feature.getSnapshot().branches ?? []).ok, false);
-  assert.equal(validateDepartmentInput({ name: '', branchId: '1' }, feature.getSnapshot().branches ?? []).ok, false);
   assert.equal(mutationCalls, 0);
 });
 
@@ -409,8 +378,6 @@ test('remote topology calls the branch and clinic APIs, selects a clinic, and ke
   assert.equal((await repo.editRoom(access, scope, '12', { name: 'Phòng 102B' }, signal)).name, 'Phòng 102B');
   assert.deepEqual(calls.at(-1).body, { clinic_name: 'Phòng 102B' });
   await repo.deleteRoom(access, scope, '12', signal);
-
-  await assert.rejects(() => repo.listDepartments(access, scope, '1', signal), { issue: 'forbidden' });
   assert.equal(calls.length, 10);
 
   const feature = new TopologyFeature('remote', 'https://api.example.test', repo, new TopologyCache(encryptedStorage()));
@@ -420,9 +387,6 @@ test('remote topology calls the branch and clinic APIs, selects a clinic, and ke
   feature.selectRoom('13');
   assert.deepEqual(feature.getSnapshot().selection, { branchId: '1', roomId: '13' });
 
-  const beforeMobileWrite = calls.length;
-  assert.equal((await feature.createDepartment({ branchId: '1', name: 'Web Admin only', description: '' })).issue, 'forbidden');
-  assert.equal(calls.length, beforeMobileWrite);
   clinicListError = { status: 500, json: async () => ({ code: '9999' }) };
   await feature.refresh();
   assert.equal(feature.getSnapshot().rooms[0].name, 'Phòng 101');
@@ -431,10 +395,9 @@ test('remote topology calls the branch and clinic APIs, selects a clinic, and ke
   await feature.refresh();
   assert.equal(feature.getSnapshot().branches, undefined);
   assert.equal(feature.getSnapshot().rooms, undefined);
-  assert.equal(feature.getSnapshot().departments, undefined);
   feature.setOnline(false);
   await feature.open({ branchId: '1' });
-  assert.equal(feature.getSnapshot().departments, undefined);
+  assert.equal(feature.getSnapshot().rooms, undefined);
 });
 
 test('service errors keep confirmed cache intact and 401 locks session', async () => {

@@ -53,26 +53,6 @@ export class RemoteMedicalRecordsSource implements MedicalRecordsSource {
     return this.send(access, `/api/v1/patients/${encodeURIComponent(patientId)}/medical-records/history`, 'GET', signal);
   }
 
-  async classifyQuestions(): Promise<never> {
-    throw new MedicalRecordError('forbidden');
-  }
-
-  async classify(): Promise<never> {
-    throw new MedicalRecordError('forbidden');
-  }
-
-  async summary(): Promise<never> {
-    throw new MedicalRecordError('forbidden');
-  }
-
-  async accept(): Promise<never> {
-    throw new MedicalRecordError('forbidden');
-  }
-
-  async complete(): Promise<never> {
-    throw new MedicalRecordError('forbidden');
-  }
-
   private async send(
     access: MedicalRecordsAccess,
     path: string,

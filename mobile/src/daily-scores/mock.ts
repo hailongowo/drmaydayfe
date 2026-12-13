@@ -1,8 +1,10 @@
-import { qaFullCycleId, qaPatientId, qaRecordId } from '../activity-proms/fixtures.ts';
+const qaRecordId = '63';
+const qaPatientId = '1041';
+const qaFullCycleId = '72';
 import type { Reply } from '../auth/contracts.ts';
 import type { ProfileAccess } from '../profile/contracts.ts';
-import { aasKeys, calendar, DailyError, dayNumber, eligibleRecord, integer, localDate, plusDays, statuses } from './contracts.ts';
-import type { Aas, AasBody, Cycle, DataSource, Operation, Uas, Verify } from './contracts.ts';
+import { calendar, DailyError, dayNumber, eligibleRecord, integer, localDate, plusDays, statuses } from './contracts.ts';
+import type { Cycle, DataSource, Operation, Uas, Verify } from './contracts.ts';
 
 const ok = (data: unknown, create = false): Reply =>
   ({ status: create ? 201 : 200, body: { code: '1000', data } });
@@ -17,11 +19,6 @@ const scoreWire = (log: Uas) => ({
 const cycleWire = (cycle: Cycle, count?: number) => ({
   cycle_id: cycle.id, patient_id: cycle.patientId, ngay_bat_dau: cycle.start, ngay_ket_thuc: cycle.end,
   trang_thai_chu_ky: cycle.status, so_ngay_hop_le: count, thoi_diem_tao: cycle.createdAt, thoi_diem_cap_nhat: cycle.updatedAt,
-});
-const aasWire = (row: Aas) => ({
-  aas_id: row.id, patient_id: row.patientId, record_id: row.recordId, ngay_theo_doi: row.date,
-  co_dot_sung_phu: row.episode, thoi_diem_xuat_hien: row.time, diem_aas_ngay: row.total, thoi_diem_cap_nhat: row.updatedAt,
-  ...Object.fromEntries(aasKeys.map((key, index) => [key, row.parts[index]])),
 });
 const faultReplies: Record<string, Reply> = {
   'bad-request': invalid(), unauthorized: fail(401, '3002'), forbidden: forbidden(),
@@ -41,7 +38,6 @@ export async function pause(ms: number, signal: AbortSignal) {
 export class MockDailyScoresSource implements DataSource {
   private cycles = new Map<string, Cycle & { recordId?: string }>();
   private scores = new Map<string, Uas & { patientId: string }>();
-  private aas = new Map<string, Aas>();
   private faulted = new Set<string>();
   private sequence = 100;
   private seeded = false;
@@ -91,8 +87,6 @@ export class MockDailyScoresSource implements DataSource {
         });
       }
     }
-    this.aas.set('2', { id: '2', patientId: '1041', recordId: '63', date: start, episode: false,
-      time: null, parts: [null, null, null, null], total: 0, updatedAt: stamp });
   }
 
   async request(access: ProfileAccess, op: Operation, signal: AbortSignal, recordId?: string): Promise<Reply> {
@@ -101,9 +95,8 @@ export class MockDailyScoresSource implements DataSource {
     const patient = role === 'benh_nhan';
     const doctor = role === 'bac_si';
     const admin = role === 'admin';
-    const aasWrite = op.kind === 'aasCreate' || op.kind === 'aasUpdate';
-    const writes = op.kind === 'score' || op.kind === 'start' || op.kind === 'status' || aasWrite;
-    if ((!patient && !doctor && !admin) || (!patient && (op.kind === 'eligibility' || op.kind === 'score' || aasWrite)) ||
+    const writes = op.kind === 'score' || op.kind === 'start' || op.kind === 'status';
+    if ((!patient && !doctor && !admin) || (!patient && (op.kind === 'eligibility' || op.kind === 'score')) ||
         (doctor && writes) || (admin && !['start', 'status'].includes(op.kind))) return forbidden();
     const grant = await this.verify(access, signal);
     const now = access.now();
@@ -185,7 +178,7 @@ export class MockDailyScoresSource implements DataSource {
           .sort((left, right) => right.date.localeCompare(left.date)).map(scoreWire));
       }
       case 'start': {
-        const start = op.body.ngay_bat_dau;
+        const start = op.body.start_date;
         if (!calendar(start)) return invalid();
         const assigned = patient ? activeRecord : records.find((row) => row.patientId === op.patientId && row.trangThai === 'in_progress');
         if (!assigned) return fail(400, '5004');
@@ -218,48 +211,6 @@ export class MockDailyScoresSource implements DataSource {
         this.cycles.set(row.id, updated);
         return applied(ok(cycleWire(updated, validCount(logs))));
       }
-      case 'aasFixture':
-        return ok([...this.aas.values()].filter((row) => row.patientId === op.patientId &&
-          (!doctor || canReadRecord(row.recordId))).sort((left, right) => right.date.localeCompare(left.date)).map(aasWire));
-      case 'aasCreate': {
-        const date = op.body.date ?? today;
-        if (!calendar(date) || date > today) return invalid();
-        if (!grant.personId || (op.body.record_id !== undefined && !canReadRecord(op.body.record_id))) return forbidden();
-        if (typeof op.body.co_dot_sung_phu !== 'boolean') return invalid();
-        if ([...this.aas.values()].some((row) => row.patientId === grant.personId && row.date === date)) return fail(409, '5011');
-        const result = aasFields(op.body);
-        if (result.code !== undefined) return fail(400, result.code);
-        const row = { id: String(this.sequence++), patientId: grant.personId, recordId: op.body.record_id ?? null,
-          date, ...result, updatedAt: stamp };
-        this.aas.set(row.id, row);
-        return applied(ok(aasWire(row), true));
-      }
-      case 'aasUpdate': {
-        const row = this.aas.get(op.id);
-        if (!row) return fail(404, '5014');
-        if (row.patientId !== grant.personId || (row.recordId && !canReadRecord(row.recordId))) return forbidden();
-        const result = aasFields(op.body, row);
-        if (result.code !== undefined) return fail(400, result.code);
-        const updated = { ...row, ...result, updatedAt: stamp };
-        this.aas.set(row.id, updated);
-        return applied(ok(aasWire(updated)));
-      }
     }
   }
-}
-
-function aasFields(body: AasBody, previous?: Aas) {
-  const episode = body.co_dot_sung_phu ?? previous?.episode;
-  if (typeof episode !== 'boolean' || (body.co_dot_sung_phu !== undefined && typeof body.co_dot_sung_phu !== 'boolean'))
-    return { code: '5013' } as const;
-  if (body.thoi_diem_xuat_hien !== undefined &&
-      (typeof body.thoi_diem_xuat_hien !== 'string' || body.thoi_diem_xuat_hien.length > 50)) return { code: '2003' } as const;
-  const clearing = previous !== undefined && body.co_dot_sung_phu === false;
-  const supplied = aasKeys.map((key) => clearing ? undefined : body[key]);
-  if (supplied.some((part) => part !== undefined && !integer(part, 0, 3))) return { code: '5012' } as const;
-  if (!episode && supplied.some((part) => part !== undefined)) return { code: '5013' } as const;
-  const parts = supplied.map((part, index) => episode ? (part ?? previous?.parts[index] ?? null) : null);
-  if (episode && parts.some((part) => part === null)) return { code: '5013' } as const;
-  return { episode, parts, time: episode ? body.thoi_diem_xuat_hien ?? previous?.time ?? null : null,
-    total: parts.reduce<number>((sum, part) => sum + (part ?? 0), 0) };
 }

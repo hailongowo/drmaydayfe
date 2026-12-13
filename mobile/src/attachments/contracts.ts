@@ -66,13 +66,6 @@ export type Attachment = {
   thoiDiemTao: string;
 };
 
-export type AnswerImageLink = {
-  id: string;
-  answerId: string;
-  attachmentId: string;
-  optionValue: string;
-};
-
 export type LocalMediaFile = {
   localId: string;
   fileName: string;
@@ -151,10 +144,7 @@ export type AttachmentsOperation =
       moTaTep?: string;
     }
   | { kind: 'list'; recordId: string }
-  | { kind: 'deleteAttachment'; id: string }
-  | { kind: 'linkAnswer'; answerId: string; attachmentId: string; optionValue: string }
-  | { kind: 'listAnswerImages'; answerId: string }
-  | { kind: 'unlinkAnswer'; id: string };
+  | { kind: 'deleteAttachment'; id: string };
 
 export interface AttachmentsSource {
   request(access: ProfileAccess, operation: AttachmentsOperation, signal: AbortSignal): Promise<Reply>;
@@ -183,10 +173,6 @@ export function validPositiveId(value: unknown): value is string {
   if (typeof value !== 'string' || !/^[1-9][0-9]*$/.test(value)) return false;
   const num = Number(value);
   return Number.isSafeInteger(num) && num > 0;
-}
-
-export function validAnswerId(value: unknown): value is string {
-  return typeof value === 'string' && value.trim().length > 0 && value.trim().length <= 80;
 }
 
 export function isResearchAngle(value: unknown): value is ResearchAngle {

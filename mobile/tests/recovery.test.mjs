@@ -29,12 +29,6 @@ function makeAuth(source, lifecycle = []) {
     open: () => {},
     stop: () => lifecycle.push('profile'),
     refresh: async () => {},
-  }, {
-    supports: () => true,
-    createKey: async () => 'notifications-key',
-    activate: () => {},
-    setOnline: () => {},
-    stop: () => lifecycle.push('notifications'),
   });
   return { auth, repository, stored: () => stored };
 }
@@ -155,7 +149,7 @@ test('signed change keeps the session for wrong credentials and uses existing cl
     assert.equal(flow.getSnapshot().notice, 'change');
     assert.equal(flow.getSnapshot().screen, undefined);
     assert.equal(stored(), undefined);
-    assert.deepEqual(events, ['profile', 'notifications', 'clear']);
+    assert.deepEqual(events, ['profile', 'clear']);
     await assert.rejects(repository.profile(token, signal), { status: 401 });
     await auth.login({ phone, password: secret });
     assert.equal(auth.getSnapshot().phase, 'private');
@@ -281,4 +275,21 @@ test('patient registration uses the official wire fields and boolean active flag
     username: 'demo', full_name: 'Demo', phone, password: secret, confirm_password: secret, gender: 'female',
   }, signal);
   assert.equal(result.person_id, 2);
+});
+
+test('forgot-password and reset-password normalize +84 phone numbers to 0-prefixed 10 digits', async () => {
+  const bodies = [];
+  const source = new RemoteRecoverySource('https://example.invalid', async (url, request) => {
+    bodies.push({ path: new URL(url).pathname, body: JSON.parse(request.body) });
+    const data = url.endsWith('/reset-password') ? {} : undefined;
+    return { status: 200, json: async () => ({ ...ok.body, data }) };
+  });
+  const repository = new RecoveryRepository(source);
+  const intlPhone = '+84' + phone.slice(1);
+  await repository.forgot({ phone: intlPhone }, signal);
+  await repository.reset({ phone: intlPhone, reset_token: '012345', ...nextPassword }, signal);
+  assert.deepEqual(bodies.map((entry) => [entry.path, entry.body.phone_number]), [
+    ['/api/v1/auth/forgot-password', phone],
+    ['/api/v1/auth/reset-password', phone],
+  ]);
 });

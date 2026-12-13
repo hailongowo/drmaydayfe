@@ -15,42 +15,42 @@ type StoredExamMeta = {
 
 type StoredAcuteWire = {
   exam_id: string;
-  loai_benh_an: 'CAP';
-  co_san_phu?: boolean;
-  co_anh_san_phu?: boolean;
+  record_type: 'CAP';
+  has_wheals?: boolean;
+  has_wheal_photos?: boolean;
   trieu_chung_da_niem_mac?: boolean;
-  trieu_chung_da_ghi_ro?: string;
+  skin_symptoms?: string;
   trieu_chung_ho_hap?: boolean;
-  trieu_chung_ho_hap_ghi_ro?: string;
+  respiratory_symptoms?: string;
   trieu_chung_tuan_hoan?: boolean;
-  trieu_chung_tuan_hoan_ghi_ro?: string;
+  cardiovascular_symptoms?: string;
   trieu_chung_tieu_hoa?: boolean;
-  trieu_chung_tieu_hoa_ghi_ro?: string;
-  so_lan_non?: number;
+  gastrointestinal_symptoms?: string;
+  vomiting_count?: number;
   trieu_chung_khac?: string;
 };
 
 type StoredChronicWire = {
   exam_id: string;
-  loai_benh_an: 'MAN';
-  hien_tai_co_san_phu?: boolean;
+  record_type: 'MAN';
+  currently_has_wheals?: boolean;
   co_anh_san_phu?: boolean;
-  uu_the_ngau_nhien?: boolean;
+  spontaneous_urticaria_predominant?: boolean;
   thoi_gian_ton_tai_san_phu?: string;
-  trong_dot_co_phu_mach?: boolean;
-  hien_tai_co_phu_mach?: boolean;
+  angioedema_during_episode?: boolean;
+  currently_has_angioedema?: boolean;
   co_anh_phu_mach?: boolean;
-  phu_vi_tri_mat?: boolean;
-  phu_vi_tri_moi?: boolean;
-  phu_vi_tri_luoi?: boolean;
-  phu_vi_tri_thanh_quan?: boolean;
+  eyelid_swelling?: boolean;
+  lip_swelling?: boolean;
+  tongue_swelling?: boolean;
+  laryngeal_swelling?: boolean;
   phu_vi_tri_ban_tay_chan?: boolean;
-  phu_vi_tri_bo_phan_sinh_duc?: boolean;
-  phu_vi_tri_khac?: boolean;
-  phu_vi_tri_khac_ghi_ro?: string;
-  thoi_gian_ton_tai_phu_mach?: string;
-  diem_aas7?: number;
-  chan_doan_tai_kham?: string;
+  genital_swelling?: boolean;
+  swelling_at_other_sites?: boolean;
+  other_swelling_site_details?: string;
+  angioedema_duration_without_medication?: string;
+  aas7_score?: number;
+  follow_up_diagnosis?: string;
 };
 
 export const knownMockExams: readonly StoredExamMeta[] = [
@@ -95,16 +95,16 @@ function initialAcute(): Map<string, StoredAcuteWire> {
   return new Map<string, StoredAcuteWire>([
     ['83', {
       exam_id: '83',
-      loai_benh_an: 'CAP',
-      co_san_phu: false,
+      record_type: 'CAP',
+      has_wheals: false,
     }],
     ['84', {
       exam_id: '84',
-      loai_benh_an: 'CAP',
-      co_san_phu: true,
-      co_anh_san_phu: false,
+      record_type: 'CAP',
+      has_wheals: true,
+      has_wheal_photos: false,
       trieu_chung_da_niem_mac: true,
-      trieu_chung_da_ghi_ro: 'Sẩn phù lan rộng vùng thân mình',
+      skin_symptoms: 'Sẩn phù lan rộng vùng thân mình',
       trieu_chung_ho_hap: false,
       trieu_chung_tuan_hoan: false,
       trieu_chung_tieu_hoa: false,
@@ -116,18 +116,18 @@ function initialChronic(): Map<string, StoredChronicWire> {
   return new Map<string, StoredChronicWire>([
     ['81', {
       exam_id: '81',
-      loai_benh_an: 'MAN',
-      hien_tai_co_san_phu: true,
+      record_type: 'MAN',
+      currently_has_wheals: true,
       co_anh_san_phu: false,
-      uu_the_ngau_nhien: true,
+      spontaneous_urticaria_predominant: true,
       thoi_gian_ton_tai_san_phu: '6-12 giờ',
-      trong_dot_co_phu_mach: false,
-      hien_tai_co_phu_mach: false,
+      angioedema_during_episode: false,
+      currently_has_angioedema: false,
     }],
     ['82', {
       exam_id: '82',
-      loai_benh_an: 'MAN',
-      hien_tai_co_san_phu: false,
+      record_type: 'MAN',
+      currently_has_wheals: false,
     }],
   ]);
 }
@@ -192,15 +192,15 @@ export class MockExamFindingsSource implements ExamFindingsSource {
     if (this.scenario === 'empty') {
       return ok({
         exam_id: meta.examId,
-        loai_benh_an: meta.loaiBenhAn,
-        findings: null,
+        record_type: meta.loaiBenhAn,
+        clinical_findings: null,
       });
     }
     const found = meta.loaiBenhAn === 'CAP' ? this.acute.get(trimmed) : this.chronic.get(trimmed);
     return ok({
       exam_id: meta.examId,
-      loai_benh_an: meta.loaiBenhAn,
-      findings: found ? { ...found } : null,
+      record_type: meta.loaiBenhAn,
+      clinical_findings: found ? { ...found } : null,
     });
   }
 
@@ -241,13 +241,24 @@ export class MockExamFindingsSource implements ExamFindingsSource {
       return fail(400, '2003', validationMessage);
     }
 
-    const prev = this.acute.get(examId) ?? { exam_id: examId, loai_benh_an: 'CAP' as const };
+    const prev = this.acute.get(examId) ?? { exam_id: examId, record_type: 'CAP' as const };
     const next: StoredAcuteWire = stripEmptyStrings({
       ...prev,
-      ...body,
       exam_id: examId,
-      loai_benh_an: 'CAP',
-      ...(body.trieu_chung_tieu_hoa === false ? { so_lan_non: undefined } : {}),
+      record_type: 'CAP',
+      ...(body.co_san_phu !== undefined ? { has_wheals: body.co_san_phu } : {}),
+      ...(body.co_anh_san_phu !== undefined ? { has_wheal_photos: body.co_anh_san_phu } : {}),
+      ...(body.trieu_chung_da_niem_mac !== undefined ? { trieu_chung_da_niem_mac: body.trieu_chung_da_niem_mac } : {}),
+      ...(body.trieu_chung_da_ghi_ro !== undefined ? { skin_symptoms: body.trieu_chung_da_ghi_ro } : {}),
+      ...(body.trieu_chung_ho_hap !== undefined ? { trieu_chung_ho_hap: body.trieu_chung_ho_hap } : {}),
+      ...(body.trieu_chung_ho_hap_ghi_ro !== undefined ? { respiratory_symptoms: body.trieu_chung_ho_hap_ghi_ro } : {}),
+      ...(body.trieu_chung_tuan_hoan !== undefined ? { trieu_chung_tuan_hoan: body.trieu_chung_tuan_hoan } : {}),
+      ...(body.trieu_chung_tuan_hoan_ghi_ro !== undefined ? { cardiovascular_symptoms: body.trieu_chung_tuan_hoan_ghi_ro } : {}),
+      ...(body.trieu_chung_tieu_hoa !== undefined ? { trieu_chung_tieu_hoa: body.trieu_chung_tieu_hoa } : {}),
+      ...(body.trieu_chung_tieu_hoa_ghi_ro !== undefined ? { gastrointestinal_symptoms: body.trieu_chung_tieu_hoa_ghi_ro } : {}),
+      ...(body.so_lan_non !== undefined ? { vomiting_count: body.so_lan_non } : {}),
+      ...(body.trieu_chung_khac !== undefined ? { trieu_chung_khac: body.trieu_chung_khac } : {}),
+      ...(body.trieu_chung_tieu_hoa === false ? { vomiting_count: undefined } : {}),
     });
     this.acute.set(examId, next);
 
@@ -297,13 +308,30 @@ export class MockExamFindingsSource implements ExamFindingsSource {
       return fail(400, '2003', validationMessage);
     }
 
-    const prev = this.chronic.get(examId) ?? { exam_id: examId, loai_benh_an: 'MAN' as const };
+    const prev = this.chronic.get(examId) ?? { exam_id: examId, record_type: 'MAN' as const };
     const next: StoredChronicWire = stripEmptyStrings({
       ...prev,
-      ...body,
       exam_id: examId,
-      loai_benh_an: 'MAN',
-      ...(body.phu_vi_tri_khac === false ? { phu_vi_tri_khac_ghi_ro: '' } : {}),
+      record_type: 'MAN',
+      ...(body.hien_tai_co_san_phu !== undefined ? { currently_has_wheals: body.hien_tai_co_san_phu } : {}),
+      ...(body.co_anh_san_phu !== undefined ? { co_anh_san_phu: body.co_anh_san_phu } : {}),
+      ...(body.uu_the_ngau_nhien !== undefined ? { spontaneous_urticaria_predominant: body.uu_the_ngau_nhien } : {}),
+      ...(body.thoi_gian_ton_tai_san_phu !== undefined ? { thoi_gian_ton_tai_san_phu: body.thoi_gian_ton_tai_san_phu } : {}),
+      ...(body.trong_dot_co_phu_mach !== undefined ? { angioedema_during_episode: body.trong_dot_co_phu_mach } : {}),
+      ...(body.hien_tai_co_phu_mach !== undefined ? { currently_has_angioedema: body.hien_tai_co_phu_mach } : {}),
+      ...(body.co_anh_phu_mach !== undefined ? { co_anh_phu_mach: body.co_anh_phu_mach } : {}),
+      ...(body.phu_vi_tri_mat !== undefined ? { eyelid_swelling: body.phu_vi_tri_mat } : {}),
+      ...(body.phu_vi_tri_moi !== undefined ? { lip_swelling: body.phu_vi_tri_moi } : {}),
+      ...(body.phu_vi_tri_luoi !== undefined ? { tongue_swelling: body.phu_vi_tri_luoi } : {}),
+      ...(body.phu_vi_tri_thanh_quan !== undefined ? { laryngeal_swelling: body.phu_vi_tri_thanh_quan } : {}),
+      ...(body.phu_vi_tri_ban_tay_chan !== undefined ? { phu_vi_tri_ban_tay_chan: body.phu_vi_tri_ban_tay_chan } : {}),
+      ...(body.phu_vi_tri_bo_phan_sinh_duc !== undefined ? { genital_swelling: body.phu_vi_tri_bo_phan_sinh_duc } : {}),
+      ...(body.phu_vi_tri_khac !== undefined ? { swelling_at_other_sites: body.phu_vi_tri_khac } : {}),
+      ...(body.phu_vi_tri_khac_ghi_ro !== undefined ? { other_swelling_site_details: body.phu_vi_tri_khac_ghi_ro } : {}),
+      ...(body.thoi_gian_ton_tai_phu_mach !== undefined ? { angioedema_duration_without_medication: body.thoi_gian_ton_tai_phu_mach } : {}),
+      ...(body.diem_aas7 !== undefined ? { aas7_score: body.diem_aas7 } : {}),
+      ...(body.chan_doan_tai_kham !== undefined ? { follow_up_diagnosis: body.chan_doan_tai_kham } : {}),
+      ...(body.phu_vi_tri_khac === false ? { other_swelling_site_details: '' } : {}),
     });
     this.chronic.set(examId, next);
 

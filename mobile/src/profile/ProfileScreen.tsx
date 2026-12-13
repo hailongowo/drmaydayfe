@@ -6,9 +6,9 @@ import { useEffect, useRef } from 'react';
 import type { ComponentRef, ComponentType, ReactNode } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 import type { Confirmed, Section } from './contracts';
-import { hisKeys, profileSection } from './contracts';
+import { profileSection } from './contracts';
 import { fields } from './fields';
-import { hisProfileMessage, profileMessage } from './state';
+import { profileMessage } from './state';
 import type { ProfileFeature, ProfileState } from './state';
 
 type Step = 'profile' | 'administrative' | 'detail' | 'edit';
@@ -16,18 +16,14 @@ const previous: Record<Step, Step | undefined> = {
   profile: undefined, administrative: 'profile', detail: 'administrative', edit: 'detail',
 };
 const sectionLabels = { person: 'Thông tin cá nhân', patient: 'Thông tin bệnh nhân và BHYT', employee: 'Thông tin nhân viên' };
-const hisLabels = {
-  ma_benh_nhan: 'Mã bệnh nhân', ho_ten: 'Họ và tên', ngay_sinh: 'Ngày sinh',
-  gioi_tinh: 'Giới', noi_lam_viec: 'Nơi làm việc',
-};
 const inputDateHint = 'DD/MM/YYYY';
 
-export function ProfileScreen({ feature, state, accountId, role, source, openTopology, Action, Feedback }: {
+export function ProfileScreen({ feature, state, accountId, role, openTopology, Action, Feedback }: {
   feature: ProfileFeature;
   state: ProfileState;
   accountId: string;
   role: string;
-  source: 'mock' | 'remote';
+  source?: 'mock' | 'remote';
   openTopology?: (branchId?: string) => void;
   Action: ComponentType<{ label: string; onPress: () => void; secondary?: boolean; pending?: boolean; disabled?: boolean }>;
   Feedback: ComponentType<{ children: ReactNode; error?: boolean }>;
@@ -35,26 +31,20 @@ export function ProfileScreen({ feature, state, accountId, role, source, openTop
   const [step, setStep] = useRememberedState<Step>('profile-step', 'profile');
   const inputs = useRef<Record<string, ComponentRef<typeof FocusedInput> | null>>({});
   const extension = profileSection(role);
-  const hisTitle = source === 'mock' ? 'HIS mô phỏng' : 'Hồ sơ HIS đã lưu';
   const sections = extension ? ['person', extension] as const : ['person'] as const;
 
-  useEffect(() => () => feature.closeHis(), [feature]);
   useEffect(() => {
     const first = Object.keys(state.errors)[0];
     if (first) inputs.current[first]?.focus();
   }, [state.errors]);
 
   function goBack() {
-    if (state.his || state.hisPending || state.hisIssue) {
-      feature.closeHis();
-      return;
-    }
     const target = previous[step];
     if (target) setStep(target);
   }
 
   useScreenPanel({ id: step, busy: state.saving, detail: step !== 'profile',
-    back: step !== 'profile' || state.his || state.hisPending || state.hisIssue ? goBack : undefined });
+    back: step !== 'profile' ? goBack : undefined });
 
   async function save() {
     await feature.save();
@@ -171,7 +161,7 @@ export function ProfileScreen({ feature, state, accountId, role, source, openTop
           )}
           {step === 'detail' && canEdit && (
             <Action label={state.draft ? 'Tiếp tục chỉnh sửa' : 'Chỉnh sửa'}
-              onPress={() => { feature.closeHis(); setStep('edit'); }} />
+              onPress={() => setStep('edit')} />
           )}
           {step === 'edit' && (
             <>
@@ -182,23 +172,6 @@ export function ProfileScreen({ feature, state, accountId, role, source, openTop
                   onPress={() => { void feature.discard(); setStep('detail'); }} />
               )}
             </>
-          )}
-          {step === 'detail' && feature.canOpenHis() && (
-            <Action label={state.his ? `Đóng ${hisTitle}` : `Xem ${hisTitle}`} secondary
-              pending={state.hisPending} onPress={() => state.his ? feature.closeHis() : void feature.openHis()} />
-          )}
-          {step === 'detail' && state.hisIssue && <Feedback error={state.hisIssue.code !== '3016'}>
-            {hisProfileMessage(state.hisIssue)}
-          </Feedback>}
-          {step === 'detail' && state.his && feature.canOpenHis() && (
-            <View style={styles.card}>
-              <Text accessibilityRole="header" style={styles.heading}>{hisTitle}</Text>
-              {hisKeys.map((key) => (
-                <Text key={key} style={styles.value}>
-                  {hisLabels[key] + ' · ' + ((key === 'ngay_sinh' ? formatVietnameseDate(state.his?.[key]) : state.his?.[key]) || 'Chưa nhập')}
-                </Text>
-              ))}
-            </View>
           )}
         </>
       )}

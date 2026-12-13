@@ -12,9 +12,6 @@ function route(operation: Operation) {
     case 'start': return `/patients/${encodeURIComponent(operation.patientId)}/uas7-cycles`;
     case 'detail':
     case 'status': return `/uas7-cycles/${encodeURIComponent(operation.id)}`;
-    case 'aasFixture':
-    case 'aasCreate':
-    case 'aasUpdate': throw new DailyError('forbidden');
   }
 }
 
@@ -22,15 +19,16 @@ export function remoteDailyScores(
   origin: string | undefined, fetch: Parameters<typeof requestApi>[0], allowLocalHttp = false,
 ): DataSource {
   return {
-    async request(access, operation, signal, recordId) {
+    async request(access, operation, signal) {
       const body = operation.kind === 'status' ? { cycle_status: operation.body.trang_thai_chu_ky }
         : operation.kind === 'score' ? {
-          ...(operation.scoreId ? { hss_score: operation.body.hss_score, iss_score: operation.body.iss_score } : operation.body),
+          ...(operation.scoreId
+            ? { hss_score: operation.body.hss_score, iss_score: operation.body.iss_score }
+            : { ...operation.body, record_id: Number(operation.body.record_id) }),
           medication_adherence_status: operation.body.trang_thai_dung_thuoc,
           trang_thai_dung_thuoc: undefined,
         } : 'body' in operation ? operation.body : undefined;
       const query = new URLSearchParams();
-      if (recordId) query.set('record_id', recordId);
       if (operation.kind === 'history') {
         for (const [key, value] of Object.entries(operation.query)) if (value) query.set(key, value);
       }

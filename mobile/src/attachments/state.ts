@@ -8,11 +8,9 @@ import {
   isResearchAngle,
   MAX_BATCH_FILES,
   validateBatchInput,
-  validAnswerId,
   validPositiveId,
 } from './contracts.ts';
 import type {
-  AnswerImageLink,
   Attachment,
   AttachmentIssue,
   AttachmentPurpose,
@@ -30,23 +28,18 @@ import type { TempMediaStore } from './tempStorage.ts';
 
 export type UnconfirmedAction =
   | { kind: 'upload'; localId: string; fileName: string; sizeBytes: number }
-  | { kind: 'delete'; attachmentId: string }
-  | { kind: 'link'; answerId: string; attachmentId: string }
-  | { kind: 'unlink'; answerId: string; linkId: string };
+  | { kind: 'delete'; attachmentId: string };
 
 export type AttachmentsSnapshot = {
   online: boolean;
   role: string;
   target?: AttachmentTarget;
   recordId: string;
-  answerId?: string;
-  optionValue: string;
   attachments: Attachment[];
-  answerLinks: AnswerImageLink[];
   fetchedAt?: number;
   cached: boolean;
   loading: boolean;
-  busy?: 'upload' | 'delete' | 'link' | 'unlink' | 'reconcile';
+  busy?: 'upload' | 'delete' | 'reconcile';
   issue?: AttachmentIssue;
   issueCode?: string;
   notice?: string;
@@ -70,9 +63,7 @@ function initialSnapshot(role = '', online = true, recordId = ''): AttachmentsSn
     online,
     role,
     recordId,
-    optionValue: 'co',
     attachments: [],
-    answerLinks: [],
     cached: false,
     loading: false,
     batch: [],
@@ -186,7 +177,7 @@ export class AttachmentsFeature {
     active.data = pruneAttachmentsCache(active.data, now);
     const cachedRecord = active.data.records[this.state.recordId];
     if (!cachedRecord && this.state.cached && !this.state.online) {
-      this.update({ attachments: [], answerLinks: [], fetchedAt: undefined, cached: false });
+      this.update({ attachments: [], fetchedAt: undefined, cached: false });
     }
   }
 
@@ -194,13 +185,9 @@ export class AttachmentsFeature {
     const active = this.active;
     if (!this.isCurrent(active)) return;
     const recordId = validPositiveId(target?.recordId) ? target.recordId : this.mode === 'mock' ? defaultRecordId : '';
-    const answerId = target?.answerId && validAnswerId(target.answerId) ? target.answerId.trim() : undefined;
-    const optionValue = target?.optionValue?.trim() || 'co';
     const nextTarget: AttachmentTarget = {
       ...target,
       recordId,
-      ...(answerId ? { answerId } : {}),
-      optionValue,
     };
     const opening = ++this.opening;
     this.cancel();
@@ -212,17 +199,13 @@ export class AttachmentsFeature {
       active.data = pruneAttachmentsCache(active.data, now);
     }
     const cachedRecord = active.data.records[recordId]?.attachments;
-    const cachedLinks = answerId ? active.data.answerImages[answerId] : undefined;
 
     this.replace({
       online: this.state.online,
       role: active.access.owner.role,
       target: nextTarget,
       recordId,
-      answerId,
-      optionValue,
       attachments: cachedRecord ? [...cachedRecord.items] : [],
-      answerLinks: cachedLinks ? [...cachedLinks.items] : [],
       fetchedAt: cachedRecord?.fetchedAt,
       cached: Boolean(cachedRecord),
       loading: false,
@@ -232,7 +215,7 @@ export class AttachmentsFeature {
     if (recordId) await this.refresh(false);
   }
 
-  async selectRecord(recordId: string, answerId?: string, optionValue?: string) {
+  async selectRecord(recordId: string) {
     if (!validPositiveId(recordId)) {
       this.update({ issue: 'validation', issueCode: '2003', notice: undefined });
       return;
@@ -240,26 +223,7 @@ export class AttachmentsFeature {
     await this.open({
       ...this.state.target,
       recordId,
-      answerId: answerId !== undefined ? (answerId.trim() || undefined) : this.state.answerId,
-      optionValue: optionValue ?? this.state.optionValue,
     });
-  }
-
-  setAnswerContext(answerId: string, optionValue = 'co') {
-    const clean = answerId.trim();
-    const nextAnswerId = clean || undefined;
-    const cachedLinks = nextAnswerId && this.active ? this.active.data.answerImages[nextAnswerId] : undefined;
-    this.update({
-      answerId: nextAnswerId,
-      optionValue: optionValue.trim() || 'co',
-      answerLinks: cachedLinks ? [...cachedLinks.items] : [],
-      issue: undefined,
-      issueCode: undefined,
-      notice: undefined,
-    });
-    if (nextAnswerId && this.state.online) {
-      void this.refresh(true);
-    }
   }
 
   async refresh(force = false) {
@@ -272,13 +236,11 @@ export class AttachmentsFeature {
     if (now === undefined) return;
     active.data = pruneAttachmentsCache(active.data, now);
     const cachedRec = active.data.records[this.state.recordId]?.attachments;
-    const cachedLinks = this.state.answerId ? active.data.answerImages[this.state.answerId] : undefined;
 
     if (!this.state.online) {
       this.update({
         loading: false,
         attachments: cachedRec ? [...cachedRec.items] : [],
-        answerLinks: cachedLinks ? [...cachedLinks.items] : [],
         fetchedAt: cachedRec?.fetchedAt,
         cached: Boolean(cachedRec),
         issue: undefined,
@@ -288,16 +250,13 @@ export class AttachmentsFeature {
     }
 
     if (!force && cachedRec && now - cachedRec.fetchedAt < attachmentsFreshness) {
-      if (!this.state.answerId || (cachedLinks && now - cachedLinks.fetchedAt < attachmentsFreshness)) {
-        this.update({
-          attachments: [...cachedRec.items],
-          answerLinks: cachedLinks ? [...cachedLinks.items] : [],
-          fetchedAt: cachedRec.fetchedAt,
-          cached: false,
-          loading: false,
-        });
-        return;
-      }
+      this.update({
+        attachments: [...cachedRec.items],
+        fetchedAt: cachedRec.fetchedAt,
+        cached: false,
+        loading: false,
+      });
+      return;
     }
 
     this.cancel();
@@ -307,12 +266,8 @@ export class AttachmentsFeature {
 
     try {
       const recordId = this.state.recordId;
-      const answerId = this.state.answerId;
       const proof = await this.repo.verifyScope(active.access, recordId, controller.signal);
       const attachments = await this.repo.listAttachments(active.access, recordId, controller.signal);
-      const answerLinks = answerId
-        ? await this.repo.listAnswerImages(active.access, answerId, controller.signal)
-        : [];
       if (!this.isCurrent(active) || controller.signal.aborted) return;
 
       const fetchedAt = active.access.now() ?? now;
@@ -321,15 +276,11 @@ export class AttachmentsFeature {
         verifiedAt: fetchedAt,
         attachments: { items: attachments, fetchedAt },
       };
-      if (answerId) {
-        active.data.answerImages[answerId] = { items: answerLinks, fetchedAt };
-      }
       await this.persist(active);
       if (!this.isCurrent(active)) return;
 
       this.update({
         attachments,
-        answerLinks,
         fetchedAt,
         cached: false,
         loading: false,
@@ -586,114 +537,6 @@ export class AttachmentsFeature {
     }
   }
 
-  async linkAttachment(attachmentId: string, answerId = this.state.answerId, optionValue = this.state.optionValue) {
-    const active = this.active;
-    if (!this.isCurrent(active) || this.state.busy) return;
-    if (!answerId || !validAnswerId(answerId) || !validPositiveId(attachmentId) || !optionValue.trim()) {
-      this.update({ issue: 'validation', issueCode: '2001' });
-      return;
-    }
-    if (!this.state.online) {
-      this.update({ issue: 'offline' });
-      return;
-    }
-
-    this.cancel();
-    const controller = new AbortController();
-    this.request = controller;
-    this.update({ busy: 'link', issue: undefined, issueCode: undefined, notice: undefined });
-
-    try {
-      const link = await this.repo.linkAnswerImage(
-        active.access,
-        { answerId: answerId.trim(), attachmentId, optionValue: optionValue.trim() },
-        controller.signal,
-      );
-      if (!this.isCurrent(active) || controller.signal.aborted) return;
-
-      const nextLinks = [
-        link,
-        ...this.state.answerLinks.filter((item) => item.id !== link.id),
-      ];
-      const fetchedAt = active.access.now() ?? Date.now();
-      active.data.answerImages[answerId.trim()] = { items: nextLinks, fetchedAt };
-      await this.persist(active);
-      if (!this.isCurrent(active)) return;
-
-      this.update({
-        answerId: answerId.trim(),
-        answerLinks: nextLinks,
-        busy: undefined,
-        notice: `Đã gắn ảnh #${attachmentId} vào câu trả lời ${answerId.trim()}.`,
-      });
-      if (this.state.target && this.onSelectForCaller) {
-        this.onSelectForCaller(this.state.target, attachmentId);
-      }
-    } catch (error) {
-      if (!this.isCurrent(active) || controller.signal.aborted) return;
-      const mapped = issueFromError(error);
-      if (mapped.issue === 'offline-after') {
-        this.update({
-          busy: undefined,
-          issue: 'offline-after',
-          unconfirmed: { kind: 'link', answerId: answerId.trim(), attachmentId },
-        });
-        return;
-      }
-      await this.handleError(active, error);
-    } finally {
-      if (this.request === controller) this.request = undefined;
-    }
-  }
-
-  async unlinkAnswerImage(linkId: string) {
-    const active = this.active;
-    if (!this.isCurrent(active) || this.state.busy) return;
-    if (!this.state.online) {
-      this.update({ issue: 'offline' });
-      return;
-    }
-
-    this.cancel();
-    const controller = new AbortController();
-    this.request = controller;
-    this.update({ busy: 'unlink', issue: undefined, issueCode: undefined, notice: undefined });
-
-    try {
-      await this.repo.unlinkAnswerImage(active.access, linkId, controller.signal);
-      if (!this.isCurrent(active) || controller.signal.aborted) return;
-
-      const nextLinks = this.state.answerLinks.filter((item) => item.id !== linkId);
-      const fetchedAt = active.access.now() ?? Date.now();
-      if (this.state.answerId) {
-        active.data.answerImages[this.state.answerId] = { items: nextLinks, fetchedAt };
-        await this.persist(active);
-      }
-      if (!this.isCurrent(active)) return;
-
-      // Underlying attachment remains intact in this.state.attachments.
-      this.update({
-        answerLinks: nextLinks,
-        busy: undefined,
-        notice: 'Đã gỡ liên kết ảnh khỏi câu trả lời (tệp gốc vẫn được giữ nguyên).',
-      });
-    } catch (error) {
-      if (!this.isCurrent(active) || controller.signal.aborted) return;
-      const mapped = issueFromError(error);
-      if (mapped.issue === 'offline-after' && this.state.answerId) {
-        this.update({
-          busy: undefined,
-          issue: 'offline-after',
-          unconfirmed: { kind: 'unlink', answerId: this.state.answerId, linkId },
-        });
-        return;
-      }
-      await this.handleError(active, error);
-    } finally {
-      if (this.request === controller) this.request = undefined;
-    }
-  }
-
   async deleteAttachment(attachmentId: string) {
     const active = this.active;
     if (!this.isCurrent(active) || this.state.busy) return;
@@ -762,10 +605,6 @@ export class AttachmentsFeature {
     try {
       const recordId = this.state.recordId;
       const attachments = await this.repo.listAttachments(active.access, recordId, controller.signal);
-      const answerId = this.state.answerId;
-      const answerLinks = answerId
-        ? await this.repo.listAnswerImages(active.access, answerId, controller.signal)
-        : this.state.answerLinks;
       if (!this.isCurrent(active) || controller.signal.aborted) return;
 
       let notice = 'Đã đối soát dữ liệu với máy chủ.';
@@ -799,18 +638,6 @@ export class AttachmentsFeature {
         notice = stillThere
           ? `Tệp #${pending.attachmentId} vẫn còn trên máy chủ.`
           : `Đối soát xác nhận tệp #${pending.attachmentId} đã được xóa.`;
-      } else if (pending.kind === 'link') {
-        const linked = answerLinks.some(
-          (l) => l.answerId === pending.answerId && l.attachmentId === pending.attachmentId,
-        );
-        notice = linked
-          ? `Đối soát xác nhận ảnh #${pending.attachmentId} đã được gắn.`
-          : 'Chưa thấy liên kết trên máy chủ. Bạn có thể thử gắn lại.';
-      } else if (pending.kind === 'unlink') {
-        const stillLinked = answerLinks.some((l) => l.id === pending.linkId);
-        notice = stillLinked
-          ? 'Liên kết ảnh vẫn còn trên máy chủ.'
-          : 'Đối soát xác nhận đã gỡ liên kết ảnh.';
       }
 
       const fetchedAt = active.access.now() ?? Date.now();
@@ -820,15 +647,11 @@ export class AttachmentsFeature {
         verifiedAt: existingRecord?.verifiedAt ?? fetchedAt,
         attachments: { items: attachments, fetchedAt },
       };
-      if (answerId) {
-        active.data.answerImages[answerId] = { items: answerLinks, fetchedAt };
-      }
       await this.persist(active);
       if (!this.isCurrent(active)) return;
 
       this.update({
         attachments,
-        answerLinks,
         fetchedAt,
         cached: false,
         batch,
@@ -880,7 +703,6 @@ export class AttachmentsFeature {
       await this.persist(active);
       this.update({
         attachments: [],
-        answerLinks: [],
         fetchedAt: undefined,
         cached: false,
         loading: false,

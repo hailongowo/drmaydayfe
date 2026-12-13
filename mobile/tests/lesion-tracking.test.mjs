@@ -118,12 +118,39 @@ test('F20.1: availability requires matching sources and remote episode requests 
 
   const calls = [];
   const remote = remoteLesionTracking('https://qa.example.test', async (url, options) => {
-    calls.push([url, options.method]);
+    calls.push([url, options.method, options.body ? JSON.parse(options.body) : undefined]);
     return Response.json({ code: '1000', data: [] });
   });
   const access = { authorize: (send) => send('qa-token') };
   await remote.request(access, { kind: 'listEpisodes', hoSoManId: '63' }, new AbortController().signal);
-  assert.deepEqual(calls, [['https://qa.example.test/api/v1/lesion-episodes?chronic_record_id=63', 'GET']]);
+  await remote.request(access, {
+    kind: 'createPhoto',
+    input: {
+      attachmentId: '93',
+      locationId: '31',
+      thoiDiemChup: '2026-11-26T08:00:00Z',
+      urlAnh: 'https://cdn.example.test/lesion-create.jpg',
+    },
+  }, new AbortController().signal);
+  await remote.request(access, {
+    kind: 'updatePhoto',
+    id: '10',
+    input: {
+      urlAnh: 'https://cdn.example.test/lesion-edit.jpg',
+    },
+  }, new AbortController().signal);
+  assert.deepEqual(calls, [
+    ['https://qa.example.test/api/v1/lesion-episodes?chronic_record_id=63', 'GET', undefined],
+    ['https://qa.example.test/api/v1/lesion-photos', 'POST', {
+      attachment_id: '93',
+      location_id: '31',
+      captured_at: '2026-11-26T08:00:00Z',
+      photo_url: 'https://cdn.example.test/lesion-create.jpg',
+    }],
+    ['https://qa.example.test/api/v1/lesion-photos/10', 'PUT', {
+      photo_url: 'https://cdn.example.test/lesion-edit.jpg',
+    }],
+  ]);
 });
 
 test('F20.2: Patient happy path (personId !== accountId): episode -> location -> start/peak/normal comparison & no patient_id on GET', async () => {
@@ -390,35 +417,32 @@ test('F20.5: Delete constraints (409/7009) & deleting lesion photo preserves F19
   assert.equal(h.feature.getSnapshot().episodes.length, 0);
 });
 
-test('F20.6: AI pending / processing / null / error NEVER unlinks or removes photo', async () => {
-  const h = createHarness();
-  h.feature.activate(h.access(patient), secret, true);
-  await h.feature.open({ origin: 'home' });
-
-  // Seeded photo #2 has status 'pending' -> photo #2 remains linked
-  assert.equal(h.feature.getSnapshot().photos.some((p) => p.photoId === '2'), true);
-  assert.equal(h.feature.getSnapshot().analyses['2']?.status, 'pending');
-
-  // AI returns null status -> photo stays linked
-  h.source.setScenario('ai-null');
-  const nullAnalysis = await h.feature.refreshAnalysis('2');
-  assert.equal(nullAnalysis?.status, null);
-  assert.equal(h.feature.getSnapshot().photos.some((p) => p.photoId === '2'), true);
-
-  // AI returns 500 error -> photo stays linked, error recorded only in analysisErrors
-  h.source.setScenario('ai-error');
-  const errAnalysis = await h.feature.refreshAnalysis('2');
-  assert.equal(errAnalysis, undefined);
-  assert.equal(h.feature.getSnapshot().photos.some((p) => p.photoId === '2'), true);
-  assert.equal(h.feature.getSnapshot().analysisErrors['2'], 'server');
-
-  // AI completes -> refreshAnalysis updates result cleanly
-  h.source.setScenario('happy');
-  h.source.setAnalysis('2', { photo_id: '2', status: 'completed', so_luong_not_san: 6, chi_so_auas_cuc_bo: 3.5 });
-  const doneAnalysis = await h.feature.refreshAnalysis('2');
-  assert.equal(doneAnalysis?.status, 'completed');
-  assert.equal(doneAnalysis?.chiSoAuasCucBo, 3.5);
-  assert.equal(h.feature.getSnapshot().analysisErrors['2'], undefined);
+test('F20.6: Standardized backend error codes 1001-1012 map cleanly', async () => {
+  const cases = [
+    [400, '1001', 'validation'],
+    [401, '1002', 'expired'],
+    [403, '1003', 'forbidden'],
+    [404, '1004', 'episode-not-found'],
+    [409, '1005', 'has-children'],
+    [429, '1006', 'server'],
+    [401, '1007', 'expired'],
+    [401, '1008', 'expired'],
+    [413, '1009', 'validation'],
+    [415, '1010', 'validation'],
+    [503, '1011', 'server'],
+    [500, '1012', 'server'],
+  ];
+  for (const [status, code, expectedIssue] of cases) {
+    const repo = new LesionTrackingRepository({
+      async request() {
+        return { status, body: { code, message: 'err' } };
+      },
+    });
+    await assert.rejects(
+      () => repo.listEpisodes({ owner: patient, now: () => baseTime, invalidate: () => {}, authorize: (s) => s('t') }, undefined, new AbortController().signal),
+      (err) => err instanceof LesionTrackingError && err.issue === expectedIssue && err.code === code,
+    );
+  }
 });
 
 test('F20.7: RBAC (benh_nhan, assigned/unassigned bac_si, admin, dieu_duong) & deep link blocking', async () => {

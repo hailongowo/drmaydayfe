@@ -1,15 +1,15 @@
 import { ProfileError } from '../profile/contracts.ts';
-import type { Branch, Department, Room } from '../topology/contracts.ts';
+import type { Branch, Room } from '../topology/contracts.ts';
 import {
   AdminRbacError, adminRbacErrorMessage, adminRbacFreshness, buildRoleTree, canAccessAdminRbac,
-  parsePositiveIntId, resolveOwnRoleId, validateAssignUserInput, validateCreatePatientInput,
-  validateCreateStaffInput, validateCreateUserInput, validateEditUserInput, validatePermissionInput,
+  parsePositiveIntId, resolveOwnRoleId, validateCreatePatientInput,
+  validateCreateStaffInput, validateCreateUserInput, validateEditPermissionInput, validateEditUserInput,
   validatePersonInput, validateRoleInput, validateSetRolePermissionsInput,
 } from './contracts.ts';
 import type {
   AdminRbacAccess, AdminRbacIssue, AdminRbacScope, AdminUser, AdminUsersPage, CreatedUser,
   EmployeeProfile, PatientProfile, PermissionItem, PersonProfile, RoleItem, RoleTreeNode,
-  StaffAssignment, TopologyCatalogReader,
+  TopologyCatalogReader,
 } from './contracts.ts';
 import { AdminRbacCache, pageCacheKey, pruneAdminRbacCache } from './cache.ts';
 import type { AdminRbacCacheData, OnboardingProgress, PendingAdminRbacMutation } from './cache.ts';
@@ -46,7 +46,6 @@ export type AdminRbacState = {
   myPermissions?: PermissionItem[];
   myPermissionsFetchedAt?: number;
   branches: Branch[];
-  departments: Department[];
   rooms: Room[];
   onboarding: OnboardingProgress;
   pendingMutation?: PendingAdminRbacMutation;
@@ -77,7 +76,6 @@ function initialState(source: 'remote' | 'mock'): AdminRbacState {
     permissionsUnsupported: false,
     selectedRoleId: '4',
     branches: [],
-    departments: [],
     rooms: [],
     onboarding: {},
     fieldErrors: {},
@@ -416,17 +414,14 @@ export class AdminRbacFeature {
     this.emit({ loadingTopology: true });
     try {
       const includePlacement = this.source === 'mock' || branchId !== undefined;
-      const [branches, departments, rooms] = await Promise.all([
+      const [branches, rooms] = await Promise.all([
         this.topologyReader.listBranches(this.access, controller.signal),
-        includePlacement && this.topologyReader.listDepartments
-          ? this.topologyReader.listDepartments(this.access, branchId, controller.signal)
-          : this.state.departments,
         includePlacement && this.topologyReader.listRooms
           ? this.topologyReader.listRooms(this.access, branchId, controller.signal)
           : this.state.rooms,
       ]);
       if (!this.isActive(gen) || this.topologyRequest !== request) return;
-      this.emit({ branches, departments, rooms, loadingTopology: false });
+      this.emit({ branches, rooms, loadingTopology: false });
     } catch (error) {
       if (!this.isActive(gen) || this.topologyRequest !== request) return;
       const mapped = toAdminRbacError(error, this.state.online);
@@ -931,50 +926,6 @@ export class AdminRbacFeature {
     }
   }
 
-  // Step 4: POST /api/v1/admin/users/assign (online-only)
-  async assignUser(input: {
-    userId: string;
-    branchId: string;
-    departmentId: string;
-    roomId: string;
-  }): Promise<{ ok: boolean; assignment?: StaffAssignment; issue?: AdminRbacIssue }> {
-    const check = validateAssignUserInput(input);
-    if (!check.ok) {
-      this.emit({ error: check.message, fieldErrors: check.fieldErrors, notice: undefined });
-      return { ok: false, issue: 'validation' };
-    }
-    const ctx = this.guardAdminWrite('assign-user');
-    if (!ctx) return { ok: false, issue: this.state.busyAction ? 'scope' : !this.state.online ? 'unsent' : 'forbidden' };
-    const controller = this.trackController();
-    try {
-      const assignment = await this.repository.assignUser(
-        ctx.access,
-        ctx.scope,
-        {
-          user_id: input.userId.trim(),
-          branch_id: input.branchId.trim(),
-          department_id: input.departmentId.trim(),
-          room_id: input.roomId.trim(),
-        },
-        controller.signal,
-      );
-      if (!this.isActive(ctx.gen)) return { ok: false, issue: 'scope' };
-      const onboarding: OnboardingProgress = { ...this.state.onboarding, assignment };
-      this.cacheData = { ...this.cacheData, onboarding };
-      this.emit({
-        onboarding,
-        busyAction: undefined,
-        notice: `Đã điều chuyển/phân công tài khoản #${assignment.userId} (chi nhánh #${assignment.branchId}, phòng #${assignment.roomId}).`,
-      });
-      this.persistCache(ctx.gen);
-      return { ok: true, assignment };
-    } catch (error) {
-      return this.handleMutationError(ctx.gen, error);
-    } finally {
-      this.releaseController(controller);
-    }
-  }
-
   resetOnboarding() {
     this.cacheData = { ...this.cacheData, onboarding: {} };
     this.emit({ onboarding: {}, error: undefined, fieldErrors: {}, notice: undefined });
@@ -1103,6 +1054,7 @@ export class AdminRbacFeature {
     if (!ctx) return { ok: false, issue: this.state.busyAction ? 'scope' : !this.state.online ? 'unsent' : 'forbidden' };
     const controller = this.trackController();
     const cleaned = permissionIds.map((id) => id.trim());
+    const numericIds = cleaned.map((id) => Number(id));
     const pending: PendingAdminRbacMutation = {
       kind: 'set-role-permissions',
       roleId,
@@ -1110,7 +1062,7 @@ export class AdminRbacFeature {
       sentAt: ctx.access.now() ?? Date.now(),
     };
     try {
-      await this.repository.setRolePermissions(ctx.access, ctx.scope, roleId, { permission_ids: cleaned }, controller.signal);
+      await this.repository.setRolePermissions(ctx.access, ctx.scope, roleId, { permission_ids: numericIds }, controller.signal);
       if (!this.isActive(ctx.gen)) return { ok: false, issue: 'scope' };
       // Reload confirmed set via GET so removed permissions are verified gone.
       const confirmed = await this.repository.getRolePermissions(ctx.access, ctx.scope, roleId, controller.signal);
@@ -1236,66 +1188,12 @@ export class AdminRbacFeature {
     }
   }
 
-  // POST /api/v1/permissions
-  async createPermission(input: {
-    permissionName: string;
-    description?: string;
-    groupName?: string;
-  }): Promise<{ ok: boolean; permission?: PermissionItem; issue?: AdminRbacIssue }> {
-    const check = validatePermissionInput(input);
-    if (!check.ok) {
-      this.emit({ error: check.message, fieldErrors: check.fieldErrors, notice: undefined });
-      return { ok: false, issue: 'validation' };
-    }
-    const ctx = this.guardAdminWrite('create-permission');
-    if (!ctx) return { ok: false, issue: this.state.busyAction ? 'scope' : !this.state.online ? 'unsent' : 'forbidden' };
-    const controller = this.trackController();
-    const pending: PendingAdminRbacMutation = {
-      kind: 'create-permission',
-      permissionName: input.permissionName.trim(),
-      existingPermissionIds: (this.state.permissions ?? []).map((p) => p.permissionId),
-      sentAt: ctx.access.now() ?? Date.now(),
-    };
-    try {
-      const created = await this.repository.createPermission(
-        ctx.access,
-        ctx.scope,
-        {
-          permission_name: input.permissionName.trim(),
-          ...(input.description?.trim() ? { description: input.description.trim() } : {}),
-          ...(input.groupName?.trim() ? { group_name: input.groupName.trim() } : {}),
-        },
-        controller.signal,
-      );
-      if (!this.isActive(ctx.gen)) return { ok: false, issue: 'scope' };
-      const fetchedAt = ctx.access.now() ?? Date.now();
-      const nextPerms = [...(this.state.permissions ?? []), created];
-      this.cacheData = {
-        ...this.cacheData,
-        permissions: { value: nextPerms, fetchedAt },
-        pendingMutation: undefined,
-      };
-      this.emit({
-        permissions: nextPerms,
-        pendingMutation: undefined,
-        busyAction: undefined,
-        notice: `Đã tạo quyền "${created.permissionName}".`,
-      });
-      this.persistCache(ctx.gen);
-      return { ok: true, permission: created };
-    } catch (error) {
-      return this.handleMutationError(ctx.gen, error, pending);
-    } finally {
-      this.releaseController(controller);
-    }
-  }
-
   // PUT /api/v1/permissions/{id}
   async editPermission(
     id: string,
-    input: { permissionName: string; description?: string; groupName?: string },
+    input: { description?: string; groupName?: string },
   ): Promise<{ ok: boolean; permission?: PermissionItem; issue?: AdminRbacIssue }> {
-    const check = validatePermissionInput(input);
+    const check = validateEditPermissionInput(input);
     if (!check.ok) {
       this.emit({ error: check.message, fieldErrors: check.fieldErrors, notice: undefined });
       return { ok: false, issue: 'validation' };
@@ -1306,7 +1204,8 @@ export class AdminRbacFeature {
     const pending: PendingAdminRbacMutation = {
       kind: 'edit-permission',
       permissionId: id,
-      permissionName: input.permissionName.trim(),
+      ...(input.description !== undefined ? { description: input.description } : {}),
+      ...(input.groupName !== undefined ? { groupName: input.groupName } : {}),
       sentAt: ctx.access.now() ?? Date.now(),
     };
     try {
@@ -1315,9 +1214,8 @@ export class AdminRbacFeature {
         ctx.scope,
         id,
         {
-          permission_name: input.permissionName.trim(),
+          ...(input.groupName !== undefined ? { permission_group: input.groupName } : {}),
           ...(input.description !== undefined ? { description: input.description } : {}),
-          ...(input.groupName !== undefined ? { group_name: input.groupName } : {}),
         },
         controller.signal,
       );
@@ -1337,43 +1235,6 @@ export class AdminRbacFeature {
       });
       this.persistCache(ctx.gen);
       return { ok: true, permission: updated };
-    } catch (error) {
-      return this.handleMutationError(ctx.gen, error, pending);
-    } finally {
-      this.releaseController(controller);
-    }
-  }
-
-  // DELETE /api/v1/permissions/{id}
-  async deletePermission(id: string): Promise<{ ok: boolean; issue?: AdminRbacIssue }> {
-    const ctx = this.guardAdminWrite('delete-permission');
-    if (!ctx) return { ok: false, issue: this.state.busyAction ? 'scope' : !this.state.online ? 'unsent' : 'forbidden' };
-    const controller = this.trackController();
-    const pending: PendingAdminRbacMutation = {
-      kind: 'delete-permission',
-      permissionId: id,
-      sentAt: ctx.access.now() ?? Date.now(),
-    };
-    try {
-      await this.repository.deletePermission(ctx.access, ctx.scope, id, controller.signal);
-      if (!this.isActive(ctx.gen)) return { ok: false, issue: 'scope' };
-      const fetchedAt = ctx.access.now() ?? Date.now();
-      const nextPerms = (this.state.permissions ?? []).filter((p) => p.permissionId !== id);
-      const nextRolePerms = (this.state.rolePermissions ?? []).filter((p) => p.permissionId !== id);
-      this.cacheData = {
-        ...this.cacheData,
-        ...(this.state.permissions ? { permissions: { value: nextPerms, fetchedAt } } : {}),
-        pendingMutation: undefined,
-      };
-      this.emit({
-        ...(this.state.permissions ? { permissions: nextPerms } : {}),
-        ...(this.state.rolePermissions ? { rolePermissions: nextRolePerms } : {}),
-        pendingMutation: undefined,
-        busyAction: undefined,
-        notice: `Đã xóa quyền #${id}.`,
-      });
-      this.persistCache(ctx.gen);
-      return { ok: true };
     } catch (error) {
       return this.handleMutationError(ctx.gen, error, pending);
     } finally {
@@ -1406,7 +1267,7 @@ export class AdminRbacFeature {
         rolePermissions = await this.repository.getRolePermissions(this.access, scope, pending.roleId, controller.signal);
       } else if (pending.kind === 'create-role') {
         roles = await this.repository.listRoles(this.access, scope, controller.signal);
-      } else if (pending.kind === 'create-permission' || pending.kind === 'edit-permission' || pending.kind === 'delete-permission') {
+      } else if (pending.kind === 'edit-permission') {
         permissions = await this.repository.listPermissions(this.access, scope, controller.signal);
       }
 

@@ -223,11 +223,6 @@ export function ProvocationTestsScreen({ feature, Action, Feedback }: Controls &
           edit={(next) => feature.edit(next)} Action={Action} />
         <Action label="Lưu kết quả" pending={writing && !uncertain} disabled={locked || !catalog}
           onPress={() => void feature.saveSession()} />
-        {feature.source === 'mock' && result && <Action label="Xóa kết quả" disabled={locked} secondary
-          onPress={() => Alert.alert('Xóa kết quả nghiệm pháp?', 'Tất cả dòng kết quả của lần ghi này sẽ bị xóa.', [
-            { text: 'Hủy', style: 'cancel' },
-            { text: 'Xóa', style: 'destructive', onPress: () => void feature.deleteSession() },
-          ])} />}
       </>}
     </> : <Catalog feature={feature} items={catalog} locked={locked} Action={Action} />}
   </View>;

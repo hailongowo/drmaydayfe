@@ -68,7 +68,7 @@ export class RemoteAdminRbacSource implements AdminRbacSource {
   async editUser(access: AdminRbacAccess, scope: AdminRbacScope, id: string, body: EditUserWireBody, signal: AbortSignal) {
     const path = `/api/v1/admin/users/${encodeURIComponent(id)}`;
     if (body.role_id !== undefined) {
-      const reply = await this.send(access, path + '/role', 'PUT', signal, { role_id: body.role_id });
+      const reply = await this.send(access, path + '/role', 'PUT', signal, { role_id: Number(body.role_id) });
       if (reply.status !== 200 || !isObject(reply.body) || reply.body.code !== '1000') return reply;
     }
     if (body.is_active !== undefined || body.username !== undefined) {
@@ -84,17 +84,13 @@ export class RemoteAdminRbacSource implements AdminRbacSource {
     return this.send(access, `/api/v1/admin/users/${encodeURIComponent(id)}`, 'DELETE', signal);
   }
 
-  async assignUser(): Promise<never> {
-    throw new AdminRbacError('forbidden');
-  }
-
-  // 10–14: Real RBAC endpoints
+  // Real RBAC endpoints
   editPermission(access: AdminRbacAccess, _scope: AdminRbacScope, id: string, body: EditPermissionWireBody, signal: AbortSignal) {
-    return this.send(access, `/api/v1/permissions/${encodeURIComponent(id)}`, 'PUT', signal, body);
-  }
-
-  async deletePermission(): Promise<never> {
-    throw new AdminRbacError('forbidden');
+    const wire: EditPermissionWireBody = {
+      ...(body.permission_group !== undefined ? { permission_group: body.permission_group } : {}),
+      ...(body.description !== undefined ? { description: body.description } : {}),
+    };
+    return this.send(access, `/api/v1/permissions/${encodeURIComponent(id)}`, 'PUT', signal, wire);
   }
 
   setRolePermissions(
@@ -104,7 +100,9 @@ export class RemoteAdminRbacSource implements AdminRbacSource {
     body: SetRolePermissionsWireBody,
     signal: AbortSignal,
   ) {
-    return this.send(access, `/api/v1/roles/${encodeURIComponent(roleId)}/permissions`, 'PUT', signal, body);
+    return this.send(access, `/api/v1/roles/${encodeURIComponent(roleId)}/permissions`, 'PUT', signal, {
+      permission_ids: body.permission_ids.map((id) => Number(id)),
+    });
   }
 
   getRolePermissions(access: AdminRbacAccess, _scope: AdminRbacScope, roleId: string, signal: AbortSignal) {
@@ -139,10 +137,6 @@ export class RemoteAdminRbacSource implements AdminRbacSource {
 
   listRoles(access: AdminRbacAccess, _scope: AdminRbacScope, signal: AbortSignal) {
     return collectApiPages(page => this.send(access, `/api/v1/roles?page=${page}`, 'GET', signal));
-  }
-
-  async createPermission(): Promise<never> {
-    throw new AdminRbacError('forbidden');
   }
 
   listPermissions(access: AdminRbacAccess, _scope: AdminRbacScope, signal: AbortSignal) {

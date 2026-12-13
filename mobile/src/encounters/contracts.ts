@@ -15,32 +15,6 @@ export const examTypeLabels: ReadonlyMap<string, string> = new Map<ExamType, str
 export const doctorTabs = ['A', 'B', 'C', 'D'] as const;
 export type DoctorTab = typeof doctorTabs[number];
 
-export const adherenceOptions = [
-  'Dung deu',
-  'Khong deu',
-  'Tu dung thuoc',
-  'Khong duoc ke don',
-] as const;
-export type AdherenceOption = typeof adherenceOptions[number];
-
-export const nonAdherenceReasons = [
-  'Quen uong',
-  'Thay do nen tu dung',
-  'Tac dung phu',
-  'Khong do',
-  'Khong mua duoc thuoc',
-  'Ly do khac',
-] as const;
-
-export const responseOptions = [
-  'Het han trieu chung',
-  'Do nhieu',
-  'Do mot phan',
-  'Khong do',
-  'Nang hon truoc',
-] as const;
-export type ResponseOption = typeof responseOptions[number];
-
 export type EncountersSourceMode = 'mock' | 'remote';
 
 export const freshness = 5 * 60 * 1000;
@@ -54,17 +28,11 @@ export const canViewEncounters = (role: string) =>
   role === 'bac_si' || role === 'admin' || role === 'benh_nhan';
 export const canManageEncounters = (role: string) =>
   role === 'bac_si' || role === 'admin';
-export const canSubmitPatientFollowUp = (role: string) =>
-  role === 'benh_nhan';
 
 export const isRecordType = (value: unknown): value is RecordType =>
   recordTypes.some((item) => item === value);
 export const isExamType = (value: unknown): value is ExamType =>
   examTypes.some((item) => item === value);
-export const isAdherenceOption = (value: unknown): value is AdherenceOption =>
-  adherenceOptions.some((item) => item === value);
-export const isResponseOption = (value: unknown): value is ResponseOption =>
-  responseOptions.some((item) => item === value);
 
 export type ExamActor = {
   maBacSi: string;
@@ -110,16 +78,6 @@ export type ExamDetail = {
   chiTietLamSang?: Record<string, unknown>;
 };
 
-export type PatientFollowUp = {
-  examId: string;
-  tuanThu: AdherenceOption;
-  lyDo: string[];
-  tacDungPhu: string | null;
-  dapUng: ResponseOption;
-  cauHoi: string;
-  attachmentIds: string[];
-};
-
 export type CreateExamInput = {
   recordId: string;
   maPhongKham?: string;
@@ -154,25 +112,6 @@ export type CreateExamWireBody = {
 
 export type UpdateExamWireBody = Omit<CreateExamWireBody, 'record_id' | 'lan_kham_thu'>;
 
-export type PatientFollowUpInput = {
-  tuanThu: string;
-  lyDo: string[];
-  hasTacDungPhu: boolean;
-  tacDungPhu: string;
-  dapUng: string;
-  cauHoi: string;
-  attachmentIds: string[];
-};
-
-export type PatientFollowUpWireBody = {
-  tuan_thu: AdherenceOption;
-  ly_do: string[];
-  tac_dung_phu: string | null;
-  dap_ung: ResponseOption;
-  cau_hoi: string;
-  attachment_ids: string[];
-};
-
 export type ExamDraft = {
   kind: 'exam';
   recordId: string;
@@ -191,20 +130,7 @@ export type ExamDraft = {
   savedAt: number;
 };
 
-export type FollowUpDraft = {
-  kind: 'follow-up';
-  examId: string;
-  tuanThu: string;
-  lyDo: string[];
-  hasTacDungPhu: boolean;
-  tacDungPhu: string;
-  dapUng: string;
-  cauHoi: string;
-  attachmentIds: string[];
-  savedAt: number;
-};
-
-export type LocalDraft = ExamDraft | FollowUpDraft;
+export type LocalDraft = ExamDraft;
 
 export type EncountersScope = {
   accountId: string;
@@ -221,8 +147,6 @@ export interface EncountersSource {
   listExams(scope: EncountersScope, recordId: string, signal: AbortSignal): Promise<Reply>;
   getExamDetail(scope: EncountersScope, examId: string, signal: AbortSignal): Promise<Reply>;
   updateExam(scope: EncountersScope, examId: string, body: UpdateExamWireBody, signal: AbortSignal): Promise<Reply>;
-  getPatientFollowUp(scope: EncountersScope, examId: string, signal: AbortSignal): Promise<Reply>;
-  upsertPatientFollowUp(scope: EncountersScope, examId: string, body: PatientFollowUpWireBody, signal: AbortSignal): Promise<Reply>;
 }
 
 export type EncounterIssue =
@@ -288,7 +212,13 @@ function buildSharedExamFields(
   fallbackNgayKham: string,
 ): UpdateExamWireBody {
   const body: UpdateExamWireBody = {};
-  if (input.maPhongKham?.trim()) body.ma_phong_kham = input.maPhongKham.trim();
+  if (input.maPhongKham?.trim()) {
+    const clinicId = input.maPhongKham.trim();
+    if (!/^\d+$/.test(clinicId) || !Number.isSafeInteger(Number(clinicId)) || Number(clinicId) <= 0) {
+      throw new EncounterError('validation');
+    }
+    body.ma_phong_kham = clinicId;
+  }
 
   let effectiveNgayKham = fallbackNgayKham;
   if (input.ngayKham?.trim()) {
@@ -366,34 +296,4 @@ export function buildUpdateExamBody(input: UpdateExamInput, currentNgayKham: str
   const body = buildSharedExamFields(input, currentNgayKham);
   if (Object.keys(body).length === 0) throw new EncounterError('validation');
   return body;
-}
-
-export function buildPatientFollowUpBody(input: PatientFollowUpInput): PatientFollowUpWireBody {
-  const tuanThu = input.tuanThu.trim();
-  if (!isAdherenceOption(tuanThu)) throw new EncounterError('validation');
-  const dapUng = input.dapUng.trim();
-  if (!isResponseOption(dapUng)) throw new EncounterError('validation');
-
-  const needsReason = tuanThu === 'Khong deu' || tuanThu === 'Tu dung thuoc';
-  const lyDo = needsReason
-    ? [...new Set(input.lyDo.map((item) => item.trim()).filter(Boolean))]
-    : [];
-  if (needsReason && lyDo.length === 0) throw new EncounterError('validation');
-
-  let tacDungPhu: string | null = null;
-  if (input.hasTacDungPhu) {
-    const detail = input.tacDungPhu.trim();
-    if (!detail) throw new EncounterError('validation');
-    tacDungPhu = detail;
-  }
-
-  const attachmentIds = [...new Set(input.attachmentIds.map((id) => id.trim()).filter(Boolean))];
-  return {
-    tuan_thu: tuanThu,
-    ly_do: lyDo,
-    tac_dung_phu: tacDungPhu,
-    dap_ung: dapUng,
-    cau_hoi: input.cauHoi.trim(),
-    attachment_ids: attachmentIds,
-  };
 }

@@ -1,10 +1,8 @@
 import { ProfileCache } from './cache.ts';
 import type { CacheState, Draft, Edit, PendingWrite } from './cache.ts';
 import { freshness, ProfileError, profileSection } from './contracts.ts';
-import type { Confirmed, HisProfile, Owner, ProfileAccess, Section, Source } from './contracts.ts';
+import type { Confirmed, Fields, Owner, ProfileAccess, Section, Source } from './contracts.ts';
 import { editableFields, recent, validateChanges } from './fields.ts';
-import type { MockProfileSource } from './mock.ts';
-import { mockHisTarget } from './mock.ts';
 import type { ProfileRepository } from './repository.ts';
 
 type Run = {
@@ -17,11 +15,9 @@ type Run = {
   nextReadAt: number;
   read?: AbortController;
   write?: AbortController;
-  hisRequest?: AbortController;
 };
 
 type WriteStatus = { kind: 'saved' | 'failed' | 'unknown'; message?: string };
-type His = HisProfile & { fetchedAt: number };
 export type ProfileState = CacheState & {
   online: boolean;
   restoring: boolean;
@@ -32,10 +28,12 @@ export type ProfileState = CacheState & {
   errors: Record<string, string>;
   writeIssue?: string;
   storageIssue?: boolean;
-  his?: His;
-  hisPending?: boolean;
-  hisIssue?: ProfileError;
 };
+
+function matchesConfirmed(confirmedFields: Fields, key: string, value: string): boolean {
+  if (confirmedFields[key] === value) return true;
+  return key === 'date_of_birth' && confirmedFields.date_of_birth === null && confirmedFields.year_of_birth === value.slice(0, 4);
+}
 
 function initial(online: boolean): ProfileState {
   return { online, restoring: false, saving: false, reads: {}, writes: {}, errors: {} };
@@ -63,12 +61,6 @@ export function profileMessage(error: ProfileError): string {
   }
 }
 
-export function hisProfileMessage(error: ProfileError): string {
-  if (error.code === '3016') return 'Hồ sơ chưa liên kết HIS.';
-  if (error.status === 404) return 'Không có hồ sơ HIS đã lưu.';
-  return profileMessage(error);
-}
-
 export class ProfileFeature {
   private state = initial(true);
   private run?: Run;
@@ -77,15 +69,12 @@ export class ProfileFeature {
   private readonly environment: string;
   private readonly repository: ProfileRepository;
   private readonly cache: ProfileCache;
-  private readonly mock?: MockProfileSource;
 
-  constructor(source: Source, environment: string, repository: ProfileRepository, cache: ProfileCache,
-              mock?: MockProfileSource) {
+  constructor(source: Source, environment: string, repository: ProfileRepository, cache: ProfileCache) {
     this.source = source;
     this.environment = environment;
     this.repository = repository;
     this.cache = cache;
-    this.mock = mock;
   }
 
   getSnapshot = () => this.state;
@@ -132,7 +121,6 @@ export class ProfileFeature {
     this.run = undefined;
     previous?.read?.abort();
     previous?.write?.abort();
-    previous?.hisRequest?.abort();
     this.state = initial(this.state.online);
     this.listeners.forEach((listener) => listener());
   }
@@ -161,14 +149,8 @@ export class ProfileFeature {
 
   setOnline(online: boolean) {
     if (online === this.state.online) return;
-    if (!online) {
-      this.run?.hisRequest?.abort();
-      if (this.run) this.run.hisRequest = undefined;
-      this.update({ online, his: undefined, hisPending: false, hisIssue: undefined });
-    } else {
-      this.update({ online });
-      void this.refresh(true);
-    }
+    this.update({ online });
+    if (online) void this.refresh(true);
   }
 
   open() {
@@ -195,11 +177,9 @@ export class ProfileFeature {
     if (person && !recent(person.fetchedAt, now)) {
       patch.person = undefined;
       patch.details = undefined;
-      patch.his = undefined;
     }
     if (details && !recent(details.fetchedAt, now)) {
       patch.details = undefined;
-      patch.his = undefined;
     }
     if (draft && !recent(draft.at, now)) patch.draft = undefined;
     if (pending && !recent(pending.at, now)) {
@@ -283,18 +263,15 @@ export class ProfileFeature {
   }
 
   private async removeSection(run: Run, section: Section) {
-    run.hisRequest?.abort();
-    run.hisRequest = undefined;
     if (section === 'person') {
       this.update({ person: undefined, details: undefined, draft: undefined,
-        pending: undefined, blockedWrites: this.state.blockedWrites || !!this.state.pending,
-        his: undefined, hisPending: false });
+        pending: undefined, blockedWrites: this.state.blockedWrites || !!this.state.pending });
     } else {
       const draft = this.state.draft;
       const remaining = draft?.edits.person ? { ...draft, edits: { person: draft.edits.person } } : undefined;
       const pending = this.state.pending;
       this.update({ details: undefined, draft: remaining, pending: pending?.section === section ? undefined : pending,
-        blockedWrites: this.state.blockedWrites || pending?.section === section, his: undefined, hisPending: false });
+        blockedWrites: this.state.blockedWrites || pending?.section === section });
     }
     if (!(await this.tryPersist(run)) && this.time(run) !== undefined) run.access.invalidate('storage');
   }
@@ -302,7 +279,7 @@ export class ProfileFeature {
   private reconcile(section: Section, confirmed: Confirmed) {
     const pending = this.state.pending;
     if (!pending || pending.section !== section || pending.personId !== confirmed.personId) return;
-    if (Object.entries(pending.edit.values).every(([key, value]) => confirmed.fields[key] === value)) {
+    if (Object.entries(pending.edit.values).every(([key, value]) => matchesConfirmed(confirmed.fields, key, value))) {
       this.confirmWrite(section);
     } else {
       this.update({ writes: { ...this.state.writes, [section]: { kind: 'unknown' } } });
@@ -463,7 +440,7 @@ export class ProfileFeature {
       const result = await this.repository.put(run.access, section, personId, edit.values, signal);
       const checkedAt = this.time(run, signal);
       if (checkedAt === undefined) return false;
-      if (!Object.entries(edit.values).every(([key, value]) => result.fields[key] === value)) {
+      if (!Object.entries(edit.values).every(([key, value]) => matchesConfirmed(result.fields, key, value))) {
         throw new ProfileError('data');
       }
       const confirmed = { ...result, fetchedAt: Math.floor(checkedAt) };
@@ -491,55 +468,6 @@ export class ProfileFeature {
       if (issue.status === 403 || issue.status === 404) await this.removeSection(run, section);
       else await this.tryPersist(run);
       return false;
-    }
-  }
-
-  private hisTarget() {
-    const run = this.run;
-    const { person, details, online } = this.state;
-    if (!run || !online || !person || details?.personId !== person.personId) return;
-    if (this.source === 'mock') return this.mock && mockHisTarget(run.access.owner);
-  }
-
-  canOpenHis() {
-    return Boolean(this.hisTarget());
-  }
-
-  async openHis() {
-    const run = this.run;
-    const target = this.hisTarget();
-    if (!run || !target || this.time(run) === undefined || run.hisRequest) return;
-    const request = new AbortController();
-    run.hisRequest = request;
-    this.update({ hisPending: true, his: undefined, hisIssue: undefined });
-    try {
-      const his = await (this.source === 'mock' && this.mock
-        ? this.mock.his(run.access, target, request.signal)
-        : this.repository.getStoredHis(run.access, target, request.signal));
-      const now = this.time(run, request.signal);
-      if (now !== undefined && this.hisTarget() === target) this.update({ his: { ...his, fetchedAt: Math.floor(now) } });
-    } catch (error) {
-      if (this.time(run, request.signal) !== undefined) {
-        const issue = asError(error);
-        if (issue.status === 401) run.access.invalidate('expired');
-        else this.update({ hisIssue: issue });
-      }
-    } finally {
-      if (run.hisRequest === request) {
-        run.hisRequest = undefined;
-        if (this.run === run) this.update({ hisPending: false });
-      }
-    }
-  }
-
-  closeHis() {
-    const run = this.run;
-    if (run?.hisRequest) {
-      run.hisRequest.abort();
-      run.hisRequest = undefined;
-    }
-    if (this.state.his || this.state.hisPending || this.state.hisIssue) {
-      this.update({ his: undefined, hisPending: false, hisIssue: undefined });
     }
   }
 }

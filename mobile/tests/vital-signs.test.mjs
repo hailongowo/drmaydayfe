@@ -429,11 +429,14 @@ test('F10 RemoteVitalSignsSource calls real endpoints and never falls back to mo
         code: '1000',
         message: 'Thành công',
         data: [{
-          vital_sign_id: '1',
-          exam_id: '83',
-          mach_lan_phut: 76,
-          spo2_phan_tram: 98.5,
-          thoi_diem_do: '2026-11-25T02:00:00Z',
+          vital_sign_id: 1,
+          exam_id: 83,
+          heart_rate: 76,
+          systolic_blood_pressure: 118,
+          diastolic_blood_pressure: 76,
+          respiratory_rate: 16,
+          oxygen_saturation: 98.5,
+          measured_at: '2026-11-25T02:00:00Z',
         }],
       }), { status: 200, headers: { 'content-type': 'application/json' } });
     }
@@ -442,16 +445,18 @@ test('F10 RemoteVitalSignsSource calls real endpoints and never falls back to mo
         code: '1000',
         message: 'Thêm dấu hiệu sinh tồn thành công',
         data: {
-          vital_sign_id: '15',
-          exam_id: '83',
-          mach_lan_phut: 82,
-          huyet_ap_tam_thu: 120,
-          huyet_ap_tam_truong: 78,
-          thoi_diem_do: '2026-11-25T04:00:00Z',
+          vital_sign_id: 15,
+          exam_id: 83,
+          heart_rate: 82,
+          systolic_blood_pressure: 120,
+          diastolic_blood_pressure: 78,
+          respiratory_rate: 18,
+          oxygen_saturation: 99,
+          measured_at: '2026-11-25T04:00:00Z',
         },
       }), { status: 201, headers: { 'content-type': 'application/json' } });
     }
-    return new Response(JSON.stringify({ code: '3102', message: 'Access Denied' }), {
+    return new Response(JSON.stringify({ code: '1003', message: 'Access Denied' }), {
       status: 403, headers: { 'content-type': 'application/json' },
     });
   };
@@ -463,6 +468,10 @@ test('F10 RemoteVitalSignsSource calls real endpoints and never falls back to mo
   assert.deepEqual(requests, []);
   await h.feature.loadExam('83', true);
   assert.equal(h.snap().list?.items.length, 1);
+  assert.equal(h.snap().list?.items[0].machLanPhut, 76);
+  assert.equal(h.snap().list?.items[0].huyetApTamThu, 118);
+  assert.equal(h.snap().list?.items[0].huyetApTamTruong, 76);
+  assert.equal(h.snap().list?.items[0].nhipThoLanPhut, 16);
   assert.equal(h.snap().list?.items[0].spo2PhanTram, 98.5);
   assert.equal(requests[0].url, 'https://api.example.invalid/api/v1/vital-signs?exam_id=83');
   assert.equal(requests[0].headers.Authorization, 'Bearer qa-token');
@@ -475,6 +484,11 @@ test('F10 RemoteVitalSignsSource calls real endpoints and never falls back to mo
   });
   assert.ok(added);
   assert.equal(added.vitalSignId, '15');
+  assert.equal(added.machLanPhut, 82);
+  assert.equal(added.huyetApTamThu, 120);
+  assert.equal(added.huyetApTamTruong, 78);
+  assert.equal(added.nhipThoLanPhut, 18);
+  assert.equal(added.spo2PhanTram, 99);
   assert.equal(requests[1].method, 'POST');
   assert.deepEqual(JSON.parse(requests[1].body), {
     exam_id: '83',
@@ -483,14 +497,14 @@ test('F10 RemoteVitalSignsSource calls real endpoints and never falls back to mo
     huyet_ap_tam_truong: 78,
   });
 
-  // 403/3102 from BE (role mismatch DOCTOR/PATIENT) returns forbidden directly with no mock fallback
+  // 403/1003 from BE (role mismatch DOCTOR/PATIENT) returns forbidden directly with no mock fallback
   await h.feature.loadExam('81', true);
   assert.equal(h.snap().readIssue, 'forbidden');
   assert.equal(h.snap().list, undefined);
 
-  // Explicit 500 error also surfaces directly without fallback
+  // Explicit 500/1012 error also surfaces directly without fallback
   const failRemote = new RemoteVitalSignsSource('https://api.example.invalid', async () =>
-    new Response(JSON.stringify({ code: '9999', message: 'Internal error' }), {
+    new Response(JSON.stringify({ code: '1012', message: 'Internal error' }), {
       status: 500, headers: { 'content-type': 'application/json' },
     }), false);
   const repo = new VitalSignsRepository(failRemote);
@@ -501,6 +515,40 @@ test('F10 RemoteVitalSignsSource calls real endpoints and never falls back to mo
       '83',
       new AbortController().signal,
     ),
-    (err) => err instanceof VitalSignsError && err.issue === 'server',
+    (err) => err instanceof VitalSignsError && err.issue === 'server' && err.code === '1012',
   );
+
+  // Standardized error codes 1001–1012 map cleanly even on non-standard HTTP status
+  const codeCases = [
+    ['1001', 'validation'],
+    ['1002', 'expired'],
+    ['1003', 'forbidden'],
+    ['1004', 'missing'],
+    ['1005', 'validation'],
+    ['1006', 'server'],
+    ['1007', 'expired'],
+    ['1008', 'expired'],
+    ['1009', 'validation'],
+    ['1010', 'validation'],
+    ['1011', 'server'],
+    ['1012', 'server'],
+  ];
+  for (const [code, expectedIssue] of codeCases) {
+    const codeRepo = new VitalSignsRepository(new RemoteVitalSignsSource(
+      'https://api.example.invalid',
+      async () => new Response(JSON.stringify({ code, message: 'err' }), {
+        status: 200, headers: { 'content-type': 'application/json' },
+      }),
+      false,
+    ));
+    await assert.rejects(
+      () => codeRepo.getList(
+        makeAccess({ accountId: '42', role: 'bac_si' }),
+        { accountId: '42', role: 'bac_si', environment: 'https://api.example.invalid', source: 'remote' },
+        '83',
+        new AbortController().signal,
+      ),
+      (err) => err instanceof VitalSignsError && err.issue === expectedIssue && err.code === code,
+    );
+  }
 });

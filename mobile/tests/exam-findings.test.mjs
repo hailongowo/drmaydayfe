@@ -295,13 +295,47 @@ test('F11 remote HTTP puts CAP & MAN accurately and surfaces BE 403 without fall
       return new Response(JSON.stringify({
         code: '1000',
         message: 'Cập nhật triệu chứng phiên khám cấp thành công',
-        data: { ...body, loai_benh_an: 'CAP' },
+        data: {
+          exam_id: Number(body.exam_id),
+          record_type: 'CAP',
+          has_wheals: body.co_san_phu,
+          has_wheal_photos: body.co_anh_san_phu,
+          skin_symptoms: body.trieu_chung_da_ghi_ro || undefined,
+          respiratory_symptoms: body.trieu_chung_ho_hap_ghi_ro || undefined,
+          cardiovascular_symptoms: body.trieu_chung_tuan_hoan_ghi_ro || undefined,
+          gastrointestinal_symptoms: body.trieu_chung_tieu_hoa_ghi_ro || undefined,
+          vomiting_count: body.so_lan_non,
+        },
+      }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+    }
+    if (url.includes('/api/v1/exams/82')) {
+      return new Response(JSON.stringify({
+        code: '1000',
+        message: 'Thành công',
+        data: { exam_id: 82, record_type: 'MAN', clinical_findings: null },
       }), { status: 200, headers: { 'Content-Type': 'application/json' } });
     }
     return new Response(JSON.stringify({
       code: '1000',
       message: 'Cập nhật triệu chứng phiên khám mạn thành công',
-      data: { ...body, loai_benh_an: 'MAN' },
+      data: {
+        exam_id: Number(body.exam_id),
+        record_type: 'MAN',
+        currently_has_wheals: body.hien_tai_co_san_phu,
+        spontaneous_urticaria_predominant: body.uu_the_ngau_nhien,
+        angioedema_during_episode: body.trong_dot_co_phu_mach,
+        currently_has_angioedema: body.hien_tai_co_phu_mach,
+        eyelid_swelling: body.phu_vi_tri_mat,
+        lip_swelling: body.phu_vi_tri_moi,
+        tongue_swelling: body.phu_vi_tri_luoi,
+        laryngeal_swelling: body.phu_vi_tri_thanh_quan,
+        genital_swelling: body.phu_vi_tri_bo_phan_sinh_duc,
+        swelling_at_other_sites: body.phu_vi_tri_khac,
+        other_swelling_site_details: body.phu_vi_tri_khac_ghi_ro || undefined,
+        angioedema_duration_without_medication: body.thoi_gian_ton_tai_phu_mach || undefined,
+        aas7_score: body.diem_aas7,
+        follow_up_diagnosis: body.chan_doan_tai_kham || undefined,
+      },
     }), { status: 200, headers: { 'Content-Type': 'application/json' } });
   };
 
@@ -314,10 +348,25 @@ test('F11 remote HTTP puts CAP & MAN accurately and surfaces BE 403 without fall
   const capSaved = await h.feature.saveAcute({
     ...emptyAcuteInput('83'),
     coSanPhu: true,
-    soLanNon: '1',
+    coAnhSanPhu: true,
+    trieuChungDaNiemMac: true,
+    trieuChungDaGhiRo: 'Ban đỏ toàn thân',
+    trieuChungHoHap: true,
+    trieuChungHoHapGhiRo: 'Khò khè',
+    trieuChungTuanHoan: true,
+    trieuChungTuanHoanGhiRo: 'Mạch nhanh',
     trieuChungTieuHoa: true,
+    trieuChungTieuHoaGhiRo: 'Đau thượng vị',
+    soLanNon: '1',
   });
   assert.equal(capSaved?.loaiBenhAn, 'CAP');
+  assert.equal(capSaved?.coSanPhu, true);
+  assert.equal(capSaved?.coAnhSanPhu, true);
+  assert.equal(capSaved?.trieuChungDaGhiRo, 'Ban đỏ toàn thân');
+  assert.equal(capSaved?.trieuChungHoHapGhiRo, 'Khò khè');
+  assert.equal(capSaved?.trieuChungTuanHoanGhiRo, 'Mạch nhanh');
+  assert.equal(capSaved?.trieuChungTieuHoaGhiRo, 'Đau thượng vị');
+  assert.equal(capSaved?.soLanNon, 1);
   assert.equal(requests[0].method, 'PUT');
   assert.equal(requests[0].url, 'https://api.example.test/api/v1/acute-exam-findings');
   assert.equal(requests[0].auth, 'Bearer qa-token');
@@ -337,10 +386,32 @@ test('F11 remote HTTP puts CAP & MAN accurately and surfaces BE 403 without fall
   const manSaved = await h.feature.saveChronic({
     ...emptyChronicInput('82'),
     hienTaiCoSanPhu: true,
+    uuTheNgauNhien: true,
+    trongDotCoPhuMach: true,
+    hienTaiCoPhuMach: true,
+    phuViTriMat: true,
+    phuViTriMoi: true,
+    phuViTriLuoi: false,
+    phuViTriThanhQuan: false,
+    phuViTriBoPhanSinhDuc: false,
+    phuViTriKhac: true,
+    phuViTriKhacGhiRo: 'Cổ tay phải',
+    thoiGianTonTaiPhuMach: '24 giờ',
     diemAas7: '14',
+    chanDoanTaiKham: 'CSU ổn định',
   });
   assert.equal(manSaved?.loaiBenhAn, 'MAN');
+  assert.equal(manSaved?.hienTaiCoSanPhu, true);
+  assert.equal(manSaved?.uuTheNgauNhien, true);
+  assert.equal(manSaved?.trongDotCoPhuMach, true);
+  assert.equal(manSaved?.hienTaiCoPhuMach, true);
+  assert.equal(manSaved?.phuViTriMat, true);
+  assert.equal(manSaved?.phuViTriMoi, true);
+  assert.equal(manSaved?.phuViTriKhac, true);
+  assert.equal(manSaved?.phuViTriKhacGhiRo, 'Cổ tay phải');
+  assert.equal(manSaved?.thoiGianTonTaiPhuMach, '24 giờ');
   assert.equal(manSaved?.diemAas7, 14);
+  assert.equal(manSaved?.chanDoanTaiKham, 'CSU ổn định');
   assert.equal(requests[2].url, 'https://api.example.test/api/v1/exams/82');
   assert.equal(requests[2].method, 'GET');
   assert.equal(requests[3].url, 'https://api.example.test/api/v1/chronic-exam-findings');

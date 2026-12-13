@@ -1,22 +1,20 @@
 import type {
-  CachedExamDetail, CachedExamList, CachedPatientFollowUp, EncountersCache,
+  CachedExamDetail, CachedExamList, EncountersCache,
 } from './cache.ts';
 import {
-  buildCreateExamBody, buildPatientFollowUpBody, buildUpdateExamBody,
-  canManageEncounters, canSubmitPatientFollowUp, canViewEncounters,
+  buildCreateExamBody, buildUpdateExamBody,
+  canManageEncounters, canViewEncounters,
   EncounterError, freshness, retention, sanitizeExamDetailForRole,
 } from './contracts.ts';
 import type {
   CreateExamInput, DoctorTab, EncounterIssue, EncountersAccess, EncountersScope,
-  EncountersSourceMode, ExamDetail, ExamDraft, FollowUpDraft, PatientFollowUpInput,
-  UpdateExamInput,
+  EncountersSourceMode, ExamDetail, ExamDraft, UpdateExamInput,
 } from './contracts.ts';
 import type { EncountersRepository } from './repository.ts';
 
 type Active = { access: EncountersAccess; key: string; scope: EncountersScope };
 type UnconfirmedCreate = { recordId: string; lanKhamThu?: number; knownExamIds: Set<string> };
 type UnconfirmedUpdate = { examId: string };
-type UnconfirmedFollowUp = { examId: string };
 
 export type EncountersView = 'list' | 'detail';
 
@@ -37,16 +35,10 @@ export type EncountersState = {
   detailCached?: boolean;
   detailReading?: boolean;
   detailIssue?: EncounterIssue;
-  followUp?: CachedPatientFollowUp;
-  followUpCached?: boolean;
-  followUpReading?: boolean;
-  followUpIssue?: EncounterIssue;
   examDraft?: ExamDraft;
-  followUpDraft?: FollowUpDraft;
   busy?: boolean;
   unconfirmedCreate?: boolean;
   unconfirmedUpdate?: boolean;
-  unconfirmedFollowUp?: boolean;
   writeIssue?: EncounterIssue;
   notice?: string;
   lastCreated?: ExamDetail;
@@ -66,7 +58,6 @@ const issueFrom = (error: unknown): EncounterIssue =>
 
 export const createDraftKey = (recordId: string) => `exam:new:${recordId}`;
 export const editDraftKey = (examId: string) => `exam:edit:${examId}`;
-export const followUpDraftKey = (examId: string) => `followup:${examId}`;
 
 export class EncountersFeature {
   private readonly sourceMode: EncountersSourceMode;
@@ -79,11 +70,9 @@ export class EncountersFeature {
   private visible = false;
   private listRequest?: AbortController;
   private detailRequest?: AbortController;
-  private followUpRequest?: AbortController;
   private writeRequest?: AbortController;
   private pendingCreate?: UnconfirmedCreate;
   private pendingUpdate?: UnconfirmedUpdate;
-  private pendingFollowUp?: UnconfirmedFollowUp;
 
   constructor(
     sourceMode: EncountersSourceMode,
@@ -127,7 +116,6 @@ export class EncountersFeature {
     this.visible = false;
     this.pendingCreate = undefined;
     this.pendingUpdate = undefined;
-    this.pendingFollowUp = undefined;
     this.abortAll();
     this.reset(initial(this.sourceMode));
   }
@@ -164,13 +152,10 @@ export class EncountersFeature {
       examId: undefined,
       detail: undefined,
       detailIssue: undefined,
-      followUp: undefined,
-      followUpIssue: undefined,
       writeIssue: undefined,
       notice: undefined,
       unconfirmedCreate: false,
       unconfirmedUpdate: false,
-      unconfirmedFollowUp: false,
     });
     if (this.active) void this.loadList(clean);
   }
@@ -179,7 +164,6 @@ export class EncountersFeature {
     const clean = examId.trim();
     if (!clean) return;
     this.pendingUpdate = undefined;
-    this.pendingFollowUp = undefined;
     this.update({
       view: 'detail',
       examId: clean,
@@ -187,37 +171,28 @@ export class EncountersFeature {
       detail: this.state.examId === clean ? this.state.detail : undefined,
       detailCached: false,
       detailIssue: undefined,
-      followUp: this.state.examId === clean ? this.state.followUp : undefined,
-      followUpCached: false,
-      followUpIssue: undefined,
       examDraft: undefined,
-      followUpDraft: undefined,
       writeIssue: undefined,
       notice: undefined,
       unconfirmedUpdate: false,
-      unconfirmedFollowUp: false,
     });
     const active = this.active;
     if (!active) return;
     await Promise.all([
       this.loadDetail(clean, force),
-      this.loadFollowUp(clean, force),
       this.loadDraftsForExam(clean),
     ]);
   }
 
   backToList() {
     this.pendingUpdate = undefined;
-    this.pendingFollowUp = undefined;
     this.update({
       view: 'list',
       examId: undefined,
       detailIssue: undefined,
-      followUpIssue: undefined,
       writeIssue: undefined,
       notice: undefined,
       unconfirmedUpdate: false,
-      unconfirmedFollowUp: false,
     });
     if (this.active && this.state.recordId) void this.loadList(this.state.recordId);
   }
@@ -225,10 +200,7 @@ export class EncountersFeature {
   async refresh(force = false) {
     if (!this.active) return;
     if (this.state.view === 'detail' && this.state.examId) {
-      await Promise.all([
-        this.loadDetail(this.state.examId, force),
-        this.loadFollowUp(this.state.examId, force),
-      ]);
+      await this.loadDetail(this.state.examId, force);
       return;
     }
     if (this.state.recordId) await this.loadList(this.state.recordId, force);
@@ -246,15 +218,8 @@ export class EncountersFeature {
       changes.detail = undefined;
       changes.detailCached = false;
     }
-    if (this.state.followUp && now - this.state.followUp.fetchedAt >= retention) {
-      changes.followUp = undefined;
-      changes.followUpCached = false;
-    }
     if (this.state.examDraft && now - this.state.examDraft.savedAt >= retention) {
       changes.examDraft = undefined;
-    }
-    if (this.state.followUpDraft && now - this.state.followUpDraft.savedAt >= retention) {
-      changes.followUpDraft = undefined;
     }
     if (Object.keys(changes).length > 0) this.update(changes);
   }
@@ -383,70 +348,16 @@ export class EncountersFeature {
     }
   }
 
-  private async loadFollowUp(examId: string, force = false) {
-    const active = this.active;
-    if (!active || active.scope.source !== 'mock') return;
-    const now = this.now(active);
-    if (now === undefined) return;
-
-    this.followUpRequest?.abort();
-    const request = new AbortController();
-    this.followUpRequest = request;
-
-    let cached: CachedPatientFollowUp | undefined;
-    try {
-      cached = await this.cache.loadFollowUp(active.key, active.scope, examId, now);
-    } catch { /* ignore */ }
-    if (!this.current(active) || this.followUpRequest !== request) return;
-
-    const fresh = cached && now - cached.fetchedAt < freshness;
-    this.update({
-      followUp: cached,
-      followUpCached: Boolean(cached),
-      followUpIssue: undefined,
-      followUpReading: this.state.online && (force || !fresh),
-    });
-    if (!this.state.online || (!force && fresh)) return;
-
-    try {
-      const followUp = await this.repository.getPatientFollowUp(active.scope, examId, request.signal);
-      const fetchedAt = this.now(active);
-      if (fetchedAt === undefined || this.followUpRequest !== request) return;
-      const result: CachedPatientFollowUp = { ...followUp, fetchedAt };
-      this.update({ followUp: result, followUpCached: false, followUpReading: false, followUpIssue: undefined });
-      try {
-        await this.cache.saveFollowUp(active.key, active.scope, examId, result, () => this.current(active));
-      } catch { /* ignore */ }
-    } catch (error) {
-      if (!this.current(active) || this.followUpRequest !== request) return;
-      const issue = issueFrom(error);
-      if (issue === 'expired') {
-        active.access.invalidate('expired');
-        return;
-      }
-      if (issue === 'missing') {
-        // Exam simply has no patient follow-up submitted yet.
-        this.update({ followUp: undefined, followUpCached: false, followUpReading: false, followUpIssue: undefined });
-        return;
-      }
-      this.update({ followUpReading: false, followUpIssue: issue });
-    }
-  }
-
   private async loadDraftsForExam(examId: string) {
     const active = this.active;
     if (!active) return;
     const now = this.now(active);
     if (now === undefined) return;
     try {
-      const [examDraft, followUpDraft] = await Promise.all([
-        this.cache.loadDraft(active.key, active.scope, editDraftKey(examId), now),
-        this.cache.loadDraft(active.key, active.scope, followUpDraftKey(examId), now),
-      ]);
+      const examDraft = await this.cache.loadDraft(active.key, active.scope, editDraftKey(examId), now);
       if (!this.current(active) || this.state.examId !== examId) return;
       this.update({
         examDraft: examDraft?.kind === 'exam' ? examDraft : undefined,
-        followUpDraft: followUpDraft?.kind === 'follow-up' ? followUpDraft : undefined,
       });
     } catch { /* ignore */ }
   }
@@ -460,22 +371,6 @@ export class EncountersFeature {
     this.update({ examDraft: next, notice: 'Đã lưu nháp trên máy.' });
     try {
       await this.cache.saveDraft(active.key, active.scope, draftKey, next, () => this.current(active));
-      return true;
-    } catch {
-      if (this.current(active)) this.update({ writeIssue: 'storage' });
-      return false;
-    }
-  }
-
-  async saveFollowUpDraft(examId: string, draft: Omit<FollowUpDraft, 'kind' | 'examId' | 'savedAt'>) {
-    const active = this.active;
-    if (!active || !canSubmitPatientFollowUp(active.scope.role)) return false;
-    const now = this.now(active);
-    if (now === undefined) return false;
-    const next: FollowUpDraft = { ...draft, kind: 'follow-up', examId, savedAt: now };
-    this.update({ followUpDraft: next, notice: 'Đã lưu nháp tự khai trên máy.' });
-    try {
-      await this.cache.saveDraft(active.key, active.scope, followUpDraftKey(examId), next, () => this.current(active));
       return true;
     } catch {
       if (this.current(active)) this.update({ writeIssue: 'storage' });
@@ -694,103 +589,6 @@ export class EncountersFeature {
     }
   }
 
-  async savePatientFollowUp(examId: string, input: PatientFollowUpInput): Promise<boolean> {
-    const active = this.active;
-    if (!active || this.state.busy || this.pendingFollowUp) return false;
-    if (!canSubmitPatientFollowUp(active.scope.role)) {
-      this.update({ writeIssue: 'forbidden' });
-      return false;
-    }
-    let body;
-    try {
-      body = buildPatientFollowUpBody(input);
-    } catch (error) {
-      this.update({ writeIssue: issueFrom(error) });
-      return false;
-    }
-    if (!this.state.online) {
-      this.update({ writeIssue: 'offline' });
-      return false;
-    }
-
-    const request = new AbortController();
-    this.writeRequest = request;
-    this.update({ busy: true, writeIssue: undefined, notice: undefined });
-
-    try {
-      const saved = await this.repository.upsertPatientFollowUp(active.scope, examId, body, request.signal);
-      const fetchedAt = this.now(active);
-      if (fetchedAt === undefined || this.writeRequest !== request) return false;
-      const cached: CachedPatientFollowUp = { ...saved, fetchedAt };
-      this.update({
-        busy: false,
-        followUp: cached,
-        followUpCached: false,
-        followUpDraft: undefined,
-        notice: 'Đã gửi thông tin tự khai tái khám.',
-      });
-      await this.cache.saveFollowUp(active.key, active.scope, examId, cached, () => this.current(active))
-        .catch(() => undefined);
-      await this.cache.removeDraft(active.key, active.scope, followUpDraftKey(examId), fetchedAt, () => this.current(active))
-        .catch(() => undefined);
-      return true;
-    } catch (error) {
-      if (!this.current(active) || this.writeRequest !== request) return false;
-      const issue = issueFrom(error);
-      if (issue === 'expired') {
-        active.access.invalidate('expired');
-        return false;
-      }
-      if (issue === 'offline-after') {
-        this.pendingFollowUp = { examId };
-        this.update({ busy: false, unconfirmedFollowUp: true, writeIssue: 'offline-after' });
-        return false;
-      }
-      this.update({ busy: false, writeIssue: issue });
-      return false;
-    }
-  }
-
-  async reconcileFollowUp(): Promise<boolean> {
-    const active = this.active;
-    const pending = this.pendingFollowUp;
-    if (!active || !pending || this.state.busy) return false;
-    if (!this.state.online) {
-      this.update({ writeIssue: 'offline' });
-      return false;
-    }
-    const request = new AbortController();
-    this.writeRequest = request;
-    this.update({ busy: true, writeIssue: undefined });
-
-    try {
-      const followUp = await this.repository.getPatientFollowUp(active.scope, pending.examId, request.signal);
-      const fetchedAt = this.now(active);
-      if (fetchedAt === undefined || this.writeRequest !== request) return false;
-      const cached: CachedPatientFollowUp = { ...followUp, fetchedAt };
-      this.pendingFollowUp = undefined;
-      this.update({
-        busy: false,
-        unconfirmedFollowUp: false,
-        followUp: cached,
-        followUpCached: false,
-        notice: 'Đã đối soát thông tin tự khai tái khám từ hệ thống.',
-      });
-      await this.cache.saveFollowUp(active.key, active.scope, pending.examId, cached, () => this.current(active))
-        .catch(() => undefined);
-      return true;
-    } catch (error) {
-      if (!this.current(active) || this.writeRequest !== request) return false;
-      const issue = issueFrom(error);
-      if (issue === 'expired') {
-        active.access.invalidate('expired');
-        return false;
-      }
-      this.update({ busy: false, writeIssue: issue });
-      return false;
-    }
-  }
-
   private now(active: Active) {
     return this.active === active ? active.access.now() : undefined;
   }
@@ -802,11 +600,9 @@ export class EncountersFeature {
   private abortAll() {
     this.listRequest?.abort();
     this.detailRequest?.abort();
-    this.followUpRequest?.abort();
     this.writeRequest?.abort();
     this.listRequest = undefined;
     this.detailRequest = undefined;
-    this.followUpRequest = undefined;
     this.writeRequest = undefined;
   }
 

@@ -7,8 +7,8 @@ import { useState, useSyncExternalStore } from 'react';
 import type { ComponentType, ReactNode } from 'react';
 import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 import {
-  canAcceptRecord, canClassifyRecord, canCompleteRecord, canCreateOrEditRecord, canDeleteRecord,
-  canListRecords, familyHistoryLabels, familyHistoryValues, recordStatuses, recordTypes, treatmentOutcomes,
+  canCreateOrEditRecord, canDeleteRecord, canListRecords, familyHistoryLabels,
+  familyHistoryValues, recordStatuses, recordTypes, treatmentOutcomes,
 } from './contracts';
 import type {
   CreateRecordInput, MedicalRecord, MedicalRecordIssue, RecordStatus, RecordType, TreatmentOutcome, UpdateRecordInput,
@@ -16,7 +16,6 @@ import type {
 import type { MedicalRecordsFeature } from './state';
 import { formatDiagnosisSummary } from '../diagnoses/contracts';
 import { examTypeLabels } from '../encounters/contracts';
-import type { IntakeRecordSummary } from '../patient-intake/contracts';
 
 type ActionProps = { label: string; onPress: () => void; disabled?: boolean; pending?: boolean; secondary?: boolean };
 
@@ -88,15 +87,12 @@ function Field({
 }
 
 export function MedicalRecordsScreen({
-  feature, openEncounters, openExam, openDynamicForms, openClinicalHistory, openDiagnoses, openDailyScores,
-  openLabs, openPrescriptions, openAttachments, openLesionTracking, intakeRecords, openIntakeRecord, Action, Feedback,
+  feature, openEncounters, openExam, openClinicalHistory, openDiagnoses, openDailyScores,
+  openLabs, openPrescriptions, openAttachments, openLesionTracking, Action, Feedback,
 }: {
   feature: MedicalRecordsFeature;
-  intakeRecords?: readonly IntakeRecordSummary[];
-  openIntakeRecord?: (record: IntakeRecordSummary) => void;
   openEncounters?: (recordId: string, label?: string) => void;
   openExam?: (examId: string, recordId?: string) => void;
-  openDynamicForms?: (recordId: string, templateId?: string, label?: string, recordStatus?: string) => void;
   openClinicalHistory?: (recordId: string, label?: string) => void;
   openDailyScores?: (recordId: string) => void;
   openDiagnoses?: (recordId: string, loaiBenhAn: RecordType, label?: string) => void;
@@ -126,9 +122,7 @@ export function MedicalRecordsScreen({
   const [createForm, setCreateForm] = useState<CreateRecordInput>(() => emptyCreateForm(state.query.patientId ?? ''));
   const [editing, setEditing] = useState(false);
   const [editForm, setEditForm] = useState<UpdateRecordInput>({});
-  const [instructions, setInstructions] = useState('');
   const [confirmDelete, setConfirmDelete] = useState(false);
-  const [classifyAnswers, setClassifyAnswers] = useState<Record<string, string>>({});
 
   const isStaff = canListRecords(state.role);
   const [historyFrom, setHistoryFrom] = useRememberedState<string | undefined>('history-from', undefined);
@@ -137,7 +131,6 @@ export function MedicalRecordsScreen({
     if (confirmDelete) setConfirmDelete(false);
     else if (editing) setEditing(false);
     else if (creating) setCreating(false);
-    else if (state.view === 'classify') { feature.closeClassify(); setClassifyAnswers({}); }
     else if (state.view === 'detail' && detailFrom) { void feature.loadHistory(detailFrom); setDetailFrom(undefined); }
     else if (state.view === 'history' && historyFrom) { void feature.openDetail(historyFrom); setHistoryFrom(undefined); }
     else if (state.view === 'history' && state.selectedExam) feature.clearSelectedExam();
@@ -148,13 +141,10 @@ export function MedicalRecordsScreen({
     (state.view !== 'list' && (isStaff || state.view !== 'history')));
   useScreenPanel({ id: `${state.view}/${state.detailRecordId ?? ''}${creating ? '/new' : ''}`,
     busy: state.busy, detail: hasPanel, back: hasPanel ? closePanel : undefined,
-    dirty: Boolean(!confirmDelete && (creating || editing || (state.view === 'classify' && Object.keys(classifyAnswers).length))),
+    dirty: Boolean(!confirmDelete && (creating || editing)),
   });
   const canWrite = canCreateOrEditRecord(state.role);
   const canDelete = canDeleteRecord(state.role);
-  const canAccept = state.source === 'mock' && canAcceptRecord(state.role);
-  const canComplete = state.source === 'mock' && canCompleteRecord(state.role);
-  const canClassify = state.source === 'mock' && canClassifyRecord(state.role);
   const writeBlocked = !state.online || Boolean(state.busy);
 
   const applyFilter = (change: Partial<typeof state.query>) => {
@@ -185,10 +175,6 @@ export function MedicalRecordsScreen({
       <View style={styles.row}>
         {isStaff && state.view !== 'list' && (
           <Action label="Danh sách hồ sơ" secondary onPress={() => { setEditing(false); setConfirmDelete(false); feature.openList(); }} />
-        )}
-        {canClassify && state.view !== 'classify' && (
-          <Action label={`Phân loại mẫu`} secondary disabled={!state.online}
-            onPress={() => { setClassifyAnswers({}); void feature.loadClassifyQuestions(); }} />
         )}
       </View>
 
@@ -390,9 +376,6 @@ export function MedicalRecordsScreen({
               {state.detail.record.instructions && (
                 <Text style={styles.label}>{`Dặn dò chốt hồ sơ: ${state.detail.record.instructions}`}</Text>
               )}
-              {state.summary && (
-                <Text style={styles.label}>{`${state.summary.patientName} · ${statusLabels[state.summary.status as keyof typeof statusLabels] ?? state.summary.status}`}</Text>
-              )}
               <View style={styles.item}>
                 <Text style={styles.label}>A0 · Chẩn đoán chuyên môn (chỉ đọc từ §6)</Text>
                 {(() => {
@@ -422,17 +405,6 @@ export function MedicalRecordsScreen({
                     onPress={() => openEncounters(
                       state.detail!.record.recordId,
                       `Hồ sơ #${state.detail!.record.recordId} (${typeLabels[state.detail!.record.loaiBenhAn]})`,
-                    )} />
-                )}
-                {openDynamicForms && (
-                  <Action label={`Biểu mẫu hồ sơ`} secondary
-                    onPress={() => openDynamicForms(
-                      state.detail!.record.recordId,
-                      state.source === 'mock'
-                        ? (state.detail!.record.loaiBenhAn === 'CAP' ? '2' : '1')
-                        : (state.detail!.record.loaiBenhAn === 'CAP' ? 'TMPL_URT_ACUTE' : 'TMPL_URT_CHRONIC'),
-                      `Hồ sơ #${state.detail!.record.recordId} (${typeLabels[state.detail!.record.loaiBenhAn]})`,
-                      state.detail!.record.trangThai,
                     )} />
                 )}
                 {openClinicalHistory && (
@@ -471,10 +443,6 @@ export function MedicalRecordsScreen({
                   <Action label="Cập nhật" secondary disabled={writeBlocked}
                     onPress={() => openEdit(state.detail!.record)} />
                 )}
-                {canAccept && state.detail.record.trangThai === 'pending' && (
-                  <Action label={`Nhận ca`} pending={state.busy} disabled={writeBlocked}
-                    onPress={() => void feature.accept(state.detail!.record.recordId)} />
-                )}
                 {canDelete && !confirmDelete && (
                   <Action label="Xóa hồ sơ" secondary disabled={writeBlocked} onPress={() => setConfirmDelete(true)} />
                 )}
@@ -490,18 +458,6 @@ export function MedicalRecordsScreen({
                       })} />
                     <Action label="Hủy" secondary disabled={state.busy} onPress={() => setConfirmDelete(false)} />
                   </View>
-                </View>
-              )}
-
-              {canComplete && state.detail.record.trangThai === 'in_progress' &&
-                (state.detail.record.assignedDoctorId || state.role === 'admin') && (
-                <View style={styles.item}>
-                  <Field label={`Dặn dò khi chốt hồ sơ`} multiline value={instructions} disabled={writeBlocked}
-                    onChange={setInstructions} />
-                  <Action label={`Chốt hồ sơ`} pending={state.busy} disabled={writeBlocked}
-                    onPress={() => void feature.complete(state.detail!.record.recordId, instructions).then((ok) => {
-                      if (ok) setInstructions('');
-                    })} />
                 </View>
               )}
 
@@ -538,19 +494,6 @@ export function MedicalRecordsScreen({
               )}
             </>
           )}
-        </View>
-      )}
-
-      {state.view === 'history' && intakeRecords?.some((record) => record.status !== 'draft') && (
-        <View style={styles.card}>
-          <Text accessibilityRole="header" style={styles.subtitle}>Hồ sơ đã khai</Text>
-          {intakeRecords.filter((record) => record.status !== 'draft').map((record) => (
-            <View key={record.recordId} style={styles.item}>
-              <Text style={styles.itemTitle}>{`Hồ sơ #${record.recordId} · ${typeLabels[record.branch === 'A' ? 'CAP' : 'MAN']}`}</Text>
-              <Text style={styles.label}>{statusLabels[record.status]}</Text>
-              {openIntakeRecord && <Action label="Mở hồ sơ đã khai" secondary onPress={() => openIntakeRecord(record)} />}
-            </View>
-          ))}
         </View>
       )}
 
@@ -623,46 +566,6 @@ export function MedicalRecordsScreen({
                 {`Ngày khám: ${formatVietnameseDateTime(state.selectedExam.ngayKham) || '—'} · Bác sĩ: ${state.selectedExam.maBacSi ?? '—'}`}
               </Text>
             </View>
-          )}
-        </View>
-      )}
-
-      {state.view === 'classify' && (
-        <View style={styles.card}>
-          <Text accessibilityRole="header" style={styles.subtitle}>{`Phân loại mẫu hồ sơ`}</Text>
-          {state.classifyReading && <ActivityIndicator accessibilityLabel="Đang tải câu hỏi phân loại" />}
-          {state.classifyIssue && <Feedback error>{issueMessages[state.classifyIssue]}</Feedback>}
-          {state.classifyQuestions && state.classifyQuestions.length === 0 && <Feedback>Chưa có câu hỏi phân loại.</Feedback>}
-          {state.classifyQuestions?.map((question) => (
-            <View key={question.questionId} style={styles.item}>
-              <Text style={styles.label}>{question.questionText}</Text>
-              <View style={styles.row}>
-                {question.options.map((opt) => (
-                  <Action key={opt.id} label={opt.optionText}
-                    secondary={classifyAnswers[question.questionId] !== opt.optionValue}
-                    onPress={() => setClassifyAnswers((prev) => ({ ...prev, [question.questionId]: opt.optionValue }))} />
-                ))}
-              </View>
-            </View>
-          ))}
-          {state.classifyQuestions && state.classifyQuestions.length > 0 && (
-            <Action label="Xác định mẫu hồ sơ" pending={state.busy} disabled={writeBlocked} onPress={() => {
-              const answers = Object.entries(classifyAnswers).map(([question_id, option_value]) => ({ question_id, option_value }));
-              void feature.classify(answers);
-            }} />
-          )}
-          {state.classifyResult && (
-            <>
-              <Feedback>{`Mẫu phù hợp: ${state.classifyResult.templateName} (${state.classifyResult.templateId})`}</Feedback>
-              {openDynamicForms && (
-                <Action label={`Mở biểu mẫu đã phân loại`}
-                  onPress={() => openDynamicForms(
-                    state.detailRecordId ?? '61',
-                    state.classifyResult!.templateId,
-                    state.classifyResult!.templateName,
-                  )} />
-              )}
-            </>
           )}
         </View>
       )}

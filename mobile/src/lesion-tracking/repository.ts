@@ -20,11 +20,9 @@ import type {
   CreateLocationInput,
   CreatePhotoInput,
   DurationUnit,
-  LesionAnalysisStatus,
   LesionEpisode,
   LesionLocation,
   LesionPhoto,
-  LesionPhotoAnalysis,
   LesionScopeVerifier,
   LesionTrackingIssue,
   LesionTrackingSource,
@@ -92,14 +90,6 @@ function asNullableNumber(value: unknown): number | null {
   return typeof value === 'number' && Number.isFinite(value) ? value : bad();
 }
 
-function asAnalysisStatus(value: unknown): LesionAnalysisStatus {
-  if (value === undefined || value === null) return null;
-  if (value === 'pending' || value === 'processing' || value === 'completed' || value === 'failed') {
-    return value;
-  }
-  return bad();
-}
-
 export function issueFromError(error: unknown): LesionTrackingError {
   if (error instanceof LesionTrackingError) return error;
   if (error instanceof ProfileError) {
@@ -126,6 +116,12 @@ export function issueFromError(error: unknown): LesionTrackingError {
 }
 
 function mapHttpIssue(status: number, code?: string): LesionTrackingIssue {
+  if (code === '1001' || code === '1009' || code === '1010') return 'validation';
+  if (code === '1002' || code === '1007' || code === '1008') return 'expired';
+  if (code === '1003') return 'forbidden';
+  if (code === '1004') return 'episode-not-found';
+  if (code === '1005') return 'has-children';
+  if (code === '1006' || code === '1011' || code === '1012') return 'server';
   if (code === '7001') return 'episode-not-found';
   if (code === '7002') return 'location-not-found';
   if (code === '7003') return 'photo-not-found';
@@ -219,16 +215,6 @@ export function parsePhoto(raw: unknown): LesionPhoto {
     urlAnh: asNullableString((raw.photo_url ?? raw.url_anh)),
     thoiDiemTao: asNullableTimestamp((raw.created_at ?? raw.thoi_diem_tao)),
     ...(attachment ? { attachment } : {}),
-  };
-}
-
-export function parsePhotoAnalysis(raw: unknown): LesionPhotoAnalysis {
-  if (!isObject(raw)) bad();
-  return {
-    photoId: asIdString(raw.photo_id),
-    status: asAnalysisStatus(raw.status),
-    soLuongNotSan: asNullableWhealCount(raw.so_luong_not_san),
-    chiSoAuasCucBo: asNullableNumber(raw.chi_so_auas_cuc_bo),
   };
 }
 
@@ -409,10 +395,5 @@ export class LesionTrackingRepository {
   async deletePhoto(access: ProfileAccess, id: string, signal: AbortSignal): Promise<void> {
     const reply = await this.source.request(access, { kind: 'deletePhoto', id }, signal);
     unwrap(reply, [200], ['1000']);
-  }
-
-  async getPhotoAnalysis(access: ProfileAccess, id: string, signal: AbortSignal): Promise<LesionPhotoAnalysis> {
-    const reply = await this.source.request(access, { kind: 'getPhotoAnalysis', id }, signal);
-    return parsePhotoAnalysis(unwrap(reply, [200], ['1000']));
   }
 }

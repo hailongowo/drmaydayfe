@@ -17,7 +17,7 @@ import {
 } from '../src/provocation-tests/contracts.ts';
 import { MockProvocationSource } from '../src/provocation-tests/mock.ts';
 import { diagnosisReader, examVerifier, ProvocationRepository } from '../src/provocation-tests/repository.ts';
-import { unsupportedSource } from '../src/provocation-tests/remote.ts';
+import { remoteProvocation, unsupportedSource } from '../src/provocation-tests/remote.ts';
 import { ProvocationFeature } from '../src/provocation-tests/state.ts';
 
 const doctor = { accountId: '42', role: 'bac_si' };
@@ -103,12 +103,15 @@ test('F14 enables remote access and the unsupported adapter rejects each operati
     repo.listSessions(doctor, man, signal), repo.getSession(doctor, man, '1', signal),
     repo.mutate(doctor, { kind: 'createSession', target: man, body: body(man) }, signal),
     repo.mutate(doctor, { kind: 'updateSession', target: man, id: '1', body: body(man) }, signal),
-    repo.mutate(doctor, { kind: 'deleteSession', target: man, id: '1' }, signal),
   ];
   for (const result of await Promise.allSettled(operations)) {
     assert.equal(result.status, 'rejected');
     assert.equal(result.reason.issue, 'unsupported');
   }
+  const remoteRepo = new ProvocationRepository(remoteProvocation('https://qa.example.test', async () =>
+    Response.json({ code: '1004', message: 'Resource was not found' }, { status: 404 })));
+  const remoteScope = { ...doctor, authorize: (send) => send('qa-token') };
+  assert.deepEqual(await remoteRepo.listSessions(remoteScope, man, signal), []);
 });
 
 test('F14 enforces operation permissions, F08 MAN pairing and account-to-employee assignment', async () => {
@@ -131,7 +134,6 @@ test('F14 enforces operation permissions, F08 MAN pairing and account-to-employe
     for (const op of [
       { kind: 'createSession', target: man, body: body(man) },
       { kind: 'updateSession', target: man, id: '1', body: body(man) },
-      { kind: 'deleteSession', target: man, id: '1' },
     ]) await assert.rejects(repo.mutate(scope, op, signal), rejected('forbidden'));
   }
   for (const target of [cap, { ...man, recordId: '62' }]) {
@@ -139,7 +141,6 @@ test('F14 enforces operation permissions, F08 MAN pairing and account-to-employe
   }
   await assert.rejects(repo.listSessions(doctor, { ...man, examId: '999' }, signal), rejected('missing'));
   await assert.rejects(repo.getSession(doctor, emptyMan, '1', signal), rejected('forbidden'));
-  await assert.rejects(repo.mutate(doctor, { kind: 'deleteSession', target: emptyMan, id: '1' }, signal), rejected('forbidden'));
   await assert.rejects(repo.mutate(doctor, { kind: 'updateSession', target: man, id: '1', body: body(emptyMan) }, signal), rejected('validation'));
   const created = await exams.createExam({ ...doctor, environment: 'qa', source: 'mock' },
     { record_id: '61', lan_kham_thu: 3 }, signal);
@@ -153,8 +154,8 @@ test('F14 admin catalog CRUD keeps measurement schema and protects referenced ty
   assert.equal(h.feature.getSnapshot().catalog.length, 9);
   assert.equal(await h.feature.saveType(undefined, 'Loại tổng hợp', 'Ghi nhận QA', '0'), true);
   assert.equal((await h.feature.readType('10')).ten_nghiem_phap, 'Loại tổng hợp');
-  assert.equal(await h.feature.saveType('10', 'Nhãn mới', '', '3'), true);
-  assert.equal((await h.feature.readType('10')).thoi_gian_chuan, 3);
+  assert.equal(await h.feature.saveType('10', 'Nhãn mới', '', '2.5'), true);
+  assert.equal((await h.feature.readType('10')).thoi_gian_chuan, 2.5);
   assert.equal(await h.feature.deleteType('1'), false);
   assert.equal(h.feature.getSnapshot().catalogIssue, 'conflict');
   assert.equal(await h.feature.deleteType('10'), true);
@@ -292,9 +293,10 @@ test('F14 enforces session uniqueness and suppresses a second submit while a wri
   assert.equal(await first, true);
   assert.equal(h.mutations().length, 1);
   await assert.rejects(h.repo.mutate(doctor, { kind: 'createSession', target: emptyMan, body: body(emptyMan) }, signal), rejected('conflict'));
-  const beforeDelete = h.mutations().length;
-  const pending = h.feature.deleteSession();
-  await until(() => h.mutations().length > beforeDelete);
+  const beforeUpdate = h.mutations().length;
+  h.feature.edit({ ...h.feature.getSnapshot().form, rows: [row(6, '2.5')] });
+  const pending = h.feature.saveSession();
+  await until(() => h.mutations().length > beforeUpdate);
   h.feature.stop();
   assert.equal(await pending, false);
   assert.equal(h.feature.getSnapshot().result, undefined);
@@ -311,9 +313,9 @@ test('F14 offline-before allows retry and offline-after reconciles create, updat
   assert.equal(h.feature.getSnapshot().result, null);
 
   h.source.scenario = 'offline-after';
-  for (const operation of ['createSession', 'updateSession', 'deleteSession']) {
+  for (const operation of ['createSession', 'updateSession']) {
     if (operation === 'updateSession') h.feature.edit({ ...h.feature.getSnapshot().form, rows: [row(6, '3.5')] });
-    const send = () => operation === 'deleteSession' ? h.feature.deleteSession() : h.feature.saveSession();
+    const send = () => h.feature.saveSession();
     assert.equal(await send(), false);
     assert.equal(h.feature.getSnapshot().uncertain, true);
     const writes = h.mutations().length;
@@ -322,7 +324,7 @@ test('F14 offline-before allows retry and offline-after reconciles create, updat
     assert.equal(await h.feature.reconcile(), true);
     assert.equal(h.feature.getSnapshot().uncertain, false);
   }
-  assert.equal(h.feature.getSnapshot().result, null);
+  assert.equal(h.feature.getSnapshot().result?.results[0]?.nguong_gia_tri_so, 3.5);
   h.start(admin);
   await h.feature.open();
   for (const send of [

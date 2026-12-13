@@ -12,10 +12,9 @@ import { MockMedicalRecordsSource } from '../src/medical-records/mock.ts';
 import { RemoteMedicalRecordsSource } from '../src/medical-records/remote.ts';
 import { MockProfileSource } from '../src/profile/mock.ts';
 import { ProfileRepository } from '../src/profile/repository.ts';
-import { resolveDestination } from '../src/notifications/destination.ts';
 import { LabsCache } from '../src/labs/cache.ts';
 import {
-  buildUpsertWireBody, canCreateLabRequests, canReadLabs, canWriteLabResults, formatLabValue,
+  buildUpsertWireBody, canReadLabs, canWriteLabResults, formatLabValue,
   labFields, labsRetention, resolveLabsSource, validateLabDraft, validationErrorMessage,
 } from '../src/labs/contracts.ts';
 import { MockLabsSource } from '../src/labs/mock.ts';
@@ -87,9 +86,6 @@ test('F17 source resolution, RBAC helpers, STT 137-156 metadata and 0 vs empty f
   assert.equal(canWriteLabResults('bac_si'), true);
   assert.equal(canWriteLabResults('admin'), true);
   assert.equal(canWriteLabResults('benh_nhan'), false);
-  assert.equal(canCreateLabRequests('bac_si', 'mock'), true);
-  assert.equal(canCreateLabRequests('bac_si', 'remote'), false);
-  assert.equal(canCreateLabRequests('admin', 'mock'), false);
 
   const stts = labFields.map((f) => f.stt).filter((n) => n !== undefined).sort((a, b) => a - b);
   assert.deepEqual(stts, Array.from({ length: 20 }, (_, i) => 137 + i));
@@ -181,44 +177,7 @@ test('QA mock handles 404/8104 empty -> 201/1000 first upsert -> 200/1000 update
   assert.equal(feature.getSnapshot().result.plr, null);
 });
 
-test('multi-item lab requests work for assigned doctor in QA mock and remain unavailable remotely', async () => {
-  const { feature, clock } = qaHarness();
-  feature.activate(makeAccess({ accountId: '42', role: 'bac_si', expiresAt: clock.now + 3_600_000 }, clock), keyA, true);
-  await feature.open({ examId: '82', recordId: '61', subtype: 'MAN', origin: 'encounters' });
-
-  // Empty item rejected
-  assert.equal(await feature.createOrder({ medicalRecordId: '61', items: [{ testName: '   ' }] }), false);
-  assert.equal(feature.getSnapshot().writeIssue, 'validation');
-
-  // Multi-item order succeeds
-  const ok = await feature.createOrder({
-    medicalRecordId: '61',
-    note: 'Chỉ định QA',
-    items: [
-      { testName: 'IgE toàn phần', description: 'Mục 1' },
-      { testName: 'Anti-TPO', description: 'Mục 2' },
-    ],
-  });
-  assert.equal(ok, true);
-  assert.equal(feature.getSnapshot().requests.length, 1);
-  assert.equal(feature.getSnapshot().requests[0].items.length, 2);
-
-  const calls = [];
-  const fakeFetch = async (url, init) => {
-    calls.push([new URL(url).pathname + new URL(url).search, init.method, init.body && JSON.parse(init.body)]);
-    return Response.json({ code: '1000', data: [] });
-  };
-  const remote = new RemoteLabsSource('https://api.example.invalid', fakeFetch, false);
-  const access = makeAccess({ accountId: '42', role: 'bac_si', expiresAt: clock.now + 3_600_000 }, clock);
-  const scope = { accountId: '42', role: 'bac_si', source: 'remote', environment: 'https://api.example.invalid' };
-  const signal = new AbortController().signal;
-  const body = { medical_record_id: '61', items: [{ test_name: 'IgE' }] };
-  await assert.rejects(() => remote.createLabRequest(access, scope, body, signal), { issue: 'forbidden' });
-  await assert.rejects(() => remote.listLabRequests(access, scope, '61', signal), { issue: 'forbidden' });
-  assert.deepEqual(calls, []);
-});
-
-test('remote HTTP adapter sends Long IDs, verifies patient via F07 history with personId !== accountId, and never falls back to mock', async () => {
+test('remote HTTP adapter sends canonical English fields and Long IDs, verifies patient via F07 history with personId !== accountId, and never falls back to mock', async () => {
   const clock = { now: baseTime };
   const calls = [];
   const fakeFetch = async (url, init = {}) => {
@@ -232,17 +191,20 @@ test('remote HTTP adapter sends Long IDs, verifies patient via F07 history with 
     if (url.endsWith('/api/v1/lab-results?exam_id=82') && (init.method ?? 'GET') === 'GET') {
       return new Response(JSON.stringify({
         code: '1000', message: 'OK',
-        data: { lab_result_id: '1', record_id: '61', phien_kham_id: '82', loai: 'MAN', wbc: 6.1, thoi_diem_thuc_hien: '2026-11-25T02:00:00Z' },
+        data: { lab_result_id: '1', record_id: '61', exam_id: '82', loai: 'MAN', wbc: 6.1, performed_at: '2026-11-25T02:00:00Z' },
       }), { status: 200, headers: { 'content-type': 'application/json' } });
     }
     if (url.endsWith('/api/v1/lab-results') && init.method === 'PUT') {
       const body = JSON.parse(init.body);
       assert.equal(typeof body.record_id, 'number');
-      assert.equal(typeof body.phien_kham_id, 'number');
+      assert.equal(typeof body.exam_id, 'number');
+      assert.equal(body.phien_kham_id, undefined);
       assert.equal(body.wbc, 6.1); // HIS echoed!
+      assert.equal(body.other_tests, 'Ghi chú remote');
+      assert.equal(body.performed_at, '2026-11-25T02:00:00Z');
       return new Response(JSON.stringify({
         code: '1000', message: 'OK',
-        data: { lab_result_id: '1', record_id: '61', phien_kham_id: '82', loai: 'MAN', wbc: 6.1, xet_nghiem_khac: body.xet_nghiem_khac },
+        data: { lab_result_id: '1', record_id: '61', exam_id: '82', loai: 'MAN', wbc: 6.1, other_tests: body.other_tests },
       }), { status: 200, headers: { 'content-type': 'application/json' } });
     }
     if (url.endsWith('/api/v1/lab-results?exam_id=84')) {
@@ -287,17 +249,9 @@ test('remote HTTP adapter sends Long IDs, verifies patient via F07 history with 
 
 test('F21 push lab_result opens patient own exam 82 read-only; foreign exam 84, deleted 999 and dieu_duong are blocked', async () => {
   const { feature, clock } = qaHarness();
-  const scope41 = { accountId: '41', role: 'benh_nhan', installation: 'dev-1', device: 'ios' };
-  const notice = {
-    id: '1', user_id: '41', type: 'lab_result', reference_id: '82', is_read: false,
-    title: 'Có cập nhật', body: 'Mở ứng dụng để xem', avatar: '',
-    created_at: '2026-11-25T02:10:00Z', updated_at: '2026-11-25T02:10:00Z',
-  };
-  assert.equal(resolveDestination(scope41, notice), 'lab-result');
-
   feature.activate(makeAccess({ accountId: '41', role: 'benh_nhan', expiresAt: clock.now + 3_600_000 }, clock), keyA, true);
   feature.setPersonId('1041');
-  await feature.open({ examId: '82', origin: 'notifications' });
+  await feature.open({ examId: '82', origin: 'link' });
   assert.equal(feature.getSnapshot().result.wbc, 6.1);
   assert.equal(await feature.saveResult(), false);
   assert.equal(feature.getSnapshot().writeIssue, 'forbidden');
@@ -323,7 +277,7 @@ test('F21 push lab_result opens patient own exam 82 read-only; foreign exam 84, 
   assert.equal(feature.getSnapshot().result, undefined);
 });
 
-test('slow double-submit sends only one mutation; offline-after reconciles PUT via GET and POST order without duplicates', async () => {
+test('slow double-submit sends only one mutation; offline-after reconciles PUT via GET without duplicates', async () => {
   // Double-submit lock on slow
   const slow = qaHarness('slow', { delay: 40 });
   let putCount = 0;
@@ -338,12 +292,8 @@ test('slow double-submit sends only one mutation; offline-after reconciles PUT v
   assert.equal(second, false);
   assert.equal(putCount, 1);
 
-  // offline-after reconciliation for PUT lab results and POST lab requests
+  // offline-after reconciliation for PUT lab results
   const lost = qaHarness('offline-after', { delay: 0 });
-  let orderPosts = 0;
-  const origPost = lost.labsSource.createLabRequest.bind(lost.labsSource);
-  lost.labsSource.createLabRequest = (...args) => { orderPosts += 1; return origPost(...args); };
-
   lost.feature.activate(makeAccess({ accountId: '42', role: 'bac_si', expiresAt: lost.clock.now + 3_600_000 }, lost.clock), keyA, true);
   await lost.feature.open({ examId: '82', recordId: '61', subtype: 'MAN', origin: 'encounters' });
 
@@ -357,33 +307,13 @@ test('slow double-submit sends only one mutation; offline-after reconciles PUT v
   assert.equal(await lost.feature.reconcileUpsert(), true);
   assert.equal(lost.feature.getSnapshot().pendingUpsert, undefined);
   assert.equal(lost.feature.getSnapshot().result.xetNghiemKhac, 'Ghi nhận sau mất phản hồi');
-
-  // POST lab request offline-after -> reconcile without duplicate POST
-  assert.equal(await lost.feature.createOrder({
-    medicalRecordId: '61',
-    note: 'Chỉ định đối soát',
-    items: [{ testName: 'TSH', description: 'Định lượng' }],
-  }), false);
-  assert.ok(lost.feature.getSnapshot().pendingOrder);
-  assert.equal(orderPosts, 1);
-  // Blind retry blocked
-  assert.equal(await lost.feature.createOrder({
-    medicalRecordId: '61',
-    note: 'Chỉ định đối soát',
-    items: [{ testName: 'TSH', description: 'Định lượng' }],
-  }), false);
-  assert.equal(orderPosts, 1);
-  // Reconcile confirms created order without issuing a second POST
-  assert.equal(await lost.feature.reconcileOrder(), true);
-  assert.equal(orderPosts, 1);
-  assert.equal(lost.feature.getSnapshot().requests.length, 1);
 });
 
 test('encrypted AES-256-GCM cache restores offline, expires after 24h, isolates owners, and clears on offline logout', async () => {
   const { feature, clock, cache, storage } = qaHarness();
   feature.activate(makeAccess({ accountId: '41', role: 'benh_nhan', expiresAt: clock.now + 3_600_000 }, clock), keyA, true);
   feature.setPersonId('1041');
-  await feature.open({ examId: '82', origin: 'notifications' });
+  await feature.open({ examId: '82', origin: 'link' });
   assert.ok(storage.raw());
   assert.equal(Buffer.concat(storage.raw()).includes(Buffer.from('Theo dõi CSU')), false);
 
@@ -395,7 +325,7 @@ test('encrypted AES-256-GCM cache restores offline, expires after 24h, isolates 
   feature.stop();
   feature.activate(makeAccess({ accountId: '41', role: 'benh_nhan', expiresAt: clock.now + 3_600_000 }, clock), keyA, false);
   feature.setPersonId('1041');
-  await feature.open({ examId: '82', origin: 'notifications' });
+  await feature.open({ examId: '82', origin: 'link' });
   assert.equal(feature.getSnapshot().cached, true);
   assert.equal(feature.getSnapshot().result.wbc, 6.1);
 

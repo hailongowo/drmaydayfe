@@ -7,12 +7,10 @@ import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
 import type { ComponentType, ReactNode } from 'react';
 import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 import {
-  adherenceOptions, canManageEncounters, canSubmitPatientFollowUp, doctorTabs,
-  examTypeLabels, examTypes, isExamType, nonAdherenceReasons, responseOptions, todayIsoDate,
+  canManageEncounters, doctorTabs, examTypeLabels, examTypes, isExamType, todayIsoDate,
 } from './contracts';
 import type {
-  AdherenceOption, CreateExamInput, DoctorTab, EncounterIssue, ExamType,
-  PatientFollowUpInput, ResponseOption, UpdateExamInput,
+  CreateExamInput, DoctorTab, EncounterIssue, ExamType, UpdateExamInput,
 } from './contracts';
 import { createDraftKey, editDraftKey } from './state';
 import type { EncountersFeature } from './state';
@@ -25,15 +23,6 @@ const tabLabels: Record<DoctorTab, string> = {
   B: 'B. Chuyên môn',
   D: 'D. Ảnh',
   C: 'C. Tái khám',
-};
-
-const nonAdherenceReasonLabels: Record<typeof nonAdherenceReasons[number], string> = {
-  'Quen uong': 'Quên uống',
-  'Thay do nen tu dung': 'Thấy đỡ nên tự dừng',
-  'Tac dung phu': 'Tác dụng phụ',
-  'Khong do': 'Không đỡ',
-  'Khong mua duoc thuoc': 'Không mua được thuốc',
-  'Ly do khac': 'Lý do khác',
 };
 
 const clinicalDetailLabels = new Map([
@@ -55,21 +44,6 @@ function formatClinicalDetail(value: unknown): string {
   }
   return typeof value === 'string' ? clinicalDetailLabels.get(value) ?? value : String(value);
 }
-
-const adherenceLabels: Record<AdherenceOption, string> = {
-  'Dung deu': 'Có, dùng đều đặn đúng như đơn',
-  'Khong deu': 'Có dùng nhưng không đều đặn',
-  'Tu dung thuoc': 'Đã tự dừng thuốc giữa chừng',
-  'Khong duoc ke don': 'Không được kê đơn ở lần trước',
-};
-
-const responseLabels: Record<ResponseOption, string> = {
-  'Het han trieu chung': 'Hết hẳn triệu chứng',
-  'Do nhieu': 'Đỡ nhiều',
-  'Do mot phan': 'Đỡ một phần',
-  'Khong do': 'Không đỡ',
-  'Nang hon truoc': 'Nặng hơn trước',
-};
 
 const issueMessages: Record<EncounterIssue, string> = {
   validation: 'Kiểm tra ngày khám, ngày hẹn tái khám, lần khám và nhiệt độ đã nhập.',
@@ -137,16 +111,6 @@ const emptyExamForm = (recordId: string): CreateExamInput => ({
   danDo: '',
 });
 
-const emptyFollowUpForm = (): PatientFollowUpInput => ({
-  tuanThu: 'Dung deu',
-  lyDo: [],
-  hasTacDungPhu: false,
-  tacDungPhu: '',
-  dapUng: 'Do mot phan',
-  cauHoi: '',
-  attachmentIds: [],
-});
-
 function useExamForm<T>(initial: () => T) {
   const [baseline, setBaseline] = useState(initial);
   const [value, setValue] = useState(baseline);
@@ -159,7 +123,7 @@ function useExamForm<T>(initial: () => T) {
 
 export function EncountersScreen({
   feature, openRecords, openClinicalHistory, openVitalSigns, openExamFindings, openDiagnoses, openLesionDetails,
-  provocationEmployeeId, openProvocationTests, openActivityProms, openLabs, openPrescriptions, openAttachments, openLesionTracking, Action, Feedback,
+  provocationEmployeeId, openProvocationTests, openLabs, openPrescriptions, openAttachments, openLesionTracking, Action, Feedback,
 }: {
   feature: EncountersFeature;
   openRecords?: () => void;
@@ -169,7 +133,6 @@ export function EncountersScreen({
   openDiagnoses?: (recordId: string, loaiBenhAn: 'CAP' | 'MAN', label?: string, examId?: string) => void;
   openLesionDetails?: (examId: string, subtype: 'CAP' | 'MAN', label?: string) => void;
   provocationEmployeeId?: string;
-  openActivityProms?: (target: { examId: string; recordId: string }) => void;
   openProvocationTests?: (target: { examId: string; recordId: string }) => void;
   openLabs?: (target: { examId: string; recordId: string; subtype: 'CAP' | 'MAN'; origin: 'encounters' }) => void;
   openPrescriptions?: (target: { examId: string; recordId: string; origin: 'encounters' }) => void;
@@ -191,16 +154,15 @@ export function EncountersScreen({
 }) {
   const state = useSyncExternalStore(feature.subscribe, feature.getSnapshot);
   const isDoctor = canManageEncounters(state.role);
-  const isPatient = state.source === 'mock' && canSubmitPatientFollowUp(state.role);
+  const isPatient = state.role === 'benh_nhan';
   const writeBlocked = !state.online || Boolean(state.busy);
 
   const [recordInput, setRecordInput] = useState(state.recordId);
   const [creating, setCreating] = useState(false);
   const [createForm, setCreateForm, loadCreateForm, createDirty] = useExamForm<CreateExamInput>(() => emptyExamForm(state.recordId));
   const [editForm, setEditForm, loadEditForm, editDirty] = useExamForm<CreateExamInput>(() => emptyExamForm(state.recordId));
-  const [followUpForm, setFollowUpForm, loadFollowUpForm, followUpDirty] = useExamForm<PatientFollowUpInput>(() => emptyFollowUpForm());
   const [enteredDetail] = useRememberedState('entered-detail', state.view === 'detail');
-  const dirty = creating ? createDirty : state.view === 'detail' && (editDirty || followUpDirty);
+  const dirty = creating ? createDirty : state.view === 'detail' && editDirty;
   const leaveForm = (close: () => void) => {
     if (state.busy) return;
     if (dirty) confirmDiscard(close);
@@ -269,49 +231,6 @@ export function EncountersScreen({
       });
     }
   }, [state.view, state.examId, state.detail, state.examDraft, loadEditForm]);
-
-  useEffect(() => {
-    if (state.view !== 'detail') return;
-    if (state.followUpDraft && state.followUpDraft.examId === state.examId) {
-      loadFollowUpForm({
-        tuanThu: state.followUpDraft.tuanThu,
-        lyDo: state.followUpDraft.lyDo,
-        hasTacDungPhu: state.followUpDraft.hasTacDungPhu,
-        tacDungPhu: state.followUpDraft.tacDungPhu,
-        dapUng: state.followUpDraft.dapUng,
-        cauHoi: state.followUpDraft.cauHoi,
-        attachmentIds: state.followUpDraft.attachmentIds,
-      });
-    } else if (state.followUp) {
-      loadFollowUpForm({
-        tuanThu: state.followUp.tuanThu,
-        lyDo: state.followUp.lyDo,
-        hasTacDungPhu: Boolean(state.followUp.tacDungPhu),
-        tacDungPhu: state.followUp.tacDungPhu ?? '',
-        dapUng: state.followUp.dapUng,
-        cauHoi: state.followUp.cauHoi,
-        attachmentIds: state.followUp.attachmentIds,
-      });
-    } else {
-      loadFollowUpForm(emptyFollowUpForm());
-    }
-  }, [state.view, state.examId, state.followUp, state.followUpDraft, loadFollowUpForm]);
-
-  const toggleReason = (reason: string) => {
-    setFollowUpForm((prev) => ({
-      ...prev,
-      lyDo: prev.lyDo.includes(reason)
-        ? prev.lyDo.filter((item) => item !== reason)
-        : [...prev.lyDo, reason],
-    }));
-  };
-
-  const addSimulatedPhoto = () => {
-    setFollowUpForm((prev) => {
-      const nextId = String(91 + prev.attachmentIds.length + 1);
-      return { ...prev, attachmentIds: [...prev.attachmentIds, nextId] };
-    });
-  };
 
   return (
     <>
@@ -576,10 +495,6 @@ export function EncountersScreen({
                     <Action label="Nghiệm pháp kích thích" secondary
                       onPress={() => openProvocationTests({ examId: state.detail!.examId, recordId: state.detail!.recordId })} />
                   )}
-                  {openActivityProms && state.detail.loaiBenhAn === 'MAN' && (
-                    <Action label="Hoạt động bệnh và PROMs" secondary
-                      onPress={() => openActivityProms({ examId: state.detail!.examId, recordId: state.detail!.recordId })} />
-                  )}
                   {openLabs && (
                     <Action label="Mở xét nghiệm" secondary
                       onPress={() => openLabs({
@@ -625,11 +540,6 @@ export function EncountersScreen({
                         origin: 'encounters',
                       })} />
                   )}
-                  {state.followUp && state.followUp.attachmentIds.length > 0 && (
-                    <Text style={styles.label}>
-                      {`Ảnh bệnh nhân đính kèm: ${state.followUp.attachmentIds.join(', ')}`}
-                    </Text>
-                  )}
                 </View>
               )}
 
@@ -645,19 +555,6 @@ export function EncountersScreen({
                     disabled={writeBlocked} onChange={(huongXuTriLanSau) => setEditForm((f) => ({ ...f, huongXuTriLanSau }))} />
                   <Field label="Dặn dò hiển thị cho bệnh nhân" multiline value={editForm.danDo ?? ''}
                     disabled={writeBlocked} onChange={(danDo) => setEditForm((f) => ({ ...f, danDo }))} />
-                  {state.followUp && (
-                    <View style={styles.subCard}>
-                      <Text style={styles.itemTitle}>Tự khai B.9 của bệnh nhân (chỉ đọc)</Text>
-                      <Text style={styles.label}>{`Tuân thủ: ${adherenceLabels[state.followUp.tuanThu]}`}</Text>
-                      <Text style={styles.label}>{`Đáp ứng: ${responseLabels[state.followUp.dapUng]}`}</Text>
-                      {state.followUp.tacDungPhu && (
-                        <Text style={styles.label}>{`Tác dụng phụ: ${state.followUp.tacDungPhu}`}</Text>
-                      )}
-                      {state.followUp.cauHoi ? (
-                        <Text style={styles.label}>{`Câu hỏi: ${state.followUp.cauHoi}`}</Text>
-                      ) : null}
-                    </View>
-                  )}
                 </View>
               )}
 
@@ -703,10 +600,6 @@ export function EncountersScreen({
                 </Text>
                 <Text style={styles.itemTitle}>Dặn dò của bác sĩ</Text>
                 <Text style={styles.label}>{state.detail.danDo ?? 'Chưa có dặn dò.'}</Text>
-                {openActivityProms && state.detail.loaiBenhAn === 'MAN' && (
-                  <Action label="Xem hoạt động bệnh và PROMs" secondary
-                    onPress={() => openActivityProms({ examId: state.detail!.examId, recordId: state.detail!.recordId })} />
-                )}
                 {openVitalSigns && (
                   <Action label="Xem dấu hiệu sinh tồn" secondary
                     onPress={() => openVitalSigns(
@@ -740,108 +633,6 @@ export function EncountersScreen({
                       origin: 'encounters',
                     })} />
                 )}
-              </View>
-
-              <View style={styles.item}>
-                <Text style={styles.badge}>Nội dung đề xuất MOI — chờ duyệt chuyên môn</Text>
-                <Text style={styles.itemTitle}>B.9 Tuân thủ điều trị trước tái khám</Text>
-                {state.followUpDraft && (
-                  <Feedback>{`Nháp trên máy lưu lúc ${formatVietnameseDateTime(state.followUpDraft.savedAt)}`}</Feedback>
-                )}
-                {state.followUp && !state.followUpDraft && (
-                  <Feedback>{`Đã gửi · cập nhật lúc ${formatVietnameseDateTime(state.followUp.fetchedAt)}`}</Feedback>
-                )}
-                <Text style={styles.label}>Mức độ dùng thuốc theo đơn</Text>
-                <View style={styles.row}>
-                  {adherenceOptions.map((opt) => (
-                    <Action key={opt} label={adherenceLabels[opt]} secondary={followUpForm.tuanThu !== opt}
-                      disabled={writeBlocked}
-                      onPress={() => setFollowUpForm((f) => ({
-                        ...f,
-                        tuanThu: opt,
-                        lyDo: opt === 'Khong deu' || opt === 'Tu dung thuoc' ? f.lyDo : [],
-                      }))} />
-                  ))}
-                </View>
-
-                {(followUpForm.tuanThu === 'Khong deu' || followUpForm.tuanThu === 'Tu dung thuoc') && (
-                  <>
-                    <Text style={styles.label}>Lý do dùng không đều / tự dừng (chọn ít nhất 1)</Text>
-                    <View style={styles.row}>
-                      {nonAdherenceReasons.map((reason) => (
-                        <Action key={reason} label={nonAdherenceReasonLabels[reason]} secondary={!followUpForm.lyDo.includes(reason)}
-                          disabled={writeBlocked} onPress={() => toggleReason(reason)} />
-                      ))}
-                    </View>
-                  </>
-                )}
-
-                <Text style={styles.label}>Tác dụng phụ khi dùng thuốc</Text>
-                <View style={styles.row}>
-                  <Action label="Không" secondary={followUpForm.hasTacDungPhu} disabled={writeBlocked}
-                    onPress={() => setFollowUpForm((f) => ({ ...f, hasTacDungPhu: false, tacDungPhu: '' }))} />
-                  <Action label="Có (ghi rõ)" secondary={!followUpForm.hasTacDungPhu} disabled={writeBlocked}
-                    onPress={() => setFollowUpForm((f) => ({ ...f, hasTacDungPhu: true }))} />
-                </View>
-                {followUpForm.hasTacDungPhu && (
-                  <Field label="Ghi rõ tác dụng phụ" value={followUpForm.tacDungPhu} disabled={writeBlocked}
-                    onChange={(tacDungPhu) => setFollowUpForm((f) => ({ ...f, tacDungPhu }))} />
-                )}
-
-                <Text style={styles.label}>Tự đánh giá mức độ đáp ứng</Text>
-                <View style={styles.row}>
-                  {responseOptions.map((opt) => (
-                    <Action key={opt} label={responseLabels[opt]} secondary={followUpForm.dapUng !== opt}
-                      disabled={writeBlocked} onPress={() => setFollowUpForm((f) => ({ ...f, dapUng: opt }))} />
-                  ))}
-                </View>
-
-                <Field label="Câu hỏi muốn trao đổi với bác sĩ (không bắt buộc)" multiline
-                  value={followUpForm.cauHoi} disabled={writeBlocked}
-                  onChange={(cauHoi) => setFollowUpForm((f) => ({ ...f, cauHoi }))} />
-
-                <Text style={styles.itemTitle}>B.10 Ảnh theo dõi tái khám</Text>
-                <Text style={styles.label}>
-                  {followUpForm.attachmentIds.length > 0
-                    ? `Đã gắn mã ảnh: ${followUpForm.attachmentIds.join(', ')}`
-                    : 'Chưa có ảnh nào.'}
-                </Text>
-                <View style={styles.row}>
-                  {openAttachments && (
-                    <Action label="Kho ảnh" disabled={writeBlocked}
-                      onPress={() => openAttachments({
-                        recordId: state.detail!.recordId,
-                        examId: state.detail!.examId,
-                        purposeHint: 'Anh tai kham',
-                        label: `B.10 Ảnh tái khám · Phiên #${state.detail!.examId}`,
-                        origin: 'encounters',
-                      })} />
-                  )}
-                  {state.source === 'mock' && (
-                    <Action label="+ Thêm ảnh mô phỏng" secondary disabled={writeBlocked} onPress={addSimulatedPhoto} />
-                  )}
-                  {followUpForm.attachmentIds.length > 0 && (
-                    <Action label="Gỡ ảnh cuối" secondary disabled={writeBlocked}
-                      onPress={() => setFollowUpForm((f) => ({ ...f, attachmentIds: f.attachmentIds.slice(0, -1) }))} />
-                  )}
-                </View>
-
-                {state.writeIssue && (
-                  <Feedback error>{state.writeIssue === 'validation'
-                    ? 'Kiểm tra thông tin tự khai tái khám.'
-                    : issueMessages[state.writeIssue]}</Feedback>
-                )}
-                <View style={styles.row}>
-                  <Action label="Lưu nháp trên máy" secondary disabled={Boolean(state.busy)}
-                    onPress={() => void feature.saveFollowUpDraft(state.detail!.examId, followUpForm)} />
-                  {state.unconfirmedFollowUp ? (
-                    <Action label="Đối soát tự khai" pending={state.busy} disabled={writeBlocked}
-                      onPress={() => void feature.reconcileFollowUp()} />
-                  ) : (
-                    <Action label="Gửi tự khai tái khám" pending={state.busy} disabled={writeBlocked}
-                      onPress={() => void feature.savePatientFollowUp(state.detail!.examId, followUpForm)} />
-                  )}
-                </View>
               </View>
             </>
           )}

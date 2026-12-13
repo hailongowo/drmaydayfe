@@ -1,16 +1,14 @@
 import { isObject } from '../auth/contracts.ts';
 import type { Reply } from '../auth/contracts.ts';
 import {
-  buildCreateRecordBody, buildUpdateRecordBody, canAcceptRecord, canClassifyRecord, canCompleteRecord,
-  canCreateOrEditRecord, canDeleteRecord, canListRecords, canViewMedicalRecords, isFamilyHistory,
-  isRecordStatus, isRecordType, isTreatmentOutcome, MedicalRecordError, normalizeId,
-  normalizeRecordQuery, parseSafeIntId,
+  buildCreateRecordBody, buildUpdateRecordBody, canCreateOrEditRecord, canDeleteRecord,
+  canListRecords, canViewMedicalRecords, isFamilyHistory, isRecordStatus, isRecordType,
+  isTreatmentOutcome, MedicalRecordError, normalizeId, normalizeRecordQuery, parseSafeIntId,
 } from './contracts.ts';
 import type {
-  AcceptResult, ClassifyAnswer, ClassifyQuestion, ClassifyResult, CompletionResult,
   CreateRecordInput, ExamHistoryItem, MedicalRecord, MedicalRecordDetail, MedicalRecordIssue,
   MedicalRecordsAccess, MedicalRecordsScope, MedicalRecordsSource, RecordPage, RecordQuery,
-  RecordSummary, UpdateRecordInput,
+  UpdateRecordInput,
 } from './contracts.ts';
 
 function mapHttpError(reply: Reply, context: 'default' | 'create' | 'delete' | 'accept' | 'complete' = 'default'): MedicalRecordError {
@@ -241,92 +239,5 @@ export class MedicalRecordsRepository {
     const body = envelope(await this.source.history(access, scope, patientId.trim(), signal), 200, '1000');
     if (!Array.isArray(body.data)) throw new MedicalRecordError('data');
     return body.data.map((item) => readExamHistoryItem(item));
-  }
-
-  async classifyQuestions(access: MedicalRecordsAccess, scope: MedicalRecordsScope, signal: AbortSignal): Promise<ClassifyQuestion[]> {
-    if (!canClassifyRecord(scope.role)) throw new MedicalRecordError('forbidden');
-    const body = envelope(await this.source.classifyQuestions(access, scope, signal), 200, '1000');
-    if (!Array.isArray(body.data)) throw new MedicalRecordError('data');
-    return body.data.map((item) => {
-      if (!isObject(item) || typeof item.question_id !== 'string' || typeof item.question_text !== 'string' ||
-          typeof item.type_question !== 'string' || !Array.isArray(item.options)) {
-        throw new MedicalRecordError('data');
-      }
-      const options = item.options.map((opt) => {
-        if (!isObject(opt) || typeof opt.id !== 'number' || typeof opt.option_text !== 'string' || typeof opt.option_value !== 'string') {
-          throw new MedicalRecordError('data');
-        }
-        return { id: opt.id, optionText: opt.option_text, optionValue: opt.option_value };
-      });
-      return { questionId: item.question_id, questionText: item.question_text, typeQuestion: item.type_question, options };
-    });
-  }
-
-  async classify(
-    access: MedicalRecordsAccess,
-    scope: MedicalRecordsScope,
-    answers: ClassifyAnswer[],
-    signal: AbortSignal,
-  ): Promise<ClassifyResult> {
-    if (!canClassifyRecord(scope.role)) throw new MedicalRecordError('forbidden');
-    if (!answers.length) throw new MedicalRecordError('validation');
-    const body = envelope(await this.source.classify(access, scope, answers, signal), 200, '1000');
-    if (!isObject(body.data) || typeof body.data.template_id !== 'string' || typeof body.data.template_name !== 'string') {
-      throw new MedicalRecordError('data');
-    }
-    return { templateId: body.data.template_id, templateName: body.data.template_name };
-  }
-
-  async summary(access: MedicalRecordsAccess, scope: MedicalRecordsScope, recordId: string, signal: AbortSignal): Promise<RecordSummary> {
-    if (!canViewMedicalRecords(scope.role)) throw new MedicalRecordError('forbidden');
-    parseSafeIntId(recordId);
-    const body = envelope(await this.source.summary(access, scope, recordId.trim(), signal), 200, '1000');
-    if (!isObject(body.data) || typeof body.data.status !== 'string' ||
-        typeof body.data.patient_name !== 'string' ||
-        (body.data.created_at != null && typeof body.data.created_at !== 'string')) {
-      throw new MedicalRecordError('data');
-    }
-    return {
-      medicalRecordId: normalizeId(body.data.medical_record_id),
-      status: body.data.status,
-      patientName: body.data.patient_name,
-      ...(typeof body.data.created_at === 'string' && { createdAt: body.data.created_at }),
-    };
-  }
-
-  async accept(access: MedicalRecordsAccess, scope: MedicalRecordsScope, recordId: string, signal: AbortSignal): Promise<AcceptResult> {
-    if (!canAcceptRecord(scope.role)) throw new MedicalRecordError('forbidden');
-    parseSafeIntId(recordId);
-    const body = envelope(await this.source.accept(access, scope, recordId.trim(), signal), 200, '1000', 'accept');
-    if (!isObject(body.data) || !isRecordStatus(body.data.trang_thai)) throw new MedicalRecordError('data');
-    return {
-      recordId: normalizeId(body.data.record_id),
-      assignedDoctorId: normalizeId(body.data.assigned_doctor_id),
-      trangThai: body.data.trang_thai,
-    };
-  }
-
-  async complete(
-    access: MedicalRecordsAccess,
-    scope: MedicalRecordsScope,
-    recordId: string,
-    instructions: string,
-    signal: AbortSignal,
-  ): Promise<CompletionResult> {
-    if (!canCompleteRecord(scope.role)) throw new MedicalRecordError('forbidden');
-    parseSafeIntId(recordId);
-    const trimmed = instructions.trim();
-    if (!trimmed) throw new MedicalRecordError('validation');
-    const body = envelope(await this.source.complete(access, scope, recordId.trim(), trimmed, signal), 200, '1000', 'complete');
-    if (!isObject(body.data) || !isRecordStatus(body.data.trang_thai) ||
-        typeof body.data.completed_at !== 'string' || typeof body.data.instructions !== 'string') {
-      throw new MedicalRecordError('data');
-    }
-    return {
-      recordId: normalizeId(body.data.record_id),
-      trangThai: body.data.trang_thai,
-      completedAt: body.data.completed_at,
-      instructions: body.data.instructions,
-    };
   }
 }

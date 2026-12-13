@@ -1,4 +1,5 @@
 import { apiOrigin, requestApi } from '../auth/remote.ts';
+import { signupPhone } from './contracts.ts';
 import type { ChangePasswordRequest, ForgotPasswordRequest, RecoverySource, ResetPasswordRequest, SignupRequest } from './contracts.ts';
 
 type Fetch = Parameters<typeof requestApi>[0];
@@ -23,12 +24,12 @@ export class RemoteRecoverySource implements RecoverySource {
   }
 
   forgot(body: ForgotPasswordRequest, signal: AbortSignal) {
-    return this.send('forgot-password', 'POST', { phone_number: body.phone }, signal);
+    return this.send('forgot-password', 'POST', { phone_number: signupPhone(body.phone) }, signal);
   }
 
   reset(body: ResetPasswordRequest, signal: AbortSignal) {
     const { phone, ...password } = body;
-    return this.send('reset-password', 'POST', { ...password, phone_number: phone }, signal);
+    return this.send('reset-password', 'POST', { ...password, phone_number: signupPhone(phone) }, signal);
   }
 
   change(body: ChangePasswordRequest, token: string, signal: AbortSignal) {

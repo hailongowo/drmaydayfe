@@ -1,7 +1,7 @@
 import { isObject, knownRole } from '../auth/contracts.ts';
 import type { Reply } from '../auth/contracts.ts';
 import type { ProfileAccess } from '../profile/contracts.ts';
-import type { Branch, Department, Room } from '../topology/contracts.ts';
+import type { Branch, Room } from '../topology/contracts.ts';
 
 export type AdminRbacSourceMode = 'remote' | 'mock' | 'off';
 
@@ -111,14 +111,6 @@ export type EmployeeProfile = {
   branchId: string;
 };
 
-export type StaffAssignment = {
-  staffId: string;
-  userId: string;
-  branchId: string;
-  departmentId: string;
-  roomId: string;
-};
-
 export type RoleItem = {
   roleId: string;
   roleName: string;
@@ -189,33 +181,19 @@ export type EditUserWireBody = {
   is_active?: string;
 };
 
-export type AssignUserWireBody = {
-  user_id: string;
-  branch_id: string;
-  department_id: string;
-  room_id: string;
-};
-
 export type CreateRoleWireBody = {
   role_name: string;
   description?: string;
   parent_role_id?: string | null;
 };
 
-export type CreatePermissionWireBody = {
-  permission_name: string;
-  description?: string;
-  group_name?: string;
-};
-
 export type EditPermissionWireBody = {
-  permission_name?: string;
+  permission_group?: string;
   description?: string;
-  group_name?: string;
 };
 
 export type SetRolePermissionsWireBody = {
-  permission_ids: string[];
+  permission_ids: number[];
 };
 
 export type AdminRbacIssue =
@@ -272,26 +250,21 @@ export interface AdminRbacSource {
   createStaff(access: AdminRbacAccess, scope: AdminRbacScope, body: CreateStaffWireBody, signal: AbortSignal): Promise<Reply>;
   updateStaffBranch?(access: AdminRbacAccess, personId: string, branchId: number, signal: AbortSignal): Promise<Reply>;
   editUser(access: AdminRbacAccess, scope: AdminRbacScope, id: string, body: EditUserWireBody, signal: AbortSignal): Promise<Reply>;
-  // Admin Users (2)
+  // Admin Users
   deleteUser(access: AdminRbacAccess, scope: AdminRbacScope, id: string, signal: AbortSignal): Promise<Reply>;
-  assignUser(access: AdminRbacAccess, scope: AdminRbacScope, body: AssignUserWireBody, signal: AbortSignal): Promise<Reply>;
-  // RBAC on BE (5)
+  // RBAC
   editPermission(access: AdminRbacAccess, scope: AdminRbacScope, id: string, body: EditPermissionWireBody, signal: AbortSignal): Promise<Reply>;
-  deletePermission(access: AdminRbacAccess, scope: AdminRbacScope, id: string, signal: AbortSignal): Promise<Reply>;
   setRolePermissions(access: AdminRbacAccess, scope: AdminRbacScope, roleId: string, body: SetRolePermissionsWireBody, signal: AbortSignal): Promise<Reply>;
   getRolePermissions(access: AdminRbacAccess, scope: AdminRbacScope, roleId: string, signal: AbortSignal): Promise<Reply>;
   getOwnPermissions(access: AdminRbacAccess, scope: AdminRbacScope, signal: AbortSignal): Promise<Reply>;
   deleteRolePermission(access: AdminRbacAccess, scope: AdminRbacScope, roleId: string, permissionId: string, signal: AbortSignal): Promise<Reply>;
-  // RBAC (4)
   createRole(access: AdminRbacAccess, scope: AdminRbacScope, body: CreateRoleWireBody, signal: AbortSignal): Promise<Reply>;
   listRoles(access: AdminRbacAccess, scope: AdminRbacScope, signal: AbortSignal): Promise<Reply>;
-  createPermission(access: AdminRbacAccess, scope: AdminRbacScope, body: CreatePermissionWireBody, signal: AbortSignal): Promise<Reply>;
   listPermissions(access: AdminRbacAccess, scope: AdminRbacScope, signal: AbortSignal): Promise<Reply>;
 }
 
 export type TopologyCatalogReader = {
   listBranches(access: AdminRbacAccess, signal: AbortSignal): Promise<Branch[]>;
-  listDepartments?(access: AdminRbacAccess, branchId: string | undefined, signal: AbortSignal): Promise<Department[]>;
   listRooms?(access: AdminRbacAccess, branchId: string | undefined, signal: AbortSignal): Promise<Room[]>;
 };
 
@@ -322,6 +295,13 @@ function readOptionalString(value: unknown): string | null {
   if (value === undefined || value === null) return null;
   if (typeof value !== 'string') throw new AdminRbacError('data');
   return value;
+}
+
+function readOptionalDateOfBirth(value: unknown): string | null {
+  if (value === undefined || value === null) return null;
+  if (typeof value === 'number' && Number.isSafeInteger(value)) return String(value);
+  if (typeof value === 'string') return value;
+  throw new AdminRbacError('data');
 }
 
 function readActiveFlag(value: unknown): boolean {
@@ -479,23 +459,6 @@ export function validateEditUserInput(input: {
   return { ok: true };
 }
 
-export function validateAssignUserInput(input: {
-  userId: string;
-  branchId: string;
-  departmentId: string;
-  roomId: string;
-}): ValidationResult {
-  const fieldErrors: Record<string, string> = {};
-  if (!parsePositiveIntId(input.userId)) fieldErrors.userId = 'Cần user_id hợp lệ.';
-  if (!parsePositiveIntId(input.branchId)) fieldErrors.branchId = 'Chọn chi nhánh.';
-  if (!parsePositiveIntId(input.departmentId)) fieldErrors.departmentId = 'Chọn khoa.';
-  if (!parsePositiveIntId(input.roomId)) fieldErrors.roomId = 'Chọn phòng khám.';
-  if (Object.keys(fieldErrors).length > 0) {
-    return { ok: false, message: adminRbacValidationMessage, fieldErrors };
-  }
-  return { ok: true };
-}
-
 export function validateRoleInput(
   input: { roleName: string; parentRoleId?: string },
   existingRoles: readonly RoleItem[],
@@ -512,11 +475,13 @@ export function validateRoleInput(
   return { ok: true };
 }
 
-export function validatePermissionInput(input: { permissionName: string }): ValidationResult {
-  const fieldErrors: Record<string, string> = {};
-  if (!input.permissionName.trim()) fieldErrors.permissionName = 'Nhập tên quyền.';
-  if (Object.keys(fieldErrors).length > 0) {
-    return { ok: false, message: adminRbacValidationMessage, fieldErrors };
+export function validateEditPermissionInput(input: { description?: string; groupName?: string }): ValidationResult {
+  if (input.description === undefined && input.groupName === undefined) {
+    return {
+      ok: false,
+      message: adminRbacValidationMessage,
+      fieldErrors: { description: 'Cần nhập mô tả hoặc nhóm quyền để cập nhật.' },
+    };
   }
   return { ok: true };
 }
@@ -638,7 +603,7 @@ export function parsePersonProfile(raw: unknown): PersonProfile {
     personId,
     fullName: raw.full_name,
     phoneNumber: raw.phone_number,
-    dateOfBirth: readOptionalString(raw.date_of_birth),
+    dateOfBirth: readOptionalDateOfBirth(raw.date_of_birth),
     gender,
     provinceCity: readOptionalString(raw.province_city),
     wardCommune: readOptionalString(raw.ward_commune),
@@ -689,19 +654,6 @@ export function parseEmployeeProfile(raw: unknown): EmployeeProfile {
   const branchId = readIdString(raw.branch_id);
   if (!personId || !branchId) throw new AdminRbacError('data');
   return { personId, branchId };
-}
-
-export function parseAssignment(raw: unknown): StaffAssignment {
-  if (!isObject(raw)) throw new AdminRbacError('data');
-  const staffId = readIdString(raw.staff_id);
-  const userId = readIdString(raw.user_id);
-  const branchId = readIdString(raw.branch_id);
-  const departmentId = readIdString(raw.department_id);
-  const roomId = readIdString(raw.room_id);
-  if (!staffId || !userId || !branchId || !departmentId || !roomId) {
-    throw new AdminRbacError('data');
-  }
-  return { staffId, userId, branchId, departmentId, roomId };
 }
 
 export function parseRole(raw: unknown): RoleItem {

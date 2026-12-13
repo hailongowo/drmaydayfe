@@ -17,24 +17,24 @@ type SeedExam = {
 type StoredLesion = {
   lesion_detail_id: string;
   exam_id: string;
-  loai_benh_an: LesionSubtype;
-  vi_tri_ton_thuong?: string;
-  loai_ton_thuong?: string;
-  kich_thuoc_mm?: number;
-  mau_sac?: string;
-  thoi_gian_ton_tai_gio?: number;
-  mo_ta_chi_tiet?: string;
-  ma_dac_diem_san_phu?: string;
-  ten_dac_diem?: string;
+  record_type: LesionSubtype;
+  location?: string;
+  lesion_type?: string;
+  maximum_size_mm?: number;
+  other_lesion_type?: string;
+  average_duration?: number;
+  special_location_details?: string;
+  wheal_characteristic_id?: string;
+  wheal_characteristic_name?: string;
   gia_tri_ghi_nhan?: string;
   vi_tri_ghi_nhan?: string;
   ghi_chu?: string;
 };
 
 type StoredWheal = {
-  ma_dac_diem_san_phu: number;
-  ten_dac_diem: string;
-  mo_ta?: string;
+  wheal_characteristic_id: number;
+  characteristic_name: string;
+  description?: string;
 };
 
 const ok = (data: unknown): Reply => ({
@@ -98,40 +98,40 @@ export class MockLesionDetailsSource implements LesionDetailsSource {
     this.exams.set('84', { examId: '84', loaiBenhAn: 'CAP', ownerPersonId: '202' });
 
     this.whealCatalog.set(1, {
-      ma_dac_diem_san_phu: 1,
-      ten_dac_diem: 'Sẩn phù hình vòng',
-      mo_ta: 'Sẩn phù dạng vòng hoặc đứt đoạn',
+      wheal_characteristic_id: 1,
+      characteristic_name: 'Sẩn phù hình vòng',
+      description: 'Sẩn phù dạng vòng hoặc đứt đoạn',
     });
     this.whealCatalog.set(2, {
-      ma_dac_diem_san_phu: 2,
-      ten_dac_diem: 'Sẩn phù dạng bản đồ',
-      mo_ta: 'Tổn thương kết tụ thành mảng rộng',
+      wheal_characteristic_id: 2,
+      characteristic_name: 'Sẩn phù dạng bản đồ',
+      description: 'Tổn thương kết tụ thành mảng rộng',
     });
     this.whealCatalog.set(3, {
-      ma_dac_diem_san_phu: 3,
-      ten_dac_diem: 'Sẩn phù dạng dải',
-      mo_ta: 'Xuất hiện dọc theo vết gãi hoặc tì đè',
+      wheal_characteristic_id: 3,
+      characteristic_name: 'Sẩn phù dạng dải',
+      description: 'Xuất hiện dọc theo vết gãi hoặc tì đè',
     });
 
     // Deliberately use lesion_detail_id '1' in both CAP (83) and MAN (82) to verify subtype routing.
     this.acuteDetails.set('1', {
       lesion_detail_id: '1',
       exam_id: '83',
-      loai_benh_an: 'CAP',
-      vi_tri_ton_thuong: 'Chi trên',
-      loai_ton_thuong: 'Sẩn phù',
-      kich_thuoc_mm: 8,
-      mau_sac: 'Đỏ hồng',
-      thoi_gian_ton_tai_gio: 2.5,
-      mo_ta_chi_tiet: 'Ranh giới rõ, ngứa nhiều',
+      record_type: 'CAP',
+      location: 'Chi trên',
+      lesion_type: 'Sẩn phù',
+      maximum_size_mm: 8,
+      other_lesion_type: 'Đỏ hồng',
+      average_duration: 2.5,
+      special_location_details: 'Ranh giới rõ, ngứa nhiều',
     });
 
     this.chronicDetails.set('1', {
       lesion_detail_id: '1',
       exam_id: '82',
-      loai_benh_an: 'MAN',
-      ma_dac_diem_san_phu: '1',
-      ten_dac_diem: 'Sẩn phù hình vòng',
+      record_type: 'MAN',
+      wheal_characteristic_id: '1',
+      wheal_characteristic_name: 'Sẩn phù hình vòng',
       gia_tri_ghi_nhan: 'Không dùng thuốc · >5mm · 1–6h · Tối',
       vi_tri_ghi_nhan: 'Khắp cơ thể',
       ghi_chu: 'Nặng hơn vào buổi tối',
@@ -140,9 +140,9 @@ export class MockLesionDetailsSource implements LesionDetailsSource {
     this.acuteDetails.set('2', {
       lesion_detail_id: '2',
       exam_id: '84',
-      loai_benh_an: 'CAP',
-      vi_tri_ton_thuong: 'Thân mình',
-      loai_ton_thuong: 'Sẩn phù',
+      record_type: 'CAP',
+      location: 'Thân mình',
+      lesion_type: 'Sẩn phù',
     });
     this.nextAcuteId = 3;
   }
@@ -223,10 +223,10 @@ export class MockLesionDetailsSource implements LesionDetailsSource {
       const list = [...this.chronicDetails.values()]
         .filter((item) => item.exam_id === exam.examId)
         .map((item) => {
-          const catalog = item.ma_dac_diem_san_phu ? this.whealCatalog.get(Number(item.ma_dac_diem_san_phu)) : undefined;
+          const catalog = item.wheal_characteristic_id ? this.whealCatalog.get(Number(item.wheal_characteristic_id)) : undefined;
           return {
             ...item,
-            ...(catalog ? { ten_dac_diem: catalog.ten_dac_diem } : {}),
+            ...(catalog ? { wheal_characteristic_name: catalog.characteristic_name } : {}),
           };
         });
       return ok(list);
@@ -272,13 +272,13 @@ export class MockLesionDetailsSource implements LesionDetailsSource {
           const record: StoredLesion = {
             lesion_detail_id: id,
             exam_id: exam.examId,
-            loai_benh_an: 'CAP',
-            vi_tri_ton_thuong: item.vi_tri_ton_thuong?.trim(),
-            ...(item.loai_ton_thuong ? { loai_ton_thuong: item.loai_ton_thuong } : {}),
-            ...(item.kich_thuoc_mm !== undefined ? { kich_thuoc_mm: item.kich_thuoc_mm } : {}),
-            ...(item.mau_sac ? { mau_sac: item.mau_sac } : {}),
-            ...(item.thoi_gian_ton_tai_gio !== undefined ? { thoi_gian_ton_tai_gio: item.thoi_gian_ton_tai_gio } : {}),
-            ...(item.mo_ta_chi_tiet ? { mo_ta_chi_tiet: item.mo_ta_chi_tiet } : {}),
+            record_type: 'CAP',
+            location: item.vi_tri_ton_thuong?.trim(),
+            ...(item.loai_ton_thuong ? { lesion_type: item.loai_ton_thuong } : {}),
+            ...(item.kich_thuoc_mm !== undefined ? { maximum_size_mm: item.kich_thuoc_mm } : {}),
+            ...(item.mau_sac ? { other_lesion_type: item.mau_sac } : {}),
+            ...(item.thoi_gian_ton_tai_gio !== undefined ? { average_duration: item.thoi_gian_ton_tai_gio } : {}),
+            ...(item.mo_ta_chi_tiet ? { special_location_details: item.mo_ta_chi_tiet } : {}),
           };
           this.acuteDetails.set(id, record);
           added.push({ ...record });
@@ -300,9 +300,9 @@ export class MockLesionDetailsSource implements LesionDetailsSource {
           const record: StoredLesion = {
             lesion_detail_id: id,
             exam_id: exam.examId,
-            loai_benh_an: 'MAN',
-            ma_dac_diem_san_phu: String(featureId),
-            ten_dac_diem: feature.ten_dac_diem,
+            record_type: 'MAN',
+            wheal_characteristic_id: String(featureId),
+            wheal_characteristic_name: feature.characteristic_name,
             gia_tri_ghi_nhan: item.gia_tri_ghi_nhan!.trim(),
             ...(item.vi_tri_ghi_nhan ? { vi_tri_ghi_nhan: item.vi_tri_ghi_nhan } : {}),
             ...(item.ghi_chu ? { ghi_chu: item.ghi_chu } : {}),
@@ -349,12 +349,12 @@ export class MockLesionDetailsSource implements LesionDetailsSource {
         }
         const updated: StoredLesion = {
           ...existing,
-          ...(body.vi_tri_ton_thuong !== undefined ? { vi_tri_ton_thuong: body.vi_tri_ton_thuong } : {}),
-          ...(body.loai_ton_thuong !== undefined ? { loai_ton_thuong: body.loai_ton_thuong } : {}),
-          ...(body.kich_thuoc_mm !== undefined ? { kich_thuoc_mm: body.kich_thuoc_mm } : {}),
-          ...(body.mau_sac !== undefined ? { mau_sac: body.mau_sac } : {}),
-          ...(body.thoi_gian_ton_tai_gio !== undefined ? { thoi_gian_ton_tai_gio: body.thoi_gian_ton_tai_gio } : {}),
-          ...(body.mo_ta_chi_tiet !== undefined ? { mo_ta_chi_tiet: body.mo_ta_chi_tiet } : {}),
+          ...(body.vi_tri_ton_thuong !== undefined ? { location: body.vi_tri_ton_thuong } : {}),
+          ...(body.loai_ton_thuong !== undefined ? { lesion_type: body.loai_ton_thuong } : {}),
+          ...(body.kich_thuoc_mm !== undefined ? { maximum_size_mm: body.kich_thuoc_mm } : {}),
+          ...(body.mau_sac !== undefined ? { other_lesion_type: body.mau_sac } : {}),
+          ...(body.thoi_gian_ton_tai_gio !== undefined ? { average_duration: body.thoi_gian_ton_tai_gio } : {}),
+          ...(body.mo_ta_chi_tiet !== undefined ? { special_location_details: body.mo_ta_chi_tiet } : {}),
         };
         this.acuteDetails.set(id, updated);
         if (this.scenario === 'offline-after') throw new LesionDetailsError('offline-after');
@@ -363,19 +363,19 @@ export class MockLesionDetailsSource implements LesionDetailsSource {
 
       const existing = this.chronicDetails.get(id);
       if (!existing) return fail(404, '7010', `Không tìm thấy chi tiết tổn thương với id: ${id}`);
-      let nextFeatureId = existing.ma_dac_diem_san_phu;
-      let nextFeatureName = existing.ten_dac_diem;
+      let nextFeatureId = existing.wheal_characteristic_id;
+      let nextFeatureName = existing.wheal_characteristic_name;
       if (body.ma_dac_diem_san_phu !== undefined) {
         const featureId = Number(body.ma_dac_diem_san_phu.trim());
         const feature = Number.isSafeInteger(featureId) ? this.whealCatalog.get(featureId) : undefined;
         if (!feature) return fail(400, '2003', validationMessage);
         nextFeatureId = String(featureId);
-        nextFeatureName = feature.ten_dac_diem;
+        nextFeatureName = feature.characteristic_name;
       }
       const updated: StoredLesion = {
         ...existing,
-        ma_dac_diem_san_phu: nextFeatureId,
-        ten_dac_diem: nextFeatureName,
+        wheal_characteristic_id: nextFeatureId,
+        wheal_characteristic_name: nextFeatureName,
         ...(body.gia_tri_ghi_nhan !== undefined ? { gia_tri_ghi_nhan: body.gia_tri_ghi_nhan } : {}),
         ...(body.vi_tri_ghi_nhan !== undefined ? { vi_tri_ghi_nhan: body.vi_tri_ghi_nhan } : {}),
         ...(body.ghi_chu !== undefined ? { ghi_chu: body.ghi_chu } : {}),
@@ -426,7 +426,7 @@ export class MockLesionDetailsSource implements LesionDetailsSource {
         return ok([]);
       }
       const list = [...this.whealCatalog.values()]
-        .sort((a, b) => a.ma_dac_diem_san_phu - b.ma_dac_diem_san_phu)
+        .sort((a, b) => a.wheal_characteristic_id - b.wheal_characteristic_id)
         .map((item) => ({ ...item }));
       return ok(list);
     }, signal);
@@ -450,16 +450,16 @@ export class MockLesionDetailsSource implements LesionDetailsSource {
         return fail(400, '2001', 'Tên đặc điểm không hợp lệ.');
       }
       const dup = [...this.whealCatalog.values()].some(
-        (item) => item.ten_dac_diem.toLowerCase() === ten.toLowerCase(),
+        (item) => item.characteristic_name.toLowerCase() === ten.toLowerCase(),
       );
       if (dup) {
         return fail(409, '2005', 'Đặc điểm sẩn phù đã tồn tại.');
       }
       const id = this.nextWhealId++;
       const item: StoredWheal = {
-        ma_dac_diem_san_phu: id,
-        ten_dac_diem: ten,
-        ...(body.mo_ta?.trim() ? { mo_ta: body.mo_ta.trim() } : {}),
+        wheal_characteristic_id: id,
+        characteristic_name: ten,
+        ...(body.mo_ta?.trim() ? { description: body.mo_ta.trim() } : {}),
       };
       this.whealCatalog.set(id, item);
       if (this.scenario === 'offline-after') throw new LesionDetailsError('offline-after');
@@ -490,15 +490,15 @@ export class MockLesionDetailsSource implements LesionDetailsSource {
         return fail(400, '2001', 'Tên đặc điểm không hợp lệ.');
       }
       const dup = [...this.whealCatalog.values()].some(
-        (item) => item.ma_dac_diem_san_phu !== numId && item.ten_dac_diem.toLowerCase() === ten.toLowerCase(),
+        (item) => item.wheal_characteristic_id !== numId && item.characteristic_name.toLowerCase() === ten.toLowerCase(),
       );
       if (dup) {
         return fail(409, '2005', 'Tên đặc điểm sẩn phù đã tồn tại.');
       }
       const updated: StoredWheal = {
-        ma_dac_diem_san_phu: numId,
-        ten_dac_diem: ten,
-        ...(body.mo_ta?.trim() ? { mo_ta: body.mo_ta.trim() } : {}),
+        wheal_characteristic_id: numId,
+        characteristic_name: ten,
+        ...(body.mo_ta?.trim() ? { description: body.mo_ta.trim() } : {}),
       };
       this.whealCatalog.set(numId, updated);
       if (this.scenario === 'offline-after') throw new LesionDetailsError('offline-after');
@@ -524,7 +524,7 @@ export class MockLesionDetailsSource implements LesionDetailsSource {
         return fail(404, '2006', 'Không tìm thấy đặc điểm sẩn phù.');
       }
       const inUse = [...this.chronicDetails.values()].some(
-        (entry) => entry.ma_dac_diem_san_phu === String(numId),
+        (entry) => entry.wheal_characteristic_id === String(numId),
       );
       if (inUse) {
         return fail(409, '4007', 'Đặc điểm sẩn phù đang được sử dụng trong chi tiết tổn thương.');

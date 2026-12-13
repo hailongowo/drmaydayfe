@@ -120,9 +120,6 @@ test('F19 availability follows the record source and an unsupported adapter make
       { kind: 'upload', recordId: '63', file: createQaSampleFiles(1)[0] },
       { kind: 'list', recordId: '63' },
       { kind: 'deleteAttachment', id: '91' },
-      { kind: 'linkAnswer', answerId: 'ans-1', attachmentId: '91', optionValue: 'co' },
-      { kind: 'listAnswerImages', answerId: 'ans-1' },
-      { kind: 'unlinkAnswer', id: '1' },
     ];
     for (const op of ops) {
       await assert.rejects(
@@ -247,28 +244,6 @@ test('F19 network drop after 2nd file preserves 2 uploaded IDs and resumes only 
   assert.equal(afterResume.batch.every((b) => b.status === 'uploaded'), true);
   assert.deepEqual([afterResume.batch[0].attachmentId, afterResume.batch[1].attachmentId], firstTwoIds);
   assert.equal((await h.tempStore.listTemp()).length, 0);
-});
-
-test('F19 unlinking image from one answer keeps original attachment available in another answer', async () => {
-  const h = createHarness();
-  h.activate(patient, true);
-  await h.feature.open({ recordId: '63', answerId: 'ans-1', optionValue: 'co' });
-
-  // Attachment 91 is linked to both ans-1 (id=1) and ans-2 (id=2)
-  assert.equal(h.feature.getSnapshot().answerLinks.length, 1);
-  assert.equal(h.feature.getSnapshot().answerLinks[0].attachmentId, '91');
-
-  await h.feature.unlinkAnswerImage('1');
-  assert.equal(h.feature.getSnapshot().answerLinks.length, 0);
-  // Original file 91 still exists in record attachments!
-  assert.ok(h.feature.getSnapshot().attachments.some((a) => a.attachmentId === '91'));
-
-  // Open ans-2 -> attachment 91 is still linked and accessible
-  await h.feature.open({ recordId: '63', answerId: 'ans-2', optionValue: 'co' });
-  const ans2 = h.feature.getSnapshot();
-  assert.equal(ans2.answerLinks.length, 1);
-  assert.equal(ans2.answerLinks[0].attachmentId, '91');
-  assert.ok(ans2.attachments.some((a) => a.attachmentId === '91'));
 });
 
 test('F19 delete referenced attachment returns 409/6007; handles 6001/6003/6005/4001/401/malformed', async () => {

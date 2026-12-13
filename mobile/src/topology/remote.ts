@@ -70,26 +70,6 @@ export class RemoteTopologySource implements TopologySource {
     return this.send(access, `/api/v1/clinics/${encodeURIComponent(id)}`, 'DELETE', signal);
   }
 
-  async createDepartment(): Promise<never> {
-    throw new TopologyError('forbidden');
-  }
-
-  async listDepartments(): Promise<never> {
-    throw new TopologyError('forbidden');
-  }
-
-  async getDepartmentDetail(): Promise<never> {
-    throw new TopologyError('forbidden');
-  }
-
-  async editDepartment(): Promise<never> {
-    throw new TopologyError('forbidden');
-  }
-
-  async deleteDepartment(): Promise<never> {
-    throw new TopologyError('forbidden');
-  }
-
   private async send(
     access: TopologyAccess,
     path: string,

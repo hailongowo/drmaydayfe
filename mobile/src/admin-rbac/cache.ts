@@ -3,7 +3,7 @@ import type { ProfileStorage } from '../profile/cache.ts';
 import { adminRbacRetention } from './contracts.ts';
 import type {
   AdminRbacScope, AdminUser, AdminUsersPage, CreatedUser, EmployeeProfile, PatientProfile,
-  PermissionItem, PersonProfile, RoleItem, StaffAssignment,
+  PermissionItem, PersonProfile, RoleItem,
 } from './contracts.ts';
 
 export type Timed<T> = { value: T; fetchedAt: number };
@@ -13,7 +13,6 @@ export type OnboardingProgress = {
   createdUser?: CreatedUser;
   patientProfile?: PatientProfile;
   staffProfile?: EmployeeProfile;
-  assignment?: StaffAssignment;
   permissionsApplied?: boolean;
 };
 
@@ -24,9 +23,7 @@ export type PendingAdminRbacMutation =
   | { kind: 'set-role-permissions'; roleId: string; permissionIds: string[]; sentAt: number }
   | { kind: 'delete-role-permission'; roleId: string; permissionId: string; sentAt: number }
   | { kind: 'create-role'; roleName: string; existingRoleIds: string[]; sentAt: number }
-  | { kind: 'create-permission'; permissionName: string; existingPermissionIds: string[]; sentAt: number }
-  | { kind: 'edit-permission'; permissionId: string; permissionName: string; sentAt: number }
-  | { kind: 'delete-permission'; permissionId: string; sentAt: number };
+  | { kind: 'edit-permission'; permissionId: string; description?: string; groupName?: string; sentAt: number };
 
 export type AdminRbacCacheData = {
   usersPages?: Partial<Record<string, Timed<AdminUsersPage>>>;

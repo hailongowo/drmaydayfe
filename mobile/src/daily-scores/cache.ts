@@ -1,10 +1,10 @@
 import { isObject } from '../auth/contracts.ts';
 import type { ProfileStorage } from '../profile/cache.ts';
 import { retention } from './contracts.ts';
-import type { Aas, Cycle, Detail, Draft, Eligibility, Status, Uas } from './contracts.ts';
+import type { Cycle, Detail, Draft, Eligibility, Status, Uas } from './contracts.ts';
 
 export type Confirmed = {
-  patientId: string; cycles: Cycle[]; history: Uas[]; aas: Aas[];
+  patientId: string; cycles: Cycle[]; history: Uas[];
   eligibility?: Eligibility; detail?: Detail; at: number;
 };
 export type Mutation =

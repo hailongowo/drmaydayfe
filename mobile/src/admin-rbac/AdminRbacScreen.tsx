@@ -6,8 +6,6 @@ import { useScreenPanel } from '../ui/screenNavigation';
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import type { ComponentType, ReactNode } from 'react';
 import { ActivityIndicator, Alert, Pressable, StyleSheet, Text, View } from 'react-native';
-import { selectBranchClean } from '../topology/contracts';
-import type { TopologySelection } from '../topology/contracts';
 import { allowedOccupations, canAccessAdminRbac } from './contracts';
 import type { AdminUser, PermissionItem, RoleTreeNode } from './contracts';
 import type { AdminRbacFeature } from './state';
@@ -97,12 +95,12 @@ export function AdminRbacScreen({
   const [patientOccupation, setPatientOccupation] = useState('Khac');
   const [staffBranchId, setStaffBranchId] = useState('');
 
-  // Wizard Step 4: Assign
-  const [assignSelection, setAssignSelection] = useState<TopologySelection>({});
+  // Staff branch transfer
+  const [transferBranchId, setTransferBranchId] = useState<string | undefined>();
   const [transferUserId, setTransferUserId] = useState<string>();
   const closeTransfer = () => {
     setTransferUserId(undefined);
-    setAssignSelection({});
+    setTransferBranchId(undefined);
     setTab('users');
   };
   useScreenPanel({
@@ -117,7 +115,7 @@ export function AdminRbacScreen({
   const [roleDesc, setRoleDesc] = useState('');
   const [parentRoleId, setParentRoleId] = useState('');
   const [editingPermId, setEditingPermId] = useState<string | undefined>();
-  const [permName, setPermName] = useState('');
+  const [editingPermName, setEditingPermName] = useState('');
   const [permDesc, setPermDesc] = useState('');
   const [permGroup, setPermGroup] = useState('');
   const [manualPermissionIds, setManualPermissionIds] = useState('');
@@ -134,11 +132,6 @@ export function AdminRbacScreen({
 
   const users = state.usersPage?.content ?? [];
   const activeBranches = state.branches.filter((b) => b.status);
-  const filteredDepts = state.departments.filter((d) => d.branchId === assignSelection.branchId);
-  const filteredRooms = state.rooms.filter((r) =>
-    r.branchId === assignSelection.branchId && r.departmentId === assignSelection.departmentId,
-  );
-  const assigneeId = transferUserId ?? state.onboarding.createdUser?.userId;
   const roleChoices = state.roles && state.roles.length > 0 ? state.roles : fallbackRoles;
   const fetchedAt = state.usersFetchedAt ?? state.rolePermissionsFetchedAt;
   const selectedPermIds = permissionDraft?.roleId === state.selectedRoleId
@@ -155,7 +148,7 @@ export function AdminRbacScreen({
 
   function startEditPermission(perm: PermissionItem) {
     setEditingPermId(perm.permissionId);
-    setPermName(perm.permissionName);
+    setEditingPermName(perm.permissionName);
     setPermDesc(perm.description);
     setPermGroup(perm.groupName ?? '');
   }
@@ -263,13 +256,12 @@ export function AdminRbacScreen({
                   <View style={styles.rowActions}>
                     <Action label="Chi tiết" secondary disabled={busy} onPress={() => void feature.inspectUser(user.userId)} />
                     <Action label="Sửa" secondary disabled={busy} onPress={() => startEditUser(user)} />
-                    {user.isActive && (state.source === 'mock'
-                      ? user.roleId !== roleChoices.find(({ roleName }) => roleName === 'benh_nhan')?.roleId
-                      : user.personId && roleChoices.some(({ roleId, roleName }) =>
-                        roleId === user.roleId && (roleName === 'bac_si' || roleName === 'dieu_duong'))) && (
-                      <Action label={state.source === 'remote' ? 'Đổi chi nhánh' : 'Điều chuyển'} secondary disabled={busy || !state.online} onPress={() => {
+                    {user.isActive && state.source === 'remote' && user.personId &&
+                      roleChoices.some(({ roleId, roleName }) =>
+                        roleId === user.roleId && (roleName === 'bac_si' || roleName === 'dieu_duong')) && (
+                      <Action label="Đổi chi nhánh" secondary disabled={busy || !state.online} onPress={() => {
                         setTransferUserId(user.userId);
-                        setAssignSelection({});
+                        setTransferBranchId(undefined);
                         setTab('wizard');
                       }} />
                     )}
@@ -546,10 +538,10 @@ export function AdminRbacScreen({
                 {activeBranches.map(branch => (
                   <Pressable key={branch.branchId}
                     accessibilityRole="button"
-                    accessibilityState={{ selected: assignSelection.branchId === branch.branchId }}
+                    accessibilityState={{ selected: transferBranchId === branch.branchId }}
                     disabled={busy}
-                    onPress={() => setAssignSelection({ branchId: branch.branchId })}
-                    style={[styles.chip, assignSelection.branchId === branch.branchId && styles.chipSelected]}>
+                    onPress={() => setTransferBranchId(branch.branchId)}
+                    style={[styles.chip, transferBranchId === branch.branchId && styles.chipSelected]}>
                     <Text style={styles.chipText}>{branch.name}</Text>
                   </Pressable>
                 ))}
@@ -557,89 +549,15 @@ export function AdminRbacScreen({
               <Action
                 label="Lưu chi nhánh"
                 pending={state.busyAction === 'update-staff-branch'}
-                disabled={busy || !state.online || !assignSelection.branchId}
-                onPress={() => void feature.updateStaffBranch(transferUserId, assignSelection.branchId ?? '')}
+                disabled={busy || !state.online || !transferBranchId}
+                onPress={() => void feature.updateStaffBranch(transferUserId, transferBranchId ?? '')}
               />
             </View>
           )}
 
-          {/* Step 4: Assign */}
-          {state.source === 'mock' && <View style={styles.form}>
-            <Text style={styles.label}>{transferUserId ? 'Chọn nơi công tác mới' : 'Bước 4 · Phân công nơi công tác'}</Text>
-            <Text style={styles.muted}>Chọn lần lượt chi nhánh, khoa và phòng khám.</Text>
-            <Text style={styles.label}>Chi nhánh</Text>
-            <View style={styles.metaRow}>
-              {activeBranches.map((b) => (
-                <Pressable
-                  key={b.branchId}
-                  accessibilityRole="button"
-                  accessibilityState={{ selected: assignSelection.branchId === b.branchId }}
-                  onPress={() => {
-                    setAssignSelection((prev) => selectBranchClean(prev, b.branchId));
-                    void feature.loadTopologyForBranch(b.branchId);
-                  }}
-                  style={[styles.chip, assignSelection.branchId === b.branchId && styles.chipSelected]}
-                >
-                  <Text style={styles.chipText}>{b.name}</Text>
-                </Pressable>
-              ))}
-            </View>
-            {state.loadingTopology && <Feedback>Đang tải danh sách nơi công tác…</Feedback>}
-            {assignSelection.branchId && (
-              <View style={styles.list}>
-                <Text style={styles.label}>Khoa</Text>
-                {!state.loadingTopology && !filteredDepts.length && <Feedback>Chi nhánh này chưa có khoa.</Feedback>}
-                <View style={styles.metaRow}>
-                  {filteredDepts.map((d) => (
-                    <Pressable
-                      key={d.departmentId}
-                      accessibilityRole="button"
-                      accessibilityState={{ selected: assignSelection.departmentId === d.departmentId }}
-                      onPress={() => setAssignSelection((prev) => ({ branchId: prev.branchId, departmentId: d.departmentId }))}
-                      style={[styles.chip, assignSelection.departmentId === d.departmentId && styles.chipSelected]}
-                    >
-                      <Text style={styles.chipText}>{d.name}</Text>
-                    </Pressable>
-                  ))}
-                </View>
-              </View>
-            )}
-            {assignSelection.departmentId && (
-              <View style={styles.list}>
-                <Text style={styles.label}>Phòng khám</Text>
-                {!state.loadingTopology && !filteredRooms.length && <Feedback>Khoa này chưa có phòng khám.</Feedback>}
-                <View style={styles.metaRow}>
-                  {filteredRooms.map((r) => (
-                    <Pressable
-                      key={r.roomId}
-                      accessibilityRole="button"
-                      accessibilityState={{ selected: assignSelection.roomId === r.roomId }}
-                      onPress={() => setAssignSelection((prev) => ({ ...prev, roomId: r.roomId }))}
-                      style={[styles.chip, assignSelection.roomId === r.roomId && styles.chipSelected]}
-                    >
-                      <Text style={styles.chipText}>{r.name}</Text>
-                    </Pressable>
-                  ))}
-                </View>
-              </View>
-            )}
-            <Action
-              label={transferUserId ? 'Lưu điều chuyển' : '4. Phân công nhân sự'}
-              pending={state.busyAction === 'assign-user'}
-              disabled={busy || !state.online || !assigneeId || !assignSelection.branchId ||
-                !assignSelection.departmentId || !assignSelection.roomId}
-              onPress={() => void feature.assignUser({
-                userId: assigneeId ?? '',
-                branchId: assignSelection.branchId ?? '',
-                departmentId: assignSelection.departmentId ?? '',
-                roomId: assignSelection.roomId ?? '',
-              })}
-            />
-          </View>}
-
           {transferUserId ? <Action label="Quay về danh sách tài khoản" secondary disabled={busy} onPress={closeTransfer} />
             : <Action label="Bắt đầu tạo người mới" secondary disabled={busy} onPress={() => {
-            setAssignSelection({});
+            setTransferBranchId(undefined);
             feature.resetOnboarding();
           }} />}
         </View>
@@ -773,81 +691,51 @@ export function AdminRbacScreen({
             />
           </View>
 
-          {/* Permissions CRUD */}
+          {/* Permissions metadata editor */}
           <View style={styles.form}>
             <Text style={styles.label}>
-              {editingPermId ? `Sửa quyền #${editingPermId}` : 'Quản lý quyền'}
+              {editingPermId ? `Sửa quyền #${editingPermId} (${editingPermName})` : 'Quản lý quyền'}
             </Text>
             {state.permissions && state.permissions.map((p) => (
               <View key={p.permissionId} style={styles.itemCard}>
                 <Text style={styles.itemTitle}>{`${p.permissionName} (#${p.permissionId})`}</Text>
                 <View style={styles.rowActions}>
                   <Action label="Sửa" secondary disabled={busy} onPress={() => startEditPermission(p)} />
-                  {state.source === 'mock' && <Action
-                    label="Xóa"
-                    secondary
-                    disabled={busy || !state.online}
-                    pending={state.busyAction === 'delete-permission'}
-                    onPress={() => void feature.deletePermission(p.permissionId)}
-                  /> }
                 </View>
               </View>
             ))}
-            <FocusedInput
-              accessibilityLabel="Tên quyền"
-              placeholder="Tên quyền *"
-              editable={!busy}
-              value={permName}
-              onChangeText={setPermName}
-              style={styles.input}
-            />
-            <FocusedInput
-              accessibilityLabel="Mô tả quyền"
-              placeholder="Mô tả quyền"
-              editable={!busy}
-              value={permDesc}
-              onChangeText={setPermDesc}
-              style={styles.input}
-            />
-            <FocusedInput
-              accessibilityLabel="Nhóm quyền"
-              placeholder="Nhóm quyền (group_name)"
-              editable={!busy}
-              value={permGroup}
-              onChangeText={setPermGroup}
-              style={styles.input}
-            />
-            {editingPermId ? (
+            {editingPermId && (
               <>
+                <FocusedInput
+                  accessibilityLabel="Mô tả quyền"
+                  placeholder="Mô tả quyền"
+                  editable={!busy}
+                  value={permDesc}
+                  onChangeText={setPermDesc}
+                  style={styles.input}
+                />
+                <FocusedInput
+                  accessibilityLabel="Nhóm quyền"
+                  placeholder="Nhóm quyền (permission_group)"
+                  editable={!busy}
+                  value={permGroup}
+                  onChangeText={setPermGroup}
+                  style={styles.input}
+                />
                 <Action
                   label="Lưu quyền"
                   pending={state.busyAction === 'edit-permission'}
                   disabled={busy || !state.online}
                   onPress={async () => {
                     const res = await feature.editPermission(editingPermId, {
-                      permissionName: permName,
                       description: permDesc,
                       groupName: permGroup,
                     });
-                    if (res.ok) { setEditingPermId(undefined); setPermName(''); setPermDesc(''); setPermGroup(''); }
+                    if (res.ok) { setEditingPermId(undefined); setEditingPermName(''); setPermDesc(''); setPermGroup(''); }
                   }}
                 />
-                <Action label="Hủy sửa" secondary disabled={busy} onPress={() => setEditingPermId(undefined)} />
+                <Action label="Hủy sửa" secondary disabled={busy} onPress={() => { setEditingPermId(undefined); setEditingPermName(''); }} />
               </>
-            ) : state.source === 'mock' && (
-              <Action
-                label="Tạo quyền mới"
-                pending={state.busyAction === 'create-permission'}
-                disabled={busy || !state.online}
-                onPress={async () => {
-                  const res = await feature.createPermission({
-                    permissionName: permName,
-                    description: permDesc,
-                    groupName: permGroup,
-                  });
-                  if (res.ok) { setPermName(''); setPermDesc(''); setPermGroup(''); }
-                }}
-              />
             )}
           </View>
         </View>

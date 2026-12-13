@@ -6,7 +6,6 @@ import { clockTolerance, readClaims } from './jwt.ts';
 import type { Claims } from './jwt.ts';
 import type { AuthRepository } from './repository.ts';
 import type { SessionStore, StoredSession } from './sessionStore.ts';
-import type { Target as ActivityTarget } from '../activity-proms/contracts.ts';
 import type { AttachmentTarget } from '../attachments/contracts.ts';
 import type { LabTarget } from '../labs/contracts.ts';
 import type { LesionTrackingTarget } from '../lesion-tracking/contracts.ts';
@@ -16,13 +15,12 @@ import type { TopologyTarget } from '../topology/contracts.ts';
 import { ProfileError } from '../profile/contracts.ts';
 import type { ProfileAccess } from '../profile/contracts.ts';
 
-export type Route = 'home' | 'settings' | 'profile' | 'notifications' | 'notification-settings' | 'change-password'
-  | 'patient-directory' | 'medical-records' | 'encounters' | 'dynamic-forms' | 'patient-intake' | 'clinical-history'
-  | 'vital-signs' | 'exam-findings' | 'diagnoses' | 'lesion-details' | 'provocation-tests' | 'daily-scores' | 'activity-proms' | 'labs' | 'prescriptions' | 'attachments' | 'lesion-tracking' | 'topology' | 'admin-rbac';
+export type Route = 'home' | 'settings' | 'profile' | 'change-password'
+  | 'medical-records' | 'encounters' | 'clinical-history'
+  | 'vital-signs' | 'exam-findings' | 'diagnoses' | 'lesion-details' | 'provocation-tests' | 'daily-scores' | 'labs' | 'prescriptions' | 'attachments' | 'lesion-tracking' | 'topology' | 'admin-rbac';
 export type RouteTarget = {
   provocationTarget?: ProvocationTarget;
   dailyRecordId?: string;
-  activityTarget?: ActivityTarget;
   labTarget?: LabTarget;
   prescriptionTarget?: PrescriptionTarget;
   attachmentTarget?: AttachmentTarget;
@@ -52,23 +50,20 @@ type SessionState =
 type Snapshot = SessionState & { online: boolean };
 type Clock = { now(): number; monotonic(): number };
 export type SessionAccess = Pick<ProfileAccess, 'owner' | 'now' | 'invalidate'>;
-type NotificationsLifecycle = {
+type AuthorizedDirectoryLifecycle = {
   supports(role: string): boolean;
   createKey(): Promise<string>;
-  activate(access: SessionAccess & Partial<Pick<ProfileAccess, 'authorize'>>, key: string, online: boolean): void;
-  detach?(token: string): Promise<void>;
-  setOnline(online: boolean): void;
-  stop(): void;
-};
-type DirectoryLifecycle = NotificationsLifecycle & { open(): void; leave(): void; refresh(): Promise<void> };
-type AuthorizedDirectoryLifecycle = Omit<DirectoryLifecycle, 'activate'> & {
   activate(access: ProfileAccess, key: string, online: boolean): void;
+  setOnline(online: boolean): void;
+  open(): void;
+  leave(): void;
+  refresh(): Promise<void>;
+  stop(): void;
 };
 type MedicalRecordsLifecycle = ProfileLifecycle & { leave(): void };
 type MedicalRecordsNavigation = MedicalRecordsLifecycle & { canOpen?(role: string): boolean };
 type ProvocationLifecycle = Omit<MedicalRecordsLifecycle, 'open'> & { open(target?: ProvocationTarget): Promise<void> };
 type DailyScoresLifecycle = Omit<MedicalRecordsLifecycle, 'open'> & { open(recordId?: string): Promise<void> };
-type ActivityLifecycle = Omit<MedicalRecordsLifecycle, 'open'> & { open(target: ActivityTarget): Promise<void> };
 type LabsLifecycle = Omit<MedicalRecordsLifecycle, 'open'> & { open(target: LabTarget): Promise<void> };
 type PrescriptionsLifecycle = Omit<MedicalRecordsLifecycle, 'open'> & { open(target: PrescriptionTarget): Promise<void> };
 type AttachmentsLifecycle = Omit<MedicalRecordsLifecycle, 'open'> & { open(target?: AttachmentTarget): Promise<void> };
@@ -104,12 +99,8 @@ export class AuthSession {
   private readonly store: SessionStore;
   private readonly clock: Clock;
   private readonly profile?: ProfileLifecycle;
-  private readonly notifications?: NotificationsLifecycle;
-  private readonly directory?: AuthorizedDirectoryLifecycle;
   private readonly medicalRecords?: MedicalRecordsNavigation;
   private readonly encounters?: AuthorizedDirectoryLifecycle;
-  private readonly dynamicForms?: AuthorizedDirectoryLifecycle;
-  private readonly patientIntake?: AuthorizedDirectoryLifecycle;
   private readonly clinicalHistory?: MedicalRecordsLifecycle;
   private readonly vitalSigns?: MedicalRecordsLifecycle;
   private readonly examFindings?: MedicalRecordsLifecycle;
@@ -117,7 +108,6 @@ export class AuthSession {
   private readonly lesionDetails?: MedicalRecordsLifecycle;
   private readonly provocationTests?: ProvocationLifecycle;
   private readonly dailyScores?: DailyScoresLifecycle;
-  private readonly activityProms?: ActivityLifecycle;
   private readonly labs?: LabsLifecycle;
   private readonly prescriptions?: PrescriptionsLifecycle;
   private readonly attachments?: AttachmentsLifecycle;
@@ -130,12 +120,12 @@ export class AuthSession {
     store: SessionStore,
     clock: Clock = { now: Date.now, monotonic: () => performance.now() },
     profile?: ProfileLifecycle,
-    notifications?: NotificationsLifecycle,
-    directory?: AuthorizedDirectoryLifecycle,
+    _removedNotifications?: unknown,
+    _removedDirectory?: unknown,
     medicalRecords?: MedicalRecordsNavigation,
     encounters?: AuthorizedDirectoryLifecycle,
-    dynamicForms?: AuthorizedDirectoryLifecycle,
-    patientIntake?: AuthorizedDirectoryLifecycle,
+    _removedDynamicForms?: unknown,
+    _removedPatientIntake?: unknown,
     clinicalHistory?: MedicalRecordsLifecycle,
     vitalSigns?: MedicalRecordsLifecycle,
     examFindings?: MedicalRecordsLifecycle,
@@ -143,7 +133,7 @@ export class AuthSession {
     lesionDetails?: MedicalRecordsLifecycle,
     provocationTests?: ProvocationLifecycle,
     dailyScores?: DailyScoresLifecycle,
-    activityProms?: ActivityLifecycle,
+    _removedActivityProms?: unknown,
     labs?: LabsLifecycle,
     prescriptions?: PrescriptionsLifecycle,
     attachments?: AttachmentsLifecycle,
@@ -155,12 +145,8 @@ export class AuthSession {
     this.store = store;
     this.clock = clock;
     this.profile = profile;
-    this.notifications = notifications;
-    this.directory = directory;
     this.medicalRecords = medicalRecords;
     this.encounters = encounters;
-    this.dynamicForms = dynamicForms;
-    this.patientIntake = patientIntake;
     this.clinicalHistory = clinicalHistory;
     this.vitalSigns = vitalSigns;
     this.examFindings = examFindings;
@@ -168,7 +154,6 @@ export class AuthSession {
     this.lesionDetails = lesionDetails;
     this.provocationTests = provocationTests;
     this.dailyScores = dailyScores;
-    this.activityProms = activityProms;
     this.labs = labs;
     this.prescriptions = prescriptions;
     this.attachments = attachments;
@@ -271,14 +256,14 @@ export class AuthSession {
       }
       const checkedAt = Math.max(now, stored.checkedAt);
       const session = await this.withFeatureKeys({ ...stored, checkedAt }, claims.role);
-      if (session.profileKey !== stored.profileKey || session.notificationsKey !== stored.notificationsKey ||
-          session.directoryKey !== stored.directoryKey || session.medicalRecordsKey !== stored.medicalRecordsKey ||
-          session.encountersKey !== stored.encountersKey || session.dynamicFormsKey !== stored.dynamicFormsKey ||
-          session.patientIntakeKey !== stored.patientIntakeKey || session.clinicalHistoryKey !== stored.clinicalHistoryKey ||
+      if (session.profileKey !== stored.profileKey ||
+          session.medicalRecordsKey !== stored.medicalRecordsKey ||
+          session.encountersKey !== stored.encountersKey ||
+          session.clinicalHistoryKey !== stored.clinicalHistoryKey ||
           session.vitalSignsKey !== stored.vitalSignsKey || session.examFindingsKey !== stored.examFindingsKey ||
           session.diagnosesKey !== stored.diagnosesKey || session.lesionDetailsKey !== stored.lesionDetailsKey ||
           session.provocationTestsKey !== stored.provocationTestsKey || session.dailyScoresKey !== stored.dailyScoresKey ||
-          session.activityPromsKey !== stored.activityPromsKey || session.labsKey !== stored.labsKey ||
+          session.labsKey !== stored.labsKey ||
           session.prescriptionsKey !== stored.prescriptionsKey || session.attachmentsKey !== stored.attachmentsKey ||
           session.lesionTrackingKey !== stored.lesionTrackingKey || session.topologyKey !== stored.topologyKey ||
           session.adminRbacKey !== stored.adminRbacKey) {
@@ -341,21 +326,11 @@ export class AuthSession {
 
   private async withFeatureKeys(session: StoredSession, role: string) {
     if (this.profile?.supports(role) && !session.profileKey) session.profileKey = await this.profile.createKey();
-    if (this.notifications?.supports(role) && !session.notificationsKey) {
-      session.notificationsKey = await this.notifications.createKey();
-    }
-    if (this.directory?.supports(role) && !session.directoryKey) session.directoryKey = await this.directory.createKey();
     if (this.medicalRecords?.supports(role) && !session.medicalRecordsKey) {
       session.medicalRecordsKey = await this.medicalRecords.createKey();
     }
     if (this.encounters?.supports(role) && !session.encountersKey) {
       session.encountersKey = await this.encounters.createKey();
-    }
-    if (this.dynamicForms?.supports(role) && !session.dynamicFormsKey) {
-      session.dynamicFormsKey = await this.dynamicForms.createKey();
-    }
-    if (this.patientIntake?.supports(role) && !session.patientIntakeKey) {
-      session.patientIntakeKey = await this.patientIntake.createKey();
     }
     if (this.clinicalHistory?.supports(role) && !session.clinicalHistoryKey) {
       session.clinicalHistoryKey = await this.clinicalHistory.createKey();
@@ -374,9 +349,6 @@ export class AuthSession {
     }
     if (this.dailyScores?.supports(role) && !session.dailyScoresKey) {
       session.dailyScoresKey = await this.dailyScores.createKey();
-    }
-    if (this.activityProms?.supports(role) && !session.activityPromsKey) {
-      session.activityPromsKey = await this.activityProms.createKey();
     }
     if (this.labs?.supports(role) && !session.labsKey) {
       session.labsKey = await this.labs.createKey();
@@ -435,18 +407,6 @@ export class AuthSession {
       if (signal.aborted || now() === undefined) throw new ProfileError('scope');
       return reply;
     };
-    if (this.notifications?.supports(account.role) && session.notificationsKey) {
-      this.notifications.activate({ ...access, authorize }, session.notificationsKey, this.state.online);
-    }
-    if (this.directory?.supports(account.role) && session.directoryKey) {
-      this.directory.activate({ ...access, authorize }, session.directoryKey, this.state.online);
-    }
-    if (this.dynamicForms?.supports(account.role) && session.dynamicFormsKey) {
-      this.dynamicForms.activate({ ...access, authorize }, session.dynamicFormsKey, this.state.online);
-    }
-    if (this.patientIntake?.supports(account.role) && session.patientIntakeKey) {
-      this.patientIntake.activate({ ...access, authorize }, session.patientIntakeKey, this.state.online);
-    }
     if (this.encounters?.supports(account.role) && session.encountersKey) {
       this.encounters.activate({ ...access, authorize }, session.encountersKey, this.state.online);
     }
@@ -470,9 +430,6 @@ export class AuthSession {
     }
     if (this.dailyScores?.supports(account.role) && session.dailyScoresKey) {
       this.dailyScores.activate({ ...access, authorize }, session.dailyScoresKey, this.state.online);
-    }
-    if (this.activityProms?.supports(account.role) && session.activityPromsKey) {
-      this.activityProms.activate({ ...access, authorize }, session.activityPromsKey, this.state.online);
     }
     if (this.labs?.supports(account.role) && session.labsKey) {
       this.labs.activate({ ...access, authorize }, session.labsKey, this.state.online);
@@ -506,12 +463,8 @@ export class AuthSession {
     if (online === this.state.online) return;
     this.update(this.state, online);
     this.profile?.setOnline(online);
-    this.notifications?.setOnline(online);
-    this.directory?.setOnline(online);
     this.medicalRecords?.setOnline(online);
     this.encounters?.setOnline(online);
-    this.dynamicForms?.setOnline(online);
-    this.patientIntake?.setOnline(online);
     this.clinicalHistory?.setOnline(online);
     this.vitalSigns?.setOnline(online);
     this.examFindings?.setOnline(online);
@@ -519,7 +472,6 @@ export class AuthSession {
     this.lesionDetails?.setOnline(online);
     this.provocationTests?.setOnline(online);
     this.dailyScores?.setOnline(online);
-    this.activityProms?.setOnline(online);
     this.labs?.setOnline(online);
     this.prescriptions?.setOnline(online);
     this.attachments?.setOnline(online);
@@ -541,7 +493,6 @@ export class AuthSession {
   }
 
   openDailyScores(dailyRecordId?: string) { this.openRoute('daily-scores', { dailyRecordId }); }
-  openActivityProms(activityTarget: ActivityTarget) { this.openRoute('activity-proms', { activityTarget }); }
   openLabs(labTarget: LabTarget) { this.openRoute('labs', { labTarget }); }
   openPrescriptions(prescriptionTarget: PrescriptionTarget) { this.openRoute('prescriptions', { prescriptionTarget }); }
   openAttachments(attachmentTarget?: AttachmentTarget) { this.openRoute('attachments', { attachmentTarget }); }
@@ -556,7 +507,7 @@ export class AuthSession {
     } = {},
   ): boolean {
     if (!this.check() || this.state.phase !== 'private') return false;
-    const { provocationTarget, dailyRecordId, activityTarget, labTarget, prescriptionTarget,
+    const { provocationTarget, dailyRecordId, labTarget, prescriptionTarget,
       attachmentTarget, lesionTrackingTarget, topologyTarget } = target;
     if (route === 'admin-rbac' &&
         (this.state.account.role !== 'admin' || !this.adminRbac?.supports(this.state.account.role) ||
@@ -571,8 +522,6 @@ export class AuthSession {
         (!prescriptionTarget || !this.prescriptions?.supports(this.state.account.role) || !this.active?.prescriptionsKey)) return false;
     if (route === 'labs' &&
         (!labTarget || !this.labs?.supports(this.state.account.role) || !this.active?.labsKey)) return false;
-    if (route === 'activity-proms' &&
-        (!activityTarget || !this.activityProms?.supports(this.state.account.role) || !this.active?.activityPromsKey)) return false;
     if (route === 'daily-scores') {
       const { role } = this.state.account;
       if (!this.dailyScores?.supports(role) || !this.active?.dailyScoresKey) return false;
@@ -586,16 +535,11 @@ export class AuthSession {
     }
     if (route === 'change-password' && !knownRole(this.state.account.role)) return false;
     if (route === 'profile' && !this.profile?.supports(this.state.account.role)) return false;
-    if (route === 'patient-directory' && (!this.directory?.supports(this.state.account.role) || !this.active?.directoryKey)) return false;
     if (route === 'medical-records' &&
         (!this.medicalRecords?.supports(this.state.account.role) || !this.active?.medicalRecordsKey ||
           this.medicalRecords.canOpen?.(this.state.account.role) === false)) return false;
     if (route === 'encounters' &&
         (!this.encounters?.supports(this.state.account.role) || !this.active?.encountersKey)) return false;
-    if (route === 'dynamic-forms' &&
-        (!this.dynamicForms?.supports(this.state.account.role) || !this.active?.dynamicFormsKey)) return false;
-    if (route === 'patient-intake' &&
-        (!this.patientIntake?.supports(this.state.account.role) || !this.active?.patientIntakeKey)) return false;
     if (route === 'clinical-history' &&
         (!this.clinicalHistory?.supports(this.state.account.role) || !this.active?.clinicalHistoryKey)) return false;
     if (route === 'vital-signs' &&
@@ -606,8 +550,6 @@ export class AuthSession {
         (!this.diagnoses?.supports(this.state.account.role) || !this.active?.diagnosesKey)) return false;
     if (route === 'lesion-details' &&
         (!this.lesionDetails?.supports(this.state.account.role) || !this.active?.lesionDetailsKey)) return false;
-    if ((route === 'notifications' || route === 'notification-settings') &&
-        !this.notifications?.supports(this.state.account.role)) return false;
     const current = this.currentEntry;
     const reuse = !resume && !root && !prepare && current?.route === route &&
       JSON.stringify(current.target) === JSON.stringify(target);
@@ -637,11 +579,8 @@ export class AuthSession {
       entry = { route, key: ++this.navigationId, target };
     }
     this.currentEntry = entry;
-    if (this.state.route === 'patient-directory' && route !== 'patient-directory') this.directory?.leave();
     if (this.state.route === 'medical-records' && route !== 'medical-records') this.medicalRecords?.leave();
     if (this.state.route === 'encounters' && route !== 'encounters') this.encounters?.leave();
-    if (this.state.route === 'dynamic-forms' && route !== 'dynamic-forms') this.dynamicForms?.leave();
-    if (this.state.route === 'patient-intake' && route !== 'patient-intake') this.patientIntake?.leave();
     if (this.state.route === 'clinical-history' && route !== 'clinical-history') this.clinicalHistory?.leave();
     if (this.state.route === 'vital-signs' && route !== 'vital-signs') this.vitalSigns?.leave();
     if (this.state.route === 'exam-findings' && route !== 'exam-findings') this.examFindings?.leave();
@@ -649,7 +588,6 @@ export class AuthSession {
     if (this.state.route === 'lesion-details' && route !== 'lesion-details') this.lesionDetails?.leave();
     if (this.state.route === 'provocation-tests' && route !== 'provocation-tests') this.provocationTests?.leave();
     if (this.state.route === 'daily-scores' && route !== 'daily-scores') this.dailyScores?.leave();
-    if (this.state.route === 'activity-proms' && route !== 'activity-proms') this.activityProms?.leave();
     if (this.state.route === 'labs' && route !== 'labs') this.labs?.leave();
     if (this.state.route === 'prescriptions' && route !== 'prescriptions') this.prescriptions?.leave();
     if (this.state.route === 'attachments' && route !== 'attachments') this.attachments?.leave();
@@ -659,11 +597,8 @@ export class AuthSession {
     if (entry !== current) this.update({ ...this.state, route, navigationKey: entry.key });
     prepare?.();
     if (route === 'profile') this.profile?.open();
-    if (route === 'patient-directory') this.directory?.open();
     if (route === 'medical-records') this.medicalRecords?.open();
     if (route === 'encounters') this.encounters?.open();
-    if (route === 'dynamic-forms') this.dynamicForms?.open();
-    if (route === 'patient-intake') this.patientIntake?.open();
     if (route === 'clinical-history') this.clinicalHistory?.open();
     if (route === 'vital-signs') this.vitalSigns?.open();
     if (route === 'exam-findings') this.examFindings?.open();
@@ -671,7 +606,6 @@ export class AuthSession {
     if (route === 'lesion-details') this.lesionDetails?.open();
     if (route === 'provocation-tests') void this.provocationTests?.open(provocationTarget);
     if (route === 'daily-scores') void this.dailyScores?.open(dailyRecordId);
-    if (route === 'activity-proms' && activityTarget) void this.activityProms?.open(activityTarget);
     if (route === 'labs' && labTarget) void this.labs?.open(labTarget);
     if (route === 'prescriptions' && prescriptionTarget) void this.prescriptions?.open(prescriptionTarget);
     if (route === 'attachments') void this.attachments?.open(attachmentTarget);
@@ -687,11 +621,8 @@ export class AuthSession {
     // Signed-out, starting, or unauthorized sessions drop private destinations inside open().
     if (url === 'drmayday://settings' || url === 'drmayday:///settings') this.open('settings');
     if (url === 'drmayday://home' || url === 'drmayday:///home') this.open('home');
-    if (url === 'drmayday://patient-directory' || url === 'drmayday:///patient-directory') this.open('patient-directory');
     if (url === 'drmayday://medical-records' || url === 'drmayday:///medical-records') this.open('medical-records');
     if (url === 'drmayday://encounters' || url === 'drmayday:///encounters') this.open('encounters');
-    if (url === 'drmayday://dynamic-forms' || url === 'drmayday:///dynamic-forms') this.open('dynamic-forms');
-    if (url === 'drmayday://patient-intake' || url === 'drmayday:///patient-intake') this.open('patient-intake');
     if (url === 'drmayday://clinical-history' || url === 'drmayday:///clinical-history') this.open('clinical-history');
     if (url === 'drmayday://vital-signs' || url === 'drmayday:///vital-signs') this.open('vital-signs');
     if (url === 'drmayday://exam-findings' || url === 'drmayday:///exam-findings') this.open('exam-findings');
@@ -715,8 +646,6 @@ export class AuthSession {
         origin: 'link',
       });
     }
-    const activity = /^drmayday:\/\/\/?activity-proms\?examId=([1-9][0-9]*)&recordId=([1-9][0-9]*)$/.exec(url);
-    if (activity) this.openActivityProms({ examId: activity[1], recordId: activity[2] });
     const daily = /^drmayday:\/\/\/?daily-scores(?:\?recordId=([1-9][0-9]*))?$/.exec(url);
     if (daily) this.openDailyScores(daily[1]);
     const provocation = /^drmayday:\/\/\/?provocation-tests(?:\?examId=([1-9][0-9]*)&recordId=([1-9][0-9]*))?$/.exec(url);
@@ -849,12 +778,8 @@ export class AuthSession {
         await this.store.save({ token: session.token, ...(session.refreshToken ? { refreshToken: session.refreshToken } : {}), checkedAt: Math.floor(checkedAt),
           ...(session.roleId ? { roleId: session.roleId } : {}),
           ...(session.profileKey ? { profileKey: session.profileKey } : {}),
-          ...(session.notificationsKey ? { notificationsKey: session.notificationsKey } : {}),
-          ...(session.directoryKey ? { directoryKey: session.directoryKey } : {}),
           ...(session.medicalRecordsKey ? { medicalRecordsKey: session.medicalRecordsKey } : {}),
           ...(session.encountersKey ? { encountersKey: session.encountersKey } : {}),
-          ...(session.dynamicFormsKey ? { dynamicFormsKey: session.dynamicFormsKey } : {}),
-          ...(session.patientIntakeKey ? { patientIntakeKey: session.patientIntakeKey } : {}),
           ...(session.clinicalHistoryKey ? { clinicalHistoryKey: session.clinicalHistoryKey } : {}),
           ...(session.vitalSignsKey ? { vitalSignsKey: session.vitalSignsKey } : {}),
           ...(session.examFindingsKey ? { examFindingsKey: session.examFindingsKey } : {}),
@@ -862,7 +787,6 @@ export class AuthSession {
           ...(session.lesionDetailsKey ? { lesionDetailsKey: session.lesionDetailsKey } : {}),
           ...(session.provocationTestsKey ? { provocationTestsKey: session.provocationTestsKey } : {}),
           ...(session.dailyScoresKey ? { dailyScoresKey: session.dailyScoresKey } : {}),
-          ...(session.activityPromsKey ? { activityPromsKey: session.activityPromsKey } : {}),
           ...(session.labsKey ? { labsKey: session.labsKey } : {}),
           ...(session.prescriptionsKey ? { prescriptionsKey: session.prescriptionsKey } : {}),
           ...(session.attachmentsKey ? { attachmentsKey: session.attachmentsKey } : {}),
@@ -875,11 +799,8 @@ export class AuthSession {
       }
     }
     if (this.active === session) {
-      if (this.state.phase === 'private' && this.state.route === 'patient-directory') void this.directory?.refresh();
       if (this.state.phase === 'private' && this.state.route === 'medical-records') void this.medicalRecords?.refresh();
       if (this.state.phase === 'private' && this.state.route === 'encounters') void this.encounters?.refresh();
-      if (this.state.phase === 'private' && this.state.route === 'dynamic-forms') void this.dynamicForms?.refresh();
-      if (this.state.phase === 'private' && this.state.route === 'patient-intake') void this.patientIntake?.refresh();
       if (this.state.phase === 'private' && this.state.route === 'clinical-history') void this.clinicalHistory?.refresh();
       if (this.state.phase === 'private' && this.state.route === 'vital-signs') void this.vitalSigns?.refresh();
       if (this.state.phase === 'private' && this.state.route === 'exam-findings') void this.examFindings?.refresh();
@@ -887,7 +808,6 @@ export class AuthSession {
       if (this.state.phase === 'private' && this.state.route === 'lesion-details') void this.lesionDetails?.refresh();
       if (this.state.phase === 'private' && this.state.route === 'provocation-tests') void this.provocationTests?.refresh();
       if (this.state.phase === 'private' && this.state.route === 'daily-scores') void this.dailyScores?.refresh();
-      if (this.state.phase === 'private' && this.state.route === 'activity-proms') void this.activityProms?.refresh();
       if (this.state.phase === 'private' && this.state.route === 'labs') void this.labs?.refresh();
       if (this.state.phase === 'private' && this.state.route === 'prescriptions') void this.prescriptions?.refresh();
       if (this.state.phase === 'private' && this.state.route === 'attachments') void this.attachments?.refresh();
@@ -989,18 +909,13 @@ export class AuthSession {
     this.retryRenewalAt = 0;
     const refreshToken = this.active?.refreshToken;
     const token = revoke && this.state.online ? this.active?.token : undefined;
-    const detached = token ? this.notifications?.detach?.(token).catch(() => undefined) : undefined;
     this.generation += 1;
     this.active = undefined;
     this.history = [];
     this.currentEntry = undefined;
     this.profile?.stop();
-    this.notifications?.stop();
-    this.directory?.stop();
     this.medicalRecords?.stop();
     this.encounters?.stop();
-    this.dynamicForms?.stop();
-    this.patientIntake?.stop();
     this.clinicalHistory?.stop();
     this.vitalSigns?.stop();
     this.examFindings?.stop();
@@ -1008,7 +923,6 @@ export class AuthSession {
     this.lesionDetails?.stop();
     this.provocationTests?.stop();
     this.dailyScores?.stop();
-    this.activityProms?.stop();
     this.labs?.stop();
     this.prescriptions?.stop();
     this.attachments?.stop();
@@ -1019,7 +933,7 @@ export class AuthSession {
     this.profileRequest = undefined;
     this.update({ phase: 'public', pending: 'cleanup', issue });
     const cleanup = this.store.clear();
-    if (token) void Promise.resolve(detached).then(() => this.repository.logout(token, refreshToken)).catch(() => undefined);
+    if (token) void this.repository.logout(token, refreshToken).catch(() => undefined);
     try {
       await cleanup;
       this.update({ phase: 'public', pending: false, issue });

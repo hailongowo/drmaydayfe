@@ -4,24 +4,21 @@ import {
   isExamType, retention, sanitizeExamDetailForRole, sanitizeListItemForRole,
 } from './contracts.ts';
 import type {
-  EncountersScope, ExamDetail, ExamListItem, LocalDraft, PatientFollowUp,
+  EncountersScope, ExamDetail, ExamListItem, LocalDraft,
 } from './contracts.ts';
-import { readExamDetail, readExamListItem, readPatientFollowUp } from './repository.ts';
+import { readExamDetail, readExamListItem } from './repository.ts';
 
 export type CachedExamList = { items: ExamListItem[]; fetchedAt: number };
 export type CachedExamDetail = ExamDetail & { fetchedAt: number };
-export type CachedPatientFollowUp = PatientFollowUp & { fetchedAt: number };
 
 type ListEntry = { recordId: string; result: CachedExamList };
 type DetailEntry = { examId: string; result: CachedExamDetail };
-type FollowUpEntry = { examId: string; result: CachedPatientFollowUp };
 type DraftEntry = { key: string; draft: LocalDraft };
 
 type CacheDocument = {
   version: 1;
   lists: ListEntry[];
   details: DetailEntry[];
-  followUps: FollowUpEntry[];
   drafts: DraftEntry[];
 };
 
@@ -29,7 +26,6 @@ const emptyDoc = (): CacheDocument => ({
   version: 1,
   lists: [],
   details: [],
-  followUps: [],
   drafts: [],
 });
 
@@ -65,27 +61,6 @@ function readLocalDraft(raw: unknown): LocalDraft {
       tomTatBuoiKham: raw.tomTatBuoiKham,
       huongXuTriLanSau: raw.huongXuTriLanSau,
       danDo: raw.danDo,
-      savedAt: raw.savedAt,
-    };
-  }
-  if (raw.kind === 'follow-up') {
-    if (typeof raw.examId !== 'string' || typeof raw.tuanThu !== 'string' ||
-        !Array.isArray(raw.lyDo) || !raw.lyDo.every((item) => typeof item === 'string') ||
-        typeof raw.hasTacDungPhu !== 'boolean' || typeof raw.tacDungPhu !== 'string' ||
-        typeof raw.dapUng !== 'string' || typeof raw.cauHoi !== 'string' ||
-        !Array.isArray(raw.attachmentIds) || !raw.attachmentIds.every((item) => typeof item === 'string')) {
-      throw new Error('Invalid follow-up draft');
-    }
-    return {
-      kind: 'follow-up',
-      examId: raw.examId,
-      tuanThu: raw.tuanThu,
-      lyDo: [...raw.lyDo],
-      hasTacDungPhu: raw.hasTacDungPhu,
-      tacDungPhu: raw.tacDungPhu,
-      dapUng: raw.dapUng,
-      cauHoi: raw.cauHoi,
-      attachmentIds: [...raw.attachmentIds],
       savedAt: raw.savedAt,
     };
   }
@@ -146,29 +121,7 @@ export class EncountersCache {
       await this.write(key, scope, {
         ...doc,
         details: doc.details.filter((entry) => entry.examId !== examId),
-        followUps: doc.followUps.filter((entry) => entry.examId !== examId),
       });
-    });
-  }
-
-  loadFollowUp(key: string, scope: EncountersScope, examId: string, now: number) {
-    return this.enqueue(async () => (await this.read(key, scope, now)).followUps
-      .find((entry) => entry.examId === examId)?.result);
-  }
-
-  saveFollowUp(
-    key: string,
-    scope: EncountersScope,
-    examId: string,
-    result: CachedPatientFollowUp,
-    current: () => boolean,
-  ) {
-    return this.enqueue(async () => {
-      if (!current()) return;
-      const doc = await this.read(key, scope, result.fetchedAt).catch(emptyDoc);
-      if (!current()) return;
-      const keep = doc.followUps.filter((entry) => entry.examId !== examId);
-      await this.write(key, scope, { ...doc, followUps: [{ examId, result }, ...keep].slice(0, 24) });
     });
   }
 
@@ -209,7 +162,7 @@ export class EncountersCache {
     if (raw === null) return emptyDoc();
     const doc: unknown = JSON.parse(raw);
     if (!isObject(doc) || doc.version !== 1 || !Array.isArray(doc.lists) ||
-        !Array.isArray(doc.details) || !Array.isArray(doc.followUps) || !Array.isArray(doc.drafts)) {
+        !Array.isArray(doc.details) || !Array.isArray(doc.drafts)) {
       throw new Error('Invalid encounters cache');
     }
     const validTime = (value: unknown): value is number =>
@@ -244,19 +197,6 @@ export class EncountersCache {
       }];
     });
 
-    const followUps = doc.followUps.flatMap((entry: unknown): FollowUpEntry[] => {
-      if (!isObject(entry) || typeof entry.examId !== 'string' || !isObject(entry.result)) {
-        throw new Error('Invalid cached follow-up');
-      }
-      const { fetchedAt } = entry.result;
-      if (typeof fetchedAt !== 'number') throw new Error('Invalid cached follow-up');
-      if (!validTime(fetchedAt)) return [];
-      return [{
-        examId: entry.examId,
-        result: { ...readPatientFollowUp(entry.result, true), fetchedAt },
-      }];
-    });
-
     const drafts = doc.drafts.flatMap((entry: unknown): DraftEntry[] => {
       if (!isObject(entry) || typeof entry.key !== 'string') throw new Error('Invalid cached draft');
       const draft = readLocalDraft(entry.draft);
@@ -264,7 +204,7 @@ export class EncountersCache {
       return [{ key: entry.key, draft }];
     });
 
-    return { version: 1, lists, details, followUps, drafts };
+    return { version: 1, lists, details, drafts };
   }
 
   private enqueue<T>(work: () => Promise<T>) {

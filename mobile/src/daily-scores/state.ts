@@ -179,10 +179,9 @@ export class DailyScoresFeature {
       }
       const doctor = active.access.owner.role === 'bac_si';
       const fence = doctor ? route.recordId : undefined;
-      const [cycles, history, aas, eligibility] = await Promise.all([
+      const [cycles, history, eligibility] = await Promise.all([
         this.repo.cycles(active.access, patientId, signal, fence),
         this.repo.history(active.access, patientId, {}, signal, fence),
-        this.source === 'mock' ? this.repo.aasFixture(active.access, patientId, signal, fence) : [],
         doctor ? undefined : this.repo.eligibility(active.access, signal),
       ]);
       if (!work.current()) return;
@@ -195,7 +194,7 @@ export class DailyScoresFeature {
         if (!summary || detail.start !== summary.start || detail.status !== summary.status ||
             detail.validDays !== summary.validDays) throw new DailyError('data');
       }
-      const confirmed = { patientId, cycles, history, aas, eligibility, detail, at: active.access.now()! };
+      const confirmed = { patientId, cycles, history, eligibility, detail, at: active.access.now()! };
       this.journal.views[route.key] = confirmed;
       this.show(route, confirmed, false);
       await this.saveView(active);
