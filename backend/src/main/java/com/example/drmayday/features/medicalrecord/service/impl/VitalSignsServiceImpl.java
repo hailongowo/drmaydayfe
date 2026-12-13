@@ -7,17 +7,21 @@ import com.example.drmayday.entity.MedicalRecord;
 import com.example.drmayday.entity.MedicalVisit;
 import com.example.drmayday.entity.VitalSign;
 import com.example.drmayday.features.medicalrecord.dto.AddVitalSignsRequest;
+import com.example.drmayday.features.medicalrecord.dto.ExamDoctorResponse;
 import com.example.drmayday.features.medicalrecord.dto.VitalSignsResponse;
 import com.example.drmayday.features.medicalrecord.service.VitalSignsService;
 import com.example.drmayday.repository.MedicalRecordRepository;
 import com.example.drmayday.repository.MedicalVisitRepository;
+import com.example.drmayday.repository.PersonRepository;
 import com.example.drmayday.repository.VitalSignRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.time.OffsetDateTime;
+import java.util.Collections;
 import java.util.List;
+import java.util.Map;
 import java.util.stream.Collectors;
 
 @Service
@@ -26,13 +30,16 @@ public class VitalSignsServiceImpl implements VitalSignsService {
     private final MedicalVisitRepository medicalVisitRepository;
     private final MedicalRecordRepository medicalRecordRepository;
     private final VitalSignRepository vitalSignRepository;
+    private final PersonRepository personRepository;
 
     public VitalSignsServiceImpl(MedicalVisitRepository medicalVisitRepository,
                                  MedicalRecordRepository medicalRecordRepository,
-                                 VitalSignRepository vitalSignRepository) {
+                                 VitalSignRepository vitalSignRepository,
+                                 PersonRepository personRepository) {
         this.medicalVisitRepository = medicalVisitRepository;
         this.medicalRecordRepository = medicalRecordRepository;
         this.vitalSignRepository = vitalSignRepository;
+        this.personRepository = personRepository;
     }
 
     /** MEDICAL_RECORDS_ADD_VITAL_SIGNS - Adds an exam-linked measurement of vital signs and physical-organ findings for CAP monitoring or MAN examination. */
@@ -94,7 +101,7 @@ public class VitalSignsServiceImpl implements VitalSignsService {
 
         VitalSign saved = vitalSignRepository.save(entity);
 
-        return mapToResponse(saved);
+        return mapToResponse(saved, personRepository.findFullNamesByIds(Collections.singletonList(saved.getPhysicianId())));
     }
 
     /** MEDICAL_RECORDS_GET_LIST_VITAL_SIGNS - Returns vital-signs and physical-examination entries for an exam, ordered by measurement time. */
@@ -126,15 +133,27 @@ public class VitalSignsServiceImpl implements VitalSignsService {
         }
 
         List<VitalSign> list = vitalSignRepository.findByMedicalVisitIdOrderByTimestampAsc(examIdLong);
-        return list.stream().map(this::mapToResponse).collect(Collectors.toList());
+        // One name lookup for all doctors in the list instead of one per entry.
+        Map<Long, String> doctorNames = personRepository.findFullNamesByIds(
+                list.stream()
+                        .filter(entity -> entity != null)
+                        .map(entity -> entity.getPhysicianId())
+                        .filter(doctorId -> doctorId != null)
+                        .toList());
+        return list.stream().map(entity -> mapToResponse(entity, doctorNames)).collect(Collectors.toList());
     }
 
-    private VitalSignsResponse mapToResponse(VitalSign entity) {
+    private VitalSignsResponse mapToResponse(VitalSign entity, Map<Long, String> doctorNames) {
+        Long doctorId = entity.getPhysicianId();
         return VitalSignsResponse.builder()
                 .vitalSignId(entity.getVitalSignId())
                 .examId(entity.getMedicalVisitId())
                 .thoiDiemDo(entity.getTimestamp())
-                .doctorId(entity.getPhysicianId())
+                .doctorId(doctorId)
+                .doctor(doctorId == null ? null : ExamDoctorResponse.builder()
+                        .doctorId(doctorId)
+                        .doctorName(doctorNames.get(doctorId))
+                        .build())
                 .consciousnessLevel(entity.getConsciousness())
                 .temperature(entity.getTemperature())
                 .machLanPhut(entity.getPulse() != null ? entity.getPulse().intValue() : null)

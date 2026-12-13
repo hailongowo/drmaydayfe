@@ -33,7 +33,7 @@ type StoredRoom = {
 
 const ok = (data: unknown): Reply => ({ status: 200, body: { code: '1000', message: 'Thành công', data } });
 const okVoid = (): Reply => ({ status: 200, body: { code: '1000', message: 'Thành công' } });
-const created = (data: unknown): Reply => ({ status: 201, body: { code: '1001', message: 'Tạo thành công', data } });
+const created = (data: unknown): Reply => ({ status: 201, body: { code: '1000', message: 'Tạo thành công', data } });
 const fail = (status: number, code: string, message: string): Reply => ({
   status,
   body: { code, message },

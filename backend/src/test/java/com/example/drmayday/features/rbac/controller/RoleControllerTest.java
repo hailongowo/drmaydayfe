@@ -63,7 +63,7 @@ class RoleControllerTest {
             mockMvc.perform(post("/api/v1/roles").contentType(MediaType.APPLICATION_JSON)
                             .content("{\"role_name\":\"nurse\",\"display_name\":\"Nurse\"}"))
                     .andExpect(status().isCreated())
-                    .andExpect(jsonPath("$.code").value("1001"))
+                    .andExpect(jsonPath("$.code").value("1000"))
                     .andExpect(jsonPath("$.data.role_id").value(5));
         }
 
@@ -73,7 +73,7 @@ class RoleControllerTest {
             mockMvc.perform(post("/api/v1/roles").contentType(MediaType.APPLICATION_JSON)
                             .content("{\"role_name\":\"nurse\"}"))
                     .andExpect(status().isBadRequest())
-                    .andExpect(jsonPath("$.code").value("2001"));
+                    .andExpect(jsonPath("$.code").value("1001"));
         }
     }
 
@@ -89,8 +89,22 @@ class RoleControllerTest {
                             2, 5, 6, 2));
             mockMvc.perform(get("/api/v1/roles").param("keyword", "doc").param("page", "2").param("page_size", "5"))
                     .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.code").value("1000"))
                     .andExpect(jsonPath("$.data.items[0].role_name").value("doctor"))
                     .andExpect(jsonPath("$.data.page").value(2));
+        }
+
+        @Test
+        @DisplayName("[Alternate Path] Trang > 1 rỗng vẫn trả về thành công")
+        void listRoles_pastEndPage_returnsNoDataCode() throws Exception {
+            when(roleService.listRoles(null, 2, 20))
+                    .thenReturn(new RbacPageResponse<>(List.of(), 2, 20, 3, 1));
+
+            mockMvc.perform(get("/api/v1/roles").param("page", "2").param("page_size", "20"))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.code").value("1000"))
+                    .andExpect(jsonPath("$.message").value("Thành công"))
+                    .andExpect(jsonPath("$.data.items").isEmpty());
         }
     }
 
@@ -140,7 +154,7 @@ class RoleControllerTest {
                     .when(roleService).deleteRole(1L);
             mockMvc.perform(delete("/api/v1/roles/1"))
                     .andExpect(status().isConflict())
-                    .andExpect(jsonPath("$.code").value("3109"));
+                    .andExpect(jsonPath("$.code").value("1005"));
             verify(roleService).deleteRole(1L);
         }
     }

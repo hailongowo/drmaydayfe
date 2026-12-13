@@ -5,7 +5,7 @@ import { aasKeys, calendar, DailyError, dayNumber, eligibleRecord, integer, loca
 import type { Aas, AasBody, Cycle, DataSource, Operation, Uas, Verify } from './contracts.ts';
 
 const ok = (data: unknown, create = false): Reply =>
-  ({ status: create ? 201 : 200, body: { code: create ? '1001' : '1000', data } });
+  ({ status: create ? 201 : 200, body: { code: '1000', data } });
 const fail = (status: number, code: string): Reply => ({ status, body: { code } });
 const forbidden = () => fail(403, '3106');
 const invalid = () => fail(400, '2003');
@@ -163,6 +163,13 @@ export class MockDailyScoresSource implements DataSource {
           row.status === 'DANG_THEO_DOI' && date >= row.start && date <= row.end && today <= row.end &&
           (!row.recordId || row.recordId === body.record_id));
         if (!cycle) return invalid();
+        if (op.scoreId) {
+          const existing = logsFor(cycle.id).find(row => row.id === op.scoreId && row.date === date);
+          if (!existing) return forbidden();
+          const changed = { ...existing, hss: body.hss_score, iss: body.iss_score, total: body.hss_score + body.iss_score };
+          this.scores.set(existing.id, changed);
+          return applied(ok(scoreWire(changed)));
+        }
         if (logsFor(cycle.id).some((log) => log.date === date)) return fail(409, '5002');
         const row = { id: String(this.sequence++), patientId: cycle.patientId, recordId: body.record_id,
           cycleId: cycle.id, date, day: dayNumber(date, cycle.start), hss: body.hss_score, iss: body.iss_score,

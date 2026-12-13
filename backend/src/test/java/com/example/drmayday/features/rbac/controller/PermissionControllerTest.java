@@ -77,7 +77,7 @@ class PermissionControllerTest {
             when(permissionService.getPermissionDetail(99L)).thenThrow(new AppException(ErrorCode.PERMISSION_NOT_FOUND));
             mockMvc.perform(get("/api/v1/permissions/99"))
                     .andExpect(status().isNotFound())
-                    .andExpect(jsonPath("$.code").value("3017"));
+                    .andExpect(jsonPath("$.code").value("1004"));
         }
     }
 
@@ -106,7 +106,7 @@ class PermissionControllerTest {
             mockMvc.perform(put("/api/v1/permissions/8").contentType(MediaType.APPLICATION_JSON)
                             .content("{\"permission_name\":\"renamed\"}"))
                     .andExpect(status().isBadRequest())
-                    .andExpect(jsonPath("$.code").value("2003"));
+                    .andExpect(jsonPath("$.code").value("1001"));
         }
     }
 

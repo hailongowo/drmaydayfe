@@ -40,7 +40,7 @@ function envelope(reply: Reply, allowCreated = false) {
   const ok201 = allowCreated && reply.status === 201;
   if (!ok200 && !ok201) throw mapHttpError(reply);
   if (!isObject(reply.body)) throw new ClinicalHistoryError('data');
-  const expectedCode = ok201 ? '1001' : '1000';
+  const expectedCode = '1000';
   if (reply.body.code !== expectedCode) throw new ClinicalHistoryError('data');
   return { body: reply.body, created: ok201 };
 }

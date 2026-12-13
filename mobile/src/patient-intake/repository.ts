@@ -9,7 +9,7 @@ import type {
   PatientIntakeScope, PatientIntakeSource,
 } from './contracts.ts';
 
-function readEnvelope(reply: Reply, expectedStatus: 200 | 201, expectedCode: '1000' | '1001'): unknown {
+function readEnvelope(reply: Reply, expectedStatus: 200 | 201, expectedCode: '1000'): unknown {
   if (!isObject(reply.body) || typeof reply.body.code !== 'string') {
     throw new PatientIntakeError('data', undefined, reply.status);
   }
@@ -110,7 +110,7 @@ export class PatientIntakeRepository {
     signal: AbortSignal,
   ): Promise<CreateMyRecordResult> {
     const reply = await this.source.createMyRecord(scope, body, signal);
-    const data = readEnvelope(reply, 201, '1001');
+    const data = readEnvelope(reply, 201, '1000');
     if (!isObject(data) || !isIntakeRecordStatus(data.trang_thai)) {
       throw new PatientIntakeError('data');
     }

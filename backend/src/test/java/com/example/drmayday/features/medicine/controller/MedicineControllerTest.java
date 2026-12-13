@@ -72,7 +72,7 @@ class MedicineControllerTest {
                                      "active_ingredient":"Cetirizine","treatment_group":"Khang histamine H1 TH2"}
                                     """))
                     .andExpect(status().isCreated())
-                    .andExpect(jsonPath("$.code").value("1001"))
+                    .andExpect(jsonPath("$.code").value("1000"))
                     .andExpect(jsonPath("$.data.medicine_id").value("MED-1"))
                     .andExpect(jsonPath("$.data.medicine_name").value("Cetirizine"))
                     .andExpect(jsonPath("$.data.active_ingredient").value("Cetirizine"))
@@ -91,7 +91,7 @@ class MedicineControllerTest {
                             .contentType(MediaType.APPLICATION_JSON)
                             .content("{\"medicine_id\":\"MED-1\",\"medicine_name\":\"Cetirizine\"}"))
                     .andExpect(status().isConflict())
-                    .andExpect(jsonPath("$.code").value("409"));
+                    .andExpect(jsonPath("$.code").value("1005"));
         }
 
         @Test
@@ -102,7 +102,7 @@ class MedicineControllerTest {
 
             mockMvc.perform(post("/api/v1/medicines"))
                     .andExpect(status().isBadRequest())
-                    .andExpect(jsonPath("$.code").value("2001"));
+                    .andExpect(jsonPath("$.code").value("1001"));
         }
     }
 
@@ -145,7 +145,7 @@ class MedicineControllerTest {
 
             mockMvc.perform(get("/api/v1/medicines").param("treatment_group", "Unknown"))
                     .andExpect(status().isBadRequest())
-                    .andExpect(jsonPath("$.code").value("2003"));
+                    .andExpect(jsonPath("$.code").value("1001"));
         }
     }
 
@@ -174,7 +174,7 @@ class MedicineControllerTest {
 
             mockMvc.perform(get("/api/v1/medicines/missing"))
                     .andExpect(status().isNotFound())
-                    .andExpect(jsonPath("$.code").value("2006"));
+                    .andExpect(jsonPath("$.code").value("1004"));
         }
     }
 
@@ -208,7 +208,7 @@ class MedicineControllerTest {
 
             mockMvc.perform(put("/api/v1/medicines/MED-1"))
                     .andExpect(status().isBadRequest())
-                    .andExpect(jsonPath("$.code").value("2001"));
+                    .andExpect(jsonPath("$.code").value("1001"));
         }
     }
 
@@ -234,7 +234,7 @@ class MedicineControllerTest {
 
             mockMvc.perform(delete("/api/v1/medicines/MED-1"))
                     .andExpect(status().isConflict())
-                    .andExpect(jsonPath("$.code").value("409"));
+                    .andExpect(jsonPath("$.code").value("1005"));
         }
     }
 

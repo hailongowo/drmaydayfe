@@ -11,33 +11,37 @@ import java.time.LocalDate;
 
 public record CreatePersonRequest(
         @JsonProperty("full_name")
-        @NotBlank(message = "2001")
-        @Size(max = 150, message = "2003")
+        @NotBlank(message = "MISSING_REQUIRED_PARAMETER")
+        @Size(max = 150, message = "INVALID_PARAMETER_VALUE")
         String fullName,
 
         @JsonProperty("phone_number")
-        @NotBlank(message = "2001")
-        @Pattern(regexp = "^(?:[0-9]{10})?$", message = "2004")
+        @NotBlank(message = "MISSING_REQUIRED_PARAMETER")
+        @Pattern(regexp = "^(?:[0-9]{10})?$", message = "INVALID_PHONE_NUMBER_FORMAT")
         String phoneNumber,
 
+        // ADMIN_CREATE_PERSON accepts citizen_id for forward compatibility; it is not stored or validated yet.
+        @JsonProperty("citizen_id")
+        String citizenId,
+
         @JsonProperty("date_of_birth")
-        @PastOrPresent(message = "2003")
+        @PastOrPresent(message = "INVALID_PARAMETER_VALUE")
         LocalDate dateOfBirth,
 
         @JsonProperty("gender")
-        @Pattern(regexp = "^(Nam|Nu)$", message = "2003")
+        @Pattern(regexp = "^(Nam|Nu)$", message = "INVALID_PARAMETER_VALUE")
         String gender,
 
         @JsonProperty("province_city")
-        @Size(max = 100, message = "2003")
+        @Size(max = 100, message = "INVALID_PARAMETER_VALUE")
         String provinceCity,
 
         @JsonProperty("ward_commune")
-        @Size(max = 100, message = "2003")
+        @Size(max = 100, message = "INVALID_PARAMETER_VALUE")
         String wardCommune,
 
         @JsonProperty("street_address")
         @JsonAlias("address_line")
-        @Size(max = 255, message = "2003")
+        @Size(max = 255, message = "INVALID_PARAMETER_VALUE")
         String streetAddress) {
 }

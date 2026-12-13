@@ -48,7 +48,7 @@ export class ScreeningRepository {
     }, signal);
     const code = isObject(body) && typeof body.code === 'string' ? body.code : undefined;
     if (status !== 201) throw new ScreeningError('http', status, code);
-    if (!isObject(body) || code !== '1001' || typeof body.message !== 'string' ||
+    if (!isObject(body) || code !== '1000' || typeof body.message !== 'string' ||
         !isObject(body.data) || !isId(body.data.ma_luot_sang_loc) ||
         typeof body.data.co_nguy_co_phan_ve !== 'boolean') {
       throw new ScreeningError('data');

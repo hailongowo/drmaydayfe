@@ -2,7 +2,7 @@ import type { LocalMediaFile } from './contracts.ts';
 
 /**
  * App-private temporary media store for staged photos prior to upload confirmation.
- * Files must be deleted once upload is confirmed (201/1001) and wiped completely on logout (including offline logout).
+ * Files must be deleted once upload is confirmed (201/1000) and wiped completely on logout (including offline logout).
  */
 export interface TempMediaStore {
   saveTemp(sessionScope: string, file: LocalMediaFile): Promise<string>;

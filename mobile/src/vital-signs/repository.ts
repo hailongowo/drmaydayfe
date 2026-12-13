@@ -125,7 +125,7 @@ export class VitalSignsRepository {
   ): Promise<VitalSignEntry> {
     const body = buildAddVitalSignsBody(input);
     const reply = await this.source.addVitalSigns(access, scope, body, signal);
-    if (reply.status !== 201 || !isObject(reply.body) || reply.body.code !== '1001') {
+    if (reply.status !== 201 || !isObject(reply.body) || reply.body.code !== '1000') {
       throw readReplyError(reply);
     }
     return readVitalSign(reply.body.data, false);

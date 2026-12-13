@@ -277,7 +277,7 @@ export class LabsRepository {
     const reply = await this.source.getLabResults(access, scoped, proof.examId, signal);
     if (signal.aborted || access.now() === undefined) throw new LabsError('scope');
     const code = isObject(reply.body) && typeof reply.body.code === 'string' ? reply.body.code : undefined;
-    if (reply.status === 404 && code === '8104') {
+    if (reply.status === 404 && (code === '1004' || code === '8104')) {
       return { proof, result: null };
     }
     if (reply.status !== 200) throw mapHttpError(reply);
@@ -307,7 +307,7 @@ export class LabsRepository {
     const reply = await this.source.upsertLabResults(access, scoped, body, signal);
     if (signal.aborted || access.now() === undefined) throw new LabsError('scope');
     const code = isObject(reply.body) && typeof reply.body.code === 'string' ? reply.body.code : undefined;
-    const isCreated = reply.status === 201 && code === '1001';
+    const isCreated = reply.status === 201 && code === '1000';
     const isUpdated = reply.status === 200 && code === '1000';
     if (!isCreated && !isUpdated) {
       if (reply.status === 200 || reply.status === 201) throw new LabsError('data');
@@ -337,7 +337,7 @@ export class LabsRepository {
     if (signal.aborted || access.now() === undefined) throw new LabsError('scope');
     const code = isObject(reply.body) && typeof reply.body.code === 'string' ? reply.body.code : undefined;
     if (reply.status !== 201) throw mapHttpError(reply);
-    if (!isObject(reply.body) || code !== '1001') throw new LabsError('data');
+    if (!isObject(reply.body) || code !== '1000') throw new LabsError('data');
     return parseLabRequest(reply.body.data);
   }
 

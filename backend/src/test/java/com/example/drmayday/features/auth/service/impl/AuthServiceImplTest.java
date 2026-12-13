@@ -11,8 +11,12 @@ import com.example.drmayday.features.auth.dto.ChangePasswordRequest;
 import com.example.drmayday.features.auth.dto.ForgotPasswordRequest;
 import com.example.drmayday.features.auth.dto.LoginRequest;
 import com.example.drmayday.features.auth.dto.LoginResponse;
+import com.example.drmayday.features.auth.dto.RefreshTokenRequest;
 import com.example.drmayday.features.auth.dto.ResetPasswordRequest;
 import com.example.drmayday.features.auth.service.PasswordResetSmsSender;
+import com.example.drmayday.features.auth.service.RefreshTokenService;
+import com.example.drmayday.features.auth.service.RefreshTokenService.RefreshTokenSession;
+import io.jsonwebtoken.Claims;
 import com.example.drmayday.features.security.JwtTokenProvider;
 import com.example.drmayday.repository.UserAccountRepository;
 import org.junit.jupiter.api.AfterEach;
@@ -77,6 +81,12 @@ class AuthServiceImplTest {
     @Mock
     private PasswordResetSmsSender passwordResetSmsSender;
 
+    @Mock
+    private RefreshTokenService refreshTokenService;
+
+    @Mock
+    private Claims claims;
+
     private final long resetTokenExpirationMinutes = 5L;
 
     private AuthServiceImpl authService;
@@ -89,6 +99,7 @@ class AuthServiceImplTest {
                 passwordEncoder,
                 jwtTokenProvider,
                 passwordResetSmsSender,
+                refreshTokenService,
                 new AuthenticationProperties(resetTokenExpirationMinutes)
         );
         lenient().when(redisTemplate.opsForValue()).thenReturn(valueOperations);
@@ -114,6 +125,9 @@ class AuthServiceImplTest {
             when(jwtTokenProvider.generateToken(42L, 9L, "test-user", PHONE, "admin"))
                     .thenReturn("signed-token");
             when(jwtTokenProvider.getAccessTokenExpirationSeconds()).thenReturn(3600L);
+            when(jwtTokenProvider.getCurrentTokenVersion(42L)).thenReturn(3L);
+            when(refreshTokenService.issue(42L, 3L)).thenReturn("refresh-token-1");
+            when(refreshTokenService.getExpirationSeconds()).thenReturn(604800L);
 
             LoginResponse response = authService.login(new LoginRequest(
                     " " + PHONE + " ", "correct-password"));
@@ -121,6 +135,8 @@ class AuthServiceImplTest {
             assertEquals("signed-token", response.accessToken());
             assertEquals("Bearer", response.tokenType());
             assertEquals(3600L, response.expiresIn());
+            assertEquals("refresh-token-1", response.refreshToken());
+            assertEquals(604800L, response.refreshExpiresIn());
             assertEquals(42L, response.user().userId());
             assertEquals(9L, response.user().personId());
             assertEquals("test-user", response.user().username());
@@ -297,6 +313,95 @@ class AuthServiceImplTest {
             );
 
             assertEquals(failure, thrown);
+        }
+
+        @Test
+        @DisplayName("[Alternate Path] Logout with refresh token revokes it for the token owner")
+        void logout_with_refresh_token_revokes_it() {
+            when(jwtTokenProvider.parseAndValidateClaims(AUTHORIZATION_HEADER)).thenReturn(claims);
+            when(claims.getSubject()).thenReturn("42");
+
+            authService.logout(AUTHORIZATION_HEADER, "refresh-token-1");
+
+            InOrder order = inOrder(refreshTokenService, jwtTokenProvider);
+            order.verify(refreshTokenService).revoke("refresh-token-1", 42L);
+            order.verify(jwtTokenProvider).invalidateToken(AUTHORIZATION_HEADER);
+        }
+
+        @Test
+        @DisplayName("[Alternate Path] Logout without refresh token leaves refresh tokens untouched")
+        void logout_without_refresh_token_does_not_revoke() {
+            authService.logout(AUTHORIZATION_HEADER, " ");
+
+            verify(refreshTokenService, never()).revoke(any(), any());
+            verify(jwtTokenProvider).invalidateToken(AUTHORIZATION_HEADER);
+        }
+    }
+
+    @Nested
+    @DisplayName("AUTH_REFRESH_TOKEN")
+    class RefreshTokenTests {
+
+        @Test
+        @DisplayName("[Happy Path] Valid refresh token returns new access token and a rotated refresh token")
+        void refreshToken_valid_returns_new_tokens() {
+            when(refreshTokenService.consume("refresh-token-1")).thenReturn(Optional.of(new RefreshTokenSession(42L, 3L)));
+            when(jwtTokenProvider.getCurrentTokenVersion(42L)).thenReturn(3L);
+            when(userAccountRepository.findById(42L)).thenReturn(Optional.of(account(true)));
+            when(jwtTokenProvider.generateToken(42L, 9L, "test-user", PHONE, "admin")).thenReturn("new-access-token");
+            when(jwtTokenProvider.getAccessTokenExpirationSeconds()).thenReturn(3600L);
+            when(refreshTokenService.issue(42L, 3L)).thenReturn("refresh-token-2");
+            when(refreshTokenService.getExpirationSeconds()).thenReturn(604800L);
+
+            LoginResponse response = authService.refreshToken(new RefreshTokenRequest("refresh-token-1"));
+
+            assertEquals("new-access-token", response.accessToken());
+            assertEquals("refresh-token-2", response.refreshToken());
+            assertEquals(604800L, response.refreshExpiresIn());
+            assertEquals("admin", response.user().roleName());
+        }
+
+        @Test
+        @DisplayName("[Unhappy Path] Unknown, expired or already used refresh token is rejected")
+        void refreshToken_unknown_token_rejected() {
+            when(refreshTokenService.consume("used-token")).thenReturn(Optional.empty());
+
+            assertAppException(ErrorCode.REFRESH_TOKEN_INVALID,
+                    () -> authService.refreshToken(new RefreshTokenRequest("used-token")));
+            verify(jwtTokenProvider, never()).generateToken(anyLong(), anyLong(), any(), any(), any());
+        }
+
+        @Test
+        @DisplayName("[Unhappy Path] Refresh token issued before a password change is rejected")
+        void refreshToken_outdated_version_rejected() {
+            when(refreshTokenService.consume("refresh-token-1")).thenReturn(Optional.of(new RefreshTokenSession(42L, 1L)));
+            when(jwtTokenProvider.getCurrentTokenVersion(42L)).thenReturn(2L);
+
+            assertAppException(ErrorCode.REFRESH_TOKEN_INVALID,
+                    () -> authService.refreshToken(new RefreshTokenRequest("refresh-token-1")));
+            verify(userAccountRepository, never()).findById(any());
+            verify(refreshTokenService, never()).issue(any(), anyLong());
+        }
+
+        @Test
+        @DisplayName("[Unhappy Path] Deactivated account cannot refresh")
+        void refreshToken_inactive_account_rejected() {
+            when(refreshTokenService.consume("refresh-token-1")).thenReturn(Optional.of(new RefreshTokenSession(42L, 0L)));
+            when(userAccountRepository.findById(42L)).thenReturn(Optional.of(account(false)));
+
+            assertAppException(ErrorCode.REFRESH_TOKEN_INVALID,
+                    () -> authService.refreshToken(new RefreshTokenRequest("refresh-token-1")));
+            verify(refreshTokenService, never()).issue(any(), anyLong());
+        }
+
+        @Test
+        @DisplayName("[Unhappy Path] Account deleted after the token was issued cannot refresh")
+        void refreshToken_missing_account_rejected() {
+            when(refreshTokenService.consume("refresh-token-1")).thenReturn(Optional.of(new RefreshTokenSession(42L, 0L)));
+            when(userAccountRepository.findById(42L)).thenReturn(Optional.empty());
+
+            assertAppException(ErrorCode.REFRESH_TOKEN_INVALID,
+                    () -> authService.refreshToken(new RefreshTokenRequest("refresh-token-1")));
         }
     }
 

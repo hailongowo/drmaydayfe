@@ -49,9 +49,10 @@ public class ExamController {
         if (page == null && pageSize == null) {
             return ResponseEntity.ok(BaseResponse.ok(examService.getListExams(recordId)));
         }
+        int resolvedPage = page != null ? page : 1;
         Page<ExamSummaryResponse> result = examService.getListExams(
-                recordId, page != null ? page : 1, pageSize != null ? pageSize : 20);
-        return ResponseEntity.ok(BaseResponse.ok(result.getContent()));
+                recordId, resolvedPage, pageSize != null ? pageSize : 20);
+        return ResponseEntity.ok(BaseResponse.paged(result.getContent(), resolvedPage, result.isEmpty()));
     }
 
     /**

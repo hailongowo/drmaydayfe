@@ -12,6 +12,7 @@ import com.example.drmayday.entity.SkinLesionEpisode;
 import com.example.drmayday.entity.UserAccount;
 import com.example.drmayday.features.lesion.dto.CreateLesionPhotoRequest;
 import com.example.drmayday.features.lesion.dto.LesionPhotoResponse;
+import com.example.drmayday.features.media.service.StorageService;
 import com.example.drmayday.features.lesion.dto.UpdateLesionPhotoRequest;
 import com.example.drmayday.repository.AttachmentRepository;
 import com.example.drmayday.repository.LesionLocationRepository;
@@ -78,6 +79,7 @@ class LesionPhotoServiceImplTest {
     @Mock private SkinLesionEpisodeRepository episodeRepository;
     @Mock private LesionLocationRepository locationRepository;
     @Mock private UserAccountRepository userAccountRepository;
+    @Mock private StorageService storageService;
 
     private LesionPhotoServiceImpl service;
 
@@ -85,8 +87,11 @@ class LesionPhotoServiceImplTest {
     void setUp() {
         service = new LesionPhotoServiceImpl(photoRepository, attachmentRepository, recordRepository,
                 episodeRepository, locationRepository, new LesionOwnerCheck(userAccountRepository),
-                Clock.fixed(Instant.from(NOW), ZoneOffset.ofHours(7)));
+                Clock.fixed(Instant.from(NOW), ZoneOffset.ofHours(7)), storageService);
         logIn("benh_nhan");
+        // Stand-in for MinIO presigning: proves the response URL comes from StorageService, not the stored URL.
+        lenient().when(storageService.accessUrl(any(), any()))
+                .thenAnswer(invocation -> "https://signed.test/" + invocation.getArgument(0));
     }
 
     @AfterEach
@@ -112,6 +117,7 @@ class LesionPhotoServiceImplTest {
                 .attachmentId(ATTACHMENT_ID)
                 .medicalRecordId(RECORD_ID)
                 .url("http://files.test/a.jpg")
+                .storagePath("attachments/a.jpg")
                 .mediaType(mediaType)
                 .build();
         when(attachmentRepository.findById(ATTACHMENT_ID)).thenReturn(Optional.of(attachment));
@@ -145,7 +151,7 @@ class LesionPhotoServiceImplTest {
                 .imageUrl("http://a.test/1")
                 .createdAt(NOW.minusDays(1))
                 .updatedAt(NOW.minusDays(1))
-                .attachment(Attachment.builder().url("http://files.test/a.jpg").build())
+                .attachment(Attachment.builder().url("http://files.test/a.jpg").storagePath("attachments/a.jpg").build())
                 .build();
     }
 
@@ -272,7 +278,7 @@ class LesionPhotoServiceImplTest {
             assertEquals((short) 0, response.getItchNrsScore());
             assertNull(response.getProgressionMilestone());
             assertEquals(NOW, response.getCreatedAt());
-            assertEquals("http://files.test/a.jpg", response.getAttachment().getUrl());
+            assertEquals("https://signed.test/attachments/a.jpg", response.getAttachment().getUrl());
         }
 
         @Test
@@ -524,7 +530,7 @@ class LesionPhotoServiceImplTest {
 
             assertEquals(PHOTO_ID, response.getPhotoId());
             assertEquals(LOCATION_ID, response.getLocationId());
-            assertEquals("http://files.test/a.jpg", response.getAttachment().getUrl());
+            assertEquals("https://signed.test/attachments/a.jpg", response.getAttachment().getUrl());
             verify(userAccountRepository, never()).findById(any());
         }
 

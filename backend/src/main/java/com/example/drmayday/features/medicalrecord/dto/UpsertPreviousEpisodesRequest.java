@@ -8,7 +8,7 @@ import java.math.BigDecimal;
 
 @Data
 public class UpsertPreviousEpisodesRequest {
-    @NotNull(message = "2001")
+    @NotNull(message = "MISSING_REQUIRED_PARAMETER")
     @JsonProperty("record_id") private Long recordId;
     @JsonProperty("had_similar_previous_episodes") private Boolean hadSimilarPreviousEpisodes;
     @JsonProperty("age_at_onset") private Integer ageAtOnset;

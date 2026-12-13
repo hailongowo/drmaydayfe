@@ -115,7 +115,7 @@ test('official UAS7 eligibility supports a MAN record before its first cycle and
   assert.deepEqual(await repo.eligibility(access, signal),
     { eligible: true, recordId: '63', cycleId: null, day: null, scored: false, scoreId: null });
   assert.deepEqual(await repo.target(access, undefined, signal), { patientId: '1041', activeRecordId: '63' });
-  response = Response.json({ code: '5004' }, { status: 400 });
+  response = Response.json({ code: '1005' }, { status: 409 });
   assert.equal((await repo.eligibility(access, signal)).eligible, false);
 });
 
@@ -456,4 +456,19 @@ test('offline logout clears key and data and ignores an old response or deep lin
   assert.equal(h.feature.getSnapshot().confirmed, undefined);
   assert.equal(h.storage.published(), undefined);
   assert.equal(encoded, undefined);
+});
+
+test('edit today updates the same UAS7 entry without adding a duplicate', async () => {
+  const h = harness();
+  await prepare(h);
+  await h.feature.submit();
+  const before = h.feature.getSnapshot().confirmed.history;
+  const original = before[0];
+  await h.feature.beginToday(true);
+  assert.equal(h.feature.getSnapshot().draft.scoreId, original.id);
+  await h.feature.answer('iss', 3);
+  await h.feature.submit();
+  const rows = h.feature.getSnapshot().confirmed.history;
+  assert.deepEqual(rows.map(row => row.id), before.map(row => row.id));
+  assert.equal(rows[0].iss, 3);
 });

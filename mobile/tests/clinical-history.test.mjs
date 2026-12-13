@@ -320,7 +320,7 @@ test('MAN and CAP subtypes stay isolated and mismatched subtype upserts return 4
   assert.equal(snap().history?.previousEpisodes?.data.soDotTruoc, 2);
 });
 
-test('remote HTTP source handles 201/1001 and 200/1000 self-history, reports server errors for history groups, and never falls back to mock', async () => {
+test('remote HTTP source handles 201/1000 and 200/1000 self-history, reports server errors for history groups, and never falls back to mock', async () => {
   const requests = [];
   let selfSaves = 0;
   const fakeFetch = async (url, init) => {
@@ -340,7 +340,7 @@ test('remote HTTP source handles 201/1001 and 200/1000 self-history, reports ser
       selfSaves += 1;
       const isCreate = selfSaves === 1;
       return new Response(JSON.stringify({
-        code: isCreate ? '1001' : '1000',
+        code: '1000',
         message: isCreate ? 'Tạo thành công' : 'Thành công',
         data: { record_id: 61, ma_tien_su_ban_than: 9, tien_su_co_dia: parsedBody.tien_su_co_dia },
       }), { status: isCreate ? 201 : 200, headers: { 'content-type': 'application/json' } });
@@ -363,7 +363,7 @@ test('remote HTTP source handles 201/1001 and 200/1000 self-history, reports ser
   await feature.openForRecord('61');
   assert.equal(snap().history?.recordId, '61');
 
-  // 1st PUT -> 201/1001, record_id is sent in the DTO
+  // 1st PUT -> 201/1000, record_id is sent in the DTO
   assert.equal(await feature.saveSelfHistory({ tienSuCoDia: 'KHONG_RO' }), true);
   const firstPut = requests.find((r) => r.url.endsWith('/self-history'));
   assert.equal(firstPut.body.record_id, '61');

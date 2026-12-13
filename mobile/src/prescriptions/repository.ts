@@ -395,7 +395,7 @@ export class PrescriptionsRepository {
   ): Promise<Prescription> {
     if (!canWritePrescriptions(scope.role)) throw new PrescriptionsError('forbidden', '3102');
     const reply = await this.source.createPrescription(access, scope, body, signal);
-    const raw = assertSuccessEnvelope(reply, [[201, '1001'], [200, '1000']]);
+    const raw = assertSuccessEnvelope(reply, [[201, '1000'], [200, '1000']]);
     const parsed = parsePrescription(raw);
     if (!parsed) throw new PrescriptionsError('data');
     return parsed;
@@ -484,7 +484,7 @@ export class PrescriptionsRepository {
   ): Promise<Medicine> {
     if (scope.role !== 'admin') throw new PrescriptionsError('forbidden', '3102');
     const reply = await this.source.createMedicine(access, scope, body, signal);
-    const raw = assertSuccessEnvelope(reply, [[201, '1001']]);
+    const raw = assertSuccessEnvelope(reply, [[201, '1000']]);
     const parsed = parseMedicine(raw);
     if (!parsed) throw new PrescriptionsError('data');
     return parsed;

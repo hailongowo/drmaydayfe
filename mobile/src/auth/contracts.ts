@@ -9,13 +9,14 @@ export type UserInfo = {
 };
 
 export type Profile = { personId: number; fullName: string };
-export type LoginResult = { token: string; user: UserInfo };
+export type LoginResult = { refreshToken?: string; token: string; user: UserInfo };
 export type Reply = { status: number; body: unknown };
 
 export interface AuthDataSource {
   readonly supportsUsername?: boolean;
   login(credentials: Credentials, signal: AbortSignal): Promise<Reply>;
-  logout(token: string): Promise<Reply>;
+  refresh?(refreshToken: string, signal: AbortSignal): Promise<Reply>;
+  logout(token: string, refreshToken?: string): Promise<Reply>;
   profile(token: string, signal: AbortSignal): Promise<Reply>;
 }
 

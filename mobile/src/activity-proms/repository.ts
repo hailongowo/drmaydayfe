@@ -129,7 +129,7 @@ export class ActivityRepository {
     if (!patch && status === 404 && code === (kind === 'activity' ? '5009' : '5010')) return null;
     if (status !== 200 && !(patch && status === 201))
       throw new ActivityError(statusIssues[status as keyof typeof statusIssues] ?? 'server', code);
-    if (!isObject(body) || code !== (status === 201 ? '1001' : '1000')) return bad();
+    if (!isObject(body) || code !== '1000') return bad();
     return readResult(kind, body.data, proof);
   }
 

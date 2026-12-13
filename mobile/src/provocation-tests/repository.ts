@@ -55,7 +55,7 @@ export class ProvocationRepository {
     const { status, body } = await this.source.request(scope, op, signal);
     const expected = op.kind === 'createType' || op.kind === 'createSession' ? 201 : 200;
     if (status !== expected) throw new ProvocationError(statusIssues[status] ?? 'server');
-    if (!isObject(body) || body.code !== (expected === 201 ? '1001' : '1000')) {
+    if (!isObject(body) || body.code !== '1000') {
       throw new ProvocationError('data');
     }
     return body.data;

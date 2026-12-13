@@ -12,7 +12,7 @@ const errors: Record<string, Reply> = {
   'not-found': fail(404, '2006'), 'server-error': fail(500, '9999'),
 };
 const success = (data: unknown, created = false): Reply => ({
-  status: created ? 201 : 200, body: { code: created ? '1001' : '1000', message: 'Thành công', data },
+  status: created ? 201 : 200, body: { code: '1000', message: 'Thành công', data },
 });
 const missing = (kind: Kind) => fail(404, kind === 'activity' ? '5009' : '5010');
 

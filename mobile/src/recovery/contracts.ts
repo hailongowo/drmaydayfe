@@ -10,6 +10,8 @@ export type SignupRequest = {
   full_name: string;
   phone: string;
   password: string;
+  username?: string;
+  confirm_password?: string;
   year_of_birth?: number;
   gender?: Gender;
 };
@@ -19,7 +21,9 @@ export type SignupReceipt = {
   full_name: string;
   phone: string;
   gender: Gender | null;
-  role_id: number;
+  role_id?: number;
+  username?: string;
+  person_id?: number;
   created_at: string;
   is_active: 1;
 };

@@ -10,18 +10,18 @@ import jakarta.validation.constraints.Size;
  */
 public class CreateBranchRequest {
 
-    @NotBlank(message = "2001")
-    @Size(max = 150, message = "2003")
+    @NotBlank(message = "MISSING_REQUIRED_PARAMETER")
+    @Size(max = 150, message = "INVALID_PARAMETER_VALUE")
     @JsonProperty("branch_name")
     private String branchName;
 
-    @NotBlank(message = "2001")
-    @Size(max = 500, message = "2003")
+    @NotBlank(message = "MISSING_REQUIRED_PARAMETER")
+    @Size(max = 500, message = "INVALID_PARAMETER_VALUE")
     @JsonProperty("address")
     private String address;
 
     // Allows empty or whitespace-only strings; the service trims them and converts empty values to null.
-    @Pattern(regexp = "^\\s*(\\+?[0-9]{8,15})?\\s*$", message = "2004")
+    @Pattern(regexp = "^\\s*(\\+?[0-9]{8,15})?\\s*$", message = "INVALID_PHONE_NUMBER_FORMAT")
     @JsonProperty("phone_number")
     private String phoneNumber;
 

@@ -4,7 +4,7 @@ import { MockDataSource, mockAccounts, mockPassword } from '../src/auth/mock.ts'
 import { AuthRepository } from '../src/auth/repository.ts';
 import { AuthSession } from '../src/auth/session.ts';
 import { mockScreening } from '../src/triage/mock.ts';
-import { remoteScreening } from '../src/triage/remote.ts';
+import { redAlertActions, remoteScreening } from '../src/triage/remote.ts';
 import { prefillIdentity } from '../src/triage/profile.ts';
 import { redFlags } from '../src/triage/questions.ts';
 import { incompleteFlags, ScreeningRepository } from '../src/triage/repository.ts';
@@ -47,14 +47,14 @@ test('F04 uses remote by default and keeps explicit mock opt-in', () => {
 test('remote screening is anonymous and retries an ambiguous response with the same ID', async () => {
   const sent = [];
   const source = remoteScreening('https://qa.example.test', async (url, options) => {
-    assert.equal(url, 'https://qa.example.test/api/v1/screenings/red-flags');
+    assert.equal(url, 'https://qa.example.test/api/v1/triage/red-alert');
     assert.equal(options.method, 'POST');
     assert.equal(options.headers.Authorization, undefined);
     sent.push(JSON.parse(options.body));
     if (sent.length === 1) throw new Error('Connection closed');
     return {
       status: 201,
-      json: async () => ({ code: '1001', message: 'OK', data: { ma_luot_sang_loc: 7, co_nguy_co_phan_ve: false } }),
+      json: async () => ({ code: '1000', message: 'OK', data: { screening_id: 7, has_anaphylaxis_risk: false } }),
     };
   });
   const { flow } = harness(guest(), source, 'remote');
@@ -66,7 +66,9 @@ test('remote screening is anonymous and retries an ambiguous response with the s
   await flow.submitScreening();
   assert.equal(flow.getSnapshot().step, 'login');
   assert.deepEqual(sent, Array(2).fill({
-    ...noFlags, ma_phien_ung_dung: applicationSession, phien_ban_bo_cau_hoi: 'APP_GD1_V1',
+    has_breathing_difficulty: false, has_dizziness_or_chest_tightness: false,
+    has_lip_tongue_or_throat_swelling: false, has_abdominal_pain_or_persistent_vomiting: false,
+    application_session_id: applicationSession, questionnaire_version: 'APP_GD1_V1',
   }));
 });
 
@@ -371,4 +373,24 @@ test('returning from intake restores the same handoff only within its original s
   set(signedIn({ ...patient }));
   restore();
   assert.equal(flow.getSnapshot().step, 'closed');
+});
+
+test('red alert uses the application session for attachment and call events', async () => {
+  const calls = [];
+  const actions = redAlertActions('https://qa.example.test', async (url, options) => {
+    calls.push([new URL(url).pathname, options.method, options.headers.Authorization]);
+    const data = url.endsWith('/config') ? { default_emergency_phone: '123' }
+      : url.endsWith('/red-alert') ? [] : { application_session_id: applicationSession, patient_id: 17 };
+    return { status: 200, json: async () => ({ code: '1000', message: 'OK', data }) };
+  }, false, { withPatientToken: send => send('qa') });
+  const signal = new AbortController().signal;
+  assert.equal(await actions.config(signal), '123');
+  await actions.attach(applicationSession, signal);
+  await actions.call(applicationSession, '123', new Date().toISOString());
+  assert.deepEqual(await actions.history(signal), []);
+  const path = '/api/v1/triage/red-alert';
+  assert.deepEqual(calls, [[path + '/config', 'GET', undefined],
+    [path + '/' + applicationSession + '/attach-patient', 'POST', 'Bearer qa'],
+    [path + '/' + applicationSession + '/emergency-call', 'PUT', undefined],
+    [path, 'GET', 'Bearer qa']]);
 });

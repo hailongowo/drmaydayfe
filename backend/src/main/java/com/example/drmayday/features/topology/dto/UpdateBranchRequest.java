@@ -9,16 +9,16 @@ import jakarta.validation.constraints.Size;
  */
 public class UpdateBranchRequest {
 
-    @Size(max = 150, message = "2003")
+    @Size(max = 150, message = "INVALID_PARAMETER_VALUE")
     @JsonProperty("branch_name")
     private String branchName;
 
-    @Size(max = 500, message = "2003")
+    @Size(max = 500, message = "INVALID_PARAMETER_VALUE")
     @JsonProperty("address")
     private String address;
 
     // An empty phone value means the phone number should be removed.
-    @Pattern(regexp = "^\\s*(\\+?[0-9]{8,15})?\\s*$", message = "2004")
+    @Pattern(regexp = "^\\s*(\\+?[0-9]{8,15})?\\s*$", message = "INVALID_PHONE_NUMBER_FORMAT")
     @JsonProperty("phone_number")
     private String phoneNumber;
 

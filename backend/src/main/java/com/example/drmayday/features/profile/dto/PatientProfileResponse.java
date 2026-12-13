@@ -7,7 +7,6 @@ import java.time.LocalDate;
 
 public record PatientProfileResponse(
         @JsonProperty("person_id") Long personId,
-        @JsonProperty("his_code") String hisCode,
         @JsonProperty("occupation") String occupation,
         @JsonProperty("ethnicity") String ethnicity,
         @JsonProperty("health_insurance_number") String healthInsuranceNumber,
@@ -18,7 +17,6 @@ public record PatientProfileResponse(
     public static PatientProfileResponse from(Patient patient) {
         return new PatientProfileResponse(
                 patient.getPatientId(),
-                patient.getHisCode(),
                 patient.getOccupation(),
                 patient.getEthnicity(),
                 patient.getHealthInsuranceNumber(),

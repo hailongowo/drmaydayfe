@@ -8,8 +8,8 @@ import jakarta.validation.constraints.Size;
  */
 public class UpdateClinicRequest {
 
-    @jakarta.validation.constraints.NotBlank(message = "2001")
-    @Size(max = 150, message = "2003")
+    @jakarta.validation.constraints.NotBlank(message = "MISSING_REQUIRED_PARAMETER")
+    @Size(max = 150, message = "INVALID_PARAMETER_VALUE")
     @JsonProperty("clinic_name")
     private String clinicName;
 

@@ -44,8 +44,16 @@ export class RemoteDataSource implements AuthDataSource {
     });
   }
 
-  logout(token: string) {
-    return this.request('/api/v1/auth/logout', 'POST', 3_000, { token });
+  refresh(refreshToken: string, signal: AbortSignal) {
+    return this.request('/api/v1/auth/refresh-token', 'POST', 10_000, {
+      signal, body: { refresh_token: refreshToken },
+    });
+  }
+
+  logout(token: string, refreshToken?: string) {
+    return this.request('/api/v1/auth/logout', 'POST', 3_000, {
+      token, ...(refreshToken ? { body: { refresh_token: refreshToken } } : {}),
+    });
   }
 
   profile(token: string, signal: AbortSignal) {

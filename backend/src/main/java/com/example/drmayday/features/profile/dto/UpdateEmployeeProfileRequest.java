@@ -6,11 +6,11 @@ import jakarta.validation.constraints.NotNull;
 public class UpdateEmployeeProfileRequest {
 
     @JsonProperty("person_id")
-    @NotNull(message = "2001")
+    @NotNull(message = "MISSING_REQUIRED_PARAMETER")
     private Long personId;
 
     @JsonProperty("branch_id")
-    @NotNull(message = "2001")
+    @NotNull(message = "MISSING_REQUIRED_PARAMETER")
     private Long branchId;
 
     public Long getPersonId() {

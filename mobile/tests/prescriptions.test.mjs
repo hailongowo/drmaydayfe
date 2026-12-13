@@ -374,7 +374,7 @@ test('F18 remote adapter calls 5 real endpoints with Long IDs, covers 5 /medicin
     }
     if (text.endsWith('/api/v1/prescriptions') && init.method === 'POST') {
       return new Response(JSON.stringify({
-        code: '1001',
+        code: '1000',
         message: 'Created',
         data: {
           prescription_id: '10', record_id: '61', phien_kham_id: '82', ngay_ke_don: '2026-11-27',

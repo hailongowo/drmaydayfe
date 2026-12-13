@@ -16,6 +16,6 @@ public class UpdateUas7CycleStatusRequest {
 
     @JsonProperty("cycle_status")
     @JsonAlias({"cycleStatus", "cycle_status"})
-    @NotBlank(message = "2001")
+    @NotBlank(message = "MISSING_REQUIRED_PARAMETER")
     private String trangThaiChuKy;
 }

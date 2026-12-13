@@ -27,6 +27,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -105,7 +106,7 @@ public class PrescriptionServiceImpl implements PrescriptionService {
                 .build());
 
         List<PrescriptionItem> items = saveItems(prescription.getPrescriptionId(), req.getItems());
-        return PrescriptionResponse.from(prescription, items);
+        return PrescriptionResponse.from(prescription, items, medicineNames(items));
     }
 
     /** PRESCRIPTIONS_GET_PRESCRIPTIONS - Lists prescriptions using record, status, date-range, and pagination filters. */
@@ -152,8 +153,14 @@ public class PrescriptionServiceImpl implements PrescriptionService {
                 .findByPrescriptionIdInOrderByPrescriptionItemIdAsc(ids).stream()
             .collect(Collectors.groupingBy(item -> item.getPrescriptionId()));
 
+        List<PrescriptionItem> allItems = new ArrayList<>();
+        for (List<PrescriptionItem> items : itemsByPrescription.values()) {
+            allItems.addAll(items);
+        }
+        Map<String, String> medicineNames = medicineNames(allItems);
         return prescriptions.stream()
-                .map(p -> PrescriptionResponse.from(p, itemsByPrescription.getOrDefault(p.getPrescriptionId(), List.of())))
+                .map(p -> PrescriptionResponse.from(p,
+                        itemsByPrescription.getOrDefault(p.getPrescriptionId(), List.of()), medicineNames))
                 .toList();
     }
 
@@ -212,7 +219,29 @@ public class PrescriptionServiceImpl implements PrescriptionService {
         }
 
         prescription = prescriptionRepository.save(prescription);
-        return PrescriptionResponse.from(prescription, items);
+        return PrescriptionResponse.from(prescription, items, medicineNames(items));
+    }
+
+    /** Loads catalog names for every medicine_id in the items with a single query (avoids N+1 lookups). */
+    private Map<String, String> medicineNames(List<PrescriptionItem> items) {
+        Set<String> medicineIds = items.stream()
+                .filter(item -> item != null)
+                .map(item -> item.getMedicationId())
+                .filter(id -> id != null)
+                .collect(Collectors.toSet());
+        if (medicineIds.isEmpty()) {
+            return Map.of();
+        }
+
+        Map<String, String> names = new HashMap<>();
+        medicationRepository.findAllById(medicineIds).forEach(medication -> {
+            if (medication != null
+                    && medication.getMedicationId() != null
+                    && medication.getMedicationName() != null) {
+                names.put(medication.getMedicationId(), medication.getMedicationName());
+            }
+        });
+        return names;
     }
 
     /** PRESCRIPTIONS_UPSERT_STOP_MEDICATION - Replaces all medication-discontinuation instructions for a prescription. */

@@ -89,7 +89,7 @@ export class MockDirectorySource implements DirectorySource {
     const createdAt = new Date().toISOString();
     this.records.set(scope.accountId, [...written, { row, personId: 2 ** 52 + this.nextId, createdAt }]);
     if (simulateLoss) throw new DirectoryError('offline-after');
-    return { status: 201, body: { code: '1001', message: 'Thành công',
+    return { status: 201, body: { code: '1000', message: 'Thành công',
       data: { ...row, role_id: 4, created_at: createdAt } } };
   }
 

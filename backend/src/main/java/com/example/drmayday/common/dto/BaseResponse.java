@@ -1,5 +1,7 @@
 package com.example.drmayday.common.dto;
 
+import com.example.drmayday.common.exception.ErrorCode;
+import com.example.drmayday.common.exception.StandardResponseCode;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
@@ -17,7 +19,7 @@ import lombok.NoArgsConstructor;
 public class BaseResponse<T> {
 
     @Builder.Default
-    private String code = "1000";
+    private String code = StandardResponseCode.OK.getCode();
 
     @Builder.Default
     private String message = "Thành công";
@@ -26,14 +28,14 @@ public class BaseResponse<T> {
 
     public static <T> BaseResponse<T> ok() {
         return BaseResponse.<T>builder()
-                .code("1000")
+                .code(StandardResponseCode.OK.getCode())
                 .message("Thành công")
                 .build();
     }
 
     public static <T> BaseResponse<T> ok(T data) {
         return BaseResponse.<T>builder()
-                .code("1000")
+                .code(StandardResponseCode.OK.getCode())
                 .message("Thành công")
                 .data(data)
                 .build();
@@ -45,7 +47,7 @@ public class BaseResponse<T> {
 
     public static <T> BaseResponse<T> success(String message, T data) {
         return BaseResponse.<T>builder()
-                .code("1000")
+                .code(StandardResponseCode.OK.getCode())
                 .message(message)
                 .data(data)
                 .build();
@@ -53,7 +55,7 @@ public class BaseResponse<T> {
 
     public static <T> BaseResponse<T> created(T data) {
         return BaseResponse.<T>builder()
-                .code("1001")
+                .code(StandardResponseCode.OK.getCode())
                 .message("Tạo thành công")
                 .data(data)
                 .build();
@@ -61,16 +63,29 @@ public class BaseResponse<T> {
 
     public static <T> BaseResponse<T> created(String message, T data) {
         return BaseResponse.<T>builder()
-                .code("1001")
+                .code(StandardResponseCode.OK.getCode())
                 .message(message)
                 .data(data)
                 .build();
     }
 
-    public static <T> BaseResponse<T> error(String code, String message) {
-        return BaseResponse.<T>builder()
-                .code(code)
-                .message(message)
+    public static <T> BaseResponse<T> noData(T data) {
+        return ok(data);
+    }
+
+    public static <T> BaseResponse<T> paged(T data, int requestedPage, boolean empty) {
+        return ok(data);
+    }
+
+    public static BaseResponse<ErrorDetail> error(ErrorCode errorCode) {
+        return error(errorCode, (ErrorDetail) null);
+    }
+
+    public static BaseResponse<ErrorDetail> error(ErrorCode errorCode, ErrorDetail detail) {
+        return BaseResponse.<ErrorDetail>builder()
+                .code(errorCode.getCode())
+                .message(errorCode.getStandardMessage())
+                .data(detail)
                 .build();
     }
 }

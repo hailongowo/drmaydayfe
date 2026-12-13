@@ -80,6 +80,7 @@ export function matchesPendingMutation(
         ? state.userDetail
         : state.users?.find((u) => u.userId === pending.userId);
       if (!target) return false;
+      if (pending.username !== undefined && target.username !== pending.username) return false;
       if (pending.fullName !== undefined && target.fullName !== pending.fullName) return false;
       if (pending.roleId !== undefined && target.roleId !== pending.roleId) return false;
       if (pending.isActive !== undefined && target.isActive !== pending.isActive) return false;
@@ -119,6 +120,20 @@ export class AdminRbacRepository {
     this.source = source;
   }
 
+  async catalog(access: AdminRbacAccess, scope: AdminRbacScope,
+    request: import('./contracts.ts').CatalogRequest, signal: AbortSignal) {
+    ensureAdmin(scope);
+    if (!this.source.catalog || ('id' in request && !/^[1-9][0-9]*$/.test(request.id))) throw new AdminRbacError('validation');
+    const reply = await this.source.catalog(access, request, signal);
+    const data = readEnvelope(access, reply, [200], ['1000']);
+    if (request.method === 'DELETE') return { items: [], pages: 0 };
+    if (!isObject(data)) throw new AdminRbacError('data');
+    if ('id' in request) return { items: [data], pages: 1 };
+    if (!Array.isArray(data.items) || !data.items.every(isObject) || data.page !== request.page ||
+        typeof data.total_pages !== 'number' || !Number.isSafeInteger(data.total_pages)) throw new AdminRbacError('data');
+    return { items: data.items as Record<string, unknown>[], pages: data.total_pages };
+  }
+
   // 1. GET /api/v1/admin/users
   async listUsers(
     access: AdminRbacAccess,
@@ -153,7 +168,7 @@ export class AdminRbacRepository {
   ): Promise<PersonProfile> {
     ensureAdmin(scope);
     const reply = await this.source.createPerson(access, scope, body, signal);
-    return parsePersonProfile(readEnvelope(access, reply, [201, 200], ['1001', '1000']));
+    return parsePersonProfile(readEnvelope(access, reply, [201, 200], ['1000']));
   }
 
   // 4. POST /api/v1/admin/users
@@ -165,7 +180,7 @@ export class AdminRbacRepository {
   ): Promise<CreatedUser> {
     ensureAdmin(scope);
     const reply = await this.source.createUser(access, scope, body, signal);
-    return parseCreatedUser(readEnvelope(access, reply, [201, 200], ['1001', '1000']));
+    return parseCreatedUser(readEnvelope(access, reply, [201, 200], ['1000']));
   }
 
   // 5. POST /api/v1/admin/patients
@@ -177,7 +192,7 @@ export class AdminRbacRepository {
   ): Promise<PatientProfile> {
     ensureAdmin(scope);
     const reply = await this.source.createPatient(access, scope, body, signal);
-    return parsePatientProfile(readEnvelope(access, reply, [201, 200], ['1001', '1000']));
+    return parsePatientProfile(readEnvelope(access, reply, [201, 200], ['1000']));
   }
 
   // 6. POST /api/v1/admin/staff
@@ -189,7 +204,7 @@ export class AdminRbacRepository {
   ): Promise<EmployeeProfile> {
     ensureAdmin(scope);
     const reply = await this.source.createStaff(access, scope, body, signal);
-    return parseEmployeeProfile(readEnvelope(access, reply, [201, 200], ['1001', '1000']));
+    return parseEmployeeProfile(readEnvelope(access, reply, [201, 200], ['1000']));
   }
 
   async updateStaffBranch(
@@ -241,7 +256,7 @@ export class AdminRbacRepository {
   ): Promise<StaffAssignment> {
     ensureAdmin(scope);
     const reply = await this.source.assignUser(access, scope, body, signal);
-    return parseAssignment(readEnvelope(access, reply, [200, 201], ['1000', '1001']));
+    return parseAssignment(readEnvelope(access, reply, [200, 201], ['1000']));
   }
 
   // 10. PUT /api/v1/permissions/{id}
@@ -327,7 +342,7 @@ export class AdminRbacRepository {
   ): Promise<RoleItem> {
     ensureAdmin(scope);
     const reply = await this.source.createRole(access, scope, body, signal);
-    return parseRole(readEnvelope(access, reply, [201, 200], ['1001', '1000']));
+    return parseRole(readEnvelope(access, reply, [201, 200], ['1000']));
   }
 
   // 16. GET /api/v1/roles
@@ -350,7 +365,7 @@ export class AdminRbacRepository {
   ): Promise<PermissionItem> {
     ensureAdmin(scope);
     const reply = await this.source.createPermission(access, scope, body, signal);
-    return parsePermission(readEnvelope(access, reply, [201, 200], ['1001', '1000']));
+    return parsePermission(readEnvelope(access, reply, [201, 200], ['1000']));
   }
 
   // 18. GET /api/v1/permissions

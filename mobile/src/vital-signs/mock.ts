@@ -48,7 +48,7 @@ const ok = (data: unknown): Reply => ({
 
 const created = (data: unknown): Reply => ({
   status: 201,
-  body: { code: '1001', message: 'Tạo thành công', data },
+  body: { code: '1000', message: 'Tạo thành công', data },
 });
 
 const fail = (status: number, code: string, message: string): Reply => ({
@@ -173,7 +173,7 @@ export class MockVitalSignsSource implements VitalSignsSource {
     const fault = this.checkFault('write');
     if (fault) return fault;
     if (this.scenario === 'malformed') {
-      return { status: 201, body: { code: '1001', message: 'Tạo thành công', data: { vital_sign_id: '' } } };
+      return { status: 201, body: { code: '1000', message: 'Tạo thành công', data: { vital_sign_id: '' } } };
     }
     if (!canAddVitalSigns(scope.role)) {
       return fail(403, '3106', 'Không có quyền');

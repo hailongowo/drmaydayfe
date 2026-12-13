@@ -11,6 +11,17 @@ public interface StorageService {
 
     void delete(String storagePath);
 
+    /**
+     * URL a client can use right now to download the stored object. The default returns the URL saved at upload
+     * time; providers with private storage (MinIO) return a short-lived presigned URL instead.
+     *
+     * @param storagePath object path saved at upload time (tep.duong_dan_luu_tru)
+     * @param storedUrl   URL saved at upload time (tep.duong_dan_url)
+     */
+    default String accessUrl(String storagePath, String storedUrl) {
+        return storedUrl;
+    }
+
     record StoredFile(
             String sanitizedOriginalName,
             String storagePath,

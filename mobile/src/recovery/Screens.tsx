@@ -111,17 +111,18 @@ function RecoveryForm({ flow, state, screen, online, Action, Feedback }: {
       <>
         {field('name', 'Họ và tên', { autoFocus: true, autoCapitalize: 'words' })}
         {phone()}
-        {password('password', 'Mật khẩu')}
-        {field('year', 'Năm sinh (không bắt buộc)', { keyboardType: 'number-pad', maxLength: 4 })}
+        {field('username', 'Tên đăng nhập', { maxLength: 100 })}
+        {password('password', 'Mật khẩu (ít nhất 8 ký tự)')}
+        {password('confirm', 'Xác nhận mật khẩu')}
         <Text style={styles.label}>Giới tính (không bắt buộc)</Text>
-        {genders.map((option) => (
+        {genders.filter(option => option !== 'other').map((option) => (
           <Action key={option} label={genderLabels[option]} secondary={gender !== option} disabled={busy}
             onPress={() => setGender(gender === option ? undefined : option)} />
         ))}
         <Action label="Tạo tài khoản" disabled={disabled} pending={state.pending === 'signup'}
           secondary={!value('name').trim() || !phonePattern.test(value('phone').trim()) || !value('password').trim()}
           onPress={() => void flow.signup({
-            name: value('name'), phone: value('phone'), password: value('password'), year: value('year'), gender,
+            username: value('username'), confirm: value('confirm'), name: value('name'), phone: value('phone'), password: value('password'), year: value('year'), gender,
           })} />
       </>
     );

@@ -26,7 +26,7 @@ type Receipt = 'pending' | 'accepted' | 'unknown' | ScreeningError;
 type ScreeningMode = 'mock' | 'remote';
 type Screening = { step: 'flags' | 'warning'; flags: Flags; error?: string; receipt?: Receipt };
 type Patient = { identity: Identity; duration: Duration; risk: Risk; error?: string };
-type Snapshot = Screening | { step: 'closed' | 'login' | 'denied' } |
+type Snapshot = Screening | { step: 'result'; saved: boolean; linking?: boolean; linked?: boolean; failed?: boolean } | { step: 'closed' | 'login' | 'denied' } |
   (Patient & { step: 'identity' | 'duration' }) |
   (Patient & { step: 'risk'; branch: Branch }) | { step: 'handoff'; branch: Branch };
 
@@ -77,6 +77,9 @@ export class TriageFlow {
   private owner?: Owner;
   private request?: AbortController;
   private applicationSession?: string;
+  private savedId?: string;
+  private call?: { phone: string; at: string };
+  private readonly actions?: ReturnType<typeof import('./remote.ts').redAlertActions>;
   private lastHandoff?: TriageHandoff;
   private handoffIdentity?: Identity;
   private readonly listeners = new Set<() => void>();
@@ -85,7 +88,8 @@ export class TriageFlow {
   private readonly newId: () => string;
   readonly mode: ScreeningMode;
 
-  constructor(session: Session, repository: ScreeningRepository, newId: () => string, mode: ScreeningMode = 'mock') {
+  constructor(session: Session, repository: ScreeningRepository, newId: () => string, mode: ScreeningMode = 'mock', actions?: TriageFlow['actions']) {
+    this.actions = actions;
     this.session = session;
     this.repository = repository;
     this.newId = newId;
@@ -149,6 +153,8 @@ export class TriageFlow {
       if (session.route !== 'home' || session.account.role !== 'benh_nhan' || !this.session.check()) return;
       this.owner = session.account;
     } else if (session.phase !== 'public' || session.pending || session.cleanupFailed) return;
+    this.savedId = undefined;
+    this.call = undefined;
     this.lastHandoff = undefined;
     this.handoffIdentity = undefined;
     this.update({ step: 'flags', flags: {} });
@@ -161,6 +167,8 @@ export class TriageFlow {
   }
 
   close = () => {
+    this.savedId = undefined;
+    this.call = undefined;
     this.cancelScreening();
     this.owner = undefined;
     this.lastHandoff = undefined;
@@ -170,7 +178,7 @@ export class TriageFlow {
 
   back = () => {
     const state = this.state;
-    if (state.step === 'warning' || state.step === 'flags' || state.step === 'denied') {
+    if (state.step === 'result' || state.step === 'warning' || state.step === 'flags' || state.step === 'denied') {
       this.close();
     } else if (state.step === 'login') {
       this.update({ step: 'flags', flags: blankFlags() });
@@ -243,6 +251,9 @@ export class TriageFlow {
     try {
       const receipt = await this.repository.submit(flags, id, request.signal);
       if (receipt.flagged !== (state.step === 'warning')) throw new ScreeningError('data');
+      if (this.request !== request) return;
+      this.savedId = id;
+      this.flushCall();
       if (this.finishSubmission(request, 'accepted') && this.mode === 'remote' && state.step === 'flags') {
         this.continueScreening();
       }
@@ -260,8 +271,55 @@ export class TriageFlow {
     return true;
   }
 
+  get canReadHistory() {
+    return Boolean(this.actions && this.owner && this.state.step === 'flags');
+  }
+
+  history(signal: AbortSignal) {
+    if (!this.canReadHistory || !this.actions) throw new ScreeningError('offline');
+    return this.actions.history(signal);
+  }
+
+  emergencyPhone(signal: AbortSignal) {
+    return this.actions?.config(signal);
+  }
+
+  noteCall(phone: string) {
+    if (!this.actions || this.state.step !== 'warning') return;
+    this.call = { phone, at: new Date().toISOString() };
+    this.flushCall();
+  }
+
+  private flushCall() {
+    if (!this.actions || !this.savedId || !this.call) return;
+    const { phone, at } = this.call;
+    this.call = undefined;
+    // Recording the button press must never delay opening the dialer.
+    void this.actions.call(this.savedId, phone, at).catch(() => undefined);
+  }
+
+  async attach() {
+    const state = this.state;
+    if (!this.actions || !this.savedId || state.step !== 'result' || state.linking || state.linked ||
+        !this.session.check()) return;
+    const request = this.request = new AbortController();
+    this.update({ ...state, linking: true, failed: false });
+    try {
+      await this.actions.attach(this.savedId, request.signal);
+      if (this.request === request) this.update({ ...state, linked: true, failed: false });
+    } catch {
+      if (this.request === request) this.update({ ...state, failed: true });
+    } finally {
+      if (this.request === request) this.request = undefined;
+    }
+  }
+
   private identify(owner: Owner) {
     this.owner = owner;
+    if (this.mode === 'remote') {
+      this.update({ step: 'result', saved: Boolean(this.savedId) });
+      return;
+    }
     this.update({ step: 'identity', identity: {}, duration: {}, risk: {} });
   }
 

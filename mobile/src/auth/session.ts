@@ -253,7 +253,22 @@ export class AuthSession {
       }
       const now = this.clock.now();
       if (now + clockTolerance < stored.checkedAt) throw new AuthError('clock');
-      const claims = readClaims(stored.token, Math.max(now, stored.checkedAt));
+      let claims: Claims;
+      try {
+        claims = readClaims(stored.token, Math.max(now, stored.checkedAt));
+      } catch (error) {
+        if (!(error instanceof AuthError) || error.issue !== 'expired' || !stored.refreshToken || !this.state.online) throw error;
+        // The old token is used only to verify continuity, never for access.
+        const previous = readClaims(stored.token, stored.checkedAt);
+        const next = await this.repository.refresh(stored.refreshToken, new AbortController().signal);
+        claims = readClaims(next.token, this.clock.now());
+        if (claims.subject !== previous.subject || claims.role !== previous.role ||
+            String(next.user.accountId) !== previous.subject || next.user.roleId !== stored.roleId) throw new AuthError('expired');
+        stored.token = next.token;
+        stored.refreshToken = next.refreshToken;
+        stored.checkedAt = Math.max(now, stored.checkedAt);
+        await this.store.save(stored);
+      }
       const checkedAt = Math.max(now, stored.checkedAt);
       const session = await this.withFeatureKeys({ ...stored, checkedAt }, claims.role);
       if (session.profileKey !== stored.profileKey || session.notificationsKey !== stored.notificationsKey ||
@@ -309,7 +324,7 @@ export class AuthSession {
       }
       saving = true;
       const session = await this.withFeatureKeys(
-        { token: result.token, checkedAt: now, roleId: result.user.roleId },
+        { token: result.token, ...(result.refreshToken ? { refreshToken: result.refreshToken } : {}), checkedAt: now, roleId: result.user.roleId },
         claims.role,
       );
       await this.store.save(session);
@@ -749,6 +764,54 @@ export class AuthSession {
     }
   }
 
+  private renewal?: AbortController;
+  private retryRenewalAt = 0;
+
+  async renewIfNeeded() {
+    const session = this.active;
+    if (!session?.refreshToken || this.renewal || !this.state.online || !this.check()) return;
+    const now = this.clock.now();
+    const lifetime = session.claims.expiresAt - session.claims.issuedAt;
+    if (now < this.retryRenewalAt || session.claims.expiresAt - now > Math.min(60_000, lifetime / 3)) return;
+    const controller = new AbortController();
+    this.renewal = controller;
+    try {
+      const result = await this.repository.refresh(session.refreshToken, controller.signal);
+      if (this.active !== session || this.state.phase !== 'private' || !this.check()) return;
+      const claims = readClaims(result.token, this.clock.now());
+      if (claims.subject !== session.claims.subject || claims.role !== session.claims.role ||
+          String(result.user.accountId) !== claims.subject || result.user.roleId !== session.roleId ||
+          claims.expiresAt <= session.claims.expiresAt) {
+        await this.close('expired');
+        return;
+      }
+      session.token = result.token;
+      session.refreshToken = result.refreshToken;
+      session.claims = claims;
+      const { claims: _, monotonicAt: __, ...stored } = session;
+      try {
+        await this.store.save({ ...stored, checkedAt: Math.floor(session.checkedAt) });
+      } catch {
+        if (this.active === session) await this.close('storage');
+        return;
+      }
+      if (this.active === session && this.state.phase === 'private') {
+        // Feature owners are compared by reference throughout the active session.
+        this.state.account.expiresAt = claims.expiresAt;
+        this.update({ ...this.state });
+      }
+    } catch (error) {
+      if (this.active !== session) return;
+      if (error instanceof AuthError && ['expired', 'forbidden', 'data'].includes(error.issue)) {
+        await this.close('expired');
+      } else {
+        this.retryRenewalAt = this.clock.now() + 10_000;
+      }
+    } finally {
+      if (this.renewal === controller) this.renewal = undefined;
+    }
+  }
+
   check(): boolean {
     return this.checkedTime(this.clock.monotonic()) !== undefined;
   }
@@ -783,7 +846,7 @@ export class AuthSession {
       session.checkedAt = checkedAt;
       session.monotonicAt = monotonicNow;
       try {
-        await this.store.save({ token: session.token, checkedAt: Math.floor(checkedAt),
+        await this.store.save({ token: session.token, ...(session.refreshToken ? { refreshToken: session.refreshToken } : {}), checkedAt: Math.floor(checkedAt),
           ...(session.roleId ? { roleId: session.roleId } : {}),
           ...(session.profileKey ? { profileKey: session.profileKey } : {}),
           ...(session.notificationsKey ? { notificationsKey: session.notificationsKey } : {}),
@@ -887,6 +950,15 @@ export class AuthSession {
       !this.state.pending && !this.state.cleanupFailed;
   }
 
+  async withPatientToken<T>(request: (token: string) => Promise<T>): Promise<T> {
+    const session = this.active;
+    if (!session || !this.check() || session.claims.role !== 'benh_nhan') throw new AuthError('expired');
+    if (!this.state.online) throw new AuthError('offline');
+    const result = await request(session.token);
+    if (this.active !== session || !this.check()) throw new AuthError('expired');
+    return result;
+  }
+
   passwordChangeScope() {
     const active = this.active;
     const current = () => this.active === active && this.state.phase === 'private' &&
@@ -912,6 +984,10 @@ export class AuthSession {
   }
 
   private async close(issue?: Issue, revoke = false) {
+    this.renewal?.abort();
+    this.renewal = undefined;
+    this.retryRenewalAt = 0;
+    const refreshToken = this.active?.refreshToken;
     const token = revoke && this.state.online ? this.active?.token : undefined;
     const detached = token ? this.notifications?.detach?.(token).catch(() => undefined) : undefined;
     this.generation += 1;
@@ -943,7 +1019,7 @@ export class AuthSession {
     this.profileRequest = undefined;
     this.update({ phase: 'public', pending: 'cleanup', issue });
     const cleanup = this.store.clear();
-    if (token) void Promise.resolve(detached).then(() => this.repository.logout(token)).catch(() => undefined);
+    if (token) void Promise.resolve(detached).then(() => this.repository.logout(token, refreshToken)).catch(() => undefined);
     try {
       await cleanup;
       this.update({ phase: 'public', pending: false, issue });

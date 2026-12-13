@@ -33,8 +33,9 @@ public class PermissionController {
             @RequestParam(required = false) String keyword,
             @RequestParam(defaultValue = "1") int page,
             @RequestParam(name = "page_size", defaultValue = "20") int pageSize) {
-        return ResponseEntity.ok(BaseResponse.ok(
-                permissionService.listPermissions(permissionGroup, keyword, page, pageSize)));
+        RbacPageResponse<PermissionResponse> data =
+                permissionService.listPermissions(permissionGroup, keyword, page, pageSize);
+        return ResponseEntity.ok(BaseResponse.paged(data, page, data.items() == null || data.items().isEmpty()));
     }
 
     /** RBAC_GET_PERMISSION_DETAIL - Returns a catalog permission by ID. */

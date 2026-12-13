@@ -98,7 +98,7 @@ class ExamFindingsControllerTest {
                             .contentType(MediaType.APPLICATION_JSON)
                             .content(objectMapper.writeValueAsString(req)))
                     .andExpect(status().isBadRequest())
-                    .andExpect(jsonPath("$.code").value("4008"));
+                    .andExpect(jsonPath("$.code").value("1001"));
         }
     }
 

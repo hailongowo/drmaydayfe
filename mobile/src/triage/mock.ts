@@ -44,7 +44,7 @@ export function mockScreening(scenario?: string, delay = wait): ScreeningSource 
     if (scenario === 'offline-after' || scenario === 'timeout') throw new ScreeningError('unknown');
     return {
       status: 201,
-      body: { code: '1001', message: 'Thành công', data: scenario === 'malformed' ? {} : data },
+      body: { code: '1000', message: 'Thành công', data: scenario === 'malformed' ? {} : data },
     };
   };
 }

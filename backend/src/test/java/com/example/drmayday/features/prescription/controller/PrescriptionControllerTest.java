@@ -95,7 +95,7 @@ class PrescriptionControllerTest {
                                        {"custom_medicine_name": "Thuốc nam", "dosage": "2 viên", "duration": "5 ngày"}]}
                             """))
                     .andExpect(status().isCreated())
-                    .andExpect(jsonPath("$.code").value("1001"))
+                    .andExpect(jsonPath("$.code").value("1000"))
                     .andExpect(jsonPath("$.data.prescription_id").value("100"))
                     .andExpect(jsonPath("$.data.prescribed_date").value("2026-11-24"))
                     .andExpect(jsonPath("$.data.items.length()").value(2))
@@ -116,7 +116,7 @@ class PrescriptionControllerTest {
             mockMvc.perform(post(BASE).contentType(MediaType.APPLICATION_JSON)
                             .content("{\"record_id\": 1, \"items\": []}"))
                     .andExpect(status().isBadRequest())
-                    .andExpect(jsonPath("$.code").value("8001"));
+                    .andExpect(jsonPath("$.code").value("1001"));
         }
 
         @Test
@@ -125,7 +125,7 @@ class PrescriptionControllerTest {
             mockMvc.perform(post(BASE).contentType(MediaType.APPLICATION_JSON)
                             .content("{\"record_id\": 1, \"prescribed_date\": \"24/11/2026\"}"))
                     .andExpect(status().isBadRequest())
-                    .andExpect(jsonPath("$.code").value("2002"));
+                    .andExpect(jsonPath("$.code").value("1001"));
             verify(prescriptionService, never()).createPrescription(any());
         }
 
@@ -138,7 +138,7 @@ class PrescriptionControllerTest {
             mockMvc.perform(post(BASE).contentType(MediaType.APPLICATION_JSON)
                             .content("{\"record_id\": 999, \"items\": []}"))
                     .andExpect(status().isNotFound())
-                    .andExpect(jsonPath("$.code").value("4001"));
+                    .andExpect(jsonPath("$.code").value("1004"));
         }
     }
 
@@ -180,7 +180,7 @@ class PrescriptionControllerTest {
 
             mockMvc.perform(get(BASE))
                     .andExpect(status().isBadRequest())
-                    .andExpect(jsonPath("$.code").value("2001"));
+                    .andExpect(jsonPath("$.code").value("1001"));
         }
 
         @Test
@@ -188,7 +188,7 @@ class PrescriptionControllerTest {
         void getPrescriptions_non_numeric_filter() throws Exception {
             mockMvc.perform(get(BASE).param("record_id", "abc"))
                     .andExpect(status().isBadRequest())
-                    .andExpect(jsonPath("$.code").value("2002"));
+                    .andExpect(jsonPath("$.code").value("1001"));
         }
     }
 
@@ -221,7 +221,7 @@ class PrescriptionControllerTest {
             mockMvc.perform(put(BASE + "/999").contentType(MediaType.APPLICATION_JSON)
                             .content("{\"prescription_status\":\"HUY\"}"))
                     .andExpect(status().isNotFound())
-                    .andExpect(jsonPath("$.code").value("8003"));
+                    .andExpect(jsonPath("$.code").value("1004"));
         }
 
         @Test
@@ -233,7 +233,7 @@ class PrescriptionControllerTest {
             mockMvc.perform(put(BASE + "/100").contentType(MediaType.APPLICATION_JSON)
                             .content("{\"items\": [{\"medicine_id\": \"T01\", \"custom_medicine_name\": \"B\"}]}"))
                     .andExpect(status().isBadRequest())
-                    .andExpect(jsonPath("$.code").value("8004"));
+                    .andExpect(jsonPath("$.code").value("1001"));
         }
     }
 
@@ -270,7 +270,7 @@ class PrescriptionControllerTest {
             mockMvc.perform(put(STOP).contentType(MediaType.APPLICATION_JSON).content(
                             "{\"prescription_id\": 100, \"instructions\": [{\"medication_to_stop\": \"A\", \"purpose\": \"Khac\"}]}"))
                     .andExpect(status().isBadRequest())
-                    .andExpect(jsonPath("$.code").value("8201"));
+                    .andExpect(jsonPath("$.code").value("1001"));
         }
 
         @Test
@@ -282,7 +282,7 @@ class PrescriptionControllerTest {
             mockMvc.perform(put(STOP).contentType(MediaType.APPLICATION_JSON)
                             .content("{\"prescription_id\": 999, \"instructions\": []}"))
                     .andExpect(status().isNotFound())
-                    .andExpect(jsonPath("$.code").value("8003"));
+                    .andExpect(jsonPath("$.code").value("1004"));
         }
     }
 
@@ -311,8 +311,9 @@ class PrescriptionControllerTest {
 
             mockMvc.perform(get(STOP))
                     .andExpect(status().isBadRequest())
-                    .andExpect(jsonPath("$.code").value("2001"))
-                    .andExpect(jsonPath("$.message").value("Thiếu tham số bắt buộc: prescription_id"));
+                    .andExpect(jsonPath("$.code").value("1001"))
+                    .andExpect(jsonPath("$.message").value("Request contains invalid fields"))
+                    .andExpect(jsonPath("$.data").doesNotExist());
         }
 
         @Test
@@ -322,7 +323,7 @@ class PrescriptionControllerTest {
 
             mockMvc.perform(get(STOP).param("prescription_id", "999"))
                     .andExpect(status().isNotFound())
-                    .andExpect(jsonPath("$.code").value("8003"));
+                    .andExpect(jsonPath("$.code").value("1004"));
         }
     }
 }

@@ -11,7 +11,7 @@ function data(reply: Reply, status = 200): unknown {
     const issue = issues[reply.status as keyof typeof issues] ?? 'server';
     throw new AuthError(issue, reply.status, code);
   }
-  if (!isObject(reply.body) || code !== (status === 201 ? '1001' : '1000') ||
+  if (!isObject(reply.body) || code !== '1000' ||
       typeof reply.body.message !== 'string') throw new AuthError('data');
   return reply.body.data;
 }

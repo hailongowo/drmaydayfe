@@ -16,14 +16,12 @@ import { RemoteProfileSource } from './profile/remote';
 import { ProfileRepository } from './profile/repository';
 import { ProfileFeature } from './profile/state';
 import { mockScreening } from './triage/mock';
-import { remoteScreening } from './triage/remote';
+import { redAlertActions, remoteScreening } from './triage/remote';
 import { ScreeningRepository } from './triage/repository';
 import { TriageFlow, triageEnabled } from './triage/state';
 import { notificationsEnabled } from './notifications/contracts';
 import { NotificationCache } from './notifications/cache';
 import { MockNotificationSource } from './notifications/mock';
-import { nativePushToken, notificationPermission } from './notifications/native';
-import { remoteNotifications } from './notifications/remote';
 import { NotificationRepository } from './notifications/repository';
 import { NotificationFeature } from './notifications/state';
 import { MockRecoverySource } from './recovery/mock';
@@ -33,7 +31,6 @@ import { RecoveryFlow } from './recovery/state';
 import { DirectoryCache } from './patient-directory/cache';
 import { canSearch, directoryEnabled } from './patient-directory/contracts';
 import { MockDirectorySource } from './patient-directory/mock';
-import { RemoteDirectorySource } from './patient-directory/remote';
 import { DirectoryRepository } from './patient-directory/repository';
 import { DirectoryFeature } from './patient-directory/state';
 import { MedicalRecordsCache } from './medical-records/cache';
@@ -51,13 +48,11 @@ import { EncountersFeature } from './encounters/state';
 import { DynamicFormsCache } from './dynamic-forms/cache';
 import { canViewDynamicForms, dynamicFormsEnabled } from './dynamic-forms/contracts';
 import { MockDynamicFormsSource } from './dynamic-forms/mock';
-import { remoteDynamicForms } from './dynamic-forms/remote';
 import { DynamicFormsRepository } from './dynamic-forms/repository';
 import { DynamicFormsFeature } from './dynamic-forms/state';
 import { PatientIntakeCache } from './patient-intake/cache';
 import { canUsePatientIntake, patientIntakeEnabled } from './patient-intake/contracts';
 import { MockPatientIntakeSource } from './patient-intake/mock';
-import { remotePatientIntake } from './patient-intake/remote';
 import { PatientIntakeRepository } from './patient-intake/repository';
 import { PatientIntakeFeature } from './patient-intake/state';
 import { ClinicalHistoryCache } from './clinical-history/cache';
@@ -96,7 +91,6 @@ import { MockDailyScoresSource } from './daily-scores/mock';
 import { ActivityCache } from './activity-proms/cache';
 import { ActivityError, canRead as canReadActivity } from './activity-proms/contracts';
 import { MockActivitySource } from './activity-proms/mock';
-import { remoteActivity } from './activity-proms/remote';
 import { ActivityRepository, verifyActivityScope } from './activity-proms/repository';
 import { ActivityFeature } from './activity-proms/state';
 import { localDate } from './daily-scores/contracts';
@@ -155,7 +149,7 @@ import { AdminRbacFeature } from './admin-rbac/state';
 const source = __DEV__ && process.env.EXPO_PUBLIC_INTERNAL_FIXTURES === '1' ? 'mock' : 'remote';
 const fixtureOptIn = source === 'mock' ? '1' : undefined;
 export const profileEnabled = true;
-export const triageAvailable = source === 'mock' && triageEnabled(source, fixtureOptIn);
+export const triageAvailable = triageEnabled(source, fixtureOptIn);
 export const notificationsAvailable = (Platform.OS === 'ios' || Platform.OS === 'android') &&
   source === 'mock' && notificationsEnabled(source, fixtureOptIn);
 export const directoryAvailable = (Platform.OS === 'ios' || Platform.OS === 'android') &&
@@ -304,12 +298,17 @@ export const clinicalHistory = new ClinicalHistoryFeature(
   new ClinicalHistoryRepository(clinicalHistorySource),
   clinicalHistoryCache,
 );
+// These features are QA fixtures only. Never send their payloads to the backend.
+async function unavailable(): Promise<never> {
+  throw new Error('Feature unavailable in remote mode');
+}
+
 export const patientIntake = new PatientIntakeFeature(
   source,
   source === 'mock' ? 'qa' : (origin ?? ''),
   new PatientIntakeRepository(source === 'mock'
     ? new MockPatientIntakeSource(process.env.EXPO_PUBLIC_PATIENT_INTAKE_MOCK_SCENARIO)
-    : remotePatientIntake(origin, fetch, __DEV__)),
+    : { createMyRecord: unavailable, getAnswers: unavailable, putAnswers: unavailable }),
   patientIntakeCache,
 );
 export const dynamicForms = new DynamicFormsFeature(
@@ -317,7 +316,12 @@ export const dynamicForms = new DynamicFormsFeature(
   source === 'mock' ? 'qa' : (origin ?? ''),
   new DynamicFormsRepository(source === 'mock'
     ? new MockDynamicFormsSource(process.env.EXPO_PUBLIC_DYNAMIC_FORMS_MOCK_SCENARIO)
-    : remoteDynamicForms(origin, fetch, __DEV__)),
+    : {
+      getAnswers: unavailable, putAnswers: unavailable, createTemplate: unavailable,
+      listTemplates: unavailable, getTemplate: unavailable, updateTemplate: unavailable,
+      deleteTemplate: unavailable, createSection: unavailable, updateSection: unavailable,
+      deleteSection: unavailable, createQuestion: unavailable, updateQuestion: unavailable, deleteQuestion: unavailable,
+    }),
   dynamicFormsCache,
 );
 const encountersRepository = new EncountersRepository(source === 'mock'
@@ -351,7 +355,7 @@ export const provocationTests = new ProvocationFeature(
 );
 export const provocationEmployeeId = (accountId: string) => provocationTestsAvailable ? qaDoctorEmployees.get(accountId) : undefined;
 export const directory = new DirectoryFeature(
-  new DirectoryRepository(source === 'remote' ? new RemoteDirectorySource(origin, fetch, __DEV__)
+  new DirectoryRepository(source === 'remote' ? { list: unavailable, create: unavailable }
     : new MockDirectorySource(process.env.EXPO_PUBLIC_PATIENT_DIRECTORY_MOCK_SCENARIO)),
   directoryCache, source, source === 'mock' ? 'qa' : (origin ?? ''),
 );
@@ -376,10 +380,9 @@ async function installationId() {
 }
 
 export const notifications = new NotificationFeature(
-  new NotificationRepository(source === 'remote' ? remoteNotifications(origin, fetch, __DEV__)
+  new NotificationRepository(source === 'remote' ? { request: unavailable, inspectBinding: unavailable, endSession() {} }
     : new MockNotificationSource(process.env.EXPO_PUBLIC_NOTIFICATIONS_MOCK_SCENARIO)),
   notificationCache, installationId, Platform.OS === 'ios' ? 'ios' : 'android',
-  source === 'remote' ? { permission: notificationPermission, token: nativePushToken } : undefined,
 );
 const mockProfile = source === 'mock' ? new MockProfileSource(process.env.EXPO_PUBLIC_PROFILE_MOCK_SCENARIO, undefined, dailyScoresAccounts) : undefined;
 const profileSource = mockProfile ?? new RemoteProfileSource(origin, fetch, __DEV__);
@@ -442,36 +445,13 @@ const dailyScoresRepository: DailyScoresRepository = new DailyScoresRepository(
 );
 export const dailyScores = new DailyScoresFeature(dailyScoresRepository, dailyScoresCache, randomUUID(),
   source, source === 'mock' ? 'qa' : (origin ?? ''));
-const activityRemoteScope = (access: Parameters<ReturnType<typeof verifyActivityScope>>[0]) => ({
-  ...access.owner, authorize: access.authorize, source: 'remote' as const, environment: origin ?? '',
-});
-const verifyActivity: ReturnType<typeof verifyActivityScope> = source === 'remote'
-  ? async (access, target, signal) => {
-      const scope = activityRemoteScope(access);
-      const exam = await encountersRepository.getExamDetail(scope, target.examId, signal);
-      if (exam.loaiBenhAn !== 'MAN' || target.recordId && exam.recordId !== target.recordId) {
-        throw new ActivityError('missing', '5008');
-      }
-      const role = access.owner.role;
-      const profile = await profileRepository.get(access, role === 'benh_nhan' ? 'patient'
-        : role === 'bac_si' ? 'employee' : 'person', signal);
-      const { record } = await medicalRecordsRepository.getDetail(access, { ...scope, personId: profile.personId },
-        exam.recordId, signal);
-      if (role === 'bac_si' && record.assignedDoctorId !== access.owner.accountId ||
-          role === 'benh_nhan' && record.patientId !== profile.personId) {
-        throw new ActivityError('forbidden', '3106');
-      }
-      return { examId: exam.examId, recordId: record.recordId, patientId: record.patientId,
-        personId: profile.personId, examDate: exam.ngayKham, assignment: record.assignedDoctorId };
-    }
-  : mockProfile && medicalRecordsSource instanceof MockMedicalRecordsSource
+const verifyActivity: ReturnType<typeof verifyActivityScope> = mockProfile && medicalRecordsSource instanceof MockMedicalRecordsSource
     ? verifyActivityScope(encountersRepository, medicalRecordsSource, new ProfileRepository(mockProfile))
     : async () => { throw new ActivityError('unsupported'); };
 export const activityProms = new ActivityFeature(
-  new ActivityRepository(source === 'remote' ? remoteActivity(origin, fetch, __DEV__)
+  new ActivityRepository(source === 'remote' ? { request: unavailable }
     : new MockActivitySource(verifyActivity, process.env.EXPO_PUBLIC_ACTIVITY_PROMS_MOCK_SCENARIO),
-    verifyActivity, encountersRepository, dailyScoresRepository,
-    source === 'remote' ? activityRemoteScope : undefined),
+    verifyActivity, encountersRepository, dailyScoresRepository),
   activityPromsCache, randomUUID(), source, source === 'mock' ? 'qa' : (origin ?? ''),
 );
 const verifyAttachments: AttachmentsVerifier = mockProfile && medicalRecordsSource instanceof MockMedicalRecordsSource
@@ -832,7 +812,8 @@ export const recovery = new RecoveryFlow(auth, new RecoveryRepository(
 
 export const triage = new TriageFlow(auth, new ScreeningRepository(source === 'remote'
   ? remoteScreening(origin, fetch, __DEV__)
-  : mockScreening(process.env.EXPO_PUBLIC_TRIAGE_MOCK_SCENARIO)), randomUUID, source);
+  : mockScreening(process.env.EXPO_PUBLIC_TRIAGE_MOCK_SCENARIO)), randomUUID, source,
+  source === 'remote' ? redAlertActions(origin, fetch, __DEV__, auth) : undefined);
 const emergencyNumber = process.env.EXPO_PUBLIC_TRIAGE_EMERGENCY_NUMBER?.trim();
 export const triageEmergencyNumber = emergencyNumber && /^\+?\d{3,15}$/.test(emergencyNumber)
   ? emergencyNumber : undefined;

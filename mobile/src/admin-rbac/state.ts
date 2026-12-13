@@ -147,6 +147,21 @@ export class AdminRbacFeature {
     this.listeners.forEach((listener) => listener());
   }
 
+  async catalog(request: import('./contracts.ts').CatalogRequest) {
+    const scope = this.scope();
+    if (!this.opened || !this.access || !scope || !this.state.online) throw new AdminRbacError('offline');
+    const generation = this.generation;
+    const controller = this.trackController();
+    try {
+      const result = await this.repository.catalog(this.access, scope, request, controller.signal);
+      if (!this.isActive(generation) || controller.signal.aborted) throw new AdminRbacError('scope');
+      if (request.method !== 'GET') void this.refresh();
+      return result;
+    } finally {
+      this.releaseController(controller);
+    }
+  }
+
   private scope(): AdminRbacScope | undefined {
     if (!this.access) return undefined;
     return {
@@ -969,7 +984,7 @@ export class AdminRbacFeature {
   // PUT /api/v1/admin/users/{id}
   async editUser(
     id: string,
-    input: { fullName?: string; roleId?: string; isActive?: string },
+    input: { username?: string; fullName?: string; roleId?: string; isActive?: string },
   ): Promise<{ ok: boolean; user?: AdminUser; issue?: AdminRbacIssue }> {
     const check = validateEditUserInput(input);
     if (!check.ok) {
@@ -982,6 +997,7 @@ export class AdminRbacFeature {
     const pending: PendingAdminRbacMutation = {
       kind: 'edit-user',
       userId: id,
+      ...(input.username?.trim() ? { username: input.username.trim() } : {}),
       ...(input.fullName?.trim() ? { fullName: input.fullName.trim() } : {}),
       ...(input.roleId?.trim() ? { roleId: input.roleId.trim() } : {}),
       ...(input.isActive ? { isActive: input.isActive === '1' } : {}),
@@ -993,6 +1009,7 @@ export class AdminRbacFeature {
         ctx.scope,
         id,
         {
+          ...(input.username?.trim() ? { username: input.username.trim() } : {}),
           ...(input.fullName?.trim() ? { full_name: input.fullName.trim() } : {}),
           ...(input.roleId?.trim() ? { role_id: input.roleId.trim() } : {}),
           ...(input.isActive ? { is_active: input.isActive } : {}),

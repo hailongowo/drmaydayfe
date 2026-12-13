@@ -7,7 +7,7 @@ import { RecoveryError } from './repository.ts';
 import type { RecoveryIssue, RecoveryRepository } from './repository.ts';
 
 type Screen = 'forgot' | 'reset' | 'signup' | 'change';
-type Field = 'phone' | 'name' | 'year' | 'otp' | 'current' | 'password' | 'confirm';
+type Field = 'phone' | 'username' | 'name' | 'year' | 'otp' | 'current' | 'password' | 'confirm';
 type FieldErrors = Partial<Record<Field, string>>;
 type Notice = 'reset' | 'change' | 'unconfirmed' | 'signupUnconfirmed' | { signupPhone: string };
 type Snapshot = {
@@ -37,7 +37,7 @@ const feedback: Record<RecoveryIssue, string> = {
   forbidden: 'Bạn không có quyền thực hiện thao tác này.',
   accountMissing: 'Không tìm thấy tài khoản.',
   missing: 'Không tìm thấy thông tin.',
-  duplicate: 'Số điện thoại đã đăng ký.',
+  duplicate: 'Số điện thoại hoặc tên đăng nhập đã được sử dụng.',
   rateLimited: 'Máy chủ yêu cầu chờ trước khi thử lại.',
   server: 'Dịch vụ tạm thời gián đoạn. Vui lòng thử lại.',
   data: 'Không đọc được phản hồi của dịch vụ.',
@@ -168,18 +168,21 @@ export class RecoveryFlow {
     });
   }
 
-  async signup(fields: { name: string; phone: string; password: string; year: string; gender?: Gender }) {
+  async signup(fields: { username?: string; confirm?: string; name: string; phone: string; password: string; year: string; gender?: Gender }) {
     if (this.state.screen !== 'signup') return;
     const full_name = fields.name.trim();
     const phone = fields.phone.trim();
     const year = fields.year.trim();
     const year_of_birth = year ? Number(year) : undefined;
     const errors: FieldErrors = {};
+    const username = fields.username?.trim();
+    if (fields.username !== undefined && (!username || username.length > 100)) errors.username = 'Nhập tên đăng nhập từ 1 đến 100 ký tự.';
+    if (fields.confirm !== undefined && fields.confirm !== fields.password) errors.confirm = 'Mật khẩu xác nhận không khớp.';
     if (!full_name) errors.name = 'Nhập họ và tên.';
     else if (full_name.length > 150) errors.name = 'Nhập họ và tên tối đa 150 ký tự.';
     const error = phoneError(phone);
     if (error) errors.phone = error;
-    if (!fields.password.trim() || fields.password.length < 6) errors.password = 'Nhập mật khẩu ít nhất 6 ký tự.';
+    if (!fields.password.trim() || fields.password.length < 8) errors.password = 'Nhập mật khẩu ít nhất 8 ký tự.';
     else if (utf8Length(fields.password) > 72) {
       errors.password = 'Mật khẩu vượt quá độ dài cho phép.';
     }
@@ -190,6 +193,7 @@ export class RecoveryFlow {
     await this.run('signup', errors, async (signal) => {
       const receipt = await this.repository.signup({
         full_name, phone: signupPhone(phone), password: fields.password,
+        ...(username ? { username, confirm_password: fields.confirm } : {}),
         ...(year_of_birth !== undefined ? { year_of_birth } : {}),
         ...(isGender(fields.gender) ? { gender: fields.gender } : {}),
       }, signal);

@@ -65,7 +65,7 @@ export class DirectoryRepository {
 
   async create(scope: Scope, input: Create, signal: AbortSignal, access?: ProfileAccess) {
     if (!canSearch(scope.role) || !scope.canCreate) throw new DirectoryError('forbidden');
-    const created = readPatient(envelope(await this.source.create(scope, input, signal, access), 201, '1001').data);
+    const created = readPatient(envelope(await this.source.create(scope, input, signal, access), 201, '1000').data);
     if (normalizedPhone(created.phone) !== input.phone) throw new DirectoryError('data');
     return created;
   }

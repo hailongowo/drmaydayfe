@@ -18,7 +18,10 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
+import java.util.stream.Collectors;
 
 @Service
 public class MedicalRecordServiceImpl implements MedicalRecordService {
@@ -39,6 +42,8 @@ public class MedicalRecordServiceImpl implements MedicalRecordService {
     private final AllergyOnsetContextRepository allergyRepo;
     private final PreviousDiseaseEpisodeRepository previousEpisodesRepo;
     private final InfectionStatusRepository infectionRepo;
+    private final PersonRepository personRepo;
+    private final ClinicRoomRepository clinicRoomRepo;
 
     public MedicalRecordServiceImpl(MedicalRecordRepository medicalRecordRepo,
                                      AcuteUrticariaRecordRepository acuteRepo,
@@ -48,7 +53,9 @@ public class MedicalRecordServiceImpl implements MedicalRecordService {
                                      PatientRepository patientRepo,
                                      AllergyOnsetContextRepository allergyRepo,
                                      PreviousDiseaseEpisodeRepository previousEpisodesRepo,
-                                     InfectionStatusRepository infectionRepo) {
+                                     InfectionStatusRepository infectionRepo,
+                                     PersonRepository personRepo,
+                                     ClinicRoomRepository clinicRoomRepo) {
         this.medicalRecordRepo = medicalRecordRepo;
         this.acuteRepo = acuteRepo;
         this.chronicRepo = chronicRepo;
@@ -58,6 +65,8 @@ public class MedicalRecordServiceImpl implements MedicalRecordService {
         this.allergyRepo = allergyRepo;
         this.previousEpisodesRepo = previousEpisodesRepo;
         this.infectionRepo = infectionRepo;
+        this.personRepo = personRepo;
+        this.clinicRoomRepo = clinicRoomRepo;
     }
 
     /** MEDICAL_RECORDS_CREATE_MEDICAL_RECORD - Creates a patient medical record, derives its CAP or MAN type using the six-week classification threshold, and initializes the matching empty subtype. */
@@ -256,8 +265,18 @@ public class MedicalRecordServiceImpl implements MedicalRecordService {
 
         checkPatientAccess(patientId);
 
-        return visitRepo.findByPatientIdOrderByVisitDateDesc(patientId).stream()
-                .map(ExamHistoryResponse::from)
+        List<MedicalVisit> visits = visitRepo.findByPatientIdOrderByVisitDateDesc(patientId);
+        // Resolve doctor and clinic names with one query each, so clients need no admin-only lookups.
+        Map<Long, String> doctorNames = personRepo.findFullNamesByIds(
+                visits.stream().filter(Objects::nonNull).map(v -> v.getPhysicianId()).toList());
+        List<Long> clinicIds = visits.stream().filter(Objects::nonNull).map(v -> v.getClinicRoomId())
+                .filter(Objects::nonNull).distinct().toList();
+        Map<Long, String> clinicNames = clinicIds.isEmpty() ? Map.of()
+                : clinicRoomRepo.findAllById(clinicIds).stream()
+                    .collect(Collectors.toMap(room -> room.getClinicRoomId(), room -> room.getName()));
+        return visits.stream().filter(Objects::nonNull)
+                .map(v -> ExamHistoryResponse.from(v, doctorNames.get(v.getPhysicianId()),
+                        clinicNames.get(v.getClinicRoomId())))
                 .toList();
     }
 

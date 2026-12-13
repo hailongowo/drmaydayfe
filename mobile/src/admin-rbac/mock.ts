@@ -81,7 +81,7 @@ function ok(data?: unknown): Reply {
 }
 
 function created(data: unknown): Reply {
-  return { status: 201, body: { code: '1001', message: 'Tạo thành công', data } };
+  return { status: 201, body: { code: '1000', message: 'Tạo thành công', data } };
 }
 
 function fail(status: number, code: string, message: string): Reply {

@@ -608,3 +608,43 @@ test('in-app links return to their origin and a tab switch resets to Home', asyn
   assert.equal(auth.back(), true);
   assert.equal(auth.getSnapshot().route, 'home');
 });
+
+test('refresh rotates once, persists the replacement and logs out with it', async () => {
+  const response = (token, refresh_token) => {
+    const reply = loginReply(token);
+    reply.body.data.refresh_token = refresh_token;
+    return reply;
+  };
+  const calls = [];
+  const next = jwt({ iat: initialTime / 1000 + 3550, exp: initialTime / 1000 + 7150 });
+  const h = environment({
+    login: async () => response(jwt(), 'first'),
+    refresh: async value => { calls.push(value); return response(next, 'second'); },
+    logout: async (token, value) => { calls.push(value); return success(); },
+  });
+  await h.auth.start();
+  await h.auth.login(credentials);
+  h.clock.wall += 3550000;
+  await Promise.all([h.auth.renewIfNeeded(), h.auth.renewIfNeeded()]);
+  assert.deepEqual(calls, ['first']);
+  assert.equal((await h.store.load()).refreshToken, 'second');
+  assert.equal(h.auth.getSnapshot().account.expiresAt, initialTime + 7150000);
+  await h.auth.logout();
+  await settled();
+  assert.deepEqual(calls, ['first', 'second']);
+});
+
+test('cold start refreshes an expired access token before opening private screens', async () => {
+  const next = jwt({ iat: initialTime / 1000 + 3700, exp: initialTime / 1000 + 7300 });
+  const h = environment({ refresh: async value => {
+    assert.equal(value, 'first');
+    const reply = loginReply(next);
+    reply.body.data.refresh_token = 'second';
+    return reply;
+  } });
+  await h.store.save({ token: jwt(), refreshToken: 'first', checkedAt: initialTime, roleId: 4 });
+  h.clock.wall += 3700000;
+  await h.auth.start();
+  assert.equal(h.auth.getSnapshot().phase, 'private');
+  assert.equal((await h.store.load()).token, next);
+});

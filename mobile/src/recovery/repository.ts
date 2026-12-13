@@ -22,6 +22,10 @@ export class RecoveryError extends Error {
 }
 
 function issueFor(operation: Operation, status: number, code: string, message: unknown): RecoveryIssue {
+  if (code === '1001') return 'invalid';
+  if (code === '1005') return 'duplicate';
+  if (code === '1007' && operation === 'change') return 'currentPassword';
+  if (code === '1008') return 'otp';
   if (status === 401 && operation === 'change') return code === '3008' ? 'currentPassword' : 'expired';
   if (status === 403) return 'forbidden';
   if (status === 404) return code === '3007' ? 'accountMissing' : 'missing';
@@ -44,7 +48,7 @@ function readReply({ status, body }: Reply, operation: Operation): unknown {
   const created = operation === 'signup';
   const code = isObject(body) && typeof body.code === 'string' ? body.code : '';
   const message = isObject(body) ? body.message : undefined;
-  if (status !== (created ? 201 : 200) || code !== (created ? '1001' : '1000') ||
+  if (status !== (created ? 201 : 200) || code !== '1000' ||
       typeof message !== 'string' || !isObject(body)) {
     throw new RecoveryError(issueFor(operation, status, code, message), status >= 200 && status < 300);
   }
@@ -85,6 +89,13 @@ export class RecoveryRepository {
     if (!this.signupOptIn || !this.source.signup) throw new RecoveryError('forbidden');
     const data = readReply(await this.source.signup(input, signal), 'signup');
     if (!isObject(data)) throw new RecoveryError('data', true);
+    if (input.username && isId(data.user_id) && isId(data.person_id) && data.is_active === true &&
+        data.username === input.username && typeof data.full_name === 'string' &&
+        data.phone_number === signupPhone(input.phone) && typeof data.created_at === 'string') {
+      return { user_id: data.user_id, person_id: data.person_id, username: input.username,
+        full_name: data.full_name, phone: data.phone_number, gender: input.gender ?? null,
+        created_at: data.created_at, is_active: 1 };
+    }
     const { user_id, full_name, phone, gender, role_id, created_at, is_active } = data;
     if (!isId(user_id) || typeof full_name !== 'string' || !full_name.trim() ||
         typeof phone !== 'string' || !phonePattern.test(phone) || phone !== signupPhone(input.phone) ||

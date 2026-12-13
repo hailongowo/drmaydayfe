@@ -4,7 +4,7 @@ import type { Reply } from '../auth/contracts.ts';
 import type { NotificationSource, Preferences, Request, Scope } from './contracts.ts';
 
 const ok = (data: unknown, status = 200): Reply => ({
-  status, body: { code: status === 201 ? '1001' : '1000', message: 'Thành công', data },
+  status, body: { code: '1000', message: 'Thành công', data },
 });
 const error = (status: number, code: string): Reply => ({
   status, body: { code, message: 'Yêu cầu thất bại' },

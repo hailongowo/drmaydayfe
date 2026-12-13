@@ -12,6 +12,12 @@ public interface JwtTokenProvider {
 
     void invalidateUserTokens(Long userId);
 
+    /**
+     * Returns the user's current token version. Tokens (access or refresh) issued with a lower version
+     * were revoked by {@link #invalidateUserTokens(Long)}.
+     */
+    long getCurrentTokenVersion(Long userId);
+
     default String generateToken(Long userId, String phone, String roleName) {
         return generateToken(userId, userId, null, phone, roleName);
     }

@@ -150,7 +150,7 @@ class LesionLocationApiIntegrationTest {
                       "truong_la": "bo qua"
                     """))
                     .andExpect(status().isCreated())
-                    .andExpect(jsonPath("$.code").value("1001"))
+                    .andExpect(jsonPath("$.code").value("1000"))
                     .andExpect(jsonPath("$.data.location_id").isNumber())
                     .andExpect(jsonPath("$.data.episode_id").value(episodeId))
                     .andExpect(jsonPath("$.data.body_location").value("Arm"))
@@ -184,16 +184,16 @@ class LesionLocationApiIntegrationTest {
         @DisplayName("[Unhappy Path] Rejects a missing body, missing episode, blank body_location, and incomplete Khac context")
         void rejectsInvalidInput() throws Exception {
             call(post(BASE).contentType(MediaType.APPLICATION_JSON), owner)
-                    .andExpect(jsonPath("$.code").value("2001"));
+                    .andExpect(jsonPath("$.code").value("1001"));
             call(post(BASE), owner, "{\"episode_id\":\"999999999\",\"body_location\":\"A\"}")
                     .andExpect(status().isNotFound())
-                    .andExpect(jsonPath("$.code").value("7001"));
+                    .andExpect(jsonPath("$.code").value("1004"));
             call(post(BASE), owner, "{\"episode_id\":\"" + episodeId + "\",\"body_location\":\"   \"}")
-                    .andExpect(jsonPath("$.code").value("7005"));
+                    .andExpect(jsonPath("$.code").value("1001"));
             call(post(BASE), owner, createBody(",\"occurrence_context\":\"Khác\""))
-                    .andExpect(jsonPath("$.code").value("2003"));
+                    .andExpect(jsonPath("$.code").value("1001"));
             call(post(BASE), owner, createBody(",\"time_unit\":\"week\""))
-                    .andExpect(jsonPath("$.code").value("2003"));
+                    .andExpect(jsonPath("$.code").value("1001"));
         }
 
         @Test
@@ -201,10 +201,10 @@ class LesionLocationApiIntegrationTest {
         void enforcesOwnership() throws Exception {
             call(post(BASE), otherPatient, createBody(""))
                     .andExpect(status().isForbidden())
-                    .andExpect(jsonPath("$.code").value("3106"));
+                    .andExpect(jsonPath("$.code").value("1003"));
             call(post(BASE), doctor, createBody("")).andExpect(status().isForbidden());
             call(post(BASE), tokenFor(999_999_999L, "benh_nhan"), createBody(""))
-                    .andExpect(jsonPath("$.code").value("3106"));
+                    .andExpect(jsonPath("$.code").value("1003"));
         }
 
         // covers: AC-3
@@ -273,14 +273,14 @@ class LesionLocationApiIntegrationTest {
         @Test
         @DisplayName("[Exception Path] Denies foreign patients and nurses and validates episode_id")
         void enforcesAccess() throws Exception {
-            list(otherPatient).andExpect(jsonPath("$.code").value("3106"));
+            list(otherPatient).andExpect(jsonPath("$.code").value("1003"));
             call(get(BASE), nurse)
                     .andExpect(status().isForbidden())
-                    .andExpect(jsonPath("$.code").value("3102"));
-            call(get(BASE), owner).andExpect(jsonPath("$.code").value("2001"));
-            call(get(BASE).param("episode_id", ""), owner).andExpect(jsonPath("$.code").value("2001"));
-            call(get(BASE).param("episode_id", "abc"), owner).andExpect(jsonPath("$.code").value("2003"));
-            call(get(BASE).param("episode_id", "999999999"), owner).andExpect(jsonPath("$.code").value("7001"));
+                    .andExpect(jsonPath("$.code").value("1003"));
+            call(get(BASE), owner).andExpect(jsonPath("$.code").value("1001"));
+            call(get(BASE).param("episode_id", ""), owner).andExpect(jsonPath("$.code").value("1001"));
+            call(get(BASE).param("episode_id", "abc"), owner).andExpect(jsonPath("$.code").value("1001"));
+            call(get(BASE).param("episode_id", "999999999"), owner).andExpect(jsonPath("$.code").value("1004"));
         }
     }
 
@@ -340,14 +340,14 @@ class LesionLocationApiIntegrationTest {
         void enforcesRules() throws Exception {
             long id = createLocation("");
 
-            call(put(BASE + "/" + id), otherPatient, "{}").andExpect(jsonPath("$.code").value("3106"));
+            call(put(BASE + "/" + id), otherPatient, "{}").andExpect(jsonPath("$.code").value("1003"));
             call(put(BASE + "/" + id), doctor, "{}").andExpect(status().isForbidden());
             call(put(BASE + "/" + id), admin, "{}").andExpect(status().isForbidden());
             call(put(BASE + "/" + id), nurse, "{}").andExpect(status().isForbidden());
-            call(put(BASE + "/999999999"), owner, "{}").andExpect(jsonPath("$.code").value("7002"));
-            call(put(BASE + "/abc"), owner, "{}").andExpect(jsonPath("$.code").value("2003"));
+            call(put(BASE + "/999999999"), owner, "{}").andExpect(jsonPath("$.code").value("1004"));
+            call(put(BASE + "/abc"), owner, "{}").andExpect(jsonPath("$.code").value("1001"));
             call(put(BASE + "/" + id), owner, "{\"body_location\":\"\"}")
-                    .andExpect(jsonPath("$.code").value("7005"));
+                    .andExpect(jsonPath("$.code").value("1001"));
         }
     }
 
@@ -364,7 +364,7 @@ class LesionLocationApiIntegrationTest {
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.code").value("1000"))
                     .andExpect(jsonPath("$.message").value("Xóa vị trí thành công"));
-            call(delete(BASE + "/" + id), owner).andExpect(jsonPath("$.code").value("7002"));
+            call(delete(BASE + "/" + id), owner).andExpect(jsonPath("$.code").value("1004"));
         }
 
         @Test
@@ -375,8 +375,9 @@ class LesionLocationApiIntegrationTest {
 
             call(delete(BASE + "/" + id), owner)
                     .andExpect(status().isConflict())
-                    .andExpect(jsonPath("$.code").value("7009"))
-                    .andExpect(jsonPath("$.message").value("Vị trí tổn thương vẫn còn ảnh đính kèm"));
+                    .andExpect(jsonPath("$.code").value("1005"))
+                    .andExpect(jsonPath("$.message").value("Request conflicts with the current resource state"))
+                    .andExpect(jsonPath("$.data").doesNotExist());
         }
 
         // covers: AC-6
@@ -385,7 +386,7 @@ class LesionLocationApiIntegrationTest {
         void deletesAfterPhotoRemoved() throws Exception {
             long id = createLocation("");
             givenPhotoOn(id);
-            call(delete(BASE + "/" + id), owner).andExpect(jsonPath("$.code").value("7009"));
+            call(delete(BASE + "/" + id), owner).andExpect(jsonPath("$.code").value("1005"));
 
             jdbcTemplate.update("DELETE FROM anhchuptonthuong WHERE ma_vi_tri_ton_thuong = ?", id);
 
@@ -404,7 +405,7 @@ class LesionLocationApiIntegrationTest {
 
             call(delete(BASE + "/" + id), admin).andExpect(status().isForbidden());
             call(delete(BASE + "/" + id), nurse).andExpect(status().isForbidden());
-            call(delete(BASE + "/abc"), owner).andExpect(jsonPath("$.code").value("2003"));
+            call(delete(BASE + "/abc"), owner).andExpect(jsonPath("$.code").value("1001"));
         }
 
         @Test
@@ -412,7 +413,7 @@ class LesionLocationApiIntegrationTest {
         void enforcesOwnership() throws Exception {
             long id = createLocation("");
 
-            call(delete(BASE + "/" + id), otherPatient).andExpect(jsonPath("$.code").value("3106"));
+            call(delete(BASE + "/" + id), otherPatient).andExpect(jsonPath("$.code").value("1003"));
             call(delete(BASE + "/" + id), doctor).andExpect(status().isForbidden());
         }
     }

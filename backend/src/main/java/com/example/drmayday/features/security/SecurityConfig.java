@@ -1,6 +1,7 @@
 package com.example.drmayday.features.security;
 
 import com.example.drmayday.common.dto.BaseResponse;
+import com.example.drmayday.common.dto.ErrorDetail;
 import com.example.drmayday.common.exception.ErrorCode;
 import tools.jackson.databind.ObjectMapper;
 import jakarta.servlet.http.HttpServletResponse;
@@ -45,8 +46,12 @@ public class SecurityConfig {
                 .cors(Customizer.withDefaults())
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(auth -> auth
-                        .requestMatchers(HttpMethod.PUT, "/api/v1/auth/change-password").authenticated()
                         .requestMatchers("/api/v1/auth/**", "/error", "/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/v1/triage/red-alert/config").permitAll()
+                        // Local-storage downloads are authorized by the HMAC signature in the link, not by a JWT.
+                        .requestMatchers(HttpMethod.GET, "/api/v1/files/attachments/*").permitAll()
+                        .requestMatchers(HttpMethod.POST, "/api/v1/triage/red-alert").permitAll()
+                        .requestMatchers(HttpMethod.PUT, "/api/v1/triage/red-alert/*/emergency-call").permitAll()
                         .requestMatchers("/api/v1/admin/**").hasRole("ADMIN")
                         .requestMatchers(HttpMethod.POST, "/api/v1/branches/**", "/api/v1/clinics/**").hasRole("ADMIN")
                         .requestMatchers(HttpMethod.PUT, "/api/v1/branches/**", "/api/v1/clinics/**").hasRole("ADMIN")
@@ -81,7 +86,7 @@ public class SecurityConfig {
             response.setContentType(MediaType.APPLICATION_JSON_VALUE);
             response.setCharacterEncoding("UTF-8");
 
-            BaseResponse<Void> baseResponse = BaseResponse.error(errorCode.getCode(), errorCode.getMessage());
+            BaseResponse<ErrorDetail> baseResponse = BaseResponse.error(errorCode);
             response.getWriter().write(objectMapper.writeValueAsString(baseResponse));
         };
     }
@@ -93,10 +98,7 @@ public class SecurityConfig {
             response.setContentType(MediaType.APPLICATION_JSON_VALUE);
             response.setCharacterEncoding("UTF-8");
 
-            BaseResponse<Void> baseResponse = BaseResponse.error(
-                    ErrorCode.ADMIN_ROLE_REQUIRED.getCode(),
-                    ErrorCode.ADMIN_ROLE_REQUIRED.getMessage()
-            );
+            BaseResponse<ErrorDetail> baseResponse = BaseResponse.error(ErrorCode.ADMIN_ROLE_REQUIRED);
             response.getWriter().write(objectMapper.writeValueAsString(baseResponse));
         };
     }

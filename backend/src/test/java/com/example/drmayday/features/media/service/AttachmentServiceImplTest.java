@@ -274,6 +274,25 @@ class AttachmentServiceImplTest {
         }
 
         @Test
+        @DisplayName("[Happy Path] file_url is the download URL from the storage provider (presigned on MinIO), not the stored URL")
+        void getAttachments_fileUrl_comesFromStorageAccessUrl() {
+            mockUserAccount(PATIENT_ID, PATIENT_ID);
+            when(medicalRecordRepository.findById(RECORD_ID)).thenReturn(Optional.of(
+                    MedicalRecord.builder().medicalRecordId(RECORD_ID).patientId(PATIENT_ID).build()));
+            Attachment stored = Attachment.builder().attachmentId(3L).medicalRecordId(RECORD_ID)
+                    .storagePath("attachments/x.png").url("http://localhost:9000/drmayday/attachments/x.png")
+                    .createdAt(OffsetDateTime.now()).build();
+            when(attachmentRepository.findByMedicalRecordIdOrderByCreatedAtDescAttachmentIdDesc(RECORD_ID))
+                    .thenReturn(List.of(stored));
+            when(storageService.accessUrl("attachments/x.png", "http://localhost:9000/drmayday/attachments/x.png"))
+                    .thenReturn("http://localhost:9000/drmayday/attachments/x.png?X-Amz-Signature=abc");
+
+            List<AttachmentResponse> list = attachmentService.getAttachments("10");
+
+            assertEquals("http://localhost:9000/drmayday/attachments/x.png?X-Amz-Signature=abc", list.get(0).getUrl());
+        }
+
+        @Test
         @DisplayName("[Unhappy Path] Rejects malformed, missing, and inaccessible records")
         void getAttachments_invalidRecord_throwsExpectedError() {
             assertEquals(ErrorCode.MISSING_REQUIRED_PARAMETER, assertThrows(AppException.class, () ->

@@ -33,7 +33,10 @@ services:
       retries: 20
 
   minio:
-    image: minio/minio:latest
+    # minio/minio was removed from Docker Hub (minio/minio#21647); alpine/minio rebuilds the official source.
+    image: alpine/minio:RELEASE.2025-10-15T17-29-55Z
+    # The image runs as user "minio" but the named volume is created root-owned; run as root like the old official image.
+    user: root
     container_name: drmayday-minio
     restart: unless-stopped
     command: server /data --console-address ":9001"
@@ -66,18 +69,28 @@ services:
       SPRING_DATASOURCE_PASSWORD: ${DB_PASSWORD:-postgres}
       REDIS_HOST: redis
       REDIS_PORT: 6379
-      STORAGE_PROVIDER: minio
+      STORAGE_PROVIDER: ${STORAGE_PROVIDER:-minio}
+      STORAGE_UPLOAD_DIR: /app/uploads/attachments
+      # Host used in local signed download URLs; blank = the host of the incoming request.
+      STORAGE_PUBLIC_BASE_URL: ${STORAGE_PUBLIC_BASE_URL:-}
+      STORAGE_SIGNED_URL_EXPIRY_MINUTES: ${STORAGE_SIGNED_URL_EXPIRY_MINUTES:-15}
       MINIO_ENDPOINT: http://minio:9000
       MINIO_ACCESS_KEY: ${MINIO_ROOT_USER:-minioadmin}
       MINIO_SECRET_KEY: ${MINIO_ROOT_PASSWORD:-minioadmin}
       MINIO_BUCKET: ${MINIO_BUCKET:-drmayday}
       MINIO_PUBLIC_URL_PREFIX: ${MINIO_PUBLIC_URL_PREFIX:-http://localhost:9000/drmayday}
+      # Host used in presigned download URLs; must be reachable by API clients (not the in-Docker "minio" name).
+      MINIO_PUBLIC_ENDPOINT: ${MINIO_PUBLIC_ENDPOINT:-http://localhost:9000}
+      MINIO_PRESIGNED_URL_EXPIRY_MINUTES: ${MINIO_PRESIGNED_URL_EXPIRY_MINUTES:-15}
       JWT_SECRET: ${JWT_SECRET:-change-this-secret-in-production-please-use-env-var}
       SERVER_PORT: 8080
     ports:
       - "${APP_HOST_PORT:-8080}:8080"
+    volumes:
+      - app_uploads:/app/uploads
 
 volumes:
   postgres_data:
   redis_data:
   minio_data:
+  app_uploads:

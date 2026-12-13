@@ -116,9 +116,6 @@ public class ProfileServiceImpl implements ProfileService {
         }
 
         Patient patient = findPatient(person.getPersonId());
-        if (request.getHisCode() != null) {
-            patient.setHisCode(request.getHisCode().trim());
-        }
         if (request.getOccupation() != null) {
             patient.setOccupation(request.getOccupation());
         }

@@ -5,11 +5,17 @@ import com.example.drmayday.features.auth.dto.ChangePasswordRequest;
 import com.example.drmayday.features.auth.dto.ForgotPasswordRequest;
 import com.example.drmayday.features.auth.dto.LoginRequest;
 import com.example.drmayday.features.auth.dto.LoginResponse;
+import com.example.drmayday.features.auth.dto.LogoutRequest;
+import com.example.drmayday.features.auth.dto.RefreshTokenRequest;
+import com.example.drmayday.features.auth.dto.RegisterPatientRequest;
+import com.example.drmayday.features.auth.dto.RegisterPatientResponse;
 import com.example.drmayday.features.auth.dto.ResetPasswordRequest;
 import com.example.drmayday.features.auth.service.AuthService;
+import com.example.drmayday.features.auth.service.PatientRegistrationService;
 
 import jakarta.validation.Valid;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -23,16 +29,32 @@ import java.util.Map;
 
 /**
  * Controller for authentication and password management.
- * Handles AUTH_LOGIN, AUTH_LOGOUT, AUTH_FORGOT_PASSWORD, AUTH_RESET_PASSWORD, and AUTH_CHANGE_PASSWORD.
+ * Handles AUTH_LOGIN, AUTH_REFRESH_TOKEN, AUTH_REGISTER_PATIENT, AUTH_LOGOUT, AUTH_FORGOT_PASSWORD, AUTH_RESET_PASSWORD, and AUTH_CHANGE_PASSWORD.
  */
 @RestController
 @RequestMapping("/api/v1/auth")
 public class AuthController {
 
     private final AuthService authService;
+    private final PatientRegistrationService patientRegistrationService;
 
-    public AuthController(AuthService authService) {
+    public AuthController(AuthService authService, PatientRegistrationService patientRegistrationService) {
         this.authService = authService;
+        this.patientRegistrationService = patientRegistrationService;
+    }
+
+    /**
+     * AUTH_REGISTER_PATIENT - Public self sign-up that always creates a patient account; staff accounts are admin-only.
+     *
+     * @param request Personal information and credentials of the new patient
+     * @return The created account
+     */
+    @PostMapping("/register")
+    public ResponseEntity<BaseResponse<RegisterPatientResponse>> registerPatient(
+            @Valid @RequestBody RegisterPatientRequest request) {
+        return ResponseEntity.status(HttpStatus.CREATED)
+                .body(BaseResponse.created("Đăng ký tài khoản bệnh nhân thành công",
+                        patientRegistrationService.registerPatient(request)));
     }
 
     /**
@@ -47,15 +69,28 @@ public class AuthController {
     }
 
     /**
-     * AUTH_LOGOUT - Invalidates the supplied bearer token.
+     * AUTH_REFRESH_TOKEN - Exchanges a single-use refresh token for a new access token and a rotated refresh token.
+     *
+     * @param request The refresh token received from AUTH_LOGIN or a previous refresh
+     * @return New access and refresh tokens
+     */
+    @PostMapping("/refresh-token")
+    public ResponseEntity<BaseResponse<LoginResponse>> refreshToken(@Valid @RequestBody RefreshTokenRequest request) {
+        return ResponseEntity.ok(BaseResponse.ok(authService.refreshToken(request)));
+    }
+
+    /**
+     * AUTH_LOGOUT - Invalidates the supplied bearer token and, when sent, the current device's refresh token.
      *
      * @param authorizationHeader Current bearer token
+     * @param request Optional body carrying the refresh token to revoke
      * @return A success response
      */
     @PostMapping("/logout")
     public ResponseEntity<BaseResponse<Void>> logout(
-             @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorizationHeader) {
-        authService.logout(authorizationHeader);
+             @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorizationHeader,
+             @RequestBody(required = false) LogoutRequest request) {
+        authService.logout(authorizationHeader, request == null ? null : request.refreshToken());
         return ResponseEntity.ok(BaseResponse.success("Đăng xuất thành công", null));
     }
 

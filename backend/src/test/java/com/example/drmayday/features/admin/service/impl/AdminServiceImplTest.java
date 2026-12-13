@@ -30,6 +30,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -128,6 +129,7 @@ class AdminServiceImplTest {
             CreatePersonRequest request = new CreatePersonRequest(
                     " New Person ",
                     "0999999999",
+                    "001090000001",
                     LocalDate.of(1990, 1, 2),
                     "Nu",
                     " Hà Nội ",
@@ -139,7 +141,11 @@ class AdminServiceImplTest {
             assertThat(response.personId()).isEqualTo(PERSON_ID);
             assertThat(response.fullName()).isEqualTo("New Person");
             assertThat(response.phoneNumber()).isEqualTo("0999999999");
-            assertThat(response.dateOfBirth()).isEqualTo(LocalDate.of(1990, 1, 2));
+            // Responses expose only the birth year; the full date is still stored.
+            assertThat(response.dateOfBirth()).isEqualTo(1990);
+            ArgumentCaptor<Person> personCaptor = ArgumentCaptor.forClass(Person.class);
+            verify(personRepository).saveAndFlush(personCaptor.capture());
+            assertThat(personCaptor.getValue().getBirthDate()).isEqualTo(LocalDate.of(1990, 1, 2));
             assertThat(response.createdAt()).isNotNull();
             assertThat(response.updatedAt()).isNotNull();
             verify(patientRepository, never()).save(any(Patient.class));
@@ -152,7 +158,7 @@ class AdminServiceImplTest {
         void createPerson_missingRequiredFields_throwsBadRequest() {
             assertError(ErrorCode.MISSING_REQUIRED_PARAMETER, () -> service.createPerson(null));
             assertError(ErrorCode.MISSING_REQUIRED_PARAMETER,
-                    () -> service.createPerson(new CreatePersonRequest(" ", "0999999999", null, null, null, null, null)));
+                    () -> service.createPerson(new CreatePersonRequest(" ", "0999999999", null, null, null, null, null, null)));
 
             verify(personRepository, never()).saveAndFlush(any(Person.class));
         }
@@ -284,7 +290,6 @@ class AdminServiceImplTest {
             Person person = person();
             when(personRepository.findById(PERSON_ID)).thenReturn(Optional.of(person));
             when(patientRepository.existsById(PERSON_ID)).thenReturn(false);
-            when(patientRepository.existsByHisCode("HIS-101")).thenReturn(false);
             when(patientRepository.saveAndFlush(any(Patient.class))).thenAnswer(invocation -> {
                 Patient saved = invocation.getArgument(0);
                 saved.setPatientId(PERSON_ID);
@@ -292,11 +297,10 @@ class AdminServiceImplTest {
             });
 
             PatientProfileResponse response = service.createPatient(new CreatePatientRequest(
-                    PERSON_ID, " HIS-101 ", "Nong dan", "Kinh", "BHYT-1",
+                    PERSON_ID, "Nong dan", "Kinh", "BHYT-1",
                     LocalDate.of(2030, 1, 1), "Contact, Address", "0987654321"));
 
             assertThat(response.personId()).isEqualTo(PERSON_ID);
-            assertThat(response.hisCode()).isEqualTo("HIS-101");
             assertThat(response.occupation()).isEqualTo("Nong dan");
             assertThat(response.healthInsuranceNumber()).isEqualTo("BHYT-1");
             verify(userAccountRepository, never()).save(any(UserAccount.class));
@@ -309,7 +313,7 @@ class AdminServiceImplTest {
             when(personRepository.findById(PERSON_ID)).thenReturn(Optional.empty());
 
             assertError(ErrorCode.PERSON_NOT_FOUND,
-                    () -> service.createPatient(new CreatePatientRequest(PERSON_ID, null, null, null, null,
+                    () -> service.createPatient(new CreatePatientRequest(PERSON_ID, null, null, null,
                             null, null, null)));
         }
 
@@ -320,19 +324,7 @@ class AdminServiceImplTest {
             when(patientRepository.existsById(PERSON_ID)).thenReturn(true);
 
             assertError(ErrorCode.PERSON_ALREADY_REGISTERED_AS_PATIENT,
-                    () -> service.createPatient(new CreatePatientRequest(PERSON_ID, null, null, null, null,
-                            null, null, null)));
-        }
-
-        @Test
-        @DisplayName("[Unhappy Path] HIS code already exists — returns conflict")
-        void createPatient_duplicateHisCode_returnsConflict() {
-            when(personRepository.findById(PERSON_ID)).thenReturn(Optional.of(person()));
-            when(patientRepository.existsById(PERSON_ID)).thenReturn(false);
-            when(patientRepository.existsByHisCode("HIS-101")).thenReturn(true);
-
-            assertError(ErrorCode.PATIENT_HIS_CODE_ALREADY_EXISTS,
-                    () -> service.createPatient(new CreatePatientRequest(PERSON_ID, "HIS-101", null, null, null,
+                    () -> service.createPatient(new CreatePatientRequest(PERSON_ID, null, null, null,
                             null, null, null)));
         }
 
@@ -345,7 +337,7 @@ class AdminServiceImplTest {
                     .thenThrow(new DataIntegrityViolationException("duplicate pk_benh_nhan"));
 
             assertError(ErrorCode.PERSON_ALREADY_REGISTERED_AS_PATIENT,
-                    () -> service.createPatient(new CreatePatientRequest(PERSON_ID, null, null, null, null,
+                    () -> service.createPatient(new CreatePatientRequest(PERSON_ID, null, null, null,
                             null, null, null)));
         }
     }
@@ -572,7 +564,7 @@ class AdminServiceImplTest {
 
             assertThat(response.items()).hasSize(1);
             assertThat(response.items().get(0).personId()).isEqualTo(11L);
-            assertThat(response.items().get(0).hisCode()).isEqualTo("HIS-1");
+            assertThat(response.items().get(0).occupation()).isEqualTo("Nong dan");
         }
     }
 
@@ -590,7 +582,7 @@ class AdminServiceImplTest {
 
             assertThat(response.personId()).isEqualTo(11L);
             assertThat(response.fullName()).isEqualTo("Existing Name");
-            assertThat(response.hisCode()).isEqualTo("HIS-1");
+            assertThat(response.occupation()).isEqualTo("Nong dan");
         }
     }
 
@@ -598,17 +590,18 @@ class AdminServiceImplTest {
     @DisplayName("ADMIN_UPDATE_PATIENT")
     class UpdatePatientTests {
         @Test
-        @DisplayName("[Unhappy Path] HIS code already exists — rejects the update")
-        void updatePatient_duplicateHisCode_throwsConflict() {
+        @DisplayName("[Happy Path] Occupation supplied — updates patient fields and leaves the HIS code untouched")
+        void updatePatient_validUpdate_keepsHisCode() {
             Patient patient = Patient.builder().patientId(11L).person(managementPerson()).hisCode("HIS-1").build();
             when(patientRepository.findById(11L)).thenReturn(Optional.of(patient));
-            when(patientRepository.existsByHisCodeAndPatientIdNot("HIS-2", 11L)).thenReturn(true);
+            when(patientRepository.saveAndFlush(any(Patient.class))).thenAnswer(invocation -> invocation.getArgument(0));
 
-            assertThatThrownBy(() -> service.updatePatient(11L,
-                    new UpdateAdminPatientRequest("HIS-2", null, null, null, null, null, null)))
-                    .isInstanceOfSatisfying(AppException.class,
-                            exception -> assertThat(exception.getErrorCode())
-                                    .isEqualTo(ErrorCode.PATIENT_HIS_CODE_ALREADY_EXISTS));
+            var response = service.updatePatient(11L,
+                    new UpdateAdminPatientRequest("Nong dan", null, null, null, null, null));
+
+            assertThat(response.occupation()).isEqualTo("Nong dan");
+            assertThat(patient.getHisCode()).isEqualTo("HIS-1");
+            verify(patientRepository, never()).existsByHisCodeAndPatientIdNot(any(), any());
         }
     }
 

@@ -4,6 +4,8 @@ import jakarta.persistence.*;
 import lombok.*;
 import java.time.*;
 import java.util.UUID;
+import org.hibernate.annotations.Generated;
+import org.hibernate.generator.EventType;
 
 @Entity
 @Table(name = "sanglocbaodongdo")
@@ -23,7 +25,9 @@ public class RedFlagScreening {
     @Column(name = "co_chong_mat_tuc_nguc_sap_ngat", nullable = false) private Boolean hasDizzinessOrChestTightnessOrFainting;
     @Column(name = "co_sung_moi_luoi_co_hong", nullable = false) private Boolean hasLipTongueOrThroatSwelling;
     @Column(name = "co_dau_bung_non_lien_tuc", nullable = false) private Boolean hasAbdominalPainOrPersistentVomiting;
+    @Generated(event = {EventType.INSERT, EventType.UPDATE})
     @Column(name = "co_nguy_co_phan_ve", insertable = false, updatable = false) private Boolean hasAnaphylaxisRisk;
+    @Generated(event = {EventType.INSERT, EventType.UPDATE})
     @Column(name = "ket_qua_dieu_huong", length = 30, insertable = false, updatable = false) private String routingResult;
     @Column(name = "xac_nhan_muon_goi_cap_cuu") private Boolean confirmedEmergencyCall;
     @Column(name = "da_nhan_nut_goi_cap_cuu", nullable = false) private Boolean emergencyCallButtonPressed;

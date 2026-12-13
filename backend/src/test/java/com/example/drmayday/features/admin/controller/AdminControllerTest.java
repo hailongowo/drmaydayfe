@@ -60,19 +60,20 @@ class AdminControllerTest {
         void createPerson_validRequest_returnsCreated() throws Exception {
             OffsetDateTime now = OffsetDateTime.parse("2026-10-11T10:00:00Z");
             when(adminService.createPerson(any())).thenReturn(
-                    new PersonProfileResponse(17L, "Nguyễn Văn A", LocalDate.of(1990, 1, 2), "Nam",
+                    new PersonProfileResponse(17L, "Nguyễn Văn A", 1990, "Nam",
                             "0911111111", "Hà Nội", "Phường A", "Số 1", now, now));
 
             mockMvc.perform(post("/api/v1/admin/persons")
                             .contentType(MediaType.APPLICATION_JSON)
                             .content("""
-                                    {"full_name":"Nguyễn Văn A","phone_number":"0911111111",
+                                    {"full_name":"Nguyễn Văn A","phone_number":"0911111111","citizen_id":"001090000001",
                                      "date_of_birth":"1990-01-02","gender":"Nam","street_address":"Số 1"}
                                     """))
                     .andExpect(status().isCreated())
-                    .andExpect(jsonPath("$.code").value("1001"))
+                    .andExpect(jsonPath("$.code").value("1000"))
                     .andExpect(jsonPath("$.message").value("Created successfully"))
                     .andExpect(jsonPath("$.data.person_id").value(17))
+                    .andExpect(jsonPath("$.data.date_of_birth").value(1990))
                     .andExpect(jsonPath("$.data.street_address").value("Số 1"));
         }
     }
@@ -111,7 +112,7 @@ class AdminControllerTest {
 
             mockMvc.perform(get("/api/v1/admin/persons/999"))
                     .andExpect(status().isNotFound())
-                    .andExpect(jsonPath("$.code").value("3014"));
+                    .andExpect(jsonPath("$.code").value("1004"));
         }
     }
 
@@ -153,7 +154,7 @@ class AdminControllerTest {
                                      "password":"Password123@","is_active":true}
                                     """))
                     .andExpect(status().isCreated())
-                    .andExpect(jsonPath("$.code").value("1001"))
+                    .andExpect(jsonPath("$.code").value("1000"))
                     .andExpect(jsonPath("$.message").value("Created successfully"))
                     .andExpect(jsonPath("$.data.user_id").value(3))
                     .andExpect(jsonPath("$.data.password").doesNotExist());
@@ -166,7 +167,7 @@ class AdminControllerTest {
                             .contentType(MediaType.APPLICATION_JSON)
                             .content("{\"person_id\":17,\"role_id\":2}"))
                     .andExpect(status().isBadRequest())
-                    .andExpect(jsonPath("$.code").value("2001"));
+                    .andExpect(jsonPath("$.code").value("1001"));
         }
     }
 
@@ -194,6 +195,19 @@ class AdminControllerTest {
                     .andExpect(jsonPath("$.data.page").value(2))
                     .andExpect(jsonPath("$.data.total_pages").value(2));
         }
+
+        @Test
+        @DisplayName("[Alternate Path] Trang > 1 rỗng vẫn trả về thành công")
+        void listUsers_pastEndPage_returnsNoDataCode() throws Exception {
+            when(adminService.listUsers(null, null, null, 3, 20))
+                    .thenReturn(new AdminPageResponse<>(List.of(), 3, 20, 5, 1));
+
+            mockMvc.perform(get("/api/v1/admin/users").param("page", "3").param("page_size", "20"))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.code").value("1000"))
+                    .andExpect(jsonPath("$.message").value("Thành công"))
+                    .andExpect(jsonPath("$.data.items").isEmpty());
+        }
     }
 
     @Nested
@@ -205,13 +219,14 @@ class AdminControllerTest {
         void getUser_existingUser_returnsDetails() throws Exception {
             when(adminService.getUser(3L)).thenReturn(
                     new AdminUserDetailsResponse(3L, 17L, "doctor.17", "Nguyễn Văn A",
-                            LocalDate.of(1990, 1, 2), "Nam", "0911111111",
+                            1990, "Nam", "0911111111",
                             2L, "bac_si", true, null, null));
 
             mockMvc.perform(get("/api/v1/admin/users/3"))
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.data.person_id").value(17))
                     .andExpect(jsonPath("$.data.username").value("doctor.17"))
+                    .andExpect(jsonPath("$.data.date_of_birth").value(1990))
                     .andExpect(jsonPath("$.data.role_name").value("bac_si"))
                     .andExpect(jsonPath("$.data.password_hash").doesNotExist());
         }
@@ -242,7 +257,7 @@ class AdminControllerTest {
                             .contentType(MediaType.APPLICATION_JSON)
                             .content("{}"))
                     .andExpect(status().isBadRequest())
-                    .andExpect(jsonPath("$.code").value("2001"));
+                    .andExpect(jsonPath("$.code").value("1001"));
         }
     }
 
@@ -270,7 +285,7 @@ class AdminControllerTest {
 
             mockMvc.perform(delete("/api/v1/admin/users/999"))
                     .andExpect(status().isNotFound())
-                    .andExpect(jsonPath("$.code").value("3007"));
+                    .andExpect(jsonPath("$.code").value("1004"));
         }
     }
 
@@ -301,19 +316,20 @@ class AdminControllerTest {
         @DisplayName("[Happy Path] Exercises the patient operation for a valid request")
         void createPatient_validRequest_returnsCreated() throws Exception {
             when(adminService.createPatient(any())).thenReturn(
-                    new PatientProfileResponse(17L, "HIS-17", "Nong dan", "Kinh", "BHYT-17",
+                    new PatientProfileResponse(17L, "Nong dan", "Kinh", "BHYT-17",
                             LocalDate.of(2030, 1, 1), "Contact, address", "0987654321"));
 
             mockMvc.perform(post("/api/v1/admin/patients")
                             .contentType(MediaType.APPLICATION_JSON)
                             .content("""
-                                    {"person_id":17,"his_code":"HIS-17","occupation":"Nong dan",
+                                    {"person_id":17,"occupation":"Nong dan",
                                      "emergency_contact_name_and_address":"Contact, address",
                                      "emergency_contact_phone_number":"0987654321"}
                                     """))
                     .andExpect(status().isCreated())
                     .andExpect(jsonPath("$.data.person_id").value(17))
-                    .andExpect(jsonPath("$.data.emergency_contact_name_and_address").value("Contact, address"));
+                    .andExpect(jsonPath("$.data.emergency_contact_name_and_address").value("Contact, address"))
+                    .andExpect(jsonPath("$.data.his_code").doesNotExist());
         }
     }
 
@@ -324,17 +340,17 @@ class AdminControllerTest {
         @Test
         @DisplayName("[Alternate Path] Exercises the patients operation for filters")
         void listPatients_filters_returnsPage() throws Exception {
-            when(adminService.listPatients("HIS", "Nong dan", 1, 20))
+            when(adminService.listPatients("Nguyen", "Nong dan", 1, 20))
                     .thenReturn(new AdminPageResponse<>(List.of(
                             new AdminPatientSummaryResponse(17L, "Nguyễn Văn A", "0911111111",
-                                    "HIS-17", "Nong dan", "Kinh", null, null, null, null)),
+                                    "Nong dan", "Kinh", null, null, null, null)),
                             1, 20, 1, 1));
 
             mockMvc.perform(get("/api/v1/admin/patients")
-                            .param("keyword", "HIS")
+                            .param("keyword", "Nguyen")
                             .param("occupation", "Nong dan"))
                     .andExpect(status().isOk())
-                    .andExpect(jsonPath("$.data.items[0].his_code").value("HIS-17"))
+                    .andExpect(jsonPath("$.data.items[0].his_code").doesNotExist())
                     .andExpect(jsonPath("$.data.items[0].full_name").value("Nguyễn Văn A"));
         }
     }
@@ -350,7 +366,7 @@ class AdminControllerTest {
 
             mockMvc.perform(get("/api/v1/admin/patients/17"))
                     .andExpect(status().isNotFound())
-                    .andExpect(jsonPath("$.code").value("3009"));
+                    .andExpect(jsonPath("$.code").value("1004"));
         }
     }
 
@@ -362,7 +378,7 @@ class AdminControllerTest {
         @DisplayName("[Happy Path] Exercises the patient operation for a valid update")
         void updatePatient_validUpdate_returnsUpdatedPatient() throws Exception {
             when(adminService.updatePatient(any(Long.class), any())).thenReturn(
-                    new PatientProfileResponse(17L, "HIS-17", "Nong dan", "Kinh", "BHYT-17",
+                    new PatientProfileResponse(17L, "Nong dan", "Kinh", "BHYT-17",
                             null, null, null));
 
             mockMvc.perform(put("/api/v1/admin/patients/17")
@@ -379,7 +395,7 @@ class AdminControllerTest {
                             .contentType(MediaType.APPLICATION_JSON)
                             .content("{}"))
                     .andExpect(status().isBadRequest())
-                    .andExpect(jsonPath("$.code").value("2001"));
+                    .andExpect(jsonPath("$.code").value("1001"));
         }
     }
 

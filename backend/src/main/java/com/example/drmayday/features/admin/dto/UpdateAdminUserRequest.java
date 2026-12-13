@@ -7,8 +7,8 @@ import jakarta.validation.constraints.Size;
 
 public record UpdateAdminUserRequest(
         @JsonProperty("username")
-        @Pattern(regexp = ".*\\S.*", message = "2003")
-        @Size(max = 100, message = "2003")
+        @Pattern(regexp = ".*\\S.*", message = "INVALID_PARAMETER_VALUE")
+        @Size(max = 100, message = "INVALID_PARAMETER_VALUE")
         String username,
         @JsonProperty("is_active")
         Boolean isActive) {
@@ -16,7 +16,7 @@ public record UpdateAdminUserRequest(
         return username != null || isActive != null;
     }
 
-    @AssertTrue(message = "2001")
+    @AssertTrue(message = "MISSING_REQUIRED_PARAMETER")
     public boolean isValidUpdate() {
         return hasUpdates();
     }

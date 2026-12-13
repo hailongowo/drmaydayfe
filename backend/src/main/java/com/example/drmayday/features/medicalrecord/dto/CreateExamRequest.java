@@ -9,7 +9,7 @@ import java.time.LocalDate;
 
 @Data
 public class CreateExamRequest {
-    @NotNull(message = "2001")
+    @NotNull(message = "MISSING_REQUIRED_PARAMETER")
     @JsonProperty("record_id") private Long recordId;
     @JsonProperty("clinic_id") private Long clinicId;
     @JsonProperty("exam_date") private LocalDate examDate;

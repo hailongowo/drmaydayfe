@@ -41,7 +41,6 @@ function makeAuth(source, lifecycle = []) {
 
 test('remote sends the approved paths, OTP string and JWT only on change', async () => {
   const sent = [];
-  const signup = { full_name: 'Synthetic Patient', phone: '+84900000041', password: secret };
   const source = new RemoteRecoverySource('https://example.invalid', async (url, request) => {
     sent.push({ url, ...request });
     const data = url.endsWith('/reset-password') ? {} : undefined;
@@ -51,8 +50,7 @@ test('remote sends the approved paths, OTP string and JWT only on change', async
   await repository.forgot({ phone }, signal);
   await repository.reset({ phone, reset_token: '012345', ...nextPassword }, signal);
   await repository.change({ current_password: mockPassword, ...nextPassword }, 'qa-token', signal);
-  assert.equal(repository.signupAvailable, false);
-  await assert.rejects(() => repository.signup(signup, signal), { issue: 'forbidden' });
+  assert.equal(repository.signupAvailable, true);
   assert.deepEqual(sent.map(({ url, method }) => [new URL(url).pathname, method]), [
     ['/api/v1/auth/forgot-password', 'POST'],
     ['/api/v1/auth/reset-password', 'POST'],
@@ -266,4 +264,21 @@ test('late reset cannot change the UI after F01 sign-in', async () => {
   await pending;
   assert.equal(auth.getSnapshot().account.accountId, String(mockAccounts[1].id));
   assert.deepEqual(flow.getSnapshot(), {});
+});
+
+test('patient registration uses the official wire fields and boolean active flag', async () => {
+  const source = new RemoteRecoverySource('https://example.invalid', async (url, req) => {
+    assert.equal(new URL(url).pathname, '/api/v1/auth/register');
+    assert.equal(req.method, 'POST');
+    assert.deepEqual(JSON.parse(req.body), { username: 'demo', full_name: 'Demo', phone_number: phone,
+      password: secret, confirm_password: secret, gender: 'Nu' });
+    return { status: 201, json: async () => ({ ...ok.body, data: {
+      user_id: 1, person_id: 2, username: 'demo', full_name: 'Demo', phone_number: phone,
+      is_active: true, role_name: 'benh_nhan', created_at: '2026-01-01T00:00:00Z',
+    } }) };
+  });
+  const result = await new RecoveryRepository(source, true).signup({
+    username: 'demo', full_name: 'Demo', phone, password: secret, confirm_password: secret, gender: 'female',
+  }, signal);
+  assert.equal(result.person_id, 2);
 });

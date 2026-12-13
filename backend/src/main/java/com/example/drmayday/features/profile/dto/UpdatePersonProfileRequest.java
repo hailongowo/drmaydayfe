@@ -11,32 +11,32 @@ import java.time.LocalDate;
 public class UpdatePersonProfileRequest {
 
     @JsonProperty("full_name")
-    @Pattern(regexp = ".*\\S.*", message = "2003")
-    @Size(max = 150, message = "2003")
+    @Pattern(regexp = ".*\\S.*", message = "INVALID_PARAMETER_VALUE")
+    @Size(max = 150, message = "INVALID_PARAMETER_VALUE")
     private String fullName;
 
     @JsonProperty("date_of_birth")
-    @PastOrPresent(message = "2003")
+    @PastOrPresent(message = "INVALID_PARAMETER_VALUE")
     private LocalDate dateOfBirth;
 
     @JsonProperty("gender")
-    @Pattern(regexp = "^(Nam|Nu)$", message = "2003")
+    @Pattern(regexp = "^(Nam|Nu)$", message = "INVALID_PARAMETER_VALUE")
     private String gender;
 
     @JsonProperty("phone_number")
-    @Pattern(regexp = "^[0-9]{10}$", message = "2004")
+    @Pattern(regexp = "^[0-9]{10}$", message = "INVALID_PHONE_NUMBER_FORMAT")
     private String phoneNumber;
 
     @JsonProperty("province_city")
-    @Size(max = 100, message = "2003")
+    @Size(max = 100, message = "INVALID_PARAMETER_VALUE")
     private String provinceCity;
 
     @JsonProperty("ward_commune")
-    @Size(max = 100, message = "2003")
+    @Size(max = 100, message = "INVALID_PARAMETER_VALUE")
     private String wardCommune;
 
     @JsonProperty("street_address")
-    @Size(max = 255, message = "2003")
+    @Size(max = 255, message = "INVALID_PARAMETER_VALUE")
     private String streetAddress;
 
     public String getFullName() {
@@ -95,7 +95,7 @@ public class UpdatePersonProfileRequest {
         this.streetAddress = streetAddress;
     }
 
-    @AssertTrue(message = "2001")
+    @AssertTrue(message = "MISSING_REQUIRED_PARAMETER")
     public boolean hasUpdates() {
         return fullName != null || dateOfBirth != null || gender != null || phoneNumber != null
                 || provinceCity != null || wardCommune != null || streetAddress != null;

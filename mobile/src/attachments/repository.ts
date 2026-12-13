@@ -76,7 +76,8 @@ export function issueFromError(error: unknown): AttachmentsError {
 
 function mapHttpIssue(status: number, code?: string): AttachmentIssue {
   if (code === '6001') return 'file-required';
-  if (code === '6003') return 'file-too-large';
+  if (code === '1010' || status === 415) return 'media-type';
+  if (code === '1009' || code === '6003') return 'file-too-large';
   if (code === '6005') return 'attachment-not-found';
   if (code === '6007') return 'in-use';
   if (code === '3001' || code === '3002' || code === '3003' || status === 401) return 'expired';
@@ -214,7 +215,7 @@ export class AttachmentsRepository {
       },
       signal,
     );
-    const data = unwrap(reply, [201], ['1001']);
+    const data = unwrap(reply, [201], ['1000']);
     return parseAttachment(data);
   }
 
@@ -238,7 +239,7 @@ export class AttachmentsRepository {
       },
       signal,
     );
-    const data = unwrap(reply, [201], ['1001']);
+    const data = unwrap(reply, [201], ['1000']);
     return parseAnswerImageLink(data);
   }
 

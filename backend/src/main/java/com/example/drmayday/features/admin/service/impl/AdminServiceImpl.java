@@ -216,13 +216,6 @@ public class AdminServiceImpl implements AdminService {
         }
         Patient patient = patientRepository.findById(personId)
                 .orElseThrow(() -> new AppException(ErrorCode.PATIENT_PROFILE_NOT_FOUND));
-        if (request.hisCode() != null) {
-            String hisCode = trimToNull(request.hisCode());
-            if (hisCode != null && patientRepository.existsByHisCodeAndPatientIdNot(hisCode, personId)) {
-                throw new AppException(ErrorCode.PATIENT_HIS_CODE_ALREADY_EXISTS);
-            }
-            patient.setHisCode(hisCode);
-        }
         if (request.occupation() != null) patient.setOccupation(request.occupation());
         if (request.ethnicity() != null) patient.setEthnicity(trimToNull(request.ethnicity()));
         if (request.healthInsuranceNumber() != null) {
@@ -237,14 +230,7 @@ public class AdminServiceImpl implements AdminService {
         if (request.emergencyContactPhoneNumber() != null) {
             patient.setEmergencyContactPhone(request.emergencyContactPhoneNumber());
         }
-        try {
-            return PatientProfileResponse.from(patientRepository.saveAndFlush(patient));
-        } catch (DataIntegrityViolationException exception) {
-            if (hasConstraint(exception, "uq_benh_nhan_ma_his")) {
-                throw new AppException(ErrorCode.PATIENT_HIS_CODE_ALREADY_EXISTS);
-            }
-            throw exception;
-        }
+        return PatientProfileResponse.from(patientRepository.saveAndFlush(patient));
     }
 
     /** ADMIN_LIST_STAFF - Lists staff joined with person and branch data. */
@@ -385,14 +371,8 @@ public class AdminServiceImpl implements AdminService {
             throw new AppException(ErrorCode.PERSON_ALREADY_REGISTERED_AS_PATIENT);
         }
 
-        String hisCode = trimToNull(request.hisCode());
-        if (hisCode != null && patientRepository.existsByHisCode(hisCode)) {
-            throw new AppException(ErrorCode.PATIENT_HIS_CODE_ALREADY_EXISTS);
-        }
-
         Patient patient = Patient.builder()
                 .person(person)
-                .hisCode(hisCode)
                 .occupation(request.occupation())
                 .ethnicity(trimToNull(request.ethnicity()))
                 .healthInsuranceNumber(trimToNull(request.healthInsuranceNumber()))
@@ -403,9 +383,6 @@ public class AdminServiceImpl implements AdminService {
         try {
             return PatientProfileResponse.from(patientRepository.saveAndFlush(patient));
         } catch (DataIntegrityViolationException exception) {
-            if (hasConstraint(exception, "uq_benh_nhan_ma_his")) {
-                throw new AppException(ErrorCode.PATIENT_HIS_CODE_ALREADY_EXISTS);
-            }
             if (hasConstraint(exception, "pk_benh_nhan")) {
                 throw new AppException(ErrorCode.PERSON_ALREADY_REGISTERED_AS_PATIENT);
             }

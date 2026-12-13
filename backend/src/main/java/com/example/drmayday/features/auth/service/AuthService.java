@@ -4,6 +4,7 @@ import com.example.drmayday.features.auth.dto.ChangePasswordRequest;
 import com.example.drmayday.features.auth.dto.ForgotPasswordRequest;
 import com.example.drmayday.features.auth.dto.LoginRequest;
 import com.example.drmayday.features.auth.dto.LoginResponse;
+import com.example.drmayday.features.auth.dto.RefreshTokenRequest;
 import com.example.drmayday.features.auth.dto.ResetPasswordRequest;
 
 public interface AuthService {
@@ -13,9 +14,21 @@ public interface AuthService {
     LoginResponse login(LoginRequest request);
 
     /**
+     * AUTH_REFRESH_TOKEN - Exchanges a single-use refresh token for a new access token and a rotated refresh token.
+     */
+    LoginResponse refreshToken(RefreshTokenRequest request);
+
+    /**
      * AUTH_LOGOUT - Invalidates the supplied bearer token.
      */
-    void logout(String authorizationHeader);
+    default void logout(String authorizationHeader) {
+        logout(authorizationHeader, null);
+    }
+
+    /**
+     * AUTH_LOGOUT - Invalidates the supplied bearer token and, when given, the current device's refresh token.
+     */
+    void logout(String authorizationHeader, String refreshToken);
 
     /**
      * AUTH_FORGOT_PASSWORD - Starts recovery for a 10-digit phone number, sends a code without revealing account existence, and limits requests to five per 15 minutes.
