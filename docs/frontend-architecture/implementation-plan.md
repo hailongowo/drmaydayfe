@@ -13,20 +13,22 @@ Các trường dưới đây áp dụng **cho từng ID**, cộng với nội du
 
 ## Phase 1 · Khởi tạo
 
+[Biên bản ngày 14/12/2026](../../mobile/README.md#kiểm-chứng-p11-và-p12) · Riêng P11 và P12, người dùng chọn Android Emulator thay Android thật. Đã mở và xoay ứng dụng trên AVD Pixel 8 và iPhone 15 Pro Max. A54 trả mã 1000 từ cả hai thiết bị khi kiểm tra ngoài ứng dụng.
+
 ### P11 · Khởi tạo mobile
 
 Dùng template 58 đã kiểm tra trong thư mục tạm sạch, hợp nhất vào mobile giữ .gitignore. npm, strict, Router entry, orientation default, chỉ T làm điểm vào. Khai báo biến URL.
 
-- Phụ thuộc không có · TODO · `npm ls`, `npx expo install --check`, G · Go 58 Android/iOS
+- Phụ thuộc không có · COMPLETED · `npm ls`, `npx expo install --check`, G · Go 58 Android/iOS
 - Màn — · hạ tầng chung · API —
 - Module dự kiến `package.json, package-lock.json, app.json, tsconfig.json, .env.example` · Rủi ro Lệch bản Go
-- Kiểm tay và điều kiện đạt — Xóa demo, mở T tối thiểu bằng QR trên hai máy, xoay không khóa, ghi runtime và lock.
+- Kiểm tay và điều kiện đạt — Xóa demo, mở T tối thiểu trong Expo Go trên iPhone thật và Android Emulator (mở URL của QR qua ADB), xoay không khóa, ghi runtime và lock.
 
 ### P12 · Công cụ và kiểm tra tự động
 
 Đặt scripts theo testing-strategy, typecheck extends expo/tsconfig.base. Kiểm peer, preset và render async.
 
-- Phụ thuộc P11 · TODO · Q + G · Go 58 Android/iOS
+- Phụ thuộc P11 · COMPLETED · Q + G · Go 58 Android/iOS
 - Màn — · hạ tầng chung · API —
 - Module dự kiến `eslint.config.js, .editorconfig, jest.config.js, test/setup.ts, package.json` · Rủi ro Peer renderer
 - Kiểm tay và điều kiện đạt — Render Text trong test, thử lỗi type và lint có chủ đích rồi hoàn nguyên, chạy lại sạch.

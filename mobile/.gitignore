@@ -6,3 +6,11 @@ android/
 .env
 .env.*
 !.env.example
+coverage/
+expo-env.d.ts
+*.tsbuildinfo
+*.log
+*.pem
+*.key
+*.p12
+*.jks

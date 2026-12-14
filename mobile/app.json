@@ -1,0 +1,12 @@
+{
+  "expo": {
+    "name": "DrMayDay",
+    "slug": "drmayday",
+    "version": "0.1.0",
+    "platforms": ["android", "ios"],
+    "orientation": "default",
+    "userInterfaceStyle": "light",
+    "ios": { "supportsTablet": true },
+    "plugins": ["expo-router", "expo-status-bar"]
+  }
+}
