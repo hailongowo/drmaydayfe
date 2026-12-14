@@ -72,7 +72,7 @@ Tách raw và client có port phiên. Chuẩn hóa lỗi, abort, timeout, single
 
 Đặt coordinator, timer, rotation và port trước UI, kiểm dữ liệu A05 bằng test. Che đa nhiệm.
 
-- Phụ thuộc P22 · TODO · Q + G · Go 58 Android/iOS
+- Phụ thuộc P22 · COMPLETED · Q + G · Go 58 Android/iOS · [105 test và kiểm đa nhiệm](../../mobile/README.md#kiểm-chứng-phase-3). Khôi phục phiên thật ở P33.
 - Màn [A](../frontend-specification/screen-inventory.md#a) · [F07](../frontend-specification/api-mapping.md#f07) · API A05
 - Module dự kiến `core/session, platform/vault, features/auth/api/refresh` · Rủi ro Keychain còn dữ liệu
 - Kiểm tay và điều kiện đạt — Dùng test đồng thời và file hỏng, chỉ một refresh, sai tag khóa đọc. Xác nhận khôi phục thật ở P33.
@@ -81,7 +81,7 @@ Tách raw và client có port phiên. Chuẩn hóa lỗi, abort, timeout, single
 
 Tạo layout, khai báo kiểu và guard. Chỉ mount route có phần đã làm, root tab chưa có feature chỉ là khung tiêu đề. Test guard bằng fixture ngoài runtime.
 
-- Phụ thuộc P31 · TODO · Q + G · Go 58 Android/iOS
+- Phụ thuộc P31 · COMPLETED · Q + G · Go 58 Android/iOS · [114 test và intent ngoài](../../mobile/README.md#kiểm-chứng-phase-3)
 - Màn [T](../frontend-specification/screen-inventory.md#t) [L](../frontend-specification/screen-inventory.md#l) [J](../frontend-specification/screen-inventory.md#j) [H](../frontend-specification/screen-inventory.md#h) [D](../frontend-specification/screen-inventory.md#d) [A](../frontend-specification/screen-inventory.md#a) · [F06](../frontend-specification/api-mapping.md#f06) [F07](../frontend-specification/api-mapping.md#f07) · API A03 → A05
 - Module dự kiến `app, navigation, core/policy` · Rủi ro Router tự đăng ký file
 - Kiểm tay và điều kiện đạt — Thử intent ngoài và sai role trong test, không thấy dữ liệu. Back và reset không về cây trước.
@@ -90,7 +90,7 @@ Tạo layout, khai báo kiểu và guard. Chỉ mount route có phần đã làm
 
 Nối L và nút thoát A với coordinator, dùng control RN tối thiểu. Trước khi có T đầy đủ chỉ kiểm trực tiếp lối nhân viên và test cây N cô lập.
 
-- Phụ thuộc P23, P32 · TODO · Q + G · Go 58 Android/iOS
+- Phụ thuộc P23, P32 · COMPLETED · Q + G · Go 58 Android/iOS · [122 test, Java 2/2 và hai thiết bị](../../mobile/README.md#kiểm-chứng-phase-3)
 - Màn [T](../frontend-specification/screen-inventory.md#t) [L](../frontend-specification/screen-inventory.md#l) [A](../frontend-specification/screen-inventory.md#a) [J](../frontend-specification/screen-inventory.md#j) [D](../frontend-specification/screen-inventory.md#d) · [F06](../frontend-specification/api-mapping.md#f06) [F07](../frontend-specification/api-mapping.md#f07) [F11](../frontend-specification/api-mapping.md#f11) [F12](../frontend-specification/api-mapping.md#f12) · API A03 → A05 → A04
 - Module dự kiến `features/auth, features/account/session, navigation` · Rủi ro KT3
 - Kiểm tay và điều kiện đạt — Đăng nhập B, sai mật khẩu, khởi động lại, logout offline rồi online, kiểm phiên cũ không phục hồi. Kiểm N thật ở 43.

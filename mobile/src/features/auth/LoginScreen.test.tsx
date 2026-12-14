@@ -1,0 +1,31 @@
+import { render, screen, fireEvent, act } from '@testing-library/react-native';
+import { RequestError } from '@/core/http/contracts/decode';
+import { LoginScreen } from './LoginScreen';
+
+test.each(['network', '1007', '1001'])('locks repeats, preserves identifier and clears secret on %s', async reason => {
+  let reject!: (e: Error) => void;
+  const submit = jest.fn(() => new Promise<void>((_, fail) => { reject = fail; }));
+  const back = jest.fn();
+  await render(<LoginScreen expired={false} submit={submit} back={back} />);
+  const id = screen.getByLabelText('Tên đăng nhập hoặc số điện thoại');
+  const password = screen.getByLabelText('Mật khẩu');
+  const button = screen.getByRole('button', { name: 'Đăng nhập' });
+  expect(button).toBeDisabled();
+  await fireEvent.changeText(id, '  qa  ');
+  await fireEvent.changeText(password, '   ');
+  expect(button).toBeDisabled();
+  await fireEvent.changeText(password, ' x ');
+  await fireEvent.press(screen.getByLabelText('Hiện mật khẩu'));
+  expect(password.props.secureTextEntry).toBe(false);
+  await fireEvent.press(button);
+  await fireEvent.press(button);
+  expect(submit).toHaveBeenCalledTimes(1);
+  expect(submit).toHaveBeenCalledWith('qa', ' x ');
+  await act(async () => { reject(reason === 'network' ? new RequestError('network') : new RequestError('api', 400, reason)); });
+  expect(id.props.value).toBe('  qa  ');
+  expect(password.props.value).toBe('');
+  expect(password.props.secureTextEntry).toBe(true);
+  expect(screen.getByText(reason === '1007' ? /không đúng/ : reason === '1001' ? /kiểm tra thông tin/ : /kiểm tra mạng/)).toBeVisible();
+  await fireEvent.press(screen.getByText('Về sàng lọc'));
+  expect(back).toHaveBeenCalled();
+});

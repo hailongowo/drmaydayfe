@@ -1,11 +1,12 @@
-import { Stack } from 'expo-router';
+import { RootStack } from '@/navigation/RootStack';
 import { StatusBar } from 'expo-status-bar';
+import { SessionProvider } from '@/navigation/providers/SessionProvider';
 
 export default function RootLayout() {
   return (
-    <>
+    <SessionProvider>
       <StatusBar style="dark" />
-      <Stack screenOptions={{ headerShown: false }} />
-    </>
+      <RootStack />
+    </SessionProvider>
   );
 }

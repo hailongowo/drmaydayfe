@@ -15,6 +15,8 @@ type Session = {
 export type SessionPort = {
   current(): Session | undefined;
   refresh(generation: number, tokenVersion: number): Promise<void>;
+  pending?(): Promise<void> | undefined;
+  reject?(): void;
 };
 
 function owner(session?: Session) {
@@ -43,12 +45,12 @@ export function createClient(env: Environment, session?: SessionPort) {
       if (generation !== start || owner(current) !== key) throw new RequestError('session');
       return current;
     }
-    return { key, check };
+    return { key, check, start };
   }
 
   function get<T>(id: Operation, params: Params, decode: Decoder<T>, version?: string) {
     if (registry[id].method !== 'GET') throw new RequestError('configuration');
-    const { key, check } = scope(id);
+    const { key, check, start } = scope(id);
     const request = { path: { ...params.path }, query: { ...params.query } };
     const cacheKey = JSON.stringify([env.name, env.origin, key, id, resource(id, request), version]);
     const subscription = cache.subscribe(cacheKey, async signal => {
@@ -57,12 +59,19 @@ export function createClient(env: Environment, session?: SessionPort) {
       try {
         return await send();
       } catch (error) {
+        if (initial && error instanceof RequestError && error.status === 401 && error.code !== '1002' && generation === start) session?.reject?.();
         if (signal.aborted || !initial || !session || !(error instanceof RequestError) ||
           error.status !== 401 || error.code !== '1002') throw error;
+        const pending = session.pending?.();
+        if (pending) await pending;
         if (check()?.tokenVersion === initial.tokenVersion) {
           await session.refresh(initial.generation, initial.tokenVersion);
         }
-        return await send();
+        try { return await send(); }
+        catch (replay) {
+          if (replay instanceof RequestError && replay.status === 401 && generation === start) session.reject?.();
+          throw replay;
+        }
       } finally {
         check();
       }
@@ -86,10 +95,17 @@ export function createClient(env: Environment, session?: SessionPort) {
   async function write<T>(id: Operation, params: Params & { body?: Record<string, unknown> | FormData }, decode: Decoder<T>) {
     if (registry[id].method === 'GET') throw new RequestError('configuration');
     const { check } = scope(id);
+
     const controller = new AbortController();
     writes.add(controller);
     try {
       return await raw(env, id, { ...params, signal: controller.signal, token: check()?.token }, decode);
+    } catch (error) {
+      if (registry[id].auth === 'bearer' && error instanceof RequestError && error.status === 401 && error.code !== '1002') {
+        check();
+        session?.reject?.();
+      }
+      throw error;
     } finally {
       writes.delete(controller);
       check();

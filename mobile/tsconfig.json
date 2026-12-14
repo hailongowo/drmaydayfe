@@ -13,6 +13,8 @@
     }
   },
   "include": [
+    ".expo/types/**/*.ts",
+    "expo-env.d.ts",
     "**/*.ts",
     "**/*.tsx"
   ]

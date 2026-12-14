@@ -2,6 +2,7 @@
   "expo": {
     "name": "DrMayDay",
     "slug": "drmayday",
+    "experiments": { "typedRoutes": true },
     "version": "0.1.0",
     "platforms": ["android", "ios"],
     "orientation": "default",

@@ -1,0 +1,8 @@
+import type { Href } from 'expo-router';
+
+export type RouteParams = { T: undefined; L: undefined; D: undefined; J: undefined; H: undefined; A: undefined };
+const routes = {
+  T: '/', L: '/login', D: '/(home)/records', J: '/(home)/diary', H: '/(home)/history', A: '/(home)/account'
+} as const satisfies Record<keyof RouteParams, Href>;
+
+export function href(id: keyof RouteParams) { return routes[id]; }

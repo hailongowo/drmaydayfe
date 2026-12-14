@@ -11,7 +11,7 @@ const messages = {
   error: 'Không thể tải cấu hình sàng lọc. Vui lòng kiểm tra kết nối.',
 };
 
-export default function BootstrapScreen() {
+export default function BootstrapScreen({ children }: { children?: React.ReactNode }) {
   const config = readEnvironment(
     process.env.EXPO_PUBLIC_APP_ENV,
     process.env.EXPO_PUBLIC_API_BASE_URL,
@@ -25,6 +25,7 @@ export default function BootstrapScreen() {
         <Text accessibilityLiveRegion="polite" style={styles.body}>
           {config.origin ? messages[status] : 'Cần cấu hình địa chỉ API.'}
         </Text>
+        {config.origin ? children : null}
       </ScrollView>
     </SafeAreaView>
   );

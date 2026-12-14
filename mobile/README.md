@@ -1,6 +1,6 @@
 # DrMayDay mobile
 
-Ứng dụng Android và iOS dùng Expo Router trong Expo Go SDK 58. Màn gốc T tải cấu hình công khai A54 khi mở và khi ứng dụng trở lại foreground. Chỉ hiển thị trạng thái tải. Chưa mở đăng nhập hay chọn dấu hiệu.
+Ứng dụng Android và iOS dùng Expo Router trong Expo Go SDK 58. Màn gốc T tải cấu hình công khai A54 khi mở và khi ứng dụng trở lại foreground. Chọn **Dành cho nhân viên** để đăng nhập hoặc mở lại phiên bác sĩ. Tab Bệnh án hiện tiêu đề, tab Tài khoản có Đăng xuất. Chưa mở chọn dấu hiệu hay cổng bệnh nhân.
 
 ## Cài và chạy
 
@@ -124,3 +124,28 @@ Ngày 14/12/2026, trên nền 9ccd4fd. Người dùng xác nhận dùng Android 
 | iPhone 15 Pro Max, iOS 27.2.1, Go 58.0.8 | Người dùng xác nhận tải thành công. Lần đầu mất mạng còn hiện trạng thái tải. Sau khi giới hạn cả thời gian chờ fetch và đọc body, người dùng xác nhận hiện lỗi trong 20 giây khi tắt Wi-Fi và dữ liệu di động. |
 
 Trên thiết bị, trạng thái thành công yêu cầu đúng HTTP, code, phiên bản không trống và bộ khóa hợp lệ. So khớp giá trị phiên bản trực tiếp chỉ chạy trên host. Không hiển thị hay ghi payload. Gói sàng lọc được duyệt và luồng chọn dấu hiệu thuộc P43.
+
+## Kiểm chứng Phase 3
+
+Ngày 14/12/2026. Baseline chạy lại 80/80 test. Dùng Metro LAN của dự án đang chạy và Java thử nghiệm của P23.
+
+### P31 · COMPLETED
+
+- Lint, typecheck, format:check, 105 test trong 8 suite, integration A54 thật 1/1, expo install --check, npm ls --all, Expo Doctor 20/20 và git diff --check đều đạt.
+- Hai GET 401 cùng dùng một A05. Đã thử đổi role, đổi chủ, timer, resume, lỗi mạng, xóa khi refresh, hỏng file và sai tag. Jest dùng AES-GCM của Node để thử adapter, A05 dùng fixture. Kho dùng SecureStore cho khóa và con trỏ, FileSystem cho ciphertext, Expo Crypto cho AES-GCM. Trước A05, xóa bản bền để tránh phát lại sau khi app chết. Gián đoạn lúc này cần đăng nhập lại.
+- Pixel 8 AVD Android 16 API 36, Expo Go 58.0.6 hiện T tải thành công sau đa nhiệm. ADB xác nhận cờ SECURE và điểm giữa ảnh chụp đen. iPhone 15 Pro Max (iOS 27.2.1, Go 58.0.8 theo biên bản trước, người dùng xác nhận cùng máy) hiện thẻ trắng khi đa nhiệm và tải thành công khi trở lại. Dùng expo-screen-capture và lớp che React.
+- Khôi phục sau kill với khóa native, A05 thật, KT3 và che màn có thông tin đăng nhập cần kiểm ở P33. Chỉ nhận PATIENT và DOCTOR cho đến khi kiểm chứng alias. Không suy rộng kết quả AVD sang máy Android thật.
+
+### P32 · COMPLETED
+
+- Lint, typecheck, format:check, 114 test trong 9 suite, integration A54 1/1, expo install --check và git diff --check đạt. Typed routes sinh bởi Metro. Render Expo Router với provider thật, fixture cây riêng trong Jest, mô phỏng useEffectEvent vì reconciler của test-renderer thiếu hook này. Kiểm quyền chéo, đích D/J, A và reset về T không còn Back.
+- Cùng thiết bị P31. Intent ngoài vào /account và /records trên AVD vẫn chỉ hiện T. Người dùng xác nhận iPhone chỉ thấy trạng thái sàng lọc. Các tab riêng mới có tiêu đề. L và lối nhân viên thuộc P33, cổng N thật ở P43.
+
+### P33 · COMPLETED
+
+- Dùng cùng lệnh kiểm tra P23. Bộ integration bổ sung chỉ chạy khi có cả DR_TEST_LOGIN và DR_TEST_PASSWORD trong tiến trình thử nghiệm, APP_ENV công khai là development và origin trùng TEST_API_ORIGIN. Chỉ cấp thông tin của bác sĩ QA ngoài repo, không đưa vào ứng dụng, tệp .env hoặc EXPO_PUBLIC. Thiếu thông tin thì Jest bỏ qua ca đăng nhập, không tính là đạt.
+- Đã tạo một bộ hồ sơ và tài khoản bác sĩ thử trên drmayday-ios-api theo ủy quyền riêng, không đổi backend hoặc quyền tài khoản sẵn có. Không đưa chức năng quản trị vào mobile. Danh sách chi nhánh trả HTTP 500 nên dùng chi nhánh từ hồ sơ nhân viên quản trị mẫu. Không lưu thông tin đăng nhập trong repo.
+- Lint, typecheck, format:check, 122/122 test trong 10 suite, integration thật 2/2, expo install --check, npm ls --all và git diff --check đạt. A54 và A03 → A05 → A04 qua Java thử nghiệm. KT3 xác nhận Bearer, TTL dương, user_id, person_id, is_active và bac_si trên cả hai phản hồi, refresh token thay đổi, A04 trả 1000. Cây N kiểm bằng fixture, chưa bật alias benh_nhan hay thử N thật trước P43.
+- Pixel 8 AVD Android 16 API 36, Expo Go 58.0.6. Kiểm lỗi sai mật khẩu và cờ SECURE ở L. Đã sửa đích L → Bệnh án và chờ File.write hoàn tất trước khi đọc kiểm. Sau sửa, tắt hẳn Expo Go, mở lại thấy T, chọn lối nhân viên vào Bệnh án không nhập lại. Đã thấy xác nhận logout online. Khi tắt cả Wi-Fi và dữ liệu, kiểm tuyến tới API báo mất mạng, logout về T, chỉ báo thoát cục bộ. Bật mạng và mở lại thấy L, Back về T. Không có hàng đợi A04.
+- iPhone 15 Pro Max, phiên bản theo biên bản P31. Người dùng xác nhận cả 5 bước đạt. Sai mật khẩu giữ tên và xóa bí mật, đăng nhập đúng vào Bệnh án, tắt hẳn Expo Go rồi chọn lối nhân viên khôi phục được phiên, logout online về sàng lọc, logout offline rồi bật mạng và mở lại thấy form trống.
+- GET 401 đồng thời, hết hạn khi resume, hỏng tag, đổi chủ, đổi quyền, gửi trùng và Back kiểm bằng Jest. A05 thật được gọi chủ động từ integration host. Chưa chờ hết TTL trên thiết bị. Không suy từ Expo Go sang bản phát hành hoặc Android vật lý.
