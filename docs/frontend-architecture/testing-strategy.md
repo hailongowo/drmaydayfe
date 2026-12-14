@@ -7,12 +7,23 @@ Chỉ dẫn tương lai từ mobile. P12 tạo scripts lint = expo lint, typeche
 ```powershell
 npm run lint
 npm run typecheck
+npm run format:check
 npm test -- --runInBand
 npx expo install --check
 git diff --check
 ```
 
 Kiểm từng exit code. Khi đổi package chạy thêm npm ls và Expo Doctor theo [stack](technology-stack.md). Từ P23 chạy npm run test:integration -- --runInBand cho slice dùng API, dùng cấu hình test riêng, khóa ghi khi origin chưa thuộc môi trường thử nghiệm. Tài khoản thử cấp ngoài repo và ngoài EXPO_PUBLIC. Không in request. Không chạm production.
+
+## Kiểm soát P51
+
+[Biên bản 14/12](../../mobile/README.md#đối-chiếu-g03-và-p51) áp dụng cho bước bắt đầu. Mỗi ô sau cần bằng chứng riêng.
+
+- [x] Bắt đầu · P42 theo ngoại lệ đã duyệt. Registry A12/A13 khớp method, path, Bearer. Test form, guard N/B, refresh đồng thời, logout, invalidation và không phát lại ghi đạt.
+- [x] Bắt đầu · Q, Java QA N/B, A56 mới và trùng UUID, A53 đúng chủ, sai chủ, 401, hộp thoại G04, A54 → A56 âm tính → L và khóa gửi khi mất kết nối API trên Go Android. Chỉ thử trùng UUID trên bản ghi QA riêng. Kiểm mâu thuẫn, mạng, timeout, thay phiên và cảnh báo khi pending bằng Jest.
+- [ ] Nghiệm thu P43 · G04 được duyệt, M01 hai nền tảng, số thử an toàn, toàn bộ AC T/L và gắn N, B bỏ qua A53.
+- [ ] Nghiệm thu P51 · P43 đạt, A12 → A13 → A12 qua N và B đúng chủ, timeout không lặp PUT, Q và G đủ AC trên cả hai nền tảng. Sau đó mới mở Phase 6.
+- [ ] Phát hành · P71 đủ 13 đầu cuối, P72 đủ AC thiết bị, cả hai duy trì G04, M01 và các điều kiện [kế hoạch](implementation-plan.md).
 
 ## G · Runtime
 
@@ -36,8 +47,8 @@ Quét QR ở hai máy, chọn backend thử thật, kiểm A54 trước login. F
 
 ## Bộ ca thiết bị
 
-- Android thật và iPhone thật mỗi máy chạy M01–07. Dùng số thử đã phê duyệt, dừng ở trình gọi. Không thực hiện cuộc gọi cấp cứu. M02 bao gồm thiếu cả hai ô, sai password, role lạ. M03 có bản lưu, không bản lưu, hết hạn. M04 thử mất quyền khi đang xem ảnh. M05 phân biệt 0 và thiếu. M06 thử camera từ chối và dừng giữa hai bước. M07 dùng chữ 200%, screen reader, xoay và bàn phím.
-- Trên Android thử system Back, hủy Activity, quyền vĩnh viễn, thanh điều hướng và preview gần đây. iOS thử vuốt cạnh, sheet, safe area, picker hạn chế, Local Network và Keychain sau mở lại. Simulator/emulator hỗ trợ layout và mạng, không thay T1/T2.
+- Android Emulator theo ngoại lệ trong kế hoạch và iPhone thật mỗi máy chạy M01–07. Dùng số thử đã phê duyệt, dừng ở trình gọi. Không thực hiện cuộc gọi cấp cứu. M02 bao gồm thiếu cả hai ô, sai password, role lạ. M03 có bản lưu, không bản lưu, hết hạn. M04 thử mất quyền khi đang xem ảnh. M05 phân biệt 0 và thiếu. M06 thử camera từ chối và dừng giữa hai bước. M07 dùng chữ 200%, screen reader, xoay và bàn phím.
+- Trên Android thử system Back, hủy Activity, quyền vĩnh viễn, thanh điều hướng và preview gần đây. iOS thử vuốt cạnh, sheet, safe area, picker hạn chế, Local Network và Keychain sau mở lại. Ghi giới hạn Android vật lý, không suy rộng T1/T2 từ emulator.
 - Luồng xuyên vai trò trên dữ liệu thử có sẵn gồm N mới chưa có MAN → A, N có chu kỳ → E → J → G → C, B → D → W → V → X/Y/O với quyền đúng, W → Q → Z, N mở H/V/Q và B đọc chu kỳ/ảnh. Kiểm âm với tài khoản khác trong bộ thử được phép.
-- Ngoài khả năng kết luận từ Go gồm cài mới hoàn toàn không Metro, hiệu năng release, cấu hình native và push. M08 và M09 hoãn, không ghi pass. Không chuyển build để chạy.
+- M01 chỉ kiểm trên Expo Go sau khi đã tải ứng dụng. Ngắt kết nối API để kiểm tra Bước 0 dự phòng. Cài mới hoàn toàn offline nằm ngoài phạm vi nghiệm thu. Hiệu năng release, cấu hình native và push vẫn nằm ngoài khả năng kết luận từ Go. M08 và M09 hoãn, không ghi pass. Không chuyển build để chạy.
 - Biên bản từng task gồm commit, ID F/màn/AC, model, OS, bản Go, SDK, backend, điều kiện, bước, mong đợi, thực tế, kết quả PASS/FAIL/BLOCKED/chưa chạy và bằng chứng đã che. Thiếu máy hoặc quyền phải ghi rõ. Không coi Q xanh là đủ cho nghiệm thu máy.

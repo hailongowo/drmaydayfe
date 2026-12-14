@@ -24,7 +24,7 @@ Thực hiện riêng trên iPhone và Android thật, ghi model, hệ điều h�
 
 |Ca|Thao tác và điều kiện đạt|Nguồn|
 |---|---|---|
-|M01|Cài mới, ngắt mạng, mở T. Đọc đủ bốn câu, thao tác trong mục tiêu 30 giây, cảnh báo tức thời, gọi được khi có trình gọi, từ chối không báo đã gọi.|T1–2, P0, U|
+|M01|Tải ứng dụng trong Expo Go, sau đó ngắt kết nối API và mở T để kiểm tra Bước 0 dự phòng. Đọc đủ bốn câu, thao tác trong mục tiêu 30 giây, cảnh báo tức thời, gọi được khi có trình gọi, từ chối không báo đã gọi.|T1–2, P0, U|
 |M02|Đăng nhập đúng, sai, để trống và role lạ. Không lộ tài khoản hoặc dữ liệu cây cũ.|T3–4, U|
 |M03|Xem A, ngắt mạng và mở lại khi phiên còn hạn. Thấy ngày đồng bộ. Đăng xuất, khởi động lại, đăng nhập tài khoản khác, không còn dữ liệu cũ.|T5–6|
 |M04|Hai GET cùng hết hạn chỉ đổi token một lần. Thu hồi quyền trong khi mở ảnh, quay lại không thấy ảnh cũ.|U Lỗi, F07|

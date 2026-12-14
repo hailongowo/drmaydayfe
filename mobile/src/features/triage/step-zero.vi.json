@@ -1,0 +1,29 @@
+{
+  "questionnaire_version": "APP_GD1_V1",
+  "prompt": "Bạn có đang gặp phải tình trạng nào sau đây không? (Chọn tất cả nếu có)",
+  "confirmation": "Bạn có muốn gọi cấp cứu ngay bây giờ không?",
+  "default_emergency_phone": "115",
+  "emergency_warning_message": "Cảnh báo nguy cơ sốc phản vệ! Vui lòng gọi cấp cứu 115 hoặc đến cơ sở y tế gần nhất ngay lập tức.",
+  "questions": [
+    {
+      "field_key": "has_breathing_difficulty",
+      "label": "Khó thở, thở khò khè hoặc nghẹn họng",
+      "description": "Khó thở, thở khò khè hoặc cảm giác nghẹn họng."
+    },
+    {
+      "field_key": "has_dizziness_or_chest_tightness",
+      "label": "Chóng mặt, tức ngực hoặc sắp ngất",
+      "description": "Chóng mặt, xây xẩm mặt mày, tức ngực hoặc cảm thấy sắp ngất."
+    },
+    {
+      "field_key": "has_lip_tongue_or_throat_swelling",
+      "label": "Sưng môi, lưỡi hoặc cổ họng",
+      "description": "Sưng nề nhanh ở môi, lưỡi hoặc cổ họng."
+    },
+    {
+      "field_key": "has_abdominal_pain_or_persistent_vomiting",
+      "label": "Đau bụng quặn hoặc nôn liên tục",
+      "description": "Đau bụng quặn hoặc nôn mửa liên tục."
+    }
+  ]
+}

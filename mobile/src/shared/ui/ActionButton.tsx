@@ -8,6 +8,7 @@ import { TextBlock } from './TextBlock';
 export type ActionButtonProps = {
   label: string;
   icon?: IconName;
+  trailingIcon?: IconName;
   variant?: 'primary' | 'secondary' | 'danger' | 'text';
   onPress: () => void;
   busy?: boolean;
@@ -17,7 +18,7 @@ export type ActionButtonProps = {
   ref?: Ref<HostInstance>;
 };
 
-export function ActionButton({ label, icon, variant = 'primary', onPress, busy = false,
+export function ActionButton({ label, icon, trailingIcon, variant = 'primary', onPress, busy = false,
   busyLabel = 'Đang xử lý…', disabled = false, disabledReason, ref }: ActionButtonProps) {
   const [focused, setFocused] = useState(false);
   const locked = busy || disabled;
@@ -37,6 +38,7 @@ export function ActionButton({ label, icon, variant = 'primary', onPress, busy =
       }, inactive && styles.inactive, focused && styles.focus]}>
       {icon && <Icon name={icon} color={colors[tone]} />}
       <View style={{ flexShrink: 1 }}><TextBlock variant="action" tone={tone} text={caption} /></View>
+      {trailingIcon && <Icon name={trailingIcon} color={colors[tone]} />}
     </Pressable>
     {inactive && <TextBlock variant="caption" text={disabledReason ?? 'Tạm thời không khả dụng.'} />}
   </View>;

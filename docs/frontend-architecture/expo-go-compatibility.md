@@ -7,7 +7,7 @@ Phân loại theo khả năng runtime ở [từng package](technology-stack.md),
 |Phạm vi|Phân loại|Cách làm và tiêu chí|
 |---|---|---|
 |F01–03, T trước định danh|EXPO_GO_SUPPORTED|Asset công khai trong bundle, expo-crypto randomUUID, cảnh báo cục bộ và fetch. Chỉ âm tính hợp lệ qua cổng. G03 không replay|
-|M01 lần cài đầu hoàn toàn offline|UNVERIFIED|Go cần nạp bundle từ Metro. Thử ngắt sau tải và reload riêng, không coi là chứng minh cài mới offline. Thiếu gói duyệt chặn phát hành|
+|M01 trên Expo Go|Trong phạm vi kiểm thử|Nạp bundle từ Metro rồi ngắt kết nối API để kiểm tra Bước 0 dự phòng. Cài mới hoàn toàn offline nằm ngoài phạm vi M01 theo quyết định ngày 14/12/2026. Thiếu gói duyệt chặn phát hành|
 |F04|PLATFORM_LIMITED|[RN Linking](https://reactnative.dev/docs/linking) mở tel sau xác nhận. Không dựa vào canOpenURL khi hạn chế scheme. iOS có thể hỏi thêm, máy giả lập hoặc tablet thiếu dialer giữ số. Chỉ ghi sự kiện bấm|
 |F05–06, F08–11|EXPO_GO_SUPPORTED|Form và HTTPS, nhập mã thủ công, không quyền SMS. Dịch vụ SMS thật cần kiểm riêng|
 |F07, F12–13, M03–04|EXPO_GO_SUPPORTED|SecureStore không sinh trắc, AES-GCM và file riêng, logout cục bộ. Thử khóa mất, token dài và mở lại sau kill, không dùng dữ liệu thật trong Go|

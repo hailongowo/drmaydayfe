@@ -20,6 +20,8 @@ npm start
 
 ### Biến công khai
 
+Tra cứu endpoint trên [Swagger UI của backend](http://160.191.46.107:8090/swagger-ui/index.html#/) theo [hướng dẫn đối chiếu API](../docs/frontend-architecture/api-integration-architecture.md#tra-cứu-api). Trang này dùng HTTP, không nhập token hoặc dữ liệu bệnh nhân. Không dùng URL Swagger UI làm `EXPO_PUBLIC_API_BASE_URL`.
+
 Chỉ dùng .env.local hoặc biến tiến trình. EXPO_PUBLIC được đóng vào bundle, tuyệt đối không đặt khóa, mật khẩu hay token. Chọn EXPO_PUBLIC_APP_ENV là development, staging hoặc production. Đặt EXPO_PUBLIC_API_BASE_URL là origin HTTP(S) gồm scheme, host, port nếu cần. Bỏ slash cuối, không có userinfo, path /api/v1, query hay fragment. Khi để trống hoặc sai, màn vẫn mở và báo cấu hình.
 
 | Đích | Giá trị cho máy chạy API mặc định |
@@ -212,3 +214,88 @@ P41 là hạ tầng chung, không thêm F hay API. Dùng T hiện có (F01/A54, 
 | G trên iPhone 15 Pro Max theo P41, iOS 27.2.1 và Go 58.0.8 theo P31, chưa đọc lại phiên bản | Người dùng xác nhận ổn với T → L, phím Tiếp, hiện/ẩn, xoay khi mở bàn phím, xóa ô, trạng thái xám → xanh → xám và về T. |
 | G và integration | Metro LAN cổng 8082. Java image 15ed9ac, PostgreSQL 16 và Redis 7 biệt lập dùng lại từ P41. A54 HTTP 200, npm run test:integration -- --runInBand qua 1, bỏ qua 1 do thiếu DR_TEST_LOGIN và DR_TEST_PASSWORD. Chưa chạy lại A03 → A05 → A04 trên Java hoặc thử tài khoản thật. |
 | Giới hạn | Luồng đổi tab khi form chưa lưu thử với Expo Router thật và form trong Jest. Không có màn chỉnh sửa chạy trên thiết bị ở P42. Hủy chọn ngày, lỗi trang sau, nút Xong bàn phím số kiểm bằng test host. Kiểm lại focus thực với form nghiệp vụ đầu tiên, không thêm màn demo. npm báo 25 cảnh báo mức vừa. |
+
+## Kiểm chứng P43
+
+### Phạm vi M01 và xác nhận iPhone ngày 14/12/2026
+
+- M01 chỉ kiểm trong Expo Go. Kiểm Bước 0 dự phòng khi ngắt kết nối API sau khi ứng dụng đã tải. Bỏ ca cài mới hoàn toàn offline khỏi phạm vi nghiệm thu.
+- Người dùng xác nhận trên iPhone rằng bệnh nhân vào Nhật ký sau sàng lọc âm tính, mở lại và sàng lọc để khôi phục phiên mà không nhập lại mật khẩu, rồi đăng xuất về T. Bác sĩ vào Bệnh án và đăng xuất. Chưa ghi nhận model, iOS và phiên bản Expo Go của iPhone.
+
+
+### Cập nhật sàng lọc ngày 14/12/2026
+
+- Bản dự phòng trong `step-zero.vi.json` dùng toàn bộ dữ liệu A54 APP_GD1_V1 của Java QA, giữ câu dẫn và câu xác nhận cục bộ. Đã so khớp từng trường với API. Khi cập nhật A54 cần đối chiếu lại bản đóng gói. Các ghi nhận bên dưới về khác biệt giữa DOCX và A54 thuộc bản trước.
+- Khi Expo Network chưa xác nhận kết nối mạng, hiển thị dữ liệu có sẵn và không gửi A54. Khi có mạng, xác thực A54 trước khi cho gửi. Không tự gửi lại lựa chọn.
+- “Từ chối gọi” đóng cảnh báo và cho sửa đáp án. Nếu đã gửi quyết định từ chối, lần sửa bắt đầu lượt mới với UUID khác khi gửi. Kiểm cả khi phản hồi cũ về muộn. “Đăng nhập ngay” vẫn kiểm quyền bác sĩ, bệnh nhân cần sàng lọc âm tính.
+- Cần xác minh trực tiếp trên thiết bị sau khi tải lại Expo Go, gồm mất mạng, kết nối lại, đổi lựa chọn và mở đăng nhập sau từ chối. Kiểm thử mất mạng sau khi tải bundle không chứng minh cài mới offline.
+
+### Thử số mock ngày 14/12/2026
+
+Dùng 0000000000 trong Jest và trên DrMayDay_API36 (sdk_gphone64_x86_64, Android 16). Chạy `adb -e shell am start -W -a android.intent.action.DIAL -d tel:0000000000` trên AVD. Google Dialer mở thành công, UI Automator xác nhận đủ mười số 0. Đã quay lại, không bấm gọi. Giữ nguyên 115 trong ứng dụng. Phép thử ADB độc lập với Expo Go, chưa xác minh chuyển từ màn T sang trình gọi trên Android hoặc iOS. M01 còn mở.
+
+**BLOCKED** · 14/12/2026 · Nền bf0de2f, P42 đã duyệt theo ngoại lệ. Expo 58.1.3, RN 0.88.2. P51 đủ điều kiện phát triển, chưa triển khai. Giữ AC P43 tại P43.
+
+### Cổng và điều kiện mở
+
+- F01–02 · Ưu tiên A54 công khai. Chỉ nhận APP_GD1_V1, đủ bốn khóa duy nhất, nhãn, mô tả, cảnh báo và số 115 đã duyệt. Dùng đúng nội dung và phiên bản A54 cho lượt online. Khi chưa tải được hoặc cấu hình không hợp lệ, dùng Bước 0 để cảnh báo cục bộ và khóa gửi. Không chuyển câu trả lời giữa hai gói.
+- F03 · Chỉ gửi sau khi chọn rõ. UUID và lựa chọn ở RAM của provider. Chỉ HTTP 201, code 1000, đúng UUID, phiên bản, bốn câu, chưa có chủ và false + CHUYEN_BUOC_1 mới cho qua. G03 đã tái hiện 200 khi cập nhật cùng UUID. Giữ lượt chưa rõ, không phát lại, không cấp quyền. Cần chủ contract chốt 200/201 và cách giải quyết timeout.
+- F04 · Cảnh báo trước mạng, đóng vẫn giữ liên hệ. Đồng ý tách khỏi nhấn mở trình gọi. Nhấn trước khi gửi thì gộp A56. Nếu đang gửi, mở ngay và chỉ ghi A57 sau 201 nguy cơ hợp lệ. Không suy ra kết nối. Không dùng số mặc định YAML để thử.
+- F05 · N đăng nhập hoặc khôi phục gắn bằng application_session_id tại path session_id. Kiểm patient_id bằng person_id, lỗi tạm cho thử thủ công cùng chủ, xung đột khóa. B bỏ qua A53. Rời L, logout và đổi phiên loại bỏ quyền của lượt cũ. Đã bật alias benh_nhan sau khi đối chiếu A03 và A05 trên Java QA. Chưa mở F13, J/D chỉ kiểm guard.
+
+### Ưu tiên A54 · 14/12/2026
+
+- Thay điều kiện khớp từng chữ với DOCX bằng kiểm tra contract và phiên bản A54 hiện hành. Bước 0 vẫn là gói dự phòng. Nếu A54 về khi đã có cảnh báo, giữ cảnh báo và gói đang dùng. Chỉ chuyển sang gói mới sau khi bỏ hết lựa chọn nguy cơ. Khi nội dung đổi, cần chọn lại đáp án âm tính.
+- PASS trên DrMayDay_API36, sdk_gphone64_x86_64, Android 16 API 36, Expo Go 58.0.6, Java QA 15ed9ac, PostgreSQL 16 và Redis 7 biệt lập. A54 hiển thị nhãn và cảnh báo từ API, dừng tại hộp thoại xác nhận 115, không mở trình gọi. Lượt âm tính khác tạo đúng một bản ghi và mở L sau sàng lọc. Ngắt cổng API giữ Bước 0, khóa gửi. Khôi phục cổng và quay về từ nền nạp lại A54, xóa lựa chọn cũ, không phát lại.
+- Lint, typecheck, format:check, expo install --check và git diff --check đạt. Jest 221/221, integration Java 5/5 qua cùng bộ kiểm A54. Chưa kiểm toàn luồng N trên Go, iPhone hoặc M01 đầy đủ. Các mục dưới đây ghi trạng thái lịch sử.
+
+### G04 · Xác minh hộp thoại ngày 14/12/2026
+
+- Người dùng xác nhận Bước 0 trong [tài liệu gốc](../docs/Thiet_ke_Luong_App_Benh_nhan_Cap_nhat_1.docx) và số 115. Đã so nguyên văn bốn câu, lời dẫn, cảnh báo, câu xác nhận và số. DOCX_STEP0_20261214 là mã cục bộ, nhãn Dấu hiệu 1–4 là số thứ tự. A54 APP_GD1_V1 khác phiên bản, nhãn, câu 2 và cảnh báo. Không trộn nội dung, không gửi khi lệch.
+- PASS trên DrMayDay_API36, sdk_gphone64_x86_64, Android 16 API 36, Expo Go 58.0.6, Metro localhost, Java QA 15ed9ac, PostgreSQL 16 và Redis 7 biệt lập. A54 trả 200. Chọn dấu hiệu đầu tiên trên T, ADB xác minh cảnh báo, câu xác nhận, 115, Đồng ý gọi và Từ chối gọi. Dừng tại hộp thoại trong ứng dụng. Không thấy nút Mở trình gọi, không bấm đồng ý, không mở trình gọi. Số lượt sàng lọc QA trước và sau thao tác đều bằng 0.
+- Lint, typecheck, format:check, expo install --check và git diff --check đạt. Jest 217/217, integration 5/5. Các ca ghi integration riêng dùng cấu hình Java thử nghiệm, không chứng minh gói Bước 0 khớp A54.
+- P43 vẫn BLOCKED. M01, luồng N và trình gọi chưa nghiệm thu. iPhone và Android vật lý NOT RUN. Các ghi nhận thiếu gói dưới đây là lịch sử trước lần duyệt này.
+
+### Đối chiếu G03 và P51
+
+14/12/2026 · bf0de2f và thay đổi cục bộ. Kết quả trước khi duyệt Bước 0.
+
+- Q đạt. Lint, typecheck, format:check, expo install --check trực tuyến, git diff --check. Jest 212/212 trong 16 suite. Integration Java 5/5 trong 3 suite. Không bỏ qua ca nào.
+- Java 25.0.5.1, image drmayday-ios-test:15ed9ac, nguồn backend không có diff so với mốc image. PostgreSQL 16 và Redis 7 riêng, API chỉ localhost. Hai N và một B tổng hợp. A03/A05/A04 cả hai vai trò. A53 đúng N sau xoay token, sai chủ 409/1005, token không hợp lệ 401/1002. A56 ẩn danh trên lượt đã gắn bị từ chối 409/1005.
+- A56 mới 201/1000. Trùng UUID chưa gắn 200/1000 bị client chặn vì POST ghi lại dữ liệu mà không chứng minh chủ. [G03](../docs/frontend-specification/gap-analysis.md#g03) còn mở. A53/A57 kiểm screening_id từ A56. Jest kiểm cả sai số đề xuất, cờ, thời gian, phản hồi muộn và cảnh báo khi đang gửi.
+- Tái kiểm bằng lệnh integration ở trên với cờ ghi biệt lập, biến N/B đã nêu và DR_TEST_OTHER_LOGIN, DR_TEST_OTHER_PASSWORD cho N khác. Mỗi lần chạy đủ tạo bốn lượt QA. Chỉ cấp biến riêng cho tiến trình test.
+- G · DrMayDay_API36, sdk_gphone64_x86_64, Android 16 API 36, Expo Go 58.0.6, Metro localhost qua adb reverse. Deep link /account dừng ở T. A54 tải thành công, T báo thiếu gói duyệt. Mở L nhân viên và Back về T đạt. Không gọi thật. Android vật lý và iPhone NOT RUN. M01, gói G04, toàn luồng N và thao tác trình gọi trên Go BLOCKED.
+- [P51](../docs/frontend-architecture/task-dependencies.md) READY để phát triển sau P42. Chưa triển khai F14. Nghiệm thu đợi P43 và đủ N/B. P601–629 giữ phụ thuộc. P71, P72 và phát hành vẫn cần G04, M01 và toàn bộ AC.
+
+### Kiểm tra lại sau audit ngày 14/12/2026 · lần trước
+
+- P0-001 · Chọn dấu hiệu trong lúc chờ A56 âm tính mở cảnh báo ngay. Phản hồi muộn không mở L, không gắn A53 và không gửi lại. Đã kiểm bằng Jest với gate và Router.
+- P1-001 · Java P41 trả `benh_nhan` trên A03 và A05 với cùng user_id, person_id, trạng thái active, Bearer và TTL dương. Integration kiểm A56 → A03 → A05 → A53 → A04 với N. Ca B bỏ qua do thiếu tài khoản QA B.
+- P1-002 · GET và A53 cùng nhận 401/1002 dùng chung một lần A05. Chỉ GET tự phát lại. A53 chờ người dùng thử lại khi còn đúng chủ. Jest kiểm cả lỗi xoay token và đổi chủ.
+- P2-001 và P2-002 · Kiểm snapshot cũ sau invalidate và sau khi nạp lại cùng khóa. Kiểm cờ gọi, số và thời điểm có múi giờ khớp lần nhấn.
+- Q · Lint, typecheck, format:check, git diff --check và expo install --check trực tuyến đạt. Jest 193/193, bộ chọn Android như bảng dưới 76/76. Integration 3 đạt, 1 bỏ qua. Để chạy thêm ca N, cấp `DR_TEST_PATIENT_LOGIN` và `DR_TEST_PATIENT_PASSWORD` riêng cho tiến trình integration cùng cờ ghi biệt lập bên dưới. Ca N tạo thêm một lượt QA và gắn vào tài khoản thử.
+- G · AVD DrMayDay_API36, sdk_gphone64_x86_64, Android 16 API 36, Expo Go 58.0.6 qua ADB reverse. T tải A54, báo thiếu gói, mở L nhân viên và Back về T. Deep link /diary và /records giữ T. Tắt Wi-Fi và data thấy lỗi, bật lại và về foreground tải thành công. Chưa có gói G04 để thử cảnh báo và toàn luồng N trên Go. Không thử gọi thật. P43 vẫn BLOCKED.
+
+### Bằng chứng Q và G trước audit
+
+| Phép kiểm | Kết quả |
+| --- | --- |
+| Q trong mobile | PASS exit 0 từng lệnh `npm run lint`, `npm run typecheck`, `npm run format:check`, `npm test -- --runInBand` (176/176, 16 suite), `npx expo install --check`, `git diff --check`. Không thay dependency hoặc lockfile. |
+| Android Jest | PASS exit 0 `npm test -- --runInBand --preset=jest-expo/android Foundation BootstrapScreen LoginScreen Controls ResourceList RootStack values gate.test` 64/64, 8 suite. |
+| Java QA P41 | `npm run test:integration -- --runInBand` exit 0, 2 PASS, 1 SKIPPED. Image 15ed9ac, PostgreSQL 16 và Redis 7 biệt lập. A54 200, hai phiên QA ẩn danh A56 201, ca đối chiếu cùng UUID 200 bị client từ chối, A57 200 với hai cờ false. Không thử nhấn gọi thật. Thiếu thông tin đăng nhập B nên bỏ qua A03/A05/A04. A53 thật chưa chạy. |
+| Metro | Tự động duyệt từ chối LAN do rủi ro lộ bundle cho máy khác. Dùng `npx expo start --go --localhost` và adb reverse. Khởi động lại Metro CI để nhận file mới sau lỗi iOS 500, hai bundle sau đó trả 200. Còn cảnh báo scheme và redirectTo dạng link của Expo Router. |
+| Android | AVD DrMayDay_API36, Pixel 8 theo cấu hình P42, adb model sdk_gphone64_x86_64, Android 16 API 36, Go 58.0.6. PASS phần mở lạnh T, thiếu gói, T → L nhân viên → Back về T, deep link /diary vẫn T. Tắt Wi-Fi và data, xác nhận không có tuyến tới Java, mở T thấy lỗi. Bật mạng lại tải được. Bundle qua ADB. Flow Maestro patient-triage yêu cầu APK mock và reset fixture nên không chạy. |
+| AC-T và M01 | BLOCKED G04. Jest kiểm bốn câu, loại trừ, cảnh báo, chuyển và trả focus iOS/Android, từ chối, lỗi trình gọi, lỗi ghi. Chưa chứng minh trên thiết bị, chưa đo 30 giây hoặc cài mới offline. |
+| AC-L | PASS Jest cho 1007, xóa mật khẩu, giữ định danh và chặn role lạ. NOT RUN đọc lỗi trên thiết bị. F05 PASS Jest với N, khôi phục, B, xung đột và phản hồi trễ. |
+| AC-J, AC-D | NOT RUN nghiệp vụ theo phạm vi. PASS Jest cho đích và guard. |
+| iPhone | NOT RUN. P42 ghi iPhone 15 Pro Max, iOS 27.2.1, Go 58.0.8. Chưa xác nhận lại P43. |
+
+Chỉ bật `DR_TEST_TRIAGE_WRITES=isolated` trong tiến trình kiểm thử sau khi xác minh Java biệt lập và được phép ghi trên dữ liệu QA. Dùng biến development, TEST_API_ORIGIN và TEST_TRIAGE_VERSION như P23. Ca lặp UUID là phép đối chiếu contract riêng trong test. Không dùng cờ này cho Metro.
+
+### Dữ liệu còn thiếu và checklist hai nền tảng
+
+1. Kiểm A54 theo phiên bản hỗ trợ và số đã duyệt trước khi gửi. Cần đích QA riêng, số thử an toàn và quy trình được duyệt. Cấp tài khoản QA N/B qua kênh an toàn ngoài repo. Chỉ dùng LAN khi đã duyệt mạng riêng cụ thể.
+2. Ghi model, OS, Expo Go 58. Kiểm mở lạnh, deep link /diary và /records về T, L nhân viên quay lại T. Khi thiếu gói, xác nhận không có câu hỏi, nút gọi hoặc lối N. Kiểm A54 online, mất mạng và khôi phục.
+3. Khi có gói QA duyệt, thử cài mới offline riêng với mất mạng sau tải bundle. Nếu Go cần Metro, ghi giới hạn. Đo từ lúc mở T đến cảnh báo trong 30 giây. Kiểm bốn hàng trống, loại trừ, xoay, chữ 200%, safe area, TalkBack/VoiceOver, focus khi mở và trở lại hàng sau Back. Từ chối giữ số và không mở trình gọi.
+4. Chỉ trên cấu hình số thử đã duyệt, đồng ý chưa mở trình gọi. Nhấn mở khi mạng lỗi, dừng ngay tại giao diện trình gọi. Không xác nhận cuộc gọi. Kiểm máy thiếu trình gọi vẫn thấy số. Đối chiếu hai cờ A56/A57.
+5. Thử âm tính, 1007, N đúng vào J sau đúng một A53, B vào D không gắn. Thử khôi phục đúng chủ, lỗi mạng, 409, logout khi đang chờ và đổi tài khoản. Kiểm Back không về mật khẩu, deep link không vượt guard. Ghi kết quả đã ẩn danh.

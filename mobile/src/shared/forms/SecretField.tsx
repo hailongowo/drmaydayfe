@@ -5,7 +5,7 @@ import { Icon } from '@/design/icons/Icon';
 import { colors, radius, sizes } from '@/design/tokens';
 import { Field, type FieldProps } from './Field';
 
-export type SecretFieldProps = Pick<FieldProps, 'ref' | 'label' | 'value' | 'onChange' | 'disabled' | 'error' | 'onSubmitEditing' | 'returnKeyType'>;
+export type SecretFieldProps = Pick<FieldProps, 'ref' | 'label' | 'value' | 'onChange' | 'disabled' | 'error' | 'invalid' | 'onSubmitEditing' | 'returnKeyType'>;
 
 export function SecretField(props: SecretFieldProps) {
   const [visible, reveal] = useState(false);

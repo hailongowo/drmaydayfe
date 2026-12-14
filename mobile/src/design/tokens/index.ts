@@ -1,4 +1,5 @@
 export const colors = {
+  online: '#15743D', onlineSurface: '#E2F7E9', offlineSurface: '#FDE9EB',
   surface: '#FFFFFF', ink: '#193937', primary: '#006E69', selected: '#E1F7F2',
   danger: '#B72936', onStrong: '#FFFFFF', divider: '#DAE7E5', disabled: '#526D6A', disabledSurface: '#E5E7E7',
   scrim: 'rgba(25,57,55,0.48)',

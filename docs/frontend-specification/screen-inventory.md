@@ -44,7 +44,7 @@ Không có tham số. Lối nhân viên ngoài tình huống cấp dẫn đến 
 
 [F01](api-mapping.md#f01) Mở sàng lọc · [F02](api-mapping.md#f02) Chọn dấu hiệu hoặc không có · [F03](api-mapping.md#f03) Gửi phiên mới · [F04](api-mapping.md#f04) Xác nhận và mở trình gọi
 
-**AC-T** Mở lạnh không mạng phải đọc được cả bốn câu. Chọn một dấu hiệu chuyển tiêu điểm ngay, không đợi POST. Đóng hộp thoại không ghi đã gọi.
+**AC-T** Sau khi Expo Go đã tải ứng dụng, mở T khi API không truy cập được phải đọc được cả bốn câu dự phòng. Chọn một dấu hiệu chuyển tiêu điểm ngay, không đợi POST. Đóng hộp thoại không ghi đã gọi.
 
 ## L
 

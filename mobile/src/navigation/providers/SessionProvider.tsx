@@ -7,6 +7,7 @@ import { createSession } from '@/core/session/coordinator';
 import { treeFor, Tree } from '@/core/policy/access';
 import { login, revoke } from '@/features/auth/api/session';
 import { refresh } from '@/features/auth/api/refresh';
+import { createGate, Gate } from '@/features/triage/gate';
 import { createVault } from '@/platform/vault';
 
 function runtime() {
@@ -15,7 +16,7 @@ function runtime() {
   return { ...session, logout: () => session.logout(value => revoke(env, value)) };
 }
 type Runtime = ReturnType<typeof runtime>;
-type Actions = { enter: () => void; leave: () => void; signIn: (id: string, password: string) => Promise<void>; signOut: () => void; notice: string; showLogin: boolean };
+type Actions = { gate: Gate; retry: () => void; enter: () => void; leave: () => void; signIn: (id: string, password: string) => Promise<void>; signOut: () => void; notice: string; showLogin: boolean };
 const ActionsContext = createContext<Actions | null>(null);
 export function useActions() {
   const actions = useContext(ActionsContext);
@@ -55,13 +56,41 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     void init();
     return () => { live = false; change.remove(); blur.remove(); focus.remove(); session.focus(false); };
   }, [session]);
+  const [gate] = useState(() => createGate(session.client));
+  const screening = useSyncExternalStore(gate.subscribe, gate.snapshot);
   const [staff, setStaff] = useState(false);
+  const boundGeneration = screening.generation;
+  const passed = screening.write === 'saved' && screening.none && !screening.warning;
+  const active = state.phase === 'active';
+  const stale = boundGeneration !== undefined && boundGeneration !== state.generation;
+  function retry() {
+    const user = session.port.current();
+    if (user?.role === 'PATIENT' && user.generation === boundGeneration && passed) {
+      void gate.bind(Number(user.personId));
+    }
+  }
+  useEffect(() => {
+    if (stale && !screening.warning) {
+      gate.reset();
+    } else if (active && !covered && screening.none) {
+      if (boundGeneration === undefined) gate.claim(state.generation);
+      else if (passed && screening.binding === 'attached' && !state.screeningAttached) {
+        void session.rememberScreening(boundGeneration);
+      } else if (passed && state.role === 'PATIENT' && !screening.binding) {
+        const user = session.port.current();
+        if (user?.generation === boundGeneration && user.role === 'PATIENT') void gate.bind(Number(user.personId));
+      }
+    }
+  }, [active, boundGeneration, covered, gate, passed, screening.none, screening.warning, screening.binding, session, stale, state.generation, state.role, state.screeningAttached]);
   const [notice, message] = useState('');
-  const tree = treeFor(state.phase, state.role, staff ? 'staff' : 'triage');
+  const patient = state.screeningAttached === true && !screening.warning;
+  const tree = treeFor(state.phase, state.role, patient ? 'attached' : state.role === 'DOCTOR' && !screening.warning ? 'staff' : 'triage');
   const actions: Actions = {
-    notice,
-    showLogin: staff && (state.phase === 'guest' || state.phase === 'expired'),
+    notice, gate, retry,
+    showLogin: !stale && (staff || passed) && (state.phase === 'guest' || state.phase === 'expired' ||
+      (passed && active && state.role === 'PATIENT' && !patient)),
     enter() {
+      if (!gate.canEnterLogin()) return;
       message('');
       if (state.phase === 'active' && state.role !== 'DOCTOR') {
         void session.logout();
@@ -71,13 +100,16 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       setStaff(true);
     },
     leave() {
+      gate.reset();
       setStaff(false);
-      void session.reset();
+      if (active) void session.logout();
+      else void session.reset();
     },
     async signIn(id, password) {
       const g = session.snapshot().generation;
       const c = await login(session.client, id, password);
-      if (c.user.role_name !== 'DOCTOR') {
+      if (session.snapshot().generation !== g) return;
+      if (c.user.role_name !== 'DOCTOR' && !passed) {
         setStaff(false);
         message('Vui lòng thực hiện sàng lọc trước khi đăng nhập.');
         return;
@@ -85,6 +117,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       await session.start(c, g);
     },
     signOut() {
+      gate.reset();
       setStaff(false);
       message('Đã thoát trên thiết bị. Chưa xác nhận thu hồi trên máy chủ.');
       const done = session.logout();

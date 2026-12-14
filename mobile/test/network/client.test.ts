@@ -36,6 +36,23 @@ test('shares a GET until the last observer leaves', async () => {
   client.clear();
 });
 
+test('invalidation revokes an existing snapshot even after refilling the same key', async () => {
+  const { client, fetch } = setup();
+  const read = () => client.get('A12', {}, identity);
+  await read().promise;
+  const old = read();
+  expect(old.snapshot()).toEqual({});
+  await old.promise;
+  client.invalidate('A12');
+  expect(old.snapshot()).toBeUndefined();
+  fetch.mockResolvedValue(response(200, '1000', { revision: 2 }));
+  const fresh = read();
+  await fresh.promise;
+  expect(fresh.snapshot()).toEqual({ revision: 2 });
+  expect(old.snapshot()).toBeUndefined();
+  client.clear();
+});
+
 test('owner change rejects a late response', async () => {
   const { client, switchUser } = setup();
   const request = client.get('A12', {}, identity);
@@ -70,7 +87,7 @@ test('only authenticated GET retries 401/1002 once', async () => {
   await expect(client.get('A54', {}, identity).promise).rejects.toThrow('api');
   await expect(client.write('A13', { body: {} }, identity)).rejects.toThrow('api');
   expect(fetch).toHaveBeenCalledTimes(4);
-  expect(refresh).toHaveBeenCalledTimes(1);
+  expect(refresh).toHaveBeenCalledTimes(2);
   expect(fetch.mock.calls[2][1]?.headers).toEqual({ Accept: 'application/json' });
   client.clear();
 });

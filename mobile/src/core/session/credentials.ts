@@ -12,7 +12,8 @@ export function decodeCredentials(data: unknown, started: number) {
   if (!object(data) || !object(data.user)) throw new RequestError('malformed');
   const { user, access_token, refresh_token, expires_in, refresh_expires_in } = data;
   // Confirmed on both A03 and A05 in the development Java environment.
-  const role = user.role_name === 'bac_si' ? 'DOCTOR' : user.role_name;
+  const role = user.role_name === 'bac_si' ? 'DOCTOR' :
+    user.role_name === 'benh_nhan' ? 'PATIENT' : user.role_name;
   if (data.token_type !== 'Bearer' || !token(access_token) || !token(refresh_token) || access_token === refresh_token ||
     !positive(started) || !positive(expires_in) || !positive(refresh_expires_in) ||
     !positive(started + expires_in * 1000) || !positive(started + refresh_expires_in * 1000) ||
@@ -25,4 +26,5 @@ export function decodeCredentials(data: unknown, started: number) {
 }
 
 export type Credentials = ReturnType<typeof decodeCredentials>;
-export type Vault = { read(): Promise<unknown>; save(value: Credentials): Promise<void>; clear(): Promise<void> };
+export type StoredSession = Credentials & { screeningAttached?: true };
+export type Vault = { read(): Promise<unknown>; save(value: StoredSession): Promise<void>; clear(): Promise<void> };

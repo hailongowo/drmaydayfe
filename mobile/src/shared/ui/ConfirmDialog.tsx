@@ -10,7 +10,8 @@ export type ConfirmDialogProps = {
   visible: boolean;
   summary: string;
   confirmLabel: string;
-  cancelLabel?: string;
+  cancelLabel?: string | null;
+  detail?: string;
   confirm: () => void;
   cancel: () => void;
   trigger: RefObject<HostInstance | null>;
@@ -18,7 +19,7 @@ export type ConfirmDialogProps = {
   danger?: boolean;
 };
 
-export function ConfirmDialog({ visible, summary, confirmLabel, cancelLabel = 'Hủy',
+export function ConfirmDialog({ visible, summary, detail, confirmLabel, cancelLabel = 'Hủy',
   confirm, cancel, trigger, busy = false, danger = false }: ConfirmDialogProps) {
   const heading = useRef<HostInstance>(null);
   const acted = useRef(false);
@@ -58,10 +59,11 @@ export function ConfirmDialog({ visible, summary, confirmLabel, cancelLabel = 'H
       <SafeAreaView style={styles.scrim} accessibilityViewIsModal onAccessibilityEscape={close}>
         <ScrollView style={styles.dialog} contentContainerStyle={styles.content}>
           <TextBlock ref={heading} role="header" variant="question" text={summary} />
+          {detail && <TextBlock text={detail} />}
           <ActionButton variant={danger ? 'danger' : 'primary'} label={confirmLabel}
             busy={busy} onPress={() => choose(confirm)} />
-          <ActionButton variant="secondary" label={cancelLabel} disabled={busy}
-            disabledReason="Vui lòng chờ xử lý xong." onPress={close} />
+          {cancelLabel !== null && <ActionButton variant="secondary" label={cancelLabel} disabled={busy}
+            disabledReason="Vui lòng chờ xử lý xong." onPress={close} />}
         </ScrollView>
       </SafeAreaView>
     </SafeAreaProvider>

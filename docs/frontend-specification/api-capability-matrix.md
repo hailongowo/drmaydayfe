@@ -1,6 +1,6 @@
 # Ma trận khả năng API
 
-[Nguồn và ký hiệu](frontend-specification.md) · [Hợp đồng](../../backend/API_SPECIFICATION.md) · [Hành động và phụ thuộc](api-mapping.md) · [Sai khác](gap-analysis.md)
+[Nguồn và ký hiệu](frontend-specification.md) · [Hợp đồng](../../backend/API_SPECIFICATION.md) · [Swagger UI](http://160.191.46.107:8090/swagger-ui/index.html#/) · [Hành động và phụ thuộc](api-mapping.md) · [Sai khác](gap-analysis.md)
 
 134 mục theo thứ tự nguồn. A là số tra cứu nội bộ. Tên thao tác liên kết tới mục nguồn có DTO, service và tình huống kiểm thử. Cột quyền là giới hạn đầu vào của hợp đồng, còn phải kiểm tra tài nguyên. F trong ngoặc là đối chiếu đã hoãn. Dấu — là API không có hành động mobile tương ứng.
 

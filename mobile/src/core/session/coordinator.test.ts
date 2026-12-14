@@ -28,6 +28,33 @@ test('simultaneous 401s share rotation and retry GET once', async () => {
   expect(s.vault.save).toHaveBeenCalledWith(pair(2));
   expect(s.port.current()?.tokenVersion).toBe(2);
 });
+test.each(['success', 'expired', 'owner'])('A53 and GET share rotation without replaying POST on %s', async outcome => {
+  const first = pair();
+  first.user.role_name = 'PATIENT';
+  const s = setup(first);
+  await s.restore();
+  const next = pair(2);
+  next.user.role_name = 'PATIENT';
+  if (outcome === 'owner') next.user.person_id++;
+  if (outcome === 'expired') s.rotate.mockRejectedValue(Error());
+  else s.rotate.mockResolvedValue(next);
+  const fetch = jest.spyOn(global, 'fetch').mockImplementation(async (_, options) => {
+    const ok = (options?.headers as Record<string, string>).Authorization === 'Bearer a2';
+    return { status: ok ? 200 : 401, json: async () => ({ message: '', code: ok ? '1000' : '1002', data: {} }) } as Response;
+  });
+  const path = { session_id: 'a3456789-1234-4234-8234-123456789abc' };
+  const write = s.client.write('A53', { path }, v => v);
+  const read = s.client.get('A12', {}, v => v);
+  const success = outcome === 'success';
+  await Promise.all([
+    expect(write).rejects.toThrow(success ? 'api' : 'session'),
+    success ? expect(read.promise).resolves.toEqual({}) : expect(read.promise).rejects.toThrow('session'),
+  ]);
+  expect(s.rotate).toHaveBeenCalledTimes(1);
+  expect(fetch.mock.calls.filter(([, init]) => init?.method === 'POST')).toHaveLength(1);
+  expect(s.snapshot().phase).toBe(success ? 'active' : 'expired');
+});
+
 test.each(['network', '1008', 'owner', 'reuse', 'disk'])('fails closed on %s', async reason => {
   const s = setup(); await s.restore();
   if (reason === 'owner') { const next = pair(2); next.user.person_id++; s.rotate.mockResolvedValue(next); }
@@ -69,7 +96,11 @@ test('failed delete stays locked and attempts cleanup', async () => {
   const s = setup(); await s.restore(); s.vault.clear.mockRejectedValue(Error()); await s.reset();
   expect(s.snapshot().phase).toBe('storage'); expect(s.vault.clear).toHaveBeenCalledTimes(2);
 });
-test.each([{ role_name: 'admin' }, { role_name: 'benh_nhan' }, { is_active: false }, { person_id: 0 }])('rejects unverified identity', fields => {
+test('normalizes the Java patient alias', () => {
+  const c = pair();
+  expect(decodeCredentials({ ...c, user: { ...c.user, role_name: 'benh_nhan' } }, Date.now()).user.role_name).toBe('PATIENT');
+});
+test.each([{ role_name: 'admin' }, { role_name: 'BENH_NHAN' }, { is_active: false }, { person_id: 0 }])('rejects unverified identity', fields => {
   const c = pair(); expect(() => decodeCredentials({ ...c, user: { ...c.user, ...fields } }, Date.now())).toThrow();
 });
 

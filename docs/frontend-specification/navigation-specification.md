@@ -35,7 +35,7 @@ flowchart TD
   V -->|B phụ trách MAN| O
 ```
 
-- **Khởi động** theo P0 và U. T hiện ngay ở lối cấp, kể cả có phiên. Đề xuất mặc định T khi khởi động lạnh, có lối nhân viên riêng trước khi bắt đầu trả lời trong bối cảnh không cấp. Nếu tài khoản ở lối nhân viên là N và chưa sàng lọc thì quay về T trước khi mở dữ liệu. Đăng nhập hoặc khôi phục phiên hợp lệ dựng lại đúng cây, không để Back về mật khẩu. Kết thúc phiên về T. Không dùng khôi phục stack để bỏ qua T trong tình huống cấp.
+- **Khởi động** theo P0 và U. Khi mở lại ứng dụng, đợi kho bảo mật xác minh phiên. Phiên B hợp lệ mở D. Phiên N hợp lệ đã lưu xác nhận A53 cho đúng chủ mở J. Phiên N cũ chưa có xác nhận, khách và phiên hết hạn về T. Lối cấp ưu tiên T. T có lối nhân viên riêng. Nếu tài khoản ở lối nhân viên là N và chưa sàng lọc thì quay về T trước khi mở dữ liệu. Đăng nhập hoặc khôi phục phiên hợp lệ dựng lại đúng cây, không để Back về mật khẩu. Kết thúc phiên về T.
 - **Stack con** theo sơ đồ. N dùng Nhật ký, Lịch sử, Tài khoản. B dùng Bệnh án, Tài khoản. Mỗi tab giữ stack trong phiên. Chạm lại tab về đầu sau kiểm tra form bẩn. W ghi nhớ vị trí từng thẻ theo recordId. V, Q và G giữ ngữ cảnh cha của cây gọi. Đổi hồ sơ loại bỏ mọi con cũ.
 - **Tham số** theo bảng màn. Dấu ? chỉ khóa tùy chọn. Dùng chuỗi ID chuẩn trong route, kiểm kiểu dương và phạm vi trước khi đổi sang integer theo A. Không truyền user, token, mật khẩu, URL ảnh, câu trả lời hoặc DTO trong params. Lấy chủ từ phiên và dữ liệu cha còn hiệu lực. Thiếu cha thì về J/H hoặc D, không đoán ID.
 - **Lớp phủ** gồm cảnh báo và xác nhận gọi trên T, chỉnh từng phần A/W, tạo đợt và vị trí trên G, xem ảnh, xác nhận bỏ thay đổi, xác nhận thay bảng Z. Không có route ẩn cho chức năng hoãn.

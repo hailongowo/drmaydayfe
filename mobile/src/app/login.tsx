@@ -1,8 +1,25 @@
+import { useEffect, useSyncExternalStore } from 'react';
+import { BackHandler } from 'react-native';
+import { ActionButton } from '@/shared/ui/ActionButton';
+import { ScreenFrame } from '@/shared/ui/ScreenFrame';
+import { TextBlock } from '@/shared/ui/TextBlock';
 import { LoginScreen } from '@/features/auth/LoginScreen';
 import { useSession, useActions } from '@/navigation/providers/SessionProvider';
 
 export default function Login() {
   const { phase } = useSession();
-  const { signIn, leave } = useActions();
+  const { signIn, leave, gate, retry } = useActions();
+  const { binding } = useSyncExternalStore(gate.subscribe, gate.snapshot);
+  useEffect(() => {
+    if (phase !== 'active') return;
+    const listener = BackHandler.addEventListener('hardwareBackPress', () => { leave(); return true; });
+    return () => listener.remove();
+  }, [phase, leave]);
+  if (phase === 'active') return <ScreenFrame centered>
+    <TextBlock announce text={binding === 'blocked' ? 'Không thể xác minh chủ phiên sàng lọc.' :
+      binding === 'retry' ? 'Chưa gắn được phiên sàng lọc. Kiểm tra kết nối rồi thử lại.' : 'Đang gắn phiên sàng lọc…'} />
+    {binding === 'retry' && <ActionButton label="Thử lại" onPress={retry} />}
+    <ActionButton variant="text" label="Đăng xuất và về sàng lọc" onPress={leave} />
+  </ScreenFrame>;
   return <LoginScreen submit={signIn} back={leave} expired={phase === 'expired'} />;
 }

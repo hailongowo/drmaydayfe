@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { BackHandler, Keyboard, ScrollView, StyleSheet, TextInput, View } from 'react-native';
+import { AccessibilityInfo, Animated, BackHandler, Keyboard, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { RequestError } from '@/core/http/contracts/decode';
 import { colors, space } from '@/design/tokens';
@@ -26,13 +26,45 @@ export function LoginScreen({ submit, back, expired }: Props) {
   const [error, report] = useState(expired ? 'Phiên đã hết hạn. Vui lòng đăng nhập lại.' : '');
   const locked = useRef(false);
   const field = useRef<React.ComponentRef<typeof TextInput>>(null);
-  const disabled = !id.trim() || !password.trim() || loading;
+  const [flash, setFlash] = useState<{ id: boolean; password: boolean }>();
+  const [showMissing, setShowMissing] = useState(false);
+  const [offset] = useState(() => new Animated.Value(0));
+  const needsId = !id.trim();
+  const needsPassword = !password.trim();
+  const message = showMissing && (needsId || needsPassword)
+    ? needsId && needsPassword ? 'Vui lòng nhập tên đăng nhập và mật khẩu.'
+      : needsId ? 'Vui lòng nhập tên đăng nhập hoặc số điện thoại.' : 'Vui lòng nhập mật khẩu.'
+    : error;
+  useEffect(() => {
+    if (!flash) return;
+    let active = true;
+    const shake = Animated.sequence([-4, 4, -3, 2, 0].map(toValue =>
+      Animated.timing(offset, { toValue, duration: 55, useNativeDriver: true })));
+    void AccessibilityInfo.isReduceMotionEnabled().then(reduced => {
+      if (active && !reduced) shake.start();
+    }).catch(() => { });
+    const timer = setTimeout(() => setFlash(undefined), 500);
+    return () => {
+      active = false;
+      clearTimeout(timer);
+      shake.stop();
+      offset.setValue(0);
+    };
+  }, [flash, offset]);
   useEffect(() => {
     const listener = BackHandler.addEventListener('hardwareBackPress', () => { back(); return true; });
     return () => listener.remove();
   }, [back]);
   async function send() {
-    if (locked.current || disabled) return;
+    if (locked.current || loading) return;
+    if (needsId || needsPassword) {
+      report('');
+      setShowMissing(true);
+      setFlash({ id: needsId, password: needsPassword });
+      return;
+    }
+    setShowMissing(false);
+    setFlash(undefined);
     locked.current = true;
     Keyboard.dismiss();
     busy(true); report(''); secret('');
@@ -47,18 +79,29 @@ export function LoginScreen({ submit, back, expired }: Props) {
     <SafeAreaView style={{ flex: 1 }}>
       <ScrollView automaticallyAdjustKeyboardInsets keyboardShouldPersistTaps="handled" contentContainerStyle={s.page}>
         <View style={s.wordmark}><BrandMark /><TextBlock variant="action" tone="primary" text="DrMayDay" /></View>
-        <TextBlock role="header" variant="question" text="Đăng nhập nhân viên" />
-        <Field label="Tên đăng nhập hoặc số điện thoại" icon="staff-id" autoCapitalize="none"
-          disabled={loading} value={id} onChange={setId} returnKeyType="next"
-          onSubmitEditing={() => field.current?.focus()} />
-        <SecretField ref={field} label="Mật khẩu" disabled={loading} value={password}
-          onChange={secret} onSubmitEditing={send} />
-        {!!error && <View style={s.message}>
+        <TextBlock role="header" variant="question" text="Đăng nhập" />
+        <Animated.View style={flash?.id && needsId && { transform: [{ translateX: offset }] }}>
+          <Field label="Tên đăng nhập hoặc số điện thoại" icon="staff-id" autoCapitalize="none"
+            invalid={flash?.id && needsId} disabled={loading} value={id} returnKeyType="next"
+            onChange={value => {
+              setId(value);
+              if (value.trim() && !needsPassword) setShowMissing(false);
+            }}
+            onSubmitEditing={() => field.current?.focus()} />
+        </Animated.View>
+        <Animated.View style={flash?.password && needsPassword && { transform: [{ translateX: offset }] }}>
+          <SecretField ref={field} label="Mật khẩu" disabled={loading} value={password}
+            invalid={flash?.password && needsPassword} onSubmitEditing={send}
+            onChange={value => {
+              secret(value);
+              if (value.trim() && !needsId) setShowMissing(false);
+            }} />
+        </Animated.View>
+        {!!message && <View style={s.message}>
           <LoginIcon name="alert-circle" color={colors.danger} />
-          <View style={{ flex: 1 }}><TextBlock role="alert" tone="danger" text={error} /></View>
+          <View style={{ flex: 1 }}><TextBlock role="alert" tone="danger" text={message} /></View>
         </View>}
         <ActionButton label="Đăng nhập" busyLabel="Đang đăng nhập…" busy={loading}
-          disabled={disabled} disabledReason="Nhập đủ tên đăng nhập hoặc số điện thoại và mật khẩu."
           onPress={() => { void send(); }} />
         <ActionButton variant="text" icon="arrow-left" label="Về sàng lọc" onPress={back} />
       </ScrollView>

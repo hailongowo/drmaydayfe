@@ -1,6 +1,6 @@
 # Phụ thuộc triển khai
 
-Cạnh đi từ điều kiện sang task tiêu thụ. [Phiếu](implementation-plan.md) xếp topo, mọi cạnh vào đều bắt buộc. Mã P kèm hai chữ số cho nền móng, P6xx cho feature.
+Cạnh đi từ điều kiện sang task tiêu thụ. [Phiếu](implementation-plan.md) xếp topo, cạnh liền là điều kiện bắt đầu, cạnh đứt là điều kiện nghiệm thu. Các cạnh đi ra từ P51 yêu cầu phiếu đã nghiệm thu. Mã P kèm hai chữ số cho nền móng, P6xx cho feature.
 
 ```mermaid
 flowchart TD
@@ -28,7 +28,10 @@ flowchart TD
   P43["P43 · Cổng sàng lọc và gắn phiên"]
   P42 --> P43
   P51["P51 · Xem và sửa hồ sơ cá nhân"]
-  P43 --> P51
+  P42 --> P51
+  P43 -.->|Nghiệm thu| P51
+  G04["G04 · Gói và đích thử được duyệt"] --> M01["M01 · Đạt trên hai nền tảng"]
+  M01 -.-> P43
   P601["P601 · Đăng ký bệnh nhân"]
   P51 --> P601
   P602["P602 · Khôi phục mật khẩu"]
@@ -106,12 +109,25 @@ flowchart TD
   P627 --> P71
   P629 --> P71
   P72["P72 · Nghiệm thu thiết bị"]
+  P43 --> P71
   P71 --> P72
+  P72 --> Release["Xét phát hành"]
 ```
+
+## Điều kiện chuyển bước
+
+|Mốc|Điều kiện|Hiện tại|
+|---|---|---|
+|Phát triển P51|P42 và [kiểm tra kỹ thuật](testing-strategy.md#kiểm-soát-p51) đạt|READY, chưa viết F14|
+|Nghiệm thu P43|G04, M01, luồng T → L và khôi phục đúng quyền, toàn bộ AC P43|BLOCKED|
+|Nghiệm thu P51|P43 đạt, F14 qua cả N và B, Q và G hai nền tảng|Chưa đạt|
+|P601–629|Giữ từng cạnh nghiệp vụ, các nhánh đầu chờ nghiệm thu P51|Chưa mở|
+|P71 và P72|P71 cần 13 đầu cuối cùng P43 đạt. P72 cần P71. Cả hai giữ G04 và M01|Chưa mở|
+|Phát hành|P71 và P72 đạt, đủ AC, G04 và M01 còn hiệu lực, không còn rủi ro chặn phát hành|Bị chặn|
 
 ## Lịch làm việc
 
-- Chuỗi bắt buộc qua P11 → P12 → P21 → P22. Sau P12 có thể làm P41 song song API. Sau P22 tách P23 và P31 → P32, hợp ở P33. P42 cần cả P41 và P33. P43 cần gói duyệt để qua M01. P51 là mốc kiểm chứng.
-- Sau P51 giao riêng P601/602/603, P604 và P605, P607, P610. Chia file theo module, một người chịu trách nhiệm hợp nhất layout và màn A. P606 đợi cả hai nhóm phụ. P608–609 không cần W.
+- Chuỗi bắt buộc qua P11 → P12 → P21 → P22. Sau P12 có thể làm P41 song song API. Sau P22 tách P23 và P31 → P32, hợp ở P33. P42 cần cả P41 và P33. Sau P42 có thể phát triển P51 trong khi P43 chờ nghiệm thu M01 và toàn luồng bệnh nhân.
+- Sau nghiệm thu P51 giao riêng P601/602/603, P604 và P605, P607, P610. Chia file theo module, một người chịu trách nhiệm hợp nhất layout và màn A. P606 đợi cả hai nhóm phụ. P608–609 không cần W.
 - P611 mở P612, P613 khi J sẵn sàng và P614. Sau P614 có thể chạy song song chi tiết lượt, đơn và ảnh nếu J đã sẵn sàng. P615 mở nhánh X, Y, O qua P619. P622 độc lập P623–624. P627 độc lập P628–629.
 - Một chuỗi dài về số bước là P51 → P610 → P611 → P614 → P621 → P623 → P624 → P625 → P71 → P72. Không ước lượng lịch theo độ dài khi chưa có thời gian từng việc. P71 đợi tất cả đầu cuối của phase 6, P72 đợi P71. Không dùng chung tài khoản ghi khi chạy song song.

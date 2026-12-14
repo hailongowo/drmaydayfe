@@ -1,29 +1,45 @@
 import { useEffect, useState } from 'react';
 import { AppState } from 'react-native';
+import { useNetworkState } from 'expo-network';
 
 import { createClient } from '@/core/http/client';
 import { Environment } from '@/core/http/raw';
 
-import { decodeConfig } from './api/config';
+import { RequestError } from '@/core/http/contracts/decode';
+import { checkRemote } from './api/config';
+import type { Gate } from './gate';
 
-type Status = 'loading' | 'ready' | 'error';
+type Status = 'ready' | 'invalid' | 'error' | 'offline';
 
-export function useConfigStatus({ name, origin }: Environment) {
-  const [status, setStatus] = useState<Status>('loading');
+export function useConfigStatus({ name, origin }: Environment, gate?: Gate) {
+  const [status, setStatus] = useState<Status>('offline');
+  const { isConnected, isInternetReachable } = useNetworkState();
+  const connected = isConnected === true && isInternetReachable !== false;
   useEffect(() => {
-    if (!origin) return;
+    if (!origin || !connected) {
+      gate?.configure();
+      return;
+    }
     const client = createClient({ name, origin });
     let sequence = 0;
     let release: (() => void) | undefined;
     function load() {
       const current = ++sequence;
       release?.();
-      setStatus('loading');
-      const request = client.get('A54', {}, decodeConfig);
+      setStatus('offline');
+      const request = client.get('A54', {}, checkRemote);
       release = request.release;
       request.promise.then(
-        () => { if (current === sequence) setStatus('ready'); },
-        () => { if (current === sequence) setStatus('error'); },
+        pack => {
+          if (current !== sequence) return;
+          gate?.configure(pack);
+          setStatus('ready');
+        },
+        error => {
+          if (current !== sequence) return;
+          gate?.configure();
+          setStatus(error instanceof RequestError && error.kind === 'malformed' ? 'invalid' : 'error');
+        },
       );
     }
     load();
@@ -36,6 +52,6 @@ export function useConfigStatus({ name, origin }: Environment) {
       release?.();
       client.clear();
     };
-  }, [name, origin]);
-  return status;
+  }, [name, origin, gate, connected]);
+  return connected && origin ? status : 'offline';
 }

@@ -8,7 +8,7 @@
 
 [A56](api-capability-matrix.md#a56)
 
-Phản hồi cập nhật cùng UUID có thể là 200 thay vì 201. Chưa xác minh retry. Chỉ giữ phần độc lập. Chốt cả hai mã và kiểm thử gửi lại cùng UUID.
+Java QA xác nhận tạo 201/1000, cập nhật 200/1000. [G03 phía mobile](../frontend-architecture/api-integration-architecture.md) chỉ nhận tạo mới đã kiểm. POST trùng UUID có thể sửa lượt ẩn danh trước khi nhận phản hồi. Chưa có cách chứng minh chủ và đối soát an toàn trong F03. Giữ khóa cập nhật và phát lại đến khi chủ hợp đồng xác nhận quy trình an toàn.
 
 ## G04
 
@@ -16,7 +16,7 @@ Phản hồi cập nhật cùng UUID có thể là 200 thay vì 201. Chưa xác 
 
 [A57](api-capability-matrix.md#a57)
 
-Số đích thực tế chưa duyệt, không cố định 115 hoặc hotline. Chỉ giữ phần độc lập. Đơn vị phụ trách duyệt gói offline và số trước phát hành.
+Người dùng xác nhận ngày 14/12/2026 dùng Bước 0 của [thiết kế luồng bệnh nhân](../Thiet_ke_Luong_App_Benh_nhan_Cap_nhat_1.docx) và số 115. [Gói cục bộ](../../mobile/src/features/triage/step-zero.vi.json) giữ nguyên câu hỏi và cảnh báo. Theo cập nhật của người dùng, ưu tiên trọn gói A54 APP_GD1_V1 với đúng bốn khóa và số đã duyệt. Khi A54 lỗi, dùng Bước 0 cục bộ và khóa gửi. Đã kiểm hộp thoại A54 và đường âm tính tới đăng nhập trên Android Emulator. G04 và M01 còn bắt buộc trước nghiệm thu P43, P51, P71/P72 và phát hành. Chỉ thử trình gọi khi có đích QA an toàn được duyệt.
 
 ## G22
 
@@ -252,7 +252,7 @@ Mô tả public mâu thuẫn filter GET và guard phương thức. Không mở l
 
 - KT1 · B · F53 · Vừa. MedicalRecordController khai báo thêm alias cho A83 và trả 200 khi cập nhật ngoài 201. SelfHistoryResponse cũng bỏ created. DevAuthController đã comment @RestController. Không tính alias và mã thử nghiệm là API client. Chờ hợp nhất hợp đồng.
 - KT2 · N+B · F30–32 · Cao. A99/101 mô tả record_id tùy chọn nhưng AttachmentServiceImpl bắt buộc mã dương. A99 cần tệp thật. A113 cần episode_id và A114 cần ít nhất một khóa cha. Chỉ dùng yêu cầu đủ khóa. Biến thể thiếu khóa chưa xác minh, cần cập nhật ràng buộc trong tài liệu.
-- KT3 · N+B · F06/21 · Cao. A03/05 chỉ ghi UserInfo, A70 chỉ ghi danh sách ExamHistoryResponse. Dùng trường DTO đồng tên có trong mã nguồn, chưa kiểm tra JSON trên môi trường thật. Nếu thiếu định danh hoặc vai trò, khóa phần phụ thuộc. Bổ sung schema lồng và kiểm thử serialization.
+- KT3 · N+B · F06/21 · Cao. A03/05 chỉ ghi UserInfo, A70 chỉ ghi danh sách ExamHistoryResponse. Đã kiểm A03/A05 với N và B trên Java QA. A70 còn chờ kiểm JSON thật. Nếu thiếu định danh hoặc vai trò, khóa phần phụ thuộc. Bổ sung schema lồng và kiểm thử serialization.
 - KT4 · N · F17 · Cao. Uas7ServiceImpl có thể ném lỗi khi không có hồ sơ MAN thay vì trả false như trường hợp thiếu chu kỳ. Không dựa vào tên lỗi nội bộ, không tự tạo hồ sơ. Chốt mã công khai theo môi trường.
 - KT5 · B · F23/39/58 · Cao. MedicalRecordDetailResponse có @JsonUnwrapped cho record, A69 không liệt kê các trường này. Không phụ thuộc phần mở rộng, dùng dòng A71 và kết quả A75. Chốt hợp đồng chi tiết trước khi mở chỉnh sửa chuyên sâu.
 - KT6 · N+B · F09/30 · Cao. Xác nhận gửi SMS thật, cấu hình lưu trữ và hạn URL ở môi trường đích. Không dùng mã thử nghiệm hay ảnh giả khi dịch vụ lỗi.

@@ -40,7 +40,7 @@ export class QueryCache {
     }
     let released = false;
     return {
-      snapshot: entry.data as T | undefined,
+      get snapshot() { return entry.data as T | undefined; },
       promise: entry.pending as Promise<T>,
       release: () => {
         if (released) return;

@@ -1,5 +1,23 @@
 # Kết nối và tích hợp API
 
+## Tra cứu API
+
+Mở [Swagger UI của backend](http://160.191.46.107:8090/swagger-ui/index.html#/) và tìm theo method/path của mã A trong [bảng endpoint](#endpoint). Đối chiếu tham số, schema request/response và mã trạng thái với [hợp đồng API chính thức](../../backend/API_SPECIFICATION.md). Nếu có sai khác, ghi rõ mã A và điểm lệch, khóa phần phụ thuộc cho đến khi xác minh. Giữ nguyên phạm vi và [quyền mobile](../frontend-specification/permission-matrix.md).
+
+Liên kết Swagger UI dùng HTTP. Chỉ dùng để tra cứu, không nhập thông tin đăng nhập, token hoặc dữ liệu bệnh nhân.
+
+## A54 · Nguồn câu hỏi
+
+T dùng A54 APP_GD1_V1 khi đủ bốn khóa duy nhất, nhãn, mô tả, cảnh báo và số khớp đích đã duyệt. A56 dùng chính phiên bản này. Không so nguyên văn A54 với DOCX. Bước 0 dự phòng chỉ dùng cục bộ. Khi tải lại, không thay nội dung dưới cảnh báo hoặc trong lúc ghi. Nếu gói đổi, không chuyển đáp án cũ sang gói mới. Phiên bản mới hoặc số khác cần xác minh trước khi hỗ trợ.
+
+## G03 · Giới hạn A56
+
+[API_SPECIFICATION](../../backend/API_SPECIFICATION.md#triage_submit_red_alert) nêu đầu ra 201 nhưng ví dụ tạo ghi 1001, trùng mã lỗi. RedFlagScreeningController, BaseResponse và Java QA trả 201/1000 khi tạo, 200/1000 khi cập nhật. RedFlagScreeningServiceImpl ghi lại cả câu trả lời, quyết định gọi và thời gian. UUID chưa gắn có thể được cập nhật ẩn danh. Phản hồi đến sau ghi và không chứng minh chủ trước ghi.
+
+- F03 chỉ tạo với UUID mới, đúng 201/1000, screening_id nguyên dương an toàn, UUID, phiên bản, chưa có chủ, bốn boolean, nguy cơ, hướng đi và dữ liệu gọi nhất quán với gói duyệt. A53/A57 nhận 200/1000 theo contract riêng, so cả UUID và screening_id, A53 so patient_id của N, A57 chỉ trên lượt nguy cơ chưa gắn.
+- Không có nhánh cập nhật A56 được phép. Không gọi POST để kiểm tra, không tự phát lại ghi. HTTP 200, xung đột hoặc dữ liệu mâu thuẫn khóa chuyển tiếp và giữ cảnh báo. Timeout hoặc mất mạng giữ chưa xác minh. Dấu hiệu nguy cơ mở trợ giúp ngay và vô hiệu kết quả âm tính đang chờ. Đổi phiên hoặc chủ loại bỏ lượt cũ.
+- [Điều kiện P51](task-dependencies.md) chỉ dùng nền tích hợp đã kiểm, không mở thêm quyền hay endpoint.
+
 ## Môi trường
 
 [Spring Boot 4.2.0](../../backend/pom.xml) biên dịch release 25. [Maven wrapper](../../backend/.mvn/wrapper/maven-wrapper.properties) 3.9.16. [Cấu hình](../../backend/src/main/resources/application.yml) dùng ddl-auto none. README chỉ giới thiệu. Các lệnh dưới dành cho P23, chạy từ backend sau khi cấu hình biến riêng theo [.env.example](../../backend/.env.example). Không commit secret, không dùng khóa mặc định với dữ liệu thật.

@@ -1,7 +1,45 @@
-import { render, screen, fireEvent, act } from '@testing-library/react-native';
+import { render, screen, within, fireEvent, act } from '@testing-library/react-native';
+import { AccessibilityInfo, Animated } from 'react-native';
 import { RequestError } from '@/core/http/contracts/decode';
 import { colors } from '@/design/tokens';
 import { LoginScreen } from './LoginScreen';
+
+test('only missing fields flash on submit without a request or initial hint', async () => {
+  jest.useFakeTimers();
+  const motion = jest.spyOn(AccessibilityInfo, 'isReduceMotionEnabled').mockResolvedValue(false);
+  const sequence = jest.spyOn(Animated, 'sequence');
+  try {
+    const submit = jest.fn();
+    await render(<LoginScreen expired={false} submit={submit} back={jest.fn()} />);
+    const id = screen.getByLabelText('Tên đăng nhập hoặc số điện thoại');
+    const password = screen.getByLabelText('Mật khẩu');
+    const button = screen.getByRole('button', { name: 'Đăng nhập' });
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(id.parent).toHaveStyle({ borderColor: colors.primary });
+    expect(password.parent).toHaveStyle({ borderColor: colors.primary });
+    await fireEvent.press(button);
+    expect(screen.getByText('Vui lòng nhập tên đăng nhập và mật khẩu.')).toBeVisible();
+    expect(sequence).toHaveBeenCalled();
+    expect(id.parent).toHaveStyle({ borderColor: colors.danger });
+    expect(password.parent).toHaveStyle({ borderColor: colors.danger });
+    await act(async () => { jest.advanceTimersByTime(500); });
+    expect(id.parent).toHaveStyle({ borderColor: colors.primary });
+    expect(password.parent).toHaveStyle({ borderColor: colors.primary });
+    await fireEvent.changeText(id, 'qa');
+    expect(screen.getByText('Vui lòng nhập mật khẩu.')).toBeVisible();
+    await fireEvent.changeText(password, '   ');
+    await fireEvent.press(button);
+    expect(id.parent).toHaveStyle({ borderColor: colors.primary });
+    expect(password.parent).toHaveStyle({ borderColor: colors.danger });
+    expect(submit).not.toHaveBeenCalled();
+    await fireEvent.changeText(password, 'x');
+    expect(screen.queryByRole('alert')).toBeNull();
+  } finally {
+    motion.mockRestore();
+    sequence.mockRestore();
+    jest.useRealTimers();
+  }
+});
 
 test.each(['network', '1007', '1001'])('locks repeats, preserves identifier and clears secret on %s', async reason => {
   let reject!: (e: Error) => void;
@@ -11,16 +49,14 @@ test.each(['network', '1007', '1001'])('locks repeats, preserves identifier and 
   const id = screen.getByLabelText('Tên đăng nhập hoặc số điện thoại');
   const password = screen.getByLabelText('Mật khẩu');
   const button = screen.getByRole('button', { name: 'Đăng nhập' });
-  expect(button).toBeDisabled();
-  expect(button).toHaveStyle({ backgroundColor: colors.disabledSurface });
-  expect(screen.getByText('Đăng nhập')).toHaveStyle({ color: colors.ink });
+  expect(button).toBeEnabled();
   await fireEvent.changeText(id, '  qa  ');
   await fireEvent.changeText(password, '   ');
-  expect(button).toBeDisabled();
+  expect(button).toBeEnabled();
   await fireEvent.changeText(password, ' x ');
   expect(button).toBeEnabled();
   expect(button).toHaveStyle({ backgroundColor: colors.primary });
-  expect(screen.getByText('Đăng nhập')).toHaveStyle({ color: colors.onStrong });
+  expect(within(button).getByText('Đăng nhập')).toHaveStyle({ color: colors.onStrong });
   expect(password.props.secureTextEntry).toBe(true);
   await fireEvent.press(screen.getByLabelText('Hiện mật khẩu'));
   expect(password.props.secureTextEntry).toBe(false);

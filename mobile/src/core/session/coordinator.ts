@@ -1,9 +1,9 @@
 import { createClient, SessionPort } from '../http/client';
 import { object, RequestError } from '../http/contracts/decode';
 import { Environment } from '../http/raw';
-import { Credentials, decodeCredentials, Vault } from './credentials';
+import { Credentials, decodeCredentials, StoredSession, Vault } from './credentials';
 
-type State = { phase: 'restoring' | 'guest' | 'refreshing' | 'expired' | 'storage' | 'active'; generation: number; role?: Credentials['user']['role_name'] };
+type State = { phase: 'restoring' | 'guest' | 'refreshing' | 'expired' | 'storage' | 'active'; generation: number; role?: Credentials['user']['role_name']; screeningAttached?: true };
 const access = (c: Credentials) => c.started + c.expires_in * 1000;
 const expiry = (c: Credentials) => c.started + c.refresh_expires_in * 1000;
 const denied = () => new RequestError('session');
@@ -11,7 +11,7 @@ const denied = () => new RequestError('session');
 export function createSession(env: Environment, vault: Vault, rotate: (token: string) => Promise<Credentials>) {
   let generation = 0, version = 0;
   let state: State = { phase: 'restoring', generation };
-  let record: Credentials | undefined;
+  let record: StoredSession | undefined;
   let flight: Promise<void> | undefined;
   let timer: ReturnType<typeof setTimeout> | undefined;
   let queue = Promise.resolve();
@@ -24,7 +24,7 @@ export function createSession(env: Environment, vault: Vault, rotate: (token: st
     return task;
   }
   function publish(phase: State['phase']) {
-    state = { phase, generation, role: phase === 'active' ? record?.user.role_name : undefined };
+    state = { phase, generation, role: phase === 'active' ? record?.user.role_name : undefined, screeningAttached: phase === 'active' ? record?.screeningAttached : undefined };
     listeners.forEach(fn => fn());
   }
   function check(g: number) {
@@ -66,15 +66,32 @@ export function createSession(env: Environment, vault: Vault, rotate: (token: st
     if (prior && (prior.user_id !== c.user.user_id || prior.person_id !== c.user.person_id)) throw denied();
     const valid = () => Date.now() >= c.started && Date.now() < Math.min(access(c), expiry(c));
     if (!valid()) throw denied();
-    await serialize(() => { check(g); return vault.save(c); });
+    const next = await serialize(async () => {
+      check(g);
+      const value: StoredSession = { ...c, screeningAttached: c.user.role_name === 'PATIENT' ? record?.screeningAttached : undefined };
+      await vault.save(value);
+      return value;
+    });
     check(g);
     if (!valid()) throw denied();
     if (prior?.role_name !== c.user.role_name) { generation++; client.clear(); }
-    record = c;
+    record = next;
     version++;
     last = Date.now();
     schedule();
     publish('active');
+  }
+  async function rememberScreening(g: number) {
+    try {
+      await serialize(async () => {
+        if (g !== generation || state.phase !== 'active' || record?.user.role_name !== 'PATIENT' || record.screeningAttached) return;
+        const next: StoredSession = { ...record, screeningAttached: true };
+        await vault.save(next);
+        check(g);
+        record = next;
+        if (state.phase === 'active') publish('active');
+      });
+    } catch { if (g === generation) await reset('storage'); }
   }
   async function start(c: Credentials, g: number) {
     if (state.phase !== 'guest' && state.phase !== 'expired') throw denied();
@@ -119,7 +136,8 @@ export function createSession(env: Environment, vault: Vault, rotate: (token: st
       check(g);
       if (data === undefined) { publish('guest'); return; }
       if (!object(data) || typeof data.started !== 'number') throw denied();
-      record = decodeCredentials(data, data.started);
+      const credentials = decodeCredentials(data, data.started);
+      record = { ...credentials, screeningAttached: credentials.user.role_name === 'PATIENT' && data.screeningAttached === true ? true : undefined };
       version++;
       recheck();
       if (flight) await flight;
@@ -134,7 +152,7 @@ export function createSession(env: Environment, vault: Vault, rotate: (token: st
     return remote;
   }
   return {
-    client, start, restore, reset, port, logout,
+    client, start, restore, reset, port, logout, rememberScreening,
     snapshot: () => state,
     subscribe(fn: () => void) { listeners.add(fn); return () => { listeners.delete(fn); }; },
     focus(active: boolean) { foreground = active; if (active) recheck(); else clearTimeout(timer); }

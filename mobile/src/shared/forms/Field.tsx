@@ -12,6 +12,7 @@ export type FieldProps = {
   value: string;
   onChange: (text: string) => void;
   error?: string;
+  invalid?: boolean;
   disabled?: boolean;
   icon?: IconName;
   trailing?: ReactNode;
@@ -19,7 +20,7 @@ export type FieldProps = {
   secret?: boolean;
 } & Pick<TextInputProps, 'keyboardType' | 'returnKeyType' | 'onSubmitEditing' | 'autoCapitalize' | 'maxLength' | 'multiline'>;
 
-export function Field({ ref, label, value, onChange, error, disabled, icon, trailing,
+export function Field({ ref, label, value, onChange, error, invalid, disabled, icon, trailing,
   secure, secret, keyboardType, ...input }: FieldProps) {
   const [focused, setFocused] = useState(false);
   const loaded = useContext(FontsReady);
@@ -27,7 +28,7 @@ export function Field({ ref, label, value, onChange, error, disabled, icon, trai
     ['decimal-pad', 'number-pad', 'phone-pad', 'numeric'].includes(keyboardType);
   return <View style={styles.group}>
     <TextBlock text={label} />
-    <View style={[styles.row, focused && styles.focus, error ? styles.error : null]}>
+    <View style={[styles.row, focused && styles.focus, error || invalid ? styles.error : null]}>
       {icon && <View style={{ paddingLeft: 14 }}><Icon name={icon} /></View>}
       <TextInput {...input} ref={ref} accessibilityLabel={label} accessibilityHint={error}
         accessibilityState={{ disabled }} editable={!disabled} value={value} onChangeText={onChange}

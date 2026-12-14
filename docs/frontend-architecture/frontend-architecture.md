@@ -52,6 +52,12 @@ Dùng typed routes và một bảng RouteParams nội bộ, wrapper tạo href v
 
 Modal nội bộ cho cảnh báo và xác nhận gọi T, chỉnh A/W, thêm đợt/vị trí G, xem ảnh, bỏ sửa và thay bảng Z. Android ưu tiên bàn phím → Modal.onRequestClose → bước số của F → pop → tab chính → hệ điều hành. Đóng xác nhận T giữ cảnh báo. iOS dùng cùng kiểm tra dirty cho nút và vuốt, tắt gesture khi bẩn/bận và cho hủy qua nút có xác nhận. Đổi hoặc chạm lại tab cũng kiểm tra trước khi rời hoặc về đầu. Không cản reset bảo mật. X mới replace V, sửa X/Y/O pop về V, Z về Q, E về J, C về G. Không phát lại ghi khi focus.
 
+## Phát triển và nghiệm thu F14
+
+Sau P42, [điều kiện kỹ thuật P51](testing-strategy.md#kiểm-soát-p51) cho phép phát triển riêng tab A với A12/A13 theo tài khoản hiện tại. Việc tách lịch không thay cây route, quyền hay cổng T. Khi thiếu G04, chỉ kiểm nhánh N bằng test cô lập trong phạm vi được phép. Không tạo lối vào N qua nhân viên, URL hoặc dữ liệu giả trong ứng dụng.
+
+P43 còn BLOCKED đến khi đạt G04, M01 và các AC sàng lọc. Nghiệm thu P51 sau P43, đủ N và B mới mở Phase 6. P71 và P72 giữ các điều kiện này đến khi [xét phát hành](task-dependencies.md).
+
 ## Phiên và dữ liệu
 
 |Loại|Nơi giữ, cập nhật và kết thúc|
@@ -63,8 +69,8 @@ Modal nội bộ cho cảnh báo và xác nhận gọi T, chỉnh A/W, thêm đ�
 |Form|useReducer giữ baseline, draft, dirty, lỗi và submitting. Không ghi đĩa. Refresh không đè draft, cho đối chiếu khi xung đột. Xóa bí mật khi rời|
 |Bền|Không yêu cầu tùy chọn cá nhân bền. Theo OS cho cỡ chữ. Ngoại lệ F13 lưu riêng hồ sơ A kèm thời điểm, không persist toàn cache|
 
-1. Mở lạnh hiện T ngay cả khi đang đọc kho. Không mở dữ liệu trước kiểm tra phiên. Lối nhân viên trước khi trả lời cho tới L hoặc phục hồi B. N đi nhầm phải quay T. T âm tính rõ và A56 hợp lệ mới qua cổng online. Nguy cơ giữ cảnh báo. Offline âm tính chỉ mở A đọc theo F13 và quay T.
-2. A03 kiểm loại Bearer, cặp token, TTL giây theo AuthServiceImpl, user_id, person_id, is_active=true và role_name theo KT3. Dùng PATIENT/DOCTOR, đối chiếu alias benh_nhan/bac_si với JSON thật trước khi bật. Không nhận role qua nhãn hoặc tham số. Role lạ hoặc inactive hủy phiên về L. Không giữ password. N gắn duy nhất UUID application_session_id của lượt vừa nhập bằng A53 sau xác thực, so patient_id với chủ. Lỗi giữ tại cổng, xung đột không ghi đè. B không gắn. Thành công N → J, B → D.
+1. Mở lạnh hiện T ngay cả khi đang đọc kho. Không mở dữ liệu trước kiểm tra phiên. Lối nhân viên trước khi trả lời cho tới L hoặc phục hồi B. N đi nhầm phải quay T. T âm tính rõ và A56 tạo mới 201/1000 hợp lệ mới qua cổng online. Nguy cơ giữ cảnh báo. Offline âm tính chỉ mở A đọc theo F13 và quay T.
+2. A03 kiểm loại Bearer, cặp token, TTL giây theo AuthServiceImpl, user_id, person_id, is_active=true và role_name theo KT3. Dùng PATIENT/DOCTOR, alias benh_nhan/bac_si đã đối chiếu với A03/A05 trên Java QA. Không nhận role qua nhãn hoặc tham số. Role lạ hoặc inactive hủy phiên về L. Không giữ password. N gắn duy nhất UUID application_session_id của lượt vừa nhập bằng A53 sau xác thực, so patient_id với chủ và screening_id với A56. Lỗi giữ tại cổng, xung đột không ghi đè. B không gắn. Thành công N → J, B → D.
 3. Tính hạn từ lúc bắt đầu request cộng TTL, kiểm lại khi resume, trước fetch và khi timer hết. Access hết hạn khóa UI, còn refresh và online thì A05 một lần, nếu không còn refresh hợp lệ kết thúc phiên. Offline không gia hạn. Không dùng snapshot để xác thực. Khi giờ máy bất thường yêu cầu online. Xem [xử lý lỗi](api-integration-architecture.md).
 4. Một promise refresh theo generation. Kiểm lại chủ và generation trước commit. Thay cả cặp, hạn và user trong cùng bản ghi, chỉ công bố sau ghi thành công. Đổi vai trò hủy cache và cây, kiểm lại quyền trước dựng mới. Đổi chủ ngoài dự kiến hủy phiên. Refresh bị từ chối hoặc không xác định sau gửi thì khóa và yêu cầu đăng nhập, không lặp token. Khi chỉ mất kết nối trước gửi vẫn cho F13 nếu access còn hạn.
 5. Logout chụp tạm token cần cho A04, tăng generation và che ngay, hủy GET, vô hiệu callback cũ, xóa khóa, file, cache, preview, form và stack về T. Online gửi A04 riêng một lần với Bearer và refresh_token, chỉ 1000 xác nhận thu hồi. Offline không hàng đợi. A01 thành công bắt đăng nhập lại. Khi mất quyền xóa cả bản lưu liên quan.

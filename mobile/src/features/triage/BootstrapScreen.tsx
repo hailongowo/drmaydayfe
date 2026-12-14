@@ -1,28 +1,41 @@
+import { useSyncExternalStore } from 'react';
+
 import { ScreenFrame } from '@/shared/ui/ScreenFrame';
 import { StatusPanel } from '@/shared/ui/StatusPanel';
 import { TextBlock } from '@/shared/ui/TextBlock';
 import { readEnvironment } from '@/core/config/environment';
 
+import { Gate } from './gate';
+import { Questionnaire } from './Questionnaire';
 import { useConfigStatus } from './useConfigStatus';
 
 const messages = {
-  loading: 'Đang tải cấu hình sàng lọc…',
+  offline: 'Bạn đang ngoại tuyến. Đang dùng bộ câu hỏi có sẵn.',
   ready: 'Đã tải cấu hình sàng lọc.',
+  invalid: 'Cấu hình sàng lọc không hợp lệ.',
   error: 'Không thể tải cấu hình sàng lọc. Vui lòng kiểm tra kết nối.',
 };
 
-export default function BootstrapScreen({ children }: { children?: React.ReactNode }) {
+export default function BootstrapScreen({ gate, children }: { gate?: Gate; children?: React.ReactNode }) {
   const config = readEnvironment(
     process.env.EXPO_PUBLIC_APP_ENV,
     process.env.EXPO_PUBLIC_API_BASE_URL,
   );
-  const status = useConfigStatus(config);
+  const status = useConfigStatus(config, gate);
+  const pack = useSyncExternalStore(gate?.subscribe ?? (() => () => { }), () => gate?.pack);
+  const online = !!config.origin && status === 'ready' && !!gate?.canSubmit();
+  if (gate && pack) return <Questionnaire gate={gate} pack={pack}
+    online={online}
+    message={!config.origin ? 'Cần cấu hình địa chỉ API.' : status === 'invalid' || status === 'ready' && !online
+      ? 'Bộ câu hỏi hiện tại khác cấu hình máy chủ. Chưa thể gửi kết quả.'
+      : status === 'offline' || status === 'error' ? '' : messages[status]}>{config.origin ? children : null}</Questionnaire>;
 
   return (
     <ScreenFrame centered>
       <TextBlock role="header" variant="question" tone="primary" text="DrMayDay" />
-      <StatusPanel state={!config.origin ? 'error' : status === 'ready' ? 'success' : status}
+      <StatusPanel state={!config.origin || status === 'invalid' || status === 'offline' ? 'error' : status === 'ready' ? 'success' : status}
         message={config.origin ? messages[status] : 'Cần cấu hình địa chỉ API.'} />
+      <TextBlock text="Chưa có bộ câu hỏi được phê duyệt trên thiết bị." />
       {config.origin ? children : null}
     </ScreenFrame>
   );

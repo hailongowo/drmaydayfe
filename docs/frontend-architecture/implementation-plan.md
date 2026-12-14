@@ -1,6 +1,6 @@
 # Kế hoạch giao việc · 43 task
 
-[Đồ thị](task-dependencies.md) · [Kiến trúc](frontend-architecture.md) · [Rủi ro](technical-risks.md)
+[Đồ thị](task-dependencies.md) · [Kiến trúc](frontend-architecture.md) · [Rủi ro](technical-risks.md) · [Swagger UI](http://160.191.46.107:8090/swagger-ui/index.html#/) · [Cách đối chiếu API](api-integration-architecture.md#tra-cứu-api)
 
 ## Điều kiện bắt buộc của từng phiếu
 
@@ -117,9 +117,9 @@ Hoàn tất nhóm 2 trong design system, thay control tối thiểu trên L/A, g
 
 ### P43 · Cổng sàng lọc và gắn phiên
 
-Hoàn tất cổng trước slice. Chỉ dùng gói được duyệt. Chặn phát hành khi thiếu gói, không thêm bypass.
+Hoàn tất cổng trước nghiệm thu P51. Chỉ dùng gói được duyệt. Chặn phát hành khi thiếu gói, không thêm bypass.
 
-- Phụ thuộc P42 · TODO · Q + G · Go 58 Android/iOS
+- Phụ thuộc P42 · **BLOCKED** · [Kiểm chứng P43](../../mobile/README.md#kiểm-chứng-p43) · G04 đã có Bước 0 và số 115 được duyệt. Trên AVD đã kiểm A54 → cảnh báo, A54 → A56 âm tính → L và khóa gửi khi mất kết nối API. Bước 0 dùng dự phòng. Đã thử số mock 0000000000 trực tiếp trên Google Dialer qua ADB. Chưa kiểm từ Expo Go, M01 chưa đạt. Đã có mã F01–05 trong phạm vi P43. G03 chỉ nhận tạo mới 201/1000, khóa gửi lại và cập nhật 200. A03/A05 và A53 đã qua trên Java QA với N. Chưa kiểm tra toàn luồng N trên Go. Không chặn phát triển độc lập P51.
 - Màn [T](../frontend-specification/screen-inventory.md#t) [L](../frontend-specification/screen-inventory.md#l) [J](../frontend-specification/screen-inventory.md#j) [D](../frontend-specification/screen-inventory.md#d) · [F01](../frontend-specification/api-mapping.md#f01) [F02](../frontend-specification/api-mapping.md#f02) [F03](../frontend-specification/api-mapping.md#f03) [F04](../frontend-specification/api-mapping.md#f04) [F05](../frontend-specification/api-mapping.md#f05) · API A54 → A56 → A57 → A53
 - Module dự kiến `features/triage, platform/dialer, navigation` · Rủi ro G03 G04
 - Kiểm tay và điều kiện đạt — Thử M01, từ chối và không có dialer, đi âm tính đăng nhập N gắn đúng một lần, B không gắn. Không gọi thật.
@@ -130,7 +130,8 @@ Hoàn tất cổng trước slice. Chỉ dùng gói được duyệt. Chặn ph�
 
 Nối tab A, GET, mapper, sheet sửa, validate theo R, PUT, invalidation, test tích hợp cả hai role.
 
-- Phụ thuộc P43 · TODO · Q + G · Go 58 Android/iOS
+- Bắt đầu · **READY** về kỹ thuật, chưa triển khai. P42 cùng nền phiên, quyền, cache, form và hợp đồng A12/A13 đã qua [checklist](testing-strategy.md#kiểm-soát-p51). Có thể phát triển khi G04 và M01 còn mở.
+- Nghiệm thu · P43 đạt đầy đủ, Q + G trên Go 58 Android/iOS, N và B đều qua F14 theo đường vào hợp lệ. Chưa đạt thì giữ Phase 6 đóng.
 - Màn [A](../frontend-specification/screen-inventory.md#a) · [F14](../frontend-specification/api-mapping.md#f14) · API A12 → A13
 - Module dự kiến `features/account/person` · Rủi ro Đọc năm ghi ngày
 - Kiểm tay và điều kiện đạt — Đổi một trường địa chỉ, kiểm payload tối thiểu, đóng mở A đọc lại, thử trống, sai chủ và timeout. Năm sinh giữ nguyên.
@@ -404,16 +405,16 @@ PhotoPicker và UploadProgress, dọn file khi kết thúc.
 
 Đối chiếu tất cả slice và quyền với backend thật, không thêm chức năng.
 
-- Phụ thuộc P601, P602, P603, P606, P609, P612, P613, P617, P618, P620, P625, P627, P629 · TODO · Q + G · Go 58 Android/iOS
+- Phụ thuộc P601, P602, P603, P606, P609, P612, P613, P617, P618, P620, P625, P627, P629 và P43 đã nghiệm thu (G04, M01) · TODO · Q + G · Go 58 Android/iOS
 - Màn tất cả · F01–39 · API toàn bảng
 - Module dự kiến `test/integration, test/flows` · Rủi ro Dữ liệu thử thiếu
 - Kiểm tay và điều kiện đạt — B tạo lượt và đơn, N đọc lại H/V/Q. N ghi điểm và ảnh, B mở W. Đổi chủ và thử 403.
 
 ### P72 · Nghiệm thu thiết bị
 
-Kiểm UI, hiệu năng, bảo mật, vòng đời, tổng hợp kết quả.
+Kiểm UI, hiệu năng, bảo mật, vòng đời, tổng hợp kết quả. Chỉ đề xuất phát hành khi P71 và P72 đạt, đủ AC bắt buộc và không còn rủi ro an toàn chưa xử lý.
 
-- Phụ thuộc P71 · TODO · Q + G · Go 58 Android/iOS
+- Phụ thuộc P71, giữ G04 và kiểm lại M01 · TODO · Q + G · Go 58 Android/iOS
 - Màn tất cả · F01–39 · API toàn bảng
 - Module dự kiến `test/evidence, test/regression` · Rủi ro G04 T7
 - Kiểm tay và điều kiện đạt — Chạy M01–07 và toàn bộ AC trên hai máy, kiểm log và file, ghi rõ giới hạn chưa đạt. Bao gồm ngoại lệ P41–42 đã duyệt chuyển sang M07, kiểm chữ 200%, TalkBack và VoiceOver trên L, đối chiếu focus hộp thoại sau khi tích hợp.
