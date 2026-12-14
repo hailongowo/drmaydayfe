@@ -1,0 +1,100 @@
+import { QueryCache } from '../query/cache';
+import { Decoder, RequestError } from './contracts/decode';
+import { Operation, registry } from './contracts/registry';
+import { Environment, Params, raw, resource } from './raw';
+
+type Session = {
+  generation: number;
+  userId: string;
+  personId: string;
+  role: string;
+  token: string;
+  tokenVersion: number;
+};
+
+export type SessionPort = {
+  current(): Session | undefined;
+  refresh(generation: number, tokenVersion: number): Promise<void>;
+};
+
+function owner(session?: Session) {
+  return session && JSON.stringify([session.generation, session.userId, session.personId, session.role]);
+}
+
+export function createClient(env: Environment, session?: SessionPort) {
+  const cache = new QueryCache();
+  const writes = new Set<AbortController>();
+  let generation = 0;
+
+  function clear() {
+    generation++;
+    cache.invalidate();
+    writes.forEach(controller => controller.abort());
+    writes.clear();
+  }
+
+  function scope(id: Operation) {
+    const start = generation;
+    const initial = registry[id].auth === 'bearer' ? session?.current() : undefined;
+    if (registry[id].auth === 'bearer' && !initial) throw new RequestError('session');
+    const key = owner(initial);
+    function check() {
+      const current = initial && session?.current();
+      if (generation !== start || owner(current) !== key) throw new RequestError('session');
+      return current;
+    }
+    return { key, check };
+  }
+
+  function get<T>(id: Operation, params: Params, decode: Decoder<T>, version?: string) {
+    if (registry[id].method !== 'GET') throw new RequestError('configuration');
+    const { key, check } = scope(id);
+    const request = { path: { ...params.path }, query: { ...params.query } };
+    const cacheKey = JSON.stringify([env.name, env.origin, key, id, resource(id, request), version]);
+    const subscription = cache.subscribe(cacheKey, async signal => {
+      const initial = check();
+      const send = () => raw(env, id, { ...request, token: check()?.token, signal }, value => value);
+      try {
+        return await send();
+      } catch (error) {
+        if (signal.aborted || !initial || !session || !(error instanceof RequestError) ||
+          error.status !== 401 || error.code !== '1002') throw error;
+        if (check()?.tokenVersion === initial.tokenVersion) {
+          await session.refresh(initial.generation, initial.tokenVersion);
+        }
+        return await send();
+      } finally {
+        check();
+      }
+    }, id === 'A101');
+    // Each observer validates its own parent IDs even when sharing a wire response.
+    function validate(value: unknown) {
+      check();
+      try {
+        return decode(value);
+      } catch {
+        throw new RequestError('malformed');
+      }
+    }
+    return {
+      snapshot: () => subscription.snapshot === undefined ? undefined : validate(subscription.snapshot),
+      promise: subscription.promise.then(validate),
+      release: subscription.release,
+    };
+  }
+
+  async function write<T>(id: Operation, params: Params & { body?: Record<string, unknown> | FormData }, decode: Decoder<T>) {
+    if (registry[id].method === 'GET') throw new RequestError('configuration');
+    const { check } = scope(id);
+    const controller = new AbortController();
+    writes.add(controller);
+    try {
+      return await raw(env, id, { ...params, signal: controller.signal, token: check()?.token }, decode);
+    } finally {
+      writes.delete(controller);
+      check();
+    }
+  }
+
+  return { get, write, clear, invalidate: (id: Operation) => cache.invalidate(key => JSON.parse(key)[3] === id) };
+}

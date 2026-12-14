@@ -11,9 +11,11 @@ Các trường dưới đây áp dụng **cho từng ID**, cộng với nội du
 - Mỗi slice gồm route/guard, screen, hook, DTO, mapper, validation, tải/rỗng/lỗi/thành công, cập nhật cache và test cạnh module trong mobile/src, theo [chiến lược test](testing-strategy.md). AC gồm kết quả kiểm tay ghi riêng, AC màn liên quan trong phạm vi bước, ca sai quyền và lỗi mạng, lệnh xanh. Từ 12 chạy **Q** ở mobile và khởi động **G** cho kiểm tay. 11 dùng lệnh riêng trước khi có Q. Xác minh [Go 58](expo-go-compatibility.md) trên Android và iPhone cho tác động runtime, hạ tầng thuần dùng test host rồi xác nhận qua task tích hợp ghi rõ. Cấm tự chuyển build.
 - Phase 5 chọn F14 vì cả N và B có thể đọc và sửa dữ liệu của mình mà không cần bệnh án, chu kỳ, SMS hay MinIO. Đây là phép thử GET → form → PUT → đọc lại sau khi nền móng đăng nhập hoạt động. Chỉ mở phase 6 khi cả hai vai trò qua 51.
 
+Theo xác nhận của người dùng ngày 14/12/2026, dùng Android Emulator thay Android thật ở mọi bước kiểm thử Android. Ghi rõ model AVD, OS, Expo Go và giới hạn chưa kiểm được trên máy ảo. iOS vẫn dùng iPhone thật.
+
 ## Phase 1 · Khởi tạo
 
-[Biên bản ngày 14/12/2026](../../mobile/README.md#kiểm-chứng-p11-và-p12) · Riêng P11 và P12, người dùng chọn Android Emulator thay Android thật. Đã mở và xoay ứng dụng trên AVD Pixel 8 và iPhone 15 Pro Max. A54 trả mã 1000 từ cả hai thiết bị khi kiểm tra ngoài ứng dụng.
+[Biên bản ngày 14/12/2026](../../mobile/README.md#kiểm-chứng-p11-và-p12) · Đã mở và xoay ứng dụng trên AVD Pixel 8 và iPhone 15 Pro Max. A54 trả mã 1000 từ cả hai thiết bị khi kiểm tra ngoài ứng dụng.
 
 ### P11 · Khởi tạo mobile
 
@@ -35,11 +37,13 @@ Dùng template 58 đã kiểm tra trong thư mục tạm sạch, hợp nhất v�
 
 ## Phase 2 · Nền tảng API
 
+[Biên bản P21–P23](../../mobile/README.md#kiểm-chứng-p21-đến-p23) · Đã kiểm tra A54 qua Expo Go trên AVD Pixel 8 và iPhone 15 Pro Max, kể cả khi mất mạng.
+
 ### P21 · Cấu hình và hợp đồng
 
 Validate origin theo môi trường. Định nghĩa envelope, decoder và registry chỉ các A trong phụ lục. DTO chi tiết đi với slice.
 
-- Phụ thuộc P12 · TODO · Q + G · Go 58 Android/iOS
+- Phụ thuộc P12 · COMPLETED · Q + G · Go 58 Android/iOS
 - Màn — · hạ tầng chung · API toàn bảng
 - Module dự kiến `core/config, core/http/contracts, test/contracts` · Rủi ro Sai kiểu lồng
 - Kiểm tay và điều kiện đạt — Thử URL trống, sai scheme, data thiếu, Void, 200 sai code và binary. So registry với spec.
@@ -48,7 +52,7 @@ Validate origin theo môi trường. Định nghĩa envelope, decoder và regist
 
 Tách raw và client có port phiên. Chuẩn hóa lỗi, abort, timeout, single-flight GET, phân trang và generation.
 
-- Phụ thuộc P21 · TODO · Q + G · Go 58 Android/iOS
+- Phụ thuộc P21 · COMPLETED · Q + G · Go 58 Android/iOS
 - Màn — · hạ tầng chung · API —
 - Module dự kiến `core/http, core/query, test/network` · Rủi ro Đua request
 - Kiểm tay và điều kiện đạt — Giả lập hai subscriber, đổi chủ giữa request và mất mạng sau PUT. Một GET, không nhận phản hồi cũ, một PUT.
@@ -57,7 +61,7 @@ Tách raw và client có port phiên. Chuẩn hóa lỗi, abort, timeout, single
 
 Đọc A54 công khai và kiểm bộ khóa bằng transport trong smoke test. Dùng khung T hiện có để hiển thị trạng thái tải qua hook, chưa mở chọn dấu hiệu.
 
-- Phụ thuộc P22 · TODO · Q + G · Go 58 Android/iOS
+- Phụ thuộc P22 · COMPLETED · Q + G · Go 58 Android/iOS
 - Màn [T](../frontend-specification/screen-inventory.md#t) · [F01](../frontend-specification/api-mapping.md#f01) · API A54
 - Module dự kiến `features/triage/api/config, test/integration/config` · Rủi ro Firewall và TLS
 - Kiểm tay và điều kiện đạt — So cấu hình từ máy chủ và hai thiết bị, ngắt mạng báo lỗi an toàn, không ghi nội dung.

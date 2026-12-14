@@ -1,6 +1,6 @@
 # DrMayDay mobile
 
-Ứng dụng Android và iOS dùng Expo Router trong Expo Go SDK 58. P11 và P12 chỉ mở màn kỹ thuật tại đường dẫn gốc T. Màn này dùng font hệ thống và kiểm tra cấu hình tại máy. Chưa gọi API, đăng nhập hay sàng lọc.
+Ứng dụng Android và iOS dùng Expo Router trong Expo Go SDK 58. Màn gốc T tải cấu hình công khai A54 khi mở và khi ứng dụng trở lại foreground. Chỉ hiển thị trạng thái tải. Chưa mở đăng nhập hay chọn dấu hiệu.
 
 ## Cài và chạy
 
@@ -20,7 +20,7 @@ npm start
 
 ### Biến công khai
 
-Chỉ dùng .env.local hoặc biến tiến trình. EXPO_PUBLIC được đóng vào bundle, tuyệt đối không đặt khóa, mật khẩu hay token. Chọn EXPO_PUBLIC_APP_ENV là development, staging hoặc production. Đặt EXPO_PUBLIC_API_BASE_URL là origin HTTP(S) gồm scheme, host, port nếu cần. Bỏ slash cuối, không có userinfo, path /api/v1, query hay fragment. Khi để trống hoặc sai, màn vẫn mở và báo cấu hình. Dòng “Địa chỉ API hợp lệ” chỉ xác nhận cú pháp.
+Chỉ dùng .env.local hoặc biến tiến trình. EXPO_PUBLIC được đóng vào bundle, tuyệt đối không đặt khóa, mật khẩu hay token. Chọn EXPO_PUBLIC_APP_ENV là development, staging hoặc production. Đặt EXPO_PUBLIC_API_BASE_URL là origin HTTP(S) gồm scheme, host, port nếu cần. Bỏ slash cuối, không có userinfo, path /api/v1, query hay fragment. Khi để trống hoặc sai, màn vẫn mở và báo cấu hình.
 
 | Đích | Giá trị cho máy chạy API mặc định |
 | --- | --- |
@@ -57,7 +57,7 @@ curl.exe -sS -o NUL -w "%{http_code}" http://127.0.0.1:8080/api/v1/triage/red-al
 
 - src/app chứa Stack và route index. src/features/triage chứa BootstrapScreen và smoke test. src/core/config đọc môi trường. Alias @/* ánh xạ src/* trong TypeScript, Metro và Jest.
 - test/setup.ts mô phỏng safe area trong Jest. scripts/format.mjs dùng formatter TypeScript của workspace cho TS, TSX và JS. Chạy `npm run format` để sửa.
-- [Cấu trúc dự kiến](../docs/frontend-architecture/project-structure.md) dành navigation, shared, design, hooks, state, HTTP và assets cho module sử dụng đầu tiên. Không thêm demo hay thư mục rỗng. Expo Go dùng tài nguyên mặc định.
+- src/core/http chứa registry, decoder, raw transport và client nhận port phiên. src/core/query giữ cache trong RAM và phân trang A71/A95. Khi kết thúc phiên phải gọi client.clear() để hủy request và xóa cache.
 
 ```powershell
 npm run lint
@@ -70,7 +70,14 @@ npx --yes expo-doctor@1.21.9
 git diff --check
 ```
 
-Từ P23, `npm run test:integration -- --runInBand` chọn riêng test/integration trên môi trường thử đã cho phép. Hiện chưa có suite tích hợp, Jest sẽ báo thiếu test nếu gọi lệnh này.
+Smoke test dùng fetch của Node, chạy riêng trên Java development đã được phép. Đặt TEST_API_ORIGIN trong tiến trình PowerShell chỉ tới origin thử nghiệm đã xác nhận. Lấy phiên bản đối chiếu từ cùng máy chủ và chỉ gọi GET công khai.
+
+```powershell
+$env:EXPO_PUBLIC_APP_ENV = 'development'
+$env:EXPO_PUBLIC_API_BASE_URL = $env:TEST_API_ORIGIN
+$env:TEST_TRIAGE_VERSION = (Invoke-RestMethod "$env:TEST_API_ORIGIN/api/v1/triage/red-alert/config").data.questionnaire_version
+npm run test:integration -- --runInBand
+```
 
 ## Kiểm chứng P11 và P12
 
@@ -102,6 +109,18 @@ Ngày 14/12/2026, Windows, thay đổi trên nền 15ed9ac. Node 24.12.0, npm 11
 
 ### Kết quả nghiệm thu
 
-P11 và P12 đạt trạng thái COMPLETED theo phạm vi kiểm thử đã thống nhất cho Phase 1. Việc dùng AVD cho đợt này không thay đổi yêu cầu thiết bị thật ở P72.
+P11 và P12 đạt trạng thái COMPLETED theo phạm vi kiểm thử đã thống nhất cho Phase 1.
 
-Bỏ qua iOS Simulator. P21 sẽ xác minh đầy đủ hợp đồng và origin, P22 xây transport, P23 kiểm tra A54 qua ứng dụng trên thiết bị.
+## Kiểm chứng P21 đến P23
+
+Ngày 14/12/2026, trên nền 9ccd4fd. Người dùng xác nhận dùng Android Emulator cho mọi bước Android. Không suy rộng kết quả máy ảo sang phần cứng thật.
+
+| Kiểm tra | Kết quả |
+| --- | --- |
+| P21 | 67 test qua, gồm origin, 46 thao tác đối chiếu phụ lục và API Specification, HTTP, auth, mã chuỗi, thiếu data, Void, list, binary và số không an toàn. |
+| P22 | 78 test qua. Hai subscriber dùng một GET, hủy khi hết subscriber, đổi chủ hoặc xóa phiên chặn kết quả cũ, mất phản hồi PUT chỉ gửi một lần. Đã thử phân trang A71/A95. |
+| P23 trên host | Lint, typecheck, format:check, 80 test trong 5 suite, expo install --check và git diff --check qua. Smoke test riêng qua trên Java thử nghiệm, HTTP 200, code 1000, phiên bản trùng lần đọc trực tiếp và đủ bốn khóa A56 duy nhất. Metro trả HTTP 200 cho Android và iOS. |
+| AVD Pixel 8, Android 16 API 36, Go 58.0.6 | T tải thành công. Tắt Wi-Fi và dữ liệu di động, xác minh mất đường tới API, đưa ứng dụng về nền rồi mở lại thấy lỗi an toàn. Bật lại mạng và mở lại thấy tải thành công. |
+| iPhone 15 Pro Max, iOS 27.2.1, Go 58.0.8 | Người dùng xác nhận tải thành công. Lần đầu mất mạng còn hiện trạng thái tải. Sau khi giới hạn cả thời gian chờ fetch và đọc body, người dùng xác nhận hiện lỗi trong 20 giây khi tắt Wi-Fi và dữ liệu di động. |
+
+Trên thiết bị, trạng thái thành công yêu cầu đúng HTTP, code, phiên bản không trống và bộ khóa hợp lệ. So khớp giá trị phiên bản trực tiếp chỉ chạy trên host. Không hiển thị hay ghi payload. Gói sàng lọc được duyệt và luồng chọn dấu hiệu thuộc P43.

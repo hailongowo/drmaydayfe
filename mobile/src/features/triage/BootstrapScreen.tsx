@@ -3,20 +3,27 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { readEnvironment } from '@/core/config/environment';
 
+import { useConfigStatus } from './useConfigStatus';
+
+const messages = {
+  loading: 'Đang tải cấu hình sàng lọc…',
+  ready: 'Đã tải cấu hình sàng lọc.',
+  error: 'Không thể tải cấu hình sàng lọc. Vui lòng kiểm tra kết nối.',
+};
+
 export default function BootstrapScreen() {
   const config = readEnvironment(
     process.env.EXPO_PUBLIC_APP_ENV,
     process.env.EXPO_PUBLIC_API_BASE_URL,
   );
+  const status = useConfigStatus(config);
 
   return (
     <SafeAreaView style={styles.page}>
       <ScrollView contentContainerStyle={styles.content}>
         <Text accessibilityRole="header" style={styles.title}>DrMayDay</Text>
-        <Text style={styles.body}>Ứng dụng đã khởi động.</Text>
-        <Text style={styles.body}>Môi trường · {config.name ?? 'Chưa cấu hình đúng'}</Text>
-        <Text style={styles.body}>
-          {config.origin ? 'Địa chỉ API hợp lệ.' : 'Cần cấu hình địa chỉ API.'}
+        <Text accessibilityLiveRegion="polite" style={styles.body}>
+          {config.origin ? messages[status] : 'Cần cấu hình địa chỉ API.'}
         </Text>
       </ScrollView>
     </SafeAreaView>
