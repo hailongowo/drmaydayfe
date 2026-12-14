@@ -18,8 +18,15 @@ function safeError(error: unknown) {
   }
   return 'Không thể đăng nhập. Vui lòng kiểm tra tài khoản.';
 }
-type Props = { submit: (id: string, password: string) => Promise<void>; back: () => void; expired: boolean };
-export function LoginScreen({ submit, back, expired }: Props) {
+type Props = {
+  submit: (id: string, password: string) => Promise<void>;
+  back: () => void;
+  expired: boolean;
+  notice?: string;
+  onRegister?: () => void;
+  onRecovery?: () => void;
+};
+export function LoginScreen({ submit, back, expired, notice, onRegister, onRecovery }: Props) {
   const [id, setId] = useState('');
   const [password, secret] = useState('');
   const [loading, busy] = useState(false);
@@ -80,6 +87,7 @@ export function LoginScreen({ submit, back, expired }: Props) {
       <ScrollView automaticallyAdjustKeyboardInsets keyboardShouldPersistTaps="handled" contentContainerStyle={s.page}>
         <View style={s.wordmark}><BrandMark /><TextBlock variant="action" tone="primary" text="DrMayDay" /></View>
         <TextBlock role="header" variant="question" text="Đăng nhập" />
+        {!!notice && !message && <TextBlock announce tone="primary" text={notice} />}
         <Animated.View style={flash?.id && needsId && { transform: [{ translateX: offset }] }}>
           <Field label="Tên đăng nhập hoặc số điện thoại" icon="staff-id" autoCapitalize="none"
             invalid={flash?.id && needsId} disabled={loading} value={id} returnKeyType="next"
@@ -103,6 +111,12 @@ export function LoginScreen({ submit, back, expired }: Props) {
         </View>}
         <ActionButton label="Đăng nhập" busyLabel="Đang đăng nhập…" busy={loading}
           onPress={() => { void send(); }} />
+        {onRegister && (
+          <ActionButton variant="secondary" label="Đăng ký bệnh nhân" disabled={loading} onPress={onRegister} />
+        )}
+        {onRecovery && (
+          <ActionButton variant="text" label="Quên mật khẩu" disabled={loading} onPress={onRecovery} />
+        )}
         <ActionButton variant="text" icon="arrow-left" label="Về sàng lọc" onPress={back} />
       </ScrollView>
     </SafeAreaView>

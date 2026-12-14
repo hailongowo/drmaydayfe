@@ -1,0 +1,337 @@
+import { useNetworkState } from 'expo-network';
+import { type ReactNode, useEffect, useRef, useState } from 'react';
+import { BackHandler, StyleSheet, View } from 'react-native';
+
+import type { createClient } from '@/core/http/client';
+import { RequestError } from '@/core/http/contracts/decode';
+import { colors, space } from '@/design/tokens';
+import { CycleHistorySection } from '@/features/diary/history/CycleHistorySection';
+import { RecordHeader } from '@/shared/clinical/RecordHeader';
+import { SectionTabs, type SectionTabItem } from '@/shared/clinical/SectionTabs';
+import { ChoiceGroup } from '@/shared/forms/ChoiceGroup';
+import { Field } from '@/shared/forms/Field';
+import { FormSheet } from '@/shared/forms/FormSheet';
+import { ActionButton } from '@/shared/ui/ActionButton';
+import { ScreenFrame } from '@/shared/ui/ScreenFrame';
+import { StatusPanel } from '@/shared/ui/StatusPanel';
+import { TextBlock } from '@/shared/ui/TextBlock';
+import { formatDateVn } from '@/shared/utils/dates';
+
+import {
+  decodeMedicalRecord,
+  FAMILY_HISTORY_OPTIONS,
+  type MedicalRecordItem,
+  validateFamilyHistoryUpdate,
+  validateReferralUpdate,
+} from '../records';
+
+type WorkspaceTab = 'A' | 'B' | 'D' | 'C';
+
+type Props = {
+  client: ReturnType<typeof createClient>;
+  record: MedicalRecordItem;
+  onUpdated: (next: MedicalRecordItem) => void;
+  onBack: () => void;
+  visitsSection?: ReactNode;
+  onCreateVisit?: () => void;
+  onOpenPrescriptions?: () => void;
+  onOpenGallery?: () => void;
+};
+
+const missing = 'Chưa cập nhật';
+
+function familyLabel(value: string | null): string {
+  return FAMILY_HISTORY_OPTIONS.find(o => o.id === value)?.label ?? value ?? missing;
+}
+
+export function WorkspaceScreen({
+  client,
+  record,
+  onUpdated,
+  onBack,
+  visitsSection,
+  onCreateVisit,
+  onOpenPrescriptions,
+  onOpenGallery,
+}: Props) {
+  const isMan = record.recordType === 'MAN';
+  const tabs: SectionTabItem<WorkspaceTab>[] = isMan
+    ? [
+      { id: 'A', label: 'A · Hành chính' },
+      { id: 'B', label: 'B · Lâm sàng' },
+      { id: 'D', label: 'D · Ảnh MAN' },
+      { id: 'C', label: 'C · Lịch sử khám' },
+    ]
+    : [
+      { id: 'A', label: 'A · Hành chính' },
+      { id: 'B', label: 'B · Lâm sàng' },
+      { id: 'C', label: 'C · Lịch sử khám' },
+    ];
+
+  const [activeTab, setActiveTab] = useState<WorkspaceTab>('A');
+  const [sheetMode, setSheetMode] = useState<'none' | 'referral' | 'family'>('none');
+  const [referralDraft, setReferralDraft] = useState('');
+  const [initialClinicDraft, setInitialClinicDraft] = useState('');
+  const [familyDraft, setFamilyDraft] = useState('');
+  const [familyDetailsDraft, setFamilyDetailsDraft] = useState('');
+  const [saving, setSaving] = useState(false);
+  const [sheetError, setSheetError] = useState('');
+  const [banner, setBanner] = useState('');
+
+  const locked = useRef(false);
+  const live = useRef(false);
+  const network = useNetworkState();
+  const offline = network.isConnected === false || network.isInternetReachable === false;
+
+  useEffect(() => {
+    live.current = true;
+    return () => {
+      live.current = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    const listener = BackHandler.addEventListener('hardwareBackPress', () => {
+      if (sheetMode !== 'none') return false;
+      onBack();
+      return true;
+    });
+    return () => listener.remove();
+  }, [sheetMode, onBack]);
+
+  function openReferralSheet() {
+    setReferralDraft(record.referralDiagnosis ?? '');
+    setInitialClinicDraft(record.initialClinicDiagnosis ?? '');
+    setSheetError('');
+    setSheetMode('referral');
+  }
+
+  function openFamilySheet() {
+    setFamilyDraft(record.familyHistory ?? '');
+    setFamilyDetailsDraft(record.familyHistoryDetails ?? '');
+    setSheetError('');
+    setSheetMode('family');
+  }
+
+  const refCheck = validateReferralUpdate(record, referralDraft, initialClinicDraft);
+  const famCheck = validateFamilyHistoryUpdate(record, familyDraft, familyDetailsDraft);
+
+  async function saveSheet() {
+    if (locked.current || saving || offline) return;
+    const body = sheetMode === 'referral' ? refCheck.body : famCheck.body;
+    const valid = sheetMode === 'referral' ? refCheck.valid : famCheck.valid;
+    if (!valid || !body) {
+      setSheetError(
+        sheetMode === 'referral'
+          ? refCheck.clearingBlocked
+            ? 'Không thể xóa trống chẩn đoán đã lưu vì API chưa hỗ trợ xóa bằng null.'
+            : 'Nhập nội dung cần cập nhật.'
+          : famCheck.error ?? 'Kiểm tra lại thông tin tiền sử gia đình.',
+      );
+      return;
+    }
+
+    locked.current = true;
+    setSaving(true);
+    setSheetError('');
+
+    try {
+      const updated = await client.write(
+        'A75',
+        { path: { id: String(record.recordId) }, body },
+        decodeMedicalRecord,
+      );
+      if (!live.current) return;
+      client.invalidate('A71');
+      onUpdated(updated);
+      setSheetMode('none');
+      setBanner(sheetMode === 'referral' ? 'Đã cập nhật chẩn đoán chuyển tuyến.' : 'Đã cập nhật tiền sử gia đình.');
+    } catch (err) {
+      if (!live.current) return;
+      if (err instanceof RequestError && err.status === 403) {
+        setSheetError('Bạn không có quyền cập nhật hồ sơ này.');
+      } else if (err instanceof RequestError && (err.kind === 'network' || err.kind === 'timeout')) {
+        setSheetError('Lỗi kết nối. Chưa xác nhận lưu thay đổi.');
+      } else {
+        setSheetError('Không thể lưu cập nhật hồ sơ. Vui lòng thử lại.');
+      }
+    } finally {
+      locked.current = false;
+      if (live.current) setSaving(false);
+    }
+  }
+
+  const content = (
+    <ScreenFrame title={`Bệnh án #${record.recordId}`} onBack={onBack}>
+      <RecordHeader
+        recordId={record.recordId}
+        fullName={record.fullName}
+        recordType={record.recordType}
+        status={record.status}
+      />
+
+      {!!banner && <StatusPanel state="success" message={banner} />}
+
+      <SectionTabs tabs={tabs} active={activeTab} onChange={setActiveTab} />
+
+      {activeTab === 'A' && (
+        <View style={styles.section}>
+          <TextBlock role="header" variant="action" tone="primary" text="Chuyển tuyến & điều trị ngoại trú" />
+          <View style={styles.row}>
+            <TextBlock variant="caption" tone="primary" text="Chẩn đoán tuyến trước" />
+            <TextBlock text={record.referralDiagnosis || missing} />
+          </View>
+          <View style={styles.row}>
+            <TextBlock variant="caption" tone="primary" text="Chẩn đoán ban đầu phòng khám" />
+            <TextBlock text={record.initialClinicDiagnosis || missing} />
+          </View>
+          <View style={styles.row}>
+            <TextBlock variant="caption" tone="primary" text="Ngày bắt đầu điều trị ngoại trú" />
+            <TextBlock text={formatDateVn(record.outpatientTreatmentStartDate)} />
+          </View>
+          <View style={styles.row}>
+            <TextBlock variant="caption" tone="primary" text="Ngày kết thúc điều trị ngoại trú" />
+            <TextBlock text={formatDateVn(record.outpatientTreatmentEndDate)} />
+          </View>
+          <ActionButton variant="secondary" label="Cập nhật chuyển tuyến" onPress={openReferralSheet} />
+        </View>
+      )}
+
+      {activeTab === 'B' && (
+        <View style={styles.section}>
+          <TextBlock role="header" variant="action" tone="primary" text="Tiền sử gia đình" />
+          <View style={styles.row}>
+            <TextBlock variant="caption" tone="primary" text="Tình trạng" />
+            <TextBlock text={familyLabel(record.familyHistory)} />
+          </View>
+          <View style={styles.row}>
+            <TextBlock variant="caption" tone="primary" text="Mô tả chi tiết" />
+            <TextBlock text={record.familyHistoryDetails || missing} />
+          </View>
+          <ActionButton variant="secondary" label="Cập nhật tiền sử gia đình" onPress={openFamilySheet} />
+
+          <View style={styles.actions}>
+            {onCreateVisit && <ActionButton label="Tạo lượt khám mới" onPress={onCreateVisit} />}
+            {onOpenPrescriptions && (
+              <ActionButton variant="secondary" label="Xem đơn thuốc của hồ sơ" onPress={onOpenPrescriptions} />
+            )}
+          </View>
+
+          {isMan && (
+            <CycleHistorySection
+              client={client}
+              patientId={record.patientId}
+              title="Lịch sử chu kỳ UAS7 (chỉ đọc)"
+            />
+          )}
+        </View>
+      )}
+
+      {activeTab === 'D' && isMan && (
+        <View style={styles.section}>
+          <TextBlock role="header" variant="action" tone="primary" text="Hình ảnh tổn thương (MAN)" />
+          <TextBlock
+            variant="caption"
+            text="Xem album ảnh theo đợt và vị trí tổn thương do bệnh nhân tải lên (chế độ chỉ xem cho bác sĩ)."
+          />
+          {onOpenGallery ? (
+            <ActionButton label="Mở album ảnh tổn thương" onPress={onOpenGallery} />
+          ) : (
+            <StatusPanel state="empty" message="Chức năng album ảnh sẽ mở ở P626." />
+          )}
+        </View>
+      )}
+
+      {activeTab === 'C' && (
+        <View style={styles.section}>
+          {onCreateVisit && <ActionButton label="Tạo lượt khám mới" onPress={onCreateVisit} />}
+          {visitsSection ?? <StatusPanel state="empty" message="Lịch sử lượt khám sẽ mở ở P614." />}
+        </View>
+      )}
+    </ScreenFrame>
+  );
+
+  const isReferral = sheetMode === 'referral';
+  const dirty = isReferral ? refCheck.dirty : famCheck.dirty;
+  const valid = isReferral ? refCheck.valid : famCheck.valid;
+  const disabledReason = offline
+    ? 'Kết nối mạng để lưu.'
+    : isReferral && refCheck.clearingBlocked
+      ? 'Không thể xóa trống giá trị đã lưu.'
+      : !isReferral && famCheck.error
+        ? famCheck.error
+        : dirty && !valid
+          ? 'Kiểm tra thông tin trước khi lưu.'
+          : undefined;
+
+  return (
+    <FormSheet
+      heading={isReferral ? 'Cập nhật chuyển tuyến' : 'Cập nhật tiền sử gia đình'}
+      visible={sheetMode !== 'none'}
+      dirty={dirty}
+      submitting={saving}
+      onCancel={() => setSheetMode('none')}
+      onSave={() => { void saveSheet(); }}
+      disabledReason={disabledReason}
+      background={content}
+    >
+      {isReferral ? (
+        <>
+          <Field
+            label="Chẩn đoán tuyến trước"
+            value={referralDraft}
+            disabled={saving}
+            multiline
+            onChange={setReferralDraft}
+          />
+          <Field
+            label="Chẩn đoán ban đầu phòng khám"
+            value={initialClinicDraft}
+            disabled={saving}
+            multiline
+            onChange={setInitialClinicDraft}
+          />
+        </>
+      ) : (
+        <>
+          <ChoiceGroup
+            label="Tiền sử gia đình"
+            mode="single"
+            items={[...FAMILY_HISTORY_OPTIONS]}
+            value={familyDraft}
+            disabled={saving}
+            onChange={setFamilyDraft}
+          />
+          {familyDraft === 'Co' && (
+            <Field
+              label="Mô tả tiền sử gia đình"
+              value={familyDetailsDraft}
+              disabled={saving}
+              multiline
+              onChange={setFamilyDetailsDraft}
+            />
+          )}
+          {!!famCheck.error && <TextBlock role="alert" tone="danger" text={famCheck.error} />}
+        </>
+      )}
+      {!!sheetError && <TextBlock role="alert" tone="danger" text={sheetError} />}
+    </FormSheet>
+  );
+}
+
+const styles = StyleSheet.create({
+  section: {
+    gap: space.padding,
+    paddingTop: space.gap,
+  },
+  row: {
+    gap: 4,
+    paddingBottom: space.gap,
+    borderBottomWidth: 1,
+    borderBottomColor: colors.divider,
+  },
+  actions: {
+    gap: space.gap,
+    paddingTop: space.gap,
+  },
+});

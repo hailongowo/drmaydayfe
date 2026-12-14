@@ -114,7 +114,7 @@ export function createClient(env: Environment, session?: SessionPort) {
     try {
       return await raw(env, id, { ...params, signal: controller.signal, token: initial?.token }, decode);
     } catch (error) {
-      if (initial && error instanceof RequestError && error.status === 401) {
+      if (initial && error instanceof RequestError && error.status === 401 && !(id === 'A01' && error.code === '1007')) {
         await recover(initial, error);
       }
       throw error;

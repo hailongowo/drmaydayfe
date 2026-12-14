@@ -34,7 +34,7 @@ UUID application_session_id, questionnaire_version, bốn boolean theo khóa 54,
 
 [A57](api-capability-matrix.md#a57)
 
-Chỉ phiên nguy cơ. Dùng recommended_emergency_phone hoặc cấu hình duyệt. Cho mở trình gọi ngay. Ghi riêng confirmed_emergency_call và emergency_call_button_pressed. Chỉ cho nhấn sau xác nhận đồng ý. Theo RedFlagScreeningServiceImpl, số dài 3–20 ký tự gồm chữ số, dấu cộng, gạch nối hoặc khoảng trắng. Gửi đủ hai cờ, chỉ kèm emergency_phone_number và emergency_call_pressed_at khi nhấn. Nếu chưa gửi 56 thì gộp vào 56, nếu đã nhận phiên dùng session_id cho 57. Giữ số khi máy không gọi được. Không suy ra đã kết nối. Lỗi ghi không cản gọi. [Giới hạn G04](gap-analysis.md#g04)
+Chỉ phiên nguy cơ. Dùng recommended_emergency_phone hoặc cấu hình duyệt. Nhấn “Đồng ý gọi” mở trình gọi ngay. Ghi riêng confirmed_emergency_call và emergency_call_button_pressed từ thao tác này. Theo RedFlagScreeningServiceImpl, số dài 3–20 ký tự gồm chữ số, dấu cộng, gạch nối hoặc khoảng trắng. Gửi đủ hai cờ, chỉ kèm emergency_phone_number và emergency_call_pressed_at khi nhấn. Nếu chưa gửi 56 thì gộp vào 56, nếu đã nhận phiên dùng session_id cho 57. Giữ số khi máy không gọi được. Không suy ra đã kết nối. Lỗi ghi không cản gọi. [Giới hạn G04](gap-analysis.md#g04)
 
 ## F05
 

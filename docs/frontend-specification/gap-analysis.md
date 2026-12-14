@@ -16,7 +16,7 @@ Java QA xác nhận tạo 201/1000, cập nhật 200/1000. [G03 phía mobile](..
 
 [A57](api-capability-matrix.md#a57)
 
-Người dùng xác nhận ngày 14/12/2026 dùng Bước 0 của [thiết kế luồng bệnh nhân](../Thiet_ke_Luong_App_Benh_nhan_Cap_nhat_1.docx) và số 115. [Gói cục bộ](../../mobile/src/features/triage/step-zero.vi.json) giữ nguyên câu hỏi và cảnh báo. Theo cập nhật của người dùng, ưu tiên trọn gói A54 APP_GD1_V1 với đúng bốn khóa và số đã duyệt. Khi A54 lỗi, dùng Bước 0 cục bộ và khóa gửi. Đã kiểm hộp thoại A54 và đường âm tính tới đăng nhập trên Android Emulator. G04 và M01 còn bắt buộc trước nghiệm thu P43, P51, P71/P72 và phát hành. Chỉ thử trình gọi khi có đích QA an toàn được duyệt.
+Người dùng xác nhận ngày 14/12/2026 dùng Bước 0 của [thiết kế luồng bệnh nhân](../Thiet_ke_Luong_App_Benh_nhan_Cap_nhat_1.docx) và số 115. [Gói cục bộ](../../mobile/src/features/triage/step-zero.vi.json) giữ nguyên câu hỏi và cảnh báo. Theo cập nhật của người dùng, ưu tiên trọn gói A54 APP_GD1_V1 với đúng bốn khóa và số đã duyệt. Khi A54 lỗi, dùng Bước 0 cục bộ và khóa gửi. Đã kiểm hộp thoại A54 và đường âm tính tới đăng nhập trên Android Emulator. G04 và M01 đã nghiệm thu cho P43 trên Expo Go với xác nhận của người dùng cho hai ca trình gọi. Kiểm lại M01 ở P71 và P72 trước phát hành. Chỉ thử trình gọi khi có đích QA an toàn được duyệt.
 
 ## G22
 

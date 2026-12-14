@@ -3,7 +3,7 @@ import { object, RequestError } from '../http/contracts/decode';
 import { Environment } from '../http/raw';
 import { Credentials, decodeCredentials, StoredSession, Vault } from './credentials';
 
-type State = { phase: 'restoring' | 'guest' | 'refreshing' | 'expired' | 'storage' | 'active'; generation: number; role?: Credentials['user']['role_name']; screeningAttached?: true };
+type State = { phase: 'restoring' | 'guest' | 'refreshing' | 'expired' | 'storage' | 'active'; generation: number; userId?: number; personId?: number; role?: Credentials['user']['role_name']; expiresAt?: number; screeningAttached?: true };
 const access = (c: Credentials) => c.started + c.expires_in * 1000;
 const expiry = (c: Credentials) => c.started + c.refresh_expires_in * 1000;
 const denied = () => new RequestError('session');
@@ -24,7 +24,8 @@ export function createSession(env: Environment, vault: Vault, rotate: (token: st
     return task;
   }
   function publish(phase: State['phase']) {
-    state = { phase, generation, role: phase === 'active' ? record?.user.role_name : undefined, screeningAttached: phase === 'active' ? record?.screeningAttached : undefined };
+    const active = phase === 'active' ? record : undefined;
+    state = { phase, generation, userId: active?.user.user_id, personId: active?.user.person_id, role: active?.user.role_name, expiresAt: active ? expiry(active) : undefined, screeningAttached: active?.screeningAttached };
     listeners.forEach(fn => fn());
   }
   function check(g: number) {

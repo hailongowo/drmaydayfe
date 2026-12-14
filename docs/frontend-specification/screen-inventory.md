@@ -25,7 +25,7 @@
 
 ## Mẫu tương tác và nghiệm thu chung
 
-Tất cả dùng nền trắng và safe area, tiêu đề ở đầu, nút quay lại trên màn con, thân cuộn dọc, thanh hành động không che nội dung. Trên màn hẹp hoặc chữ lớn chuyển hàng sang cột. Bàn phím đẩy vùng nhập và lỗi lên, nút Tiếp chuyển ô. Không khóa chiều cao. Đọc tiêu đề, nhãn, lựa chọn, lỗi và kết quả theo thứ tự. Tab gốc giữ cuộn. Sheet có Hủy và xác nhận bỏ phần sửa. Cảnh báo T ưu tiên hơn mọi lớp khác. Nguồn U Nguyên tắc, Màu và chữ, Kiểm thử.
+Tất cả dùng nền trắng và safe area, tiêu đề ở đầu, nút quay lại trên màn con, thân cuộn dọc, thanh hành động không che nội dung. Trên màn hẹp chuyển hàng sang cột. Bàn phím đẩy vùng nhập và lỗi lên, nút Tiếp chuyển ô. Không khóa chiều cao. Tab gốc giữ cuộn. Sheet có Hủy và xác nhận bỏ phần sửa. Cảnh báo T ưu tiên hơn mọi lớp khác. Nguồn U Nguyên tắc, Màu và chữ, Kiểm thử.
 
 Mỗi màn phải qua các trường hợp phù hợp sau cùng với AC riêng bên dưới.
 

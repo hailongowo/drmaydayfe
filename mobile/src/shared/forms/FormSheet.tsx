@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
-import { BackHandler, Keyboard, KeyboardAvoidingView, Platform, ScrollView, StyleSheet, View, type HostInstance } from 'react-native';
+import { AccessibilityInfo, BackHandler, Keyboard, KeyboardAvoidingView, Platform, ScrollView, StyleSheet, View, type HostInstance } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { colors, radius, shadows, sizes, space } from '@/design/tokens';
@@ -38,7 +38,7 @@ export type FormSheetProps = {
 
 export function FormSheet(props: FormSheetProps) {
   return <View style={styles.screen}>
-    <View style={styles.screen} accessibilityElementsHidden={props.visible}
+    <View style={[styles.screen, props.visible && styles.hidden]} accessibilityElementsHidden={props.visible}
       importantForAccessibility={props.visible ? 'no-hide-descendants' : 'auto'}>
       {props.background}
     </View>
@@ -48,6 +48,7 @@ export function FormSheet(props: FormSheetProps) {
 
 function OpenSheet({ heading, children, dirty, submitting, onSave, onCancel, disabledReason }: FormSheetProps) {
   const guard = useContext(SheetGuard);
+  const title = useRef<HostInstance>(null);
   const cancelButton = useRef<HostInstance>(null);
   const [discard, ask] = useState(false);
   const saving = useRef(false);
@@ -78,6 +79,13 @@ function OpenSheet({ heading, children, dirty, submitting, onSave, onCancel, dis
   useLayoutEffect(() => guard?.register(leave), [guard, leave]);
 
   useEffect(() => {
+    const frame = requestAnimationFrame(() => {
+      if (title.current) AccessibilityInfo.sendAccessibilityEvent(title.current, 'focus');
+    });
+    return () => cancelAnimationFrame(frame);
+  }, []);
+
+  useEffect(() => {
     const back = BackHandler.addEventListener('hardwareBackPress', () => {
       leave();
       return true;
@@ -91,7 +99,7 @@ function OpenSheet({ heading, children, dirty, submitting, onSave, onCancel, dis
       <View style={styles.sheet} accessibilityElementsHidden={discard}
         importantForAccessibility={discard ? 'no-hide-descendants' : 'auto'}>
         <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.content}>
-          <TextBlock role="header" variant="question" text={heading} />
+          <TextBlock ref={title} role="header" variant="question" text={heading} />
           {children}
           <ActionButton label="Lưu" busyLabel="Đang lưu…" busy={submitting}
             disabled={!!disabledReason || !dirty} disabledReason={disabledReason ?? 'Chưa có thay đổi.'} onPress={() => { void save(); }} />
@@ -115,6 +123,7 @@ function OpenSheet({ heading, children, dirty, submitting, onSave, onCancel, dis
 
 const styles = StyleSheet.create({
   screen: { flex: 1 },
+  hidden: { display: 'none' },
   scrim: { ...StyleSheet.absoluteFill, backgroundColor: colors.scrim },
   container: { flex: 1, justifyContent: 'flex-end' },
   sheet: {

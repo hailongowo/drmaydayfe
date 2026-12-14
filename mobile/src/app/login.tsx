@@ -1,3 +1,4 @@
+import { router } from 'expo-router';
 import { useEffect, useSyncExternalStore } from 'react';
 import { BackHandler } from 'react-native';
 import { ActionButton } from '@/shared/ui/ActionButton';
@@ -5,10 +6,11 @@ import { ScreenFrame } from '@/shared/ui/ScreenFrame';
 import { TextBlock } from '@/shared/ui/TextBlock';
 import { LoginScreen } from '@/features/auth/LoginScreen';
 import { useSession, useActions } from '@/navigation/providers/SessionProvider';
+import { href } from '@/navigation/routes';
 
 export default function Login() {
   const { phase } = useSession();
-  const { signIn, leave, gate, retry } = useActions();
+  const { signIn, leave, gate, retry, notice, announce } = useActions();
   const { binding } = useSyncExternalStore(gate.subscribe, gate.snapshot);
   useEffect(() => {
     if (phase !== 'active') return;
@@ -21,5 +23,20 @@ export default function Login() {
     {binding === 'retry' && <ActionButton label="Thử lại" onPress={retry} />}
     <ActionButton variant="text" label="Đăng xuất và về sàng lọc" onPress={leave} />
   </ScreenFrame>;
-  return <LoginScreen submit={signIn} back={leave} expired={phase === 'expired'} />;
+  return (
+    <LoginScreen
+      submit={signIn}
+      back={leave}
+      expired={phase === 'expired'}
+      notice={notice}
+      onRegister={() => {
+        announce('');
+        router.push(href('R'));
+      }}
+      onRecovery={() => {
+        announce('');
+        router.push(href('F'));
+      }}
+    />
+  );
 }

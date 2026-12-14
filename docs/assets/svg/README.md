@@ -16,7 +16,7 @@ Kho gồm 19 hình tách từ [mẫu UI gốc](../../DrMayDay-Mobile-UI.html) v�
 
 Khi dựng native, dùng icon rời với TextInput và Pressable. Giữ nhãn cố định phía trên, cách icon đầu 12 đơn vị đến chữ và dành 52 × 52 ở cuối ô cho nút mắt. Cho phép ô giãn theo cỡ chữ. Dùng màu danger cho icon cạnh thông báo lỗi.
 
-[Lớp nền trong suốt 390 × 844](login/background-overlay.svg) dùng trên nền trắng. Giữ đường nhịp tim ở mép trên, đặt biểu mẫu trong vùng trống giữa hai dải màu. Lớp này bỏ qua thao tác chạm và trình đọc màn hình.
+[Lớp nền trong suốt 390 × 844](login/background-overlay.svg) dùng trên nền trắng. Giữ đường nhịp tim ở mép trên, đặt biểu mẫu trong vùng trống giữa hai dải màu. Lớp này bỏ qua thao tác chạm.
 
 ## Biểu tượng giao diện
 
@@ -28,7 +28,7 @@ Khi dựng native, dùng icon rời với TextInput và Pressable. Giữ nhãn c
 | :---: | :---: | :---: | :---: |
 | ![Hình ảnh](icons/image.svg) | ![Người bệnh](icons/person.svg) | ![Gọi điện](icons/phone.svg) | ![Theo dõi sức khỏe](icons/heart-pulse.svg) |
 
-Khung 24 × 24, nét tròn 1,8, màu mặc định `#006E69`. Giữ nhãn chữ cạnh biểu tượng. Khi đưa vào giao diện, áp dụng [màu theo trạng thái và quy tắc trợ năng](../../frontend-architecture/design-system-architecture.md). Biểu tượng điện thoại chỉ minh họa hành động gọi theo [F04](../../frontend-specification/api-mapping.md#f04).
+Khung 24 × 24, nét tròn 1,8, màu mặc định `#006E69`. Giữ nhãn chữ cạnh biểu tượng. Khi đưa vào giao diện, áp dụng [màu theo trạng thái](../../frontend-architecture/design-system-architecture.md). Biểu tượng điện thoại chỉ minh họa hành động gọi theo [F04](../../frontend-specification/api-mapping.md#f04).
 
 ## Hướng dẫn chụp ảnh
 

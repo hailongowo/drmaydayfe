@@ -9,14 +9,27 @@ import { login, revoke } from '@/features/auth/api/session';
 import { refresh } from '@/features/auth/api/refresh';
 import { createGate, Gate } from '@/features/triage/gate';
 import { createVault } from '@/platform/vault';
+import { createSnapshotVault, type SnapshotVault } from '@/platform/vault/snapshot';
 
 function runtime() {
   const env = readEnvironment(process.env.EXPO_PUBLIC_APP_ENV, process.env.EXPO_PUBLIC_API_BASE_URL);
+  const snapshots = createSnapshotVault(env);
   const session = createSession(env, createVault(env), token => refresh(env, token));
-  return { ...session, logout: () => session.logout(value => revoke(env, value)) };
+  return {
+    ...session,
+    snapshots,
+    logout: () => {
+      void snapshots.clear().catch(() => { });
+      return session.logout(value => revoke(env, value));
+    },
+    reset: () => {
+      void snapshots.clear().catch(() => { });
+      return session.reset();
+    },
+  };
 }
 type Runtime = ReturnType<typeof runtime>;
-type Actions = { gate: Gate; retry: () => void; enter: () => void; leave: () => void; signIn: (id: string, password: string) => Promise<void>; signOut: () => void; notice: string; showLogin: boolean };
+type Actions = { client: Runtime['client']; snapshots: SnapshotVault; gate: Gate; retry: () => void; enter: () => void; leave: () => void; signIn: (id: string, password: string) => Promise<void>; signOut: () => void; passwordChanged: () => void; announce: (text: string) => void; notice: string; showLogin: boolean };
 const ActionsContext = createContext<Actions | null>(null);
 export function useActions() {
   const actions = useContext(ActionsContext);
@@ -86,7 +99,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const patient = state.screeningAttached === true && !screening.warning;
   const tree = treeFor(state.phase, state.role, patient ? 'attached' : state.role === 'DOCTOR' && !screening.warning ? 'staff' : 'triage');
   const actions: Actions = {
-    notice, gate, retry,
+    client: session.client, snapshots: session.snapshots, notice, gate, retry, announce: message,
     showLogin: !stale && (staff || passed) && (state.phase === 'guest' || state.phase === 'expired' ||
       (passed && active && state.role === 'PATIENT' && !patient)),
     enter() {
@@ -123,6 +136,13 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       const done = session.logout();
       const g = session.snapshot().generation;
       void done.then(ok => { if (ok && session.snapshot().generation === g) message('Đã đăng xuất.'); });
+    },
+    passwordChanged() {
+      const wasDoctor = state.role === 'DOCTOR';
+      gate.reset();
+      setStaff(wasDoctor);
+      void session.logout();
+      message(wasDoctor ? 'Đã đổi mật khẩu. Vui lòng đăng nhập lại.' : 'Đã đổi mật khẩu. Vui lòng sàng lọc và đăng nhập lại.');
     }
   };
 

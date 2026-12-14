@@ -1,0 +1,296 @@
+import { type ComponentRef, useEffect, useRef, useState } from 'react';
+import { AccessibilityInfo, BackHandler, type HostInstance, Keyboard, StyleSheet, type TextInput, View } from 'react-native';
+
+import type { createClient } from '@/core/http/client';
+import { RequestError } from '@/core/http/contracts/decode';
+import { colors, space } from '@/design/tokens';
+import { ChoiceGroup } from '@/shared/forms/ChoiceGroup';
+import { DateField } from '@/shared/forms/DateField';
+import { Field } from '@/shared/forms/Field';
+import { SecretField } from '@/shared/forms/SecretField';
+import { ActionButton } from '@/shared/ui/ActionButton';
+import { ScreenFrame } from '@/shared/ui/ScreenFrame';
+import { TextBlock } from '@/shared/ui/TextBlock';
+
+import {
+  decodeRegister,
+  emptyRegisterDraft,
+  type RegisterDraft,
+  type RegisterField,
+  type RegisterProblems,
+  registerErrorMessage,
+  registerFieldProblems,
+  validateRegister,
+} from './register';
+
+const genders = [{ id: 'Nam', label: 'Nam' }, { id: 'Nu', label: 'Nữ' }];
+
+type Props = {
+  client: ReturnType<typeof createClient>;
+  onBack: () => void;
+  onSuccess: () => void;
+};
+
+export function RegisterScreen({ client, onBack, onSuccess }: Props) {
+  const [draft, setDraft] = useState<RegisterDraft>(emptyRegisterDraft);
+  const [submitted, setSubmitted] = useState(false);
+  const [serverErrors, setServerErrors] = useState<RegisterProblems>({});
+  const [message, setMessage] = useState('');
+  const [busy, setBusy] = useState(false);
+  const locked = useRef(false);
+  const live = useRef(false);
+
+  const fullNameRef = useRef<ComponentRef<typeof TextInput>>(null);
+  const phoneRef = useRef<ComponentRef<typeof TextInput>>(null);
+  const usernameRef = useRef<ComponentRef<typeof TextInput>>(null);
+  const passwordRef = useRef<ComponentRef<typeof TextInput>>(null);
+  const confirmRef = useRef<ComponentRef<typeof TextInput>>(null);
+  const provinceRef = useRef<ComponentRef<typeof TextInput>>(null);
+  const wardRef = useRef<ComponentRef<typeof TextInput>>(null);
+  const streetRef = useRef<ComponentRef<typeof TextInput>>(null);
+  const alertRef = useRef<HostInstance>(null);
+
+  useEffect(() => {
+    live.current = true;
+    return () => {
+      live.current = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    const listener = BackHandler.addEventListener('hardwareBackPress', () => {
+      if (!busy) onBack();
+      return true;
+    });
+    return () => listener.remove();
+  }, [busy, onBack]);
+
+  const check = validateRegister(draft);
+  const errors: RegisterProblems = submitted ? { ...serverErrors, ...check.errors } : serverErrors;
+
+  function edit(key: RegisterField, value: string) {
+    if (busy) return;
+    setDraft(current => ({ ...current, [key]: value }));
+    if (serverErrors[key]) {
+      setServerErrors(current => ({ ...current, [key]: undefined }));
+    }
+    if (message) setMessage('');
+  }
+
+  function focusFirst(problems: RegisterProblems) {
+    const order: [RegisterField, React.RefObject<ComponentRef<typeof TextInput> | null>][] = [
+      ['fullName', fullNameRef],
+      ['phoneNumber', phoneRef],
+      ['username', usernameRef],
+      ['password', passwordRef],
+      ['confirmPassword', confirmRef],
+      ['provinceCity', provinceRef],
+      ['wardCommune', wardRef],
+      ['streetAddress', streetRef],
+    ];
+    for (const [key, ref] of order) {
+      if (problems[key]) {
+        if (ref.current) ref.current.focus();
+        return;
+      }
+    }
+    if (alertRef.current) {
+      AccessibilityInfo.sendAccessibilityEvent(alertRef.current, 'focus');
+    }
+  }
+
+  async function submit() {
+    if (locked.current || busy) return;
+    setSubmitted(true);
+    setServerErrors({});
+    if (!check.valid || !check.payload) {
+      setMessage('Vui lòng kiểm tra lại thông tin đăng ký.');
+      focusFirst(check.errors);
+      return;
+    }
+
+    locked.current = true;
+    Keyboard.dismiss();
+    setBusy(true);
+    setMessage('');
+
+    try {
+      await client.write('A06', { body: check.payload }, decodeRegister);
+      if (!live.current) return;
+      setDraft(emptyRegisterDraft);
+      onSuccess();
+    } catch (error) {
+      if (!live.current) return;
+      if (error instanceof RequestError && (error.code === '1001' || error.status === 400)) {
+        const mapped = registerFieldProblems(error);
+        setServerErrors(mapped);
+        setMessage(registerErrorMessage(error));
+        focusFirst(mapped);
+      } else {
+        setMessage(registerErrorMessage(error));
+        if (alertRef.current) {
+          AccessibilityInfo.sendAccessibilityEvent(alertRef.current, 'focus');
+        }
+      }
+    } finally {
+      locked.current = false;
+      if (live.current) setBusy(false);
+    }
+  }
+
+  return (
+    <ScreenFrame
+      title="Đăng ký bệnh nhân"
+      onBack={busy ? undefined : onBack}
+      footer={
+        <ActionButton
+          label="Tạo tài khoản"
+          busyLabel="Đang tạo tài khoản…"
+          busy={busy}
+          onPress={() => { void submit(); }}
+        />
+      }
+    >
+      <TextBlock
+        variant="caption"
+        text="Tạo tài khoản bệnh nhân mới. Sau khi đăng ký, quay lại màn hình Đăng nhập để sử dụng."
+      />
+
+      <View style={styles.section}>
+        <TextBlock role="header" variant="action" tone="primary" text="Thông tin bắt buộc" />
+        <Field
+          ref={fullNameRef}
+          label="Họ và tên"
+          value={draft.fullName}
+          error={errors.fullName}
+          disabled={busy}
+          autoCapitalize="words"
+          returnKeyType="next"
+          onChange={v => edit('fullName', v)}
+          onSubmitEditing={() => phoneRef.current?.focus()}
+        />
+        <Field
+          ref={phoneRef}
+          label="Số điện thoại"
+          value={draft.phoneNumber}
+          error={errors.phoneNumber}
+          disabled={busy}
+          keyboardType="phone-pad"
+          returnKeyType="next"
+          onChange={v => edit('phoneNumber', v)}
+          onSubmitEditing={() => usernameRef.current?.focus()}
+        />
+        <Field
+          ref={usernameRef}
+          label="Tên đăng nhập"
+          value={draft.username}
+          error={errors.username}
+          disabled={busy}
+          autoCapitalize="none"
+          returnKeyType="next"
+          onChange={v => edit('username', v)}
+          onSubmitEditing={() => passwordRef.current?.focus()}
+        />
+        <SecretField
+          ref={passwordRef}
+          label="Mật khẩu"
+          value={draft.password}
+          error={errors.password}
+          disabled={busy}
+          onChange={v => edit('password', v)}
+          onSubmitEditing={() => confirmRef.current?.focus()}
+        />
+        <SecretField
+          ref={confirmRef}
+          label="Xác nhận mật khẩu"
+          value={draft.confirmPassword}
+          error={errors.confirmPassword}
+          disabled={busy}
+          onChange={v => edit('confirmPassword', v)}
+        />
+      </View>
+
+      <View style={styles.section}>
+        <TextBlock role="header" variant="action" tone="primary" text="Thông tin bổ sung (tùy chọn)" />
+        <View style={styles.fieldGroup}>
+          <DateField
+            label="Ngày sinh"
+            mode="date"
+            value={draft.birthDate || null}
+            maximumDate={new Date()}
+            disabled={busy}
+            error={errors.birthDate}
+            onChange={v => edit('birthDate', v)}
+          />
+          {!!draft.birthDate && (
+            <ActionButton
+              variant="text"
+              label="Xóa ngày sinh"
+              disabled={busy}
+              onPress={() => edit('birthDate', '')}
+            />
+          )}
+        </View>
+        <ChoiceGroup
+          label="Giới tính"
+          mode="single"
+          items={genders}
+          value={draft.gender}
+          error={errors.gender}
+          disabled={busy}
+          onChange={v => edit('gender', v)}
+        />
+        <Field
+          ref={provinceRef}
+          label="Tỉnh, thành phố"
+          value={draft.provinceCity}
+          error={errors.provinceCity}
+          disabled={busy}
+          returnKeyType="next"
+          onChange={v => edit('provinceCity', v)}
+          onSubmitEditing={() => wardRef.current?.focus()}
+        />
+        <Field
+          ref={wardRef}
+          label="Phường, xã"
+          value={draft.wardCommune}
+          error={errors.wardCommune}
+          disabled={busy}
+          returnKeyType="next"
+          onChange={v => edit('wardCommune', v)}
+          onSubmitEditing={() => streetRef.current?.focus()}
+        />
+        <Field
+          ref={streetRef}
+          label="Số nhà, đường, thôn"
+          value={draft.streetAddress}
+          error={errors.streetAddress}
+          disabled={busy}
+          multiline
+          onChange={v => edit('streetAddress', v)}
+        />
+      </View>
+
+      {!!message && (
+        <View style={styles.alert}>
+          <TextBlock ref={alertRef} role="alert" tone="danger" text={message} />
+        </View>
+      )}
+    </ScreenFrame>
+  );
+}
+
+const styles = StyleSheet.create({
+  section: {
+    gap: space.padding,
+    paddingTop: space.gap,
+    borderTopWidth: 1,
+    borderTopColor: colors.divider,
+  },
+  fieldGroup: {
+    gap: space.gap,
+  },
+  alert: {
+    paddingTop: space.gap,
+  },
+});

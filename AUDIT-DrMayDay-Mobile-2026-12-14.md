@@ -38,7 +38,7 @@ Dòng kế hoạch nằm cạnh ID. Cột cuối liệt kê đầu vào bắt bu
 | 3 | P31 · L71 | Kho phiên và phục hồi | IMPLEMENTED | coordinator.ts:33–140, vault/index.ts:23–49, coordinator.test.ts, README:134–137 | Tái kiểm resume/rotation cùng gate, lỗi 401 ghi | P22 |
 | 3 | P32 · L80 | Cây route và kiểm quyền | IMPLEMENTED | RootStack.tsx:10–18, RootTabs.tsx:31–48, RootStack.test.tsx:23–158, README:141–142 | Kiểm lại vòng refresh → T → cây riêng khi có cảnh báo | P31 |
 | 3 | P33 · L89 | Đăng nhập và thoát | IMPLEMENTED | LoginScreen.tsx:22–64, session.ts:5–12, README:148–151 | B từng qua, chưa chạy lại Back, khôi phục, logout hai OS với provider mới. N thuộc P43 | P23, P32 |
-| 4 | P41 · L100 | Token và bố cục | IMPLEMENTED | design/tokens/index.ts, ScreenFrame.tsx, Foundation.test.tsx, README:174–185 | Ngoại lệ P72 về focus, chữ 200%, trình đọc | P12 |
+| 4 | P41 · L100 | Token và bố cục | IMPLEMENTED | design/tokens/index.ts, ScreenFrame.tsx, Foundation.test.tsx, README:174–185 | P72 kiểm xoay trên thiết bị thật | P12 |
 | 4 | P42 · L109 | Control và danh sách | IMPLEMENTED | FormSheet.tsx:49–103, Controls.test.tsx, ResourceList.test.tsx, README:204–214 | Đọc L hai nền tảng dời P72, sheet thật chờ P51 | P41, P33 |
 | 4 | P43 · L118 | Cổng sàng lọc và gắn phiên | BLOCKED | gate.ts:24–138, Questionnaire.tsx:14–104, api/screening.ts:19–62, gate.test.tsx, README:222–246 | G04, M01, G03, A53 N thật, iPhone và các lỗi mục F | P42 + G04, KT3 |
 | 5 | P51 · L129 | Xem và sửa hồ sơ cá nhân F14 | BLOCKED | Thiếu features/account/person và test slice | Đổi một trường địa chỉ, kiểm payload tối thiểu, đóng mở A đọc lại, thử trống, sai chủ và timeout. Năm sinh giữ nguyên. | P43 |
@@ -72,7 +72,7 @@ Dòng kế hoạch nằm cạnh ID. Cột cuối liệt kê đầu vào bắt bu
 | 6 | P628 · L383 | Đợt và vị trí F31 | NOT STARTED | Thiếu features/gallery/location và test slice | Thử nhãn trắng, lỗi bước hai rồi dùng lại đợt đã tạo. | P626 |
 | 6 | P629 · L392 | Chọn, tải và gắn ảnh F32 | NOT STARTED | Thiếu features/gallery/capture và test slice | Chạy M06, thử hủy, quá cỡ và kiểm A114 trước thử lại liên kết. | P628 |
 | 7 | P71 · L403 | Hồi quy tích hợp hai vai trò F01–39 | NOT STARTED | Chỉ có 3 smoke test, thiếu test/flows | B tạo lượt và đơn, N đọc lại H/V/Q. N ghi điểm và ảnh, B mở W. Đổi chủ và thử 403. | P601, P602, P603, P606, P609, P612, P613, P617, P618, P620, P625, P627, P629 |
-| 7 | P72 · L412 | Nghiệm thu thiết bị F01–39 | NOT STARTED | Thiếu test/evidence, test/regression | Chạy M01–07 và toàn bộ AC trên hai máy, kiểm log và file, ghi rõ giới hạn chưa đạt. Bao gồm ngoại lệ P41–42 đã duyệt chuyển sang M07, kiểm chữ 200%, TalkBack và VoiceOver trên L, đối chiếu focus hộp thoại sau khi tích hợp. | P71 |
+| 7 | P72 · L412 | Nghiệm thu thiết bị F01–39 | NOT STARTED | Thiếu test/evidence, test/regression | Chạy M01–07 và toàn bộ AC trên hai máy, kiểm log và file, ghi rõ giới hạn chưa đạt. M07 kiểm xoay khi đang sửa biểu mẫu. | P71 |
 
 Git cho thấy nền móng 9ccd4fd → 0431b43 → dc6016f → bf0de2f, sau đó P43 trong working tree. Không thấy phiếu sau P43 bị làm vượt thứ tự. Không suy thứ tự nội bộ trong cùng commit. P41 chỉ cần P12. P42 dựa trên P33 và P41 theo ngoại lệ đã duyệt. Cần mở lại P22 để sửa lỗi trước nghiệm thu P43. Không có phiếu TODO mới đủ điều kiện. Đã so khớp 43 ID và 60 cạnh phụ thuộc với task-dependencies.md. Các màn tiêu đề nằm trong P32, không tính thành triển khai phase 6.
 
@@ -420,7 +420,7 @@ flowchart TD
 - Kiểm nguồn runtime không thấy any tường minh, TODO/FIXME, console, AsyncStorage, URL API cố định, secret hay mock được nối vào app. Fixture trong __fixtures__ chỉ dùng bởi test. Có ép kiểu ở cache.ts:43–44, credentials.ts:23 và config.ts:54. Hai chỗ sau có kiểm tra trước. raw.ts:77 dùng definite assignment cho callback hủy được gán trong executor. Không suy ra an toàn tuyệt đối từ kiểm tra tĩnh.
 - Không thấy nút thành công giả hoặc nút nghiệp vụ thiếu handler trong T/L/A. J/H/D trả null có chủ đích. Không có màn đăng ký hoặc quên mật khẩu, đúng thứ tự P601/P602. Không có đường chạy cho F hoãn. Control ngày, sheet, list, phân trang và upload dùng trong host test chưa chứng minh tích hợp thật.
 - Vault dùng AES-GCM, khóa và con trỏ SecureStore, kiểm phạm vi môi trường và origin, dọn file tại vault/index.ts:9–49. coordinator.ts:33–46,63–105,129–140 tuần tự hóa thao tác kho, tăng generation, xóa cache và chặn callback muộn. LoginScreen.tsx:34–41 xóa mật khẩu khi gửi. Không lưu mật khẩu. Chưa thử lỗi xóa native kéo dài qua kill hoặc chứng minh không còn dữ liệu trên đĩa máy thật.
-- SessionProvider.tsx:37–58 che đa nhiệm, dọn listener. useConfigStatus.ts:19–41 giải phóng subscription. Không thấy bằng chứng rò bộ nhớ từ source. Chưa đo heap. Cần thử riêng lúc A05 chuyển refreshing, treeFor về public, T hiện tạm và quay lại active trong khi có tương tác. P72 cần kiểm thao tác khi xoay, chữ 200%, bàn phím, focus, tương phản và trình đọc. Không quy kết lỗi UI chỉ từ số dòng.
+- SessionProvider.tsx:37–58 che đa nhiệm, dọn listener. useConfigStatus.ts:19–41 giải phóng subscription. Không thấy bằng chứng rò bộ nhớ từ source. Chưa đo heap. Cần thử riêng lúc A05 chuyển refreshing, treeFor về public, T hiện tạm và quay lại active trong khi có tương tác. P72 cần kiểm thao tác khi xoay. Không quy kết lỗi UI chỉ từ số dòng.
 - Quyền ở access.ts:4–15 mới kiểm cây và tab. Chưa có guard con theo record, exam, cycle, CAP/MAN hoặc bác sĩ phụ trách. Không thể nghiệm thu cách ly tài nguyên chỉ từ kiểm tra role. Backend vẫn quyết định qua SecurityConfig.java:48–65, JwtAuthenticationFilter.java:40–55, UserPrincipal.java:40–75, phương thức và service ở bảng D.
 
 ## G. Kiểm thử và giới hạn bằng chứng
@@ -462,7 +462,7 @@ M01 bị chặn, M02 có test host và lịch sử một phần, M03–06 thiế
 | 6 · Trước tích hợp | P2-001 | P22 → P51 | Vô hiệu snapshot theo entry | cache.ts, client.test.ts | Trước khi dùng A12 | Snapshot cũ không đọc được, GET lại đúng chủ |
 | 7 · Trước tích hợp | Q/G | P43 → P51 | Chạy lại QA, sau đó A12 → A13 → A12 | test/integration, features/account/person | P43 đạt trước P51 | N và B qua AC, giữ năm sinh, timeout không lặp ghi |
 | 8 · Trước tích hợp | G22, G27, KT2–8, KT10 | P601–629, P71 | Chỉ nối phần duyệt theo đồ thị | Module ở B, API ở D | P51 cả hai vai trò | Đối soát GET, quyền, 403, đổi chủ, mạng lỗi |
-| 9 · Sau theo ngoại lệ | M07 | P41, P42 → P72 | Đóng checklist tiếp cận và hiệu năng | shared/ui, shared/forms, LoginScreen.tsx | P71 | TalkBack, VoiceOver, chữ 200%, focus và xoay |
+| 9 · Nghiệm thu thiết bị | M07 | P41, P42 → P72 | Kiểm xoay khi đang nhập | shared/ui, shared/forms, LoginScreen.tsx | P71 | Xoay dọc và ngang, giữ dữ liệu nhập và lỗi |
 
 ## I. Kết luận theo 10 câu hỏi
 

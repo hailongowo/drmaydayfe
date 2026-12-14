@@ -1,7 +1,7 @@
 import { pack, response, result as screeningResult, uuid } from '@/features/triage/__fixtures__/screening';
 import * as config from '@/features/triage/api/config';
 import * as environment from '@/core/config/environment';
-import { useState } from 'react';
+import { useState, useSyncExternalStore } from 'react';
 import { AppState, Text } from 'react-native';
 import { join } from 'node:path';
 import { renderRouter, screen, act, fireEvent } from 'expo-router/testing-library';
@@ -64,10 +64,18 @@ test.each(['doctor', 'patient'] as const)('isolated %s stack denies cross-role t
   const provider = jest.requireActual<typeof import('./providers/SessionProvider')>('./providers/SessionProvider');
   const hook = jest.spyOn(provider, 'useSession');
 
-  let signOut!: () => void;
+  // The stack and its account tab observe the same session.
+  let signedIn = true;
+  const listeners = new Set<() => void>();
+  function signOut() {
+    signedIn = false;
+    listeners.forEach(notify => notify());
+  }
   hook.mockImplementation(function useFixture() {
-    const [signed, setSigned] = useState(true);
-    signOut = () => setSigned(false);
+    const signed = useSyncExternalStore(notify => {
+      listeners.add(notify);
+      return () => { listeners.delete(notify); };
+    }, () => signedIn);
     return signed ? { tree, phase: 'active', generation: 2 } : { tree: 'public', phase: 'guest', generation: 3 };
   });
 

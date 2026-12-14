@@ -20,31 +20,20 @@ T dùng A54 APP_GD1_V1 khi đủ bốn khóa duy nhất, nhãn, mô tả, cảnh
 
 ## Môi trường
 
-[Spring Boot 4.2.0](../../backend/pom.xml) biên dịch release 25. [Maven wrapper](../../backend/.mvn/wrapper/maven-wrapper.properties) 3.9.16. [Cấu hình](../../backend/src/main/resources/application.yml) dùng ddl-auto none. README chỉ giới thiệu. Các lệnh dưới dành cho P23, chạy từ backend sau khi cấu hình biến riêng theo [.env.example](../../backend/.env.example). Không commit secret, không dùng khóa mặc định với dữ liệu thật.
+Agent tự chạy [Compose](../../backend/docker-compose.yml) trên Docker Desktop cục bộ theo [quy trình PowerShell](../../mobile/README.md#cài-và-chạy). Java 25 nằm trong container app. Không cần JVM trên host. Dùng DB thử biệt lập, kiểm DB_URL trỏ postgres:5432, Redis dùng redis:6379. Compose nạp sql/init.sql khi volume mới, [Spring](../../backend/src/main/resources/application.yml) dùng ddl-auto none. Nếu schema cũ, báo chặn và giữ volume.
 
-```powershell
-java -version
-.\mvnw.cmd -v
-docker compose config --services
-docker compose up -d postgres redis
-docker compose ps
-.\mvnw.cmd spring-boot:run
-```
-
-Ưu tiên JDK 25 trên host, JAVA_HOME trỏ JDK, Postgres 16 ở localhost:5433 và Redis 7 ở localhost:6379. [Compose](../../backend/docker-compose.yml) mount sql/init.sql khi volume trống. Nếu schema cũ nhờ chủ DB kiểm tra, không reset volume. Đặt DB_URL, DB_USER, DB_PASSWORD, REDIS_HOST, REDIS_PORT, JWT_SECRET tương ứng trong môi trường tiến trình, Maven không tự nạp .env của Compose. SERVER_PORT mặc định 8080. Local storage mặc định khi chạy JVM, đặt STORAGE_PUBLIC_BASE_URL thành origin mà thiết bị truy cập nếu host qua proxy. SMS cần SPEEDSMS_API_TOKEN và cấu hình sender phía server.
-
-Hoặc dùng docker compose up -d --build với Dockerfile Java 25, không chạy JVM host đồng thời. app dùng postgres:5432, redis:6379, MinIO nội bộ và port 8080 trong container, APP_HOST_PORT ngoài host. Đặt MINIO_PUBLIC_ENDPOINT và MINIO_PUBLIC_URL_PREFIX đúng host, port và bucket nhìn từ máy thử trước khi ký. localhost:9000 trên điện thoại sai. Kiểm biến thực sự được chuyển vào container, nhất là SMS. Không mở DB, Redis hoặc console ra LAN. Không sửa nguồn backend.
+MinIO nội bộ dùng minio:9000. Khi ký, MINIO_PUBLIC_ENDPOINT và MINIO_PUBLIC_URL_PREFIX phải truy cập được từ AVD, ở P72 đổi sang địa chỉ QA cho hai máy thật. Kiểm cấu hình SMS thực sự được chuyển vào container trước khi thử, không mặc định rằng Compose truyền mọi biến trong .env. Không mở DB, Redis hoặc console ra LAN.
 
 |Đích|EXPO_PUBLIC_API_BASE_URL là origin, không chứa /api/v1|
 |---|---|
-|Máy host và iOS Simulator trên cùng Mac|http://127.0.0.1:8080 nếu runtime cho phép. Simulator cần macOS, nếu API trên Windows dùng LAN|
+|Host Windows chạy integration|http://127.0.0.1:8080 hoặc cổng APP_HOST_PORT thực tế|
 |Android Emulator chuẩn|http://10.0.2.2:8080 tới host phát triển|
-|Điện thoại thật|Ví dụ http://192.168.1.20:8080 với IP LAN thực từ ipconfig. Không dùng localhost|
+|P72 · Điện thoại thật|Ví dụ http://192.168.1.20:8080 với IP LAN thực từ ipconfig. Không dùng localhost|
 |Staging và production|Hai HTTPS origin riêng do vận hành cung cấp, xác thực chứng thư, không fallback dev. Expo Go chỉ thử với dữ liệu kiểm thử|
 
 Dùng .env.local của mobile, đọc trực tiếp process.env.EXPO_PUBLIC_API_BASE_URL. Loại userinfo, query, fragment, path tùy ý, bỏ slash cuối. Thiếu biến thì báo cấu hình, không chặn T cục bộ. Khởi động lại Metro sau đổi. Ưu tiên HTTPS có chứng thư tin cậy cả API và storage. [ATS và cleartext](https://reactnative.dev/docs/network) có thể chặn HTTP, chỉ thử HTTP trên mạng dev cô lập với dữ liệu thử. Dùng reverse proxy HTTPS được phép nếu bị chặn, không tắt kiểm TLS hay sửa native Go.
 
-Xác minh A54 bằng Invoke-RestMethod trên host rồi trình duyệt thiết bị và fetch trong Go, so HTTP, code, phiên bản và bốn khóa. Kiểm cùng Wi-Fi, quyền Local Network iOS, AP isolation/VPN, firewall private giới hạn IP máy thử cho API, Metro và storage cần thiết. Nếu chỉ bind loopback, đặt SERVER_ADDRESS=0.0.0.0 cho tiến trình dev trong LAN được phép. Kiểm cổng thực và health dịch vụ. Tunnel Metro không chuyển tiếp API hay URL ký. Không gửi log có dữ liệu bệnh nhân.
+Xác minh A54 trên host và qua fetch trong Expo Go, so HTTP, code, phiên bản và bốn khóa. Chỉ ở P72 kiểm LAN, quyền Local Network iOS, AP isolation/VPN và firewall giới hạn IP máy thử cho API, Metro và storage cần thiết. Tunnel Metro không chuyển tiếp API hay URL ký. Không gửi log có dữ liệu bệnh nhân.
 
 ## Pipeline
 

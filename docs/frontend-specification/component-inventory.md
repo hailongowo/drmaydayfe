@@ -5,14 +5,14 @@
 | Thành phần | Màn | Props lõi | Trách nhiệm và trạng thái | Nguồn | Lưu ý nền tảng |
 | --- | --- | --- | --- | --- | --- |
 | ScreenFrame | Tất cả | safeInsets,title,onBack | Giữ header, vùng cuộn và thanh dưới khi xoay | U Nguyên tắc | Inset và system bar |
-| TextBlock | Tất cả | variant,text,role | Xuống dòng, thông báo tiêu đề hoặc lỗi | U Màu và chữ | Dynamic Type và font scale |
+| TextBlock | Tất cả | variant,text,role | Xuống dòng, thông báo tiêu đề hoặc lỗi | U Màu và chữ | Xuống dòng trên màn hẹp |
 | ActionButton | Tất cả | label,onPress,busy,disabled | Khóa khi bận, báo trạng thái bằng chữ | U Vùng chạm | 52 pt/dp |
-| ChoiceGroup | T E X O W | label,items,value,mode,onChange | Chọn đơn, nhiều hoặc loại trừ. Đọc lựa chọn | U Nguyên tắc | TalkBack và VoiceOver |
+| ChoiceGroup | T E X O W | label,items,value,mode,onChange | Chọn đơn, nhiều hoặc loại trừ | U Nguyên tắc | Trạng thái lựa chọn |
 | Field | L R F A D W X Y Z O G | name,label,type,value,error,onChange | Trống, lỗi, chỉ đọc. Cuộn đến lỗi | U Lỗi | Bàn phím theo kiểu |
 | SecretField | L R F A | label,value,onChange,visible | Ẩn mặc định, bật hiện có tên đọc | U Đăng nhập | Không tự sửa chữ |
 | DateField | R A C X Y Z G | kind,value,bounds,onChange | Chọn, hủy, kiểm khoảng và múi giờ | B B8, U Ảnh | Bộ chọn ngày giờ |
 | RootTabs | J H A D | role,active,onSelect | Chỉ cây hiện tại, giữ cuộn | P, B, U | Inset dưới |
-| SectionTabs | W | tabs,active,offsets,onSelect | Ẩn D nội bộ khi CAP, phục hồi vị trí | U Bác sĩ | Cuộn ngang khi chữ lớn |
+| SectionTabs | W | tabs,active,offsets,onSelect | Ẩn D nội bộ khi CAP, phục hồi vị trí | U Bác sĩ | Cuộn ngang trên màn hẹp |
 | FormSheet | A W G Z | heading,dirty,onSave,onCancel | Mở, đang ghi, xác nhận bỏ | U Phản hồi | Vuốt đóng và Back |
 | StatusPanel | Tất cả | state,message,retry,updatedAt | Chờ, rỗng, lỗi, bản lưu, thông báo thành công | U Lỗi | Vùng đọc thông báo |
 | ResourceList | D H J W Q V G | rows,keyOf,refresh,loadMore | Phân trang khi hỗ trợ, lỗi cuối danh sách | U API | Ảo hóa |

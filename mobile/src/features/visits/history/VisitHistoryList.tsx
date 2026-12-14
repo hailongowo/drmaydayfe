@@ -1,0 +1,166 @@
+import { useCallback, useEffect, useReducer, useState } from 'react';
+import { StyleSheet, View } from 'react-native';
+
+import type { createClient } from '@/core/http/client';
+import { RequestError } from '@/core/http/contracts/decode';
+import { colors, space } from '@/design/tokens';
+import { VisitRow } from '@/shared/clinical/VisitRow';
+import { ActionButton } from '@/shared/ui/ActionButton';
+import { StatusPanel } from '@/shared/ui/StatusPanel';
+import { TextBlock } from '@/shared/ui/TextBlock';
+
+import { decodeExamHistoryList, type ExamHistoryItem } from '../visits';
+
+type Props = {
+  client: ReturnType<typeof createClient>;
+  patientId: number;
+  filterRecordId?: number;
+  onSelectVisit: (item: ExamHistoryItem) => void;
+  onOpenPrescriptions?: (recordId: number) => void;
+  onOpenGallery?: (recordId: number) => void;
+  onEmptyGoBack?: () => void;
+  emptyGoBackLabel?: string;
+  refreshSignal?: number;
+};
+
+function readError(error: unknown) {
+  if (error instanceof RequestError) {
+    if (error.status === 403) return 'Bạn không có quyền xem lịch sử khám này.';
+    if (error.kind === 'network' || error.kind === 'timeout') return 'Không thể kết nối. Hãy kiểm tra mạng.';
+  }
+  return 'Không tải được lịch sử lần khám.';
+}
+
+export function VisitHistoryList({
+  client,
+  patientId,
+  filterRecordId,
+  onSelectVisit,
+  onOpenPrescriptions,
+  onOpenGallery,
+  onEmptyGoBack,
+  emptyGoBackLabel,
+  refreshSignal = 0,
+}: Props) {
+  const [items, setItems] = useState<ExamHistoryItem[] | undefined>(undefined);
+  const [error, setError] = useState('');
+  const [tick, reload] = useReducer((n: number) => n + 1, 0);
+
+  useEffect(() => {
+    let live = true;
+    const q = client.get('A70', { path: { patient_id: String(patientId) } }, decodeExamHistoryList(filterRecordId));
+
+    void q.promise
+      .then(list => {
+        if (live) {
+          setItems(list);
+          setError('');
+        }
+      })
+      .catch(err => {
+        if (live) {
+          client.invalidate('A70');
+          setError(readError(err));
+        }
+      });
+
+    return () => {
+      live = false;
+      q.release();
+    };
+  }, [client, patientId, filterRecordId, tick, refreshSignal]);
+
+  const retry = useCallback(() => {
+    client.invalidate('A70');
+    setItems(undefined);
+    setError('');
+    reload();
+  }, [client]);
+
+  if (error) {
+    return <StatusPanel state="error" message={error} retry={retry} />;
+  }
+
+  if (items === undefined) {
+    return <StatusPanel state="loading" message="Đang tải lịch sử lần khám…" />;
+  }
+
+  if (items.length === 0) {
+    return (
+      <View style={styles.empty}>
+        <StatusPanel state="empty" message="Chưa có lần khám nào được ghi nhận." />
+        {onEmptyGoBack && (
+          <ActionButton variant="secondary" label={emptyGoBackLabel ?? 'Quay lại'} onPress={onEmptyGoBack} />
+        )}
+      </View>
+    );
+  }
+
+  // Group by record_id when viewing patient-level history (H)
+  const grouped = new Map<number, { recordType: string; rows: ExamHistoryItem[] }>();
+  for (const row of items) {
+    const existing = grouped.get(row.recordId);
+    if (existing) existing.rows.push(row);
+    else grouped.set(row.recordId, { recordType: row.recordType, rows: [row] });
+  }
+
+  return (
+    <View style={styles.list}>
+      {[...grouped.entries()].map(([recordId, group]) => (
+        <View key={recordId} style={styles.group}>
+          {filterRecordId === undefined && (
+            <View style={styles.groupHeader}>
+              <TextBlock variant="action" tone="primary" text={`Hồ sơ #${recordId} (${group.recordType})`} />
+              <View style={styles.groupLinks}>
+                {onOpenPrescriptions && (
+                  <ActionButton variant="text" label="Đơn thuốc" onPress={() => onOpenPrescriptions(recordId)} />
+                )}
+                {onOpenGallery && group.recordType === 'MAN' && (
+                  <ActionButton variant="text" label="Ảnh MAN" onPress={() => onOpenGallery(recordId)} />
+                )}
+              </View>
+            </View>
+          )}
+          {group.rows.map(row => (
+            <VisitRow
+              key={row.examId}
+              visitNumber={row.visitNumber}
+              examDate={row.examDate}
+              recordType={row.recordType}
+              recordId={row.recordId}
+              followUpDate={row.followUpDate}
+              doctorName={row.doctor?.doctorName}
+              onPress={() => onSelectVisit(row)}
+            />
+          ))}
+        </View>
+      ))}
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  list: {
+    gap: space.group,
+  },
+  group: {
+    gap: space.gap,
+  },
+  groupHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    flexWrap: 'wrap',
+    gap: space.gap,
+    paddingBottom: 4,
+    borderBottomWidth: 1,
+    borderBottomColor: colors.divider,
+  },
+  groupLinks: {
+    flexDirection: 'row',
+    gap: space.gap,
+  },
+  empty: {
+    gap: space.padding,
+  },
+});

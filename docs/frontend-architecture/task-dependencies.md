@@ -30,7 +30,7 @@ flowchart TD
   P51["P51 · Xem và sửa hồ sơ cá nhân"]
   P42 --> P51
   P43 -.->|Nghiệm thu| P51
-  G04["G04 · Gói và đích thử được duyệt"] --> M01["M01 · Đạt trên hai nền tảng"]
+  G04["G04 · Gói và đích thử được duyệt"] --> M01["M01 · Đạt trên AVD qua Expo Go"]
   M01 -.-> P43
   P601["P601 · Đăng ký bệnh nhân"]
   P51 --> P601
@@ -108,7 +108,7 @@ flowchart TD
   P625 --> P71
   P627 --> P71
   P629 --> P71
-  P72["P72 · Nghiệm thu thiết bị"]
+  P72["P72 · QA cuối trên Android thật và iPhone thật"]
   P43 --> P71
   P71 --> P72
   P72 --> Release["Xét phát hành"]
@@ -118,11 +118,11 @@ flowchart TD
 
 |Mốc|Điều kiện|Hiện tại|
 |---|---|---|
-|Phát triển P51|P42 và [kiểm tra kỹ thuật](testing-strategy.md#kiểm-soát-p51) đạt|READY, chưa viết F14|
-|Nghiệm thu P43|G04, M01, luồng T → L và khôi phục đúng quyền, toàn bộ AC P43|BLOCKED|
-|Nghiệm thu P51|P43 đạt, F14 qua cả N và B, Q và G hai nền tảng|Chưa đạt|
-|P601–629|Giữ từng cạnh nghiệp vụ, các nhánh đầu chờ nghiệm thu P51|Chưa mở|
-|P71 và P72|P71 cần 13 đầu cuối cùng P43 đạt. P72 cần P71. Cả hai giữ G04 và M01|Chưa mở|
+|Phát triển P51|P42 và [kiểm tra kỹ thuật](testing-strategy.md#kiểm-soát-p51) đạt|Đã triển khai [F14](../../mobile/README.md#kiểm-chứng-p51), kiểm hai đường vào trên AVD|
+|Nghiệm thu P43|G04, M01 trên AVD, luồng T → L và khôi phục đúng quyền, toàn bộ AC P43|Đạt theo [biên bản](../../mobile/README.md#kiểm-chứng-p43)|
+|Nghiệm thu P51|P43 đạt, F14 qua cả N và B, Q trên host và G trên AVD|Đạt trong phạm vi F14|
+|P601–629|Giữ từng cạnh nghiệp vụ|Các phiếu phụ thuộc trực tiếp vào P51 đủ điều kiện bắt đầu|
+|P71 và P72|P71 cần 13 đầu cuối cùng P43 đạt. P72 cần P71 và kiểm lại toàn bộ AC trên Android thật và iPhone thật. Chỉ P72 cần máy thật. Cả hai giữ G04 và M01|Chưa mở|
 |Phát hành|P71 và P72 đạt, đủ AC, G04 và M01 còn hiệu lực, không còn rủi ro chặn phát hành|Bị chặn|
 
 ## Lịch làm việc

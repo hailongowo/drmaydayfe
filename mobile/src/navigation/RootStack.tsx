@@ -15,6 +15,8 @@ export function RootStack() {
       <Stack.Protected guard={tree === 'public' && !showLogin} redirectTo={href(showLogin ? 'L' : tree === 'doctor' ? 'D' : 'J')}><Stack.Screen name="index" /></Stack.Protected>
       <Stack.Protected guard={tree !== 'public'} redirectTo={href('T')}><Stack.Screen name="(home)" /></Stack.Protected>
       <Stack.Protected guard={tree === 'public' && showLogin} redirectTo={href(tree === 'doctor' ? 'D' : tree === 'patient' ? 'J' : 'T')}><Stack.Screen name="login" /></Stack.Protected>
+      <Stack.Protected guard={tree === 'public' && showLogin} redirectTo={href(tree === 'doctor' ? 'D' : tree === 'patient' ? 'J' : 'T')}><Stack.Screen name="register" /></Stack.Protected>
+      <Stack.Protected guard={tree === 'public' && showLogin} redirectTo={href(tree === 'doctor' ? 'D' : tree === 'patient' ? 'J' : 'T')}><Stack.Screen name="recovery" /></Stack.Protected>
     </Stack>
   </Access.Provider>;
 }

@@ -56,7 +56,7 @@ Modal nội bộ cho cảnh báo và xác nhận gọi T, chỉnh A/W, thêm đ�
 
 Sau P42, [điều kiện kỹ thuật P51](testing-strategy.md#kiểm-soát-p51) cho phép phát triển riêng tab A với A12/A13 theo tài khoản hiện tại. Việc tách lịch không thay cây route, quyền hay cổng T. Khi thiếu G04, chỉ kiểm nhánh N bằng test cô lập trong phạm vi được phép. Không tạo lối vào N qua nhân viên, URL hoặc dữ liệu giả trong ứng dụng.
 
-P43 còn BLOCKED đến khi đạt G04, M01 và các AC sàng lọc. Nghiệm thu P51 sau P43, đủ N và B mới mở Phase 6. P71 và P72 giữ các điều kiện này đến khi [xét phát hành](task-dependencies.md).
+P43 đã nghiệm thu theo G04, M01 và các AC sàng lọc. P51 đã nghiệm thu F14 cho N và B. Các phiếu Phase 6 bắt đầu theo phụ thuộc. P71 và P72 giữ các điều kiện này đến khi [xét phát hành](task-dependencies.md).
 
 ## Phiên và dữ liệu
 
@@ -67,7 +67,7 @@ P43 còn BLOCKED đến khi đạt G04, M01 và các AC sàng lọc. Nghiệm th
 |Client chung|Provider của root giữ trạng thái T, UUID, lối vào và AppState. Xóa dữ liệu gắn chủ khi đổi phiên. Cấu hình công khai được duyệt tách riêng|
 |Local|useState cho lớp phủ, lọc, vị trí cuộn và preview. Reset theo ID cha hoặc unmount|
 |Form|useReducer giữ baseline, draft, dirty, lỗi và submitting. Không ghi đĩa. Refresh không đè draft, cho đối chiếu khi xung đột. Xóa bí mật khi rời|
-|Bền|Không yêu cầu tùy chọn cá nhân bền. Theo OS cho cỡ chữ. Ngoại lệ F13 lưu riêng hồ sơ A kèm thời điểm, không persist toàn cache|
+|Bền|Không yêu cầu tùy chọn cá nhân bền. Ngoại lệ F13 lưu riêng hồ sơ A kèm thời điểm, không persist toàn cache|
 
 1. Mở lạnh hiện T ngay cả khi đang đọc kho. Không mở dữ liệu trước kiểm tra phiên. Lối nhân viên trước khi trả lời cho tới L hoặc phục hồi B. N đi nhầm phải quay T. T âm tính rõ và A56 tạo mới 201/1000 hợp lệ mới qua cổng online. Nguy cơ giữ cảnh báo. Offline âm tính chỉ mở A đọc theo F13 và quay T.
 2. A03 kiểm loại Bearer, cặp token, TTL giây theo AuthServiceImpl, user_id, person_id, is_active=true và role_name theo KT3. Dùng PATIENT/DOCTOR, alias benh_nhan/bac_si đã đối chiếu với A03/A05 trên Java QA. Không nhận role qua nhãn hoặc tham số. Role lạ hoặc inactive hủy phiên về L. Không giữ password. N gắn duy nhất UUID application_session_id của lượt vừa nhập bằng A53 sau xác thực, so patient_id với chủ và screening_id với A56. Lỗi giữ tại cổng, xung đột không ghi đè. B không gắn. Thành công N → J, B → D.

@@ -1,0 +1,298 @@
+import { type ComponentRef, useCallback, useEffect, useRef, useState } from 'react';
+import { AccessibilityInfo, BackHandler, type HostInstance, Keyboard, StyleSheet, type TextInput, View } from 'react-native';
+
+import type { createClient } from '@/core/http/client';
+import { colors, space } from '@/design/tokens';
+import { Field } from '@/shared/forms/Field';
+import { SecretField } from '@/shared/forms/SecretField';
+import { ActionButton } from '@/shared/ui/ActionButton';
+import { ScreenFrame } from '@/shared/ui/ScreenFrame';
+import { StatusPanel } from '@/shared/ui/StatusPanel';
+import { TextBlock } from '@/shared/ui/TextBlock';
+
+import {
+  decodeReset,
+  decodeVoid,
+  forgotErrorMessage,
+  type RecoveryProblems,
+  resetErrorMessage,
+  validateRecoveryPhone,
+  validateResetForm,
+} from './recovery';
+
+const CONFIRM_SENT_MESSAGE =
+  'Nếu số điện thoại đã được đăng ký, mã khôi phục đã được gửi qua SMS. Vui lòng kiểm tra tin nhắn và nhập mã bên dưới.';
+
+type Props = {
+  client: ReturnType<typeof createClient>;
+  onBack: () => void;
+  onSuccess: () => void;
+};
+
+export function RecoveryScreen({ client, onBack, onSuccess }: Props) {
+  const [step, setStep] = useState<'phone' | 'reset'>('phone');
+  const [phone, setPhone] = useState('');
+  const [resetToken, setResetToken] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [phoneError, setPhoneError] = useState('');
+  const [errors, setErrors] = useState<RecoveryProblems>({});
+  const [statusMessage, setStatusMessage] = useState('');
+  const [errorMessage, setErrorMessage] = useState('');
+  const [rateLimited, setRateLimited] = useState(false);
+  const [busy, setBusy] = useState(false);
+
+  const locked = useRef(false);
+  const live = useRef(false);
+  const tokenRef = useRef<ComponentRef<typeof TextInput>>(null);
+  const passwordRef = useRef<ComponentRef<typeof TextInput>>(null);
+  const confirmRef = useRef<ComponentRef<typeof TextInput>>(null);
+  const alertRef = useRef<HostInstance>(null);
+
+  useEffect(() => {
+    live.current = true;
+    return () => {
+      live.current = false;
+    };
+  }, []);
+
+  const changePhone = useCallback(() => {
+    if (busy) return;
+    setStep('phone');
+    setResetToken('');
+    setNewPassword('');
+    setConfirmPassword('');
+    setErrors({});
+    setStatusMessage('');
+    setErrorMessage('');
+  }, [busy]);
+
+  const handleBack = useCallback(() => {
+    if (busy) return;
+    if (step === 'reset') {
+      changePhone();
+      return;
+    }
+    onBack();
+  }, [busy, step, changePhone, onBack]);
+
+  useEffect(() => {
+    const listener = BackHandler.addEventListener('hardwareBackPress', () => {
+      handleBack();
+      return true;
+    });
+    return () => listener.remove();
+  }, [handleBack]);
+
+  async function requestCode(isResend = false) {
+    if (locked.current || busy || rateLimited) return;
+    const check = validateRecoveryPhone(phone);
+    if (!check.valid) {
+      setPhoneError(check.error);
+      return;
+    }
+    setPhoneError('');
+    setErrorMessage('');
+    locked.current = true;
+    Keyboard.dismiss();
+    setBusy(true);
+
+    try {
+      await client.write('A02', { body: check.payload }, decodeVoid);
+      if (!live.current) return;
+      setPhone(check.payload.phone_number);
+      setStep('reset');
+      setStatusMessage(isResend ? 'Đã gửi lại yêu cầu mã khôi phục. ' + CONFIRM_SENT_MESSAGE : CONFIRM_SENT_MESSAGE);
+    } catch (error) {
+      if (!live.current) return;
+      const info = forgotErrorMessage(error);
+      setErrorMessage(info.message);
+      if (info.rateLimited) setRateLimited(true);
+      if (alertRef.current) {
+        AccessibilityInfo.sendAccessibilityEvent(alertRef.current, 'focus');
+      }
+    } finally {
+      locked.current = false;
+      if (live.current) setBusy(false);
+    }
+  }
+
+  async function submitReset() {
+    if (locked.current || busy) return;
+    const check = validateResetForm(phone, resetToken, newPassword, confirmPassword);
+    if (!check.valid || !check.payload) {
+      setErrors(check.errors);
+      setErrorMessage('Vui lòng kiểm tra lại mã khôi phục và mật khẩu mới.');
+      if (check.errors.resetToken) tokenRef.current?.focus();
+      else if (check.errors.newPassword) passwordRef.current?.focus();
+      else if (check.errors.confirmPassword) confirmRef.current?.focus();
+      return;
+    }
+
+    setErrors({});
+    setErrorMessage('');
+    locked.current = true;
+    Keyboard.dismiss();
+    setBusy(true);
+
+    try {
+      await client.write('A07', { body: check.payload }, decodeReset);
+      if (!live.current) return;
+      setResetToken('');
+      setNewPassword('');
+      setConfirmPassword('');
+      onSuccess();
+    } catch (error) {
+      if (!live.current) return;
+      setNewPassword('');
+      setConfirmPassword('');
+      setErrorMessage(resetErrorMessage(error));
+      if (alertRef.current) {
+        AccessibilityInfo.sendAccessibilityEvent(alertRef.current, 'focus');
+      }
+    } finally {
+      locked.current = false;
+      if (live.current) setBusy(false);
+    }
+  }
+
+  return (
+    <ScreenFrame
+      title="Khôi phục mật khẩu"
+      onBack={busy ? undefined : handleBack}
+      footer={
+        step === 'phone' ? (
+          <ActionButton
+            label="Gửi mã khôi phục"
+            busyLabel="Đang gửi mã…"
+            busy={busy}
+            disabled={rateLimited}
+            disabledReason={rateLimited ? 'Đã đạt giới hạn yêu cầu. Vui lòng thử lại sau.' : undefined}
+            onPress={() => { void requestCode(false); }}
+          />
+        ) : (
+          <ActionButton
+            label="Đặt lại mật khẩu"
+            busyLabel="Đang đặt lại mật khẩu…"
+            busy={busy}
+            onPress={() => { void submitReset(); }}
+          />
+        )
+      }
+    >
+      {step === 'phone' ? (
+        <View style={styles.section}>
+          <TextBlock
+            variant="caption"
+            text="Nhập số điện thoại 10 chữ số đã đăng ký để nhận mã khôi phục mật khẩu qua SMS."
+          />
+          <Field
+            label="Số điện thoại"
+            value={phone}
+            error={phoneError || undefined}
+            disabled={busy}
+            keyboardType="phone-pad"
+            returnKeyType="done"
+            onChange={v => {
+              setPhone(v);
+              if (phoneError) setPhoneError('');
+              if (errorMessage) setErrorMessage('');
+            }}
+            onSubmitEditing={() => { void requestCode(false); }}
+          />
+        </View>
+      ) : (
+        <View style={styles.section}>
+          {!!statusMessage && <StatusPanel state="success" message={statusMessage} />}
+          <View style={styles.phoneBox}>
+            <TextBlock variant="caption" tone="primary" text="Số điện thoại khôi phục" />
+            <TextBlock variant="action" text={phone} />
+          </View>
+          <Field
+            ref={tokenRef}
+            label="Mã khôi phục"
+            value={resetToken}
+            error={errors.resetToken}
+            disabled={busy}
+            autoCapitalize="none"
+            keyboardType="default"
+            returnKeyType="next"
+            onChange={v => {
+              setResetToken(v);
+              if (errors.resetToken) setErrors(cur => ({ ...cur, resetToken: undefined }));
+              if (errorMessage) setErrorMessage('');
+            }}
+            onSubmitEditing={() => passwordRef.current?.focus()}
+          />
+          <SecretField
+            ref={passwordRef}
+            label="Mật khẩu mới"
+            value={newPassword}
+            error={errors.newPassword}
+            disabled={busy}
+            onChange={v => {
+              setNewPassword(v);
+              if (errors.newPassword) setErrors(cur => ({ ...cur, newPassword: undefined }));
+              if (errorMessage) setErrorMessage('');
+            }}
+            onSubmitEditing={() => confirmRef.current?.focus()}
+          />
+          <SecretField
+            ref={confirmRef}
+            label="Xác nhận mật khẩu mới"
+            value={confirmPassword}
+            error={errors.confirmPassword}
+            disabled={busy}
+            onChange={v => {
+              setConfirmPassword(v);
+              if (errors.confirmPassword) setErrors(cur => ({ ...cur, confirmPassword: undefined }));
+              if (errorMessage) setErrorMessage('');
+            }}
+            onSubmitEditing={() => { void submitReset(); }}
+          />
+          <View style={styles.secondaryActions}>
+            <ActionButton
+              variant="secondary"
+              label="Gửi lại mã"
+              busy={busy}
+              disabled={rateLimited}
+              disabledReason={rateLimited ? 'Đã đạt giới hạn 5 lần/15 phút.' : undefined}
+              onPress={() => { void requestCode(true); }}
+            />
+            <ActionButton
+              variant="text"
+              label="Đổi số điện thoại"
+              disabled={busy}
+              onPress={changePhone}
+            />
+          </View>
+        </View>
+      )}
+
+      {!!errorMessage && (
+        <View style={styles.alert}>
+          <TextBlock ref={alertRef} role="alert" tone="danger" text={errorMessage} />
+        </View>
+      )}
+    </ScreenFrame>
+  );
+}
+
+const styles = StyleSheet.create({
+  section: {
+    gap: space.padding,
+  },
+  phoneBox: {
+    gap: 4,
+    paddingLeft: space.padding,
+    borderLeftWidth: 4,
+    borderLeftColor: colors.primary,
+  },
+  secondaryActions: {
+    gap: space.gap,
+    paddingTop: space.gap,
+  },
+  alert: {
+    paddingTop: space.gap,
+  },
+});

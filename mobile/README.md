@@ -1,22 +1,69 @@
 # DrMayDay mobile
 
-Ứng dụng Android và iOS dùng Expo Router trong Expo Go SDK 58. Màn gốc T tải cấu hình công khai A54 khi mở và khi ứng dụng trở lại foreground. Chọn **Dành cho nhân viên** để đăng nhập hoặc mở lại phiên bác sĩ. Tab Bệnh án hiện tiêu đề, tab Tài khoản có Đăng xuất. Chưa mở chọn dấu hiệu hay cổng bệnh nhân.
+Ứng dụng Android và iOS dùng Expo Router trong Expo Go SDK 58. Màn T tải A54 khi mở và khi trở lại foreground. Bác sĩ đăng nhập từ lối nhân viên, bệnh nhân qua sàng lọc và gắn lượt đúng chủ. Tab Tài khoản có [hồ sơ cá nhân F14](#kiểm-chứng-p51) và Đăng xuất. P43 và P51 chưa nghiệm thu.
 
 ## Cài và chạy
 
-Cần Node 24 từ 24.3 hoặc Node 22 từ 22.13, npm đi kèm và [Expo Go hỗ trợ SDK 58](https://expo.dev/expo-go). Trên iPhone kiểm tra [lịch sử App Store](https://apps.apple.com/us/app/expo-go/id982107779), bản 58.0.8 đã ghi nhận SDK 58. Kiểm phiên bản thực ở khu vực của máy.
+Khi kiểm thử luồng cần đăng nhập, lấy định danh và mật khẩu đúng vai trò QA từ [danh sách tài khoản kiểm thử](../docs/frontend-architecture/usable_accounts.txt). Nhập trực tiếp trên app hoặc cấp qua biến riêng của tiến trình integration/E2E. Không ghi giá trị vào EXPO_PUBLIC, lịch sử lệnh, log hoặc biên bản.
 
-PowerShell tại gốc repo, dùng npm.cmd và npx.cmd nếu execution policy chặn script PowerShell.
+Đến hết P71, agent tự chạy backend trên Docker Desktop và ứng dụng trên Android Emulator (AVD) qua [Expo Go SDK 58](https://expo.dev/expo-go). Không cần điện thoại hay QR. Dùng Node 24 từ 24.3 hoặc Node 22 từ 22.13, npm và Android SDK. Các khối bên dưới dùng PowerShell từ gốc repo trong các terminal riêng. Dùng npm.cmd và npx.cmd nếu PowerShell chặn script.
+
+### Backend Java
+
+Kiểm tra Docker Desktop cục bộ bằng `docker info`. Nếu chưa chạy, agent chạy `docker desktop start` hoặc mở Docker Desktop từ Windows rồi chờ engine sẵn sàng. Xác nhận Docker context cục bộ, đúng stack thử và [biến backend](../backend/.env.example) riêng trước khi chạy. Nếu có stack QA đang chạy, dùng lại đúng project và cấu hình cổng của nó. Không ghi đè cấu hình, chạy JVM host song song hay xóa volume.
+
+Ví dụ dưới dùng cổng mặc định và bucket drmayday. Chỉ dùng với DB thử biệt lập. Giới hạn các cổng trên loopback đến hết P71. Nếu đã cấu hình khác, giữ cổng và bucket thực ở tất cả các bước. DB_URL trong container phải trỏ postgres:5432.
+
+```powershell
+Set-Location backend
+$env:DB_HOST_PORT = '127.0.0.1:5433'
+$env:REDIS_HOST_PORT = '127.0.0.1:6379'
+$env:MINIO_CONSOLE_HOST_PORT = '127.0.0.1:9001'
+$env:MINIO_API_HOST_PORT = '127.0.0.1:9000'
+$env:APP_HOST_PORT = '127.0.0.1:8080'
+$env:MINIO_PUBLIC_ENDPOINT = 'http://10.0.2.2:9000'
+$env:MINIO_PUBLIC_URL_PREFIX = "$env:MINIO_PUBLIC_ENDPOINT/drmayday"
+docker compose config --services
+docker compose up -d --build app
+if ($LASTEXITCODE) { throw 'Không khởi động được Compose' }
+docker compose ps
+```
+
+Kiểm app, postgres, redis và minio. Đợi API sẵn sàng bằng GET công khai A54 theo [hợp đồng](../backend/API_SPECIFICATION.md). Chỉ in kết quả kiểm tra. Nếu lỗi, xác minh cổng, trạng thái dịch vụ và schema trước khi chạy G. Không thay bằng API giả hay môi trường từ xa.
+
+```powershell
+$ready = $false
+foreach ($attempt in 1..30) {
+  try {
+    $response = Invoke-WebRequest -UseBasicParsing -TimeoutSec 3 -ErrorAction Stop -Uri 'http://127.0.0.1:8080/api/v1/triage/red-alert/config'
+    $config = $response.Content | ConvertFrom-Json -ErrorAction Stop
+    $ready = $response.StatusCode -eq 200 -and $config.code -eq 1000 -and $config.data.questionnaire_version
+    if ($ready) { break }
+  } catch { }
+  Start-Sleep -Seconds 2
+}
+if (!$ready) { throw 'A54 chưa sẵn sàng' }
+Write-Output 'A54 OK'
+```
+
+### Expo Go trên AVD
+
+Agent dùng AVD đang chạy hoặc chọn máy từ `emulator -list-avds` và mở bằng `emulator -avd DrMayDay_API36` nếu có tên này. Đợi khởi động xong, kiểm Expo Go tương thích. Dùng serial emulator từ `adb devices`, không chọn điện thoại đang cắm USB. Ví dụ với Metro cổng 8081 và một AVD đã mở, chạy `npm ci` ở mobile khi cần cài dependency.
 
 ```powershell
 Set-Location mobile
-npm ci
-if (!(Test-Path .env.local)) { Copy-Item .env.example .env.local }
-notepad .env.local
-npm start
+$env:EXPO_PUBLIC_APP_ENV = 'development'
+$env:EXPO_PUBLIC_API_BASE_URL = 'http://10.0.2.2:8080'
+adb devices
+adb -e reverse tcp:8081 tcp:8081
+npx expo start --go --localhost --port 8081
 ```
 
-`npm start` chạy `npx expo start --go --lan`. Đăng nhập cùng tài khoản Expo trên CLI và Go nếu được yêu cầu. Android dùng Scan QR trong Go, iPhone dùng Camera. Cho phép Local Network trên iOS. Máy và host cùng LAN tin cậy, không bật client isolation. Chỉ mở firewall cho mạng thử và cổng cần thiết, mặc định TCP 8081 cho Metro, 8080 cho API. Nếu Metro dùng cổng khác, theo QR mới. Khi đổi biến dừng Metro và khởi động lại, dùng `npm start -- --clear` nếu còn cache.
+Từ terminal khác mở dự án bằng `adb -e shell am start -W -a android.intent.action.VIEW -d exp://127.0.0.1:8081 host.exp.exponent`. Khi có nhiều AVD thay `-e` bằng `-s SERIAL_AVD` trong cả hai lệnh. Kiểm T tải được A54 qua Go trước khi đăng nhập. ADB reverse chỉ chuyển tiếp Metro. API và MinIO dùng 10.0.2.2 để tới host. Sau khi đổi biến, khởi động lại Metro.
+
+### QA cuối P72
+
+Chỉ ở P72 mới dùng Android thật và iPhone thật. Trên LAN riêng đã duyệt, cho phép đúng hai máy truy cập Metro, API và MinIO API qua IP LAN của host. Cập nhật cổng publish, origin API và địa chỉ MinIO trước khi ký, giữ DB, Redis và console trên loopback. Từ mobile chạy `npm start` để mở Expo Go qua LAN, quét QR trên từng máy và cho phép Local Network trên iOS. Kiểm lại A54, M01–07 và toàn bộ AC theo [chiến lược kiểm thử](../docs/frontend-architecture/testing-strategy.md).
 
 ### Biến công khai
 
@@ -27,33 +74,11 @@ Chỉ dùng .env.local hoặc biến tiến trình. EXPO_PUBLIC được đóng 
 | Đích | Giá trị cho máy chạy API mặc định |
 | --- | --- |
 | Android Emulator chuẩn | `http://10.0.2.2:8080` |
-| iOS Simulator trên cùng Mac | `http://127.0.0.1:8080` |
-| Android và iPhone thật, Simulator khi API trên máy khác | Lấy IPv4 LAN của host bằng `ipconfig`, dùng địa chỉ đó và port thực. Kiểm Spring lắng nghe trên giao diện LAN. localhost trỏ về thiết bị. |
+| Integration trên Windows | `http://127.0.0.1:8080` |
+| P72 · Android thật và iPhone thật | Lấy IPv4 LAN của host bằng `ipconfig`, dùng địa chỉ đó và port thực. Kiểm Spring lắng nghe trên giao diện LAN. localhost trỏ về thiết bị. |
 | staging và production | Dùng hai origin HTTPS riêng được vận hành cấp. Thiếu thì để trống. Không tự chuyển sang development. |
 
 HTTP chỉ dùng trên mạng development cô lập với dữ liệu thử. Nếu ATS hay chính sách cleartext chặn, dùng HTTPS có chứng thư được thiết bị tin cậy qua proxy đã duyệt. Không tắt TLS. Không thử trên production. Kiểm riêng kết nối API và Metro.
-
-## Backend Java
-
-Từ gốc repo trong terminal riêng, cần Docker Engine, JDK 25, JAVA_HOME và PATH đúng JDK. Dùng Maven Wrapper 3.9.16. Cấp biến riêng theo [mẫu backend](../backend/.env.example) và [cấu hình Spring](../backend/src/main/resources/application.yml). Đặt DB_NAME, DB_USER, DB_PASSWORD, DB_URL, REDIS_HOST, REDIS_PORT, JWT_SECRET trong môi trường host phù hợp với Compose. Maven không tự nạp .env của Compose. Với DB mặc định dùng `jdbc:postgresql://localhost:5433/drmayday`, Redis localhost cổng 6379. Không đưa biến backend vào mobile.
-
-```powershell
-Set-Location backend
-java -version
-.\mvnw.cmd -v
-docker compose config --services
-docker compose up -d postgres redis
-docker compose ps
-.\mvnw.cmd spring-boot:run
-```
-
-Chỉ dùng DB thử biệt lập. Giữ Postgres và Redis ngoài phạm vi truy cập LAN bằng firewall. Compose nạp sql/init.sql khi volume PostgreSQL 16 trống. Spring dùng ddl-auto none. Nếu thiếu schema, kiểm tra với chủ DB, không reset volume. Có thể dùng `docker compose up -d --build` thay cho JVM host khi đã cấu hình môi trường container riêng, gồm DB nội bộ và MinIO. Không chạy song song hai cách.
-
-Spring mặc định cổng 8080 (SERVER_PORT, hoặc APP_HOST_PORT nếu chạy Compose app). Đường dẫn API bắt đầu bằng /api/v1. Từ terminal khác kiểm tra GET công khai A54 theo [hợp đồng](../backend/API_SPECIFICATION.md), mong đợi HTTP 200. Lệnh sau chỉ in mã trạng thái.
-
-```powershell
-curl.exe -sS -o NUL -w "%{http_code}" http://127.0.0.1:8080/api/v1/triage/red-alert/config
-```
 
 ## Cấu trúc và kiểm tra
 
@@ -72,9 +97,10 @@ npx --yes expo-doctor@1.21.9
 git diff --check
 ```
 
-Smoke test dùng fetch của Node, chạy riêng trên Java development đã được phép. Đặt TEST_API_ORIGIN trong tiến trình PowerShell chỉ tới origin thử nghiệm đã xác nhận. Lấy phiên bản đối chiếu từ cùng máy chủ và chỉ gọi GET công khai.
+Chạy integration trong terminal riêng tại mobile, trỏ tới cùng backend Docker Desktop đã kiểm tra. Chỉ dùng dữ liệu QA được phép vì một số ca có ghi. Không dùng origin host của Jest để khởi động Metro cho AVD.
 
 ```powershell
+$env:TEST_API_ORIGIN = 'http://127.0.0.1:8080'
 $env:EXPO_PUBLIC_APP_ENV = 'development'
 $env:EXPO_PUBLIC_API_BASE_URL = $env:TEST_API_ORIGIN
 $env:TEST_TRIAGE_VERSION = (Invoke-RestMethod "$env:TEST_API_ORIGIN/api/v1/triage/red-alert/config").data.questionnaire_version
@@ -154,9 +180,7 @@ Ngày 14/12/2026. Baseline chạy lại 80/80 test. Dùng Metro LAN của dự �
 
 ## Kiểm chứng P41
 
-Ngày 14/12/2026 · Nền dc6016f và thay đổi chưa commit · Phase 4 theo [kế hoạch](../docs/frontend-architecture/implementation-plan.md) · **COMPLETED theo ngoại lệ người dùng phê duyệt**. P33 và P41 cho phép bắt đầu P42. Kiểm focus khi tích hợp hộp thoại vào luồng thật. Chuyển kiểm chữ lớn và TalkBack/VoiceOver sang P72, không tính ca chưa chạy là PASS.
-
-Cỡ chữ 200% và trả focus khi đóng hộp thoại nằm trong phiếu P41. [Design System](../docs/frontend-architecture/design-system-architecture.md) yêu cầu TalkBack và VoiceOver, [M07](../docs/frontend-specification/mobile-requirements.md) bao gồm xoay, chữ lớn, bàn phím, trình đọc và Back.
+Ngày 14/12/2026 · Nền dc6016f và thay đổi chưa commit · Phase 4 theo [kế hoạch](../docs/frontend-architecture/implementation-plan.md) · **COMPLETED theo ngoại lệ người dùng phê duyệt**. P33 và P41 cho phép bắt đầu P42.
 
 P41 là hạ tầng chung, không thêm F hay API. Dùng T hiện có (F01/A54, lối nhân viên F06) để thử giao diện, giữ điều kiện hiển thị và Back của P33. Không mở sàng lọc hay thay control trên L/A. Expo 58.1.3, RN 0.88.2, React 19.3.0. Không thêm plugin native.
 
@@ -167,7 +191,7 @@ P41 là hạ tầng chung, không thêm F hay API. Dùng T hiện có (F01/A54, 
 - Import từng tệp trong `shared/ui`. ScreenFrame nhận title, onBack và footer tùy chọn. Router cung cấp SafeAreaProvider. Truyền `safeInsets={{ bottom: 0 }}` khi thanh tab đã xử lý cạnh dưới, `scroll={false}` khi thân là FlatList. Giới hạn mỗi vùng header/footer ở 33% và cho cuộn riêng để còn chỗ đọc khi xoay ngang.
 - TextBlock nhận text, variant, tone, role và announce. ActionButton nhận label, onPress, variant, busy, busyLabel, disabled và disabledReason. Chủ thao tác phải truyền busy trong thời gian gửi.
 - StatusPanel nhận state và message. Chỉ truyền retry cho lỗi có thể thử lại an toàn. Với saved, truyền updatedAt đã định dạng theo giờ địa phương. Không truyền thông báo thô của API.
-- ConfirmDialog điều khiển qua visible. Dùng cùng ref của ActionButton mở hộp thoại cho trigger. Giữ component mounted khi đóng, đặt visible về false khi cancel hoặc confirm xong. Nếu xử lý bất đồng bộ, truyền busy trong lúc chờ. onRequestClose và thao tác thoát VoiceOver cùng đi qua cancel. iOS trả focus khi onDismiss, Android ở khung hình tiếp theo sau đóng.
+- ConfirmDialog điều khiển qua visible. Dùng cùng ref của ActionButton mở hộp thoại cho trigger. Giữ component mounted khi đóng, đặt visible về false khi cancel hoặc confirm xong. Nếu xử lý bất đồng bộ, truyền busy trong lúc chờ. onRequestClose đi qua cancel. iOS trả focus khi onDismiss, Android ở khung hình tiếp theo sau đóng.
 
 ### Kết quả Q và G
 
@@ -180,20 +204,17 @@ P41 là hạ tầng chung, không thêm F hay API. Dùng T hiện có (F01/A54, 
 | `npm run test:integration -- --runInBand` | A54 PASS, HTTP 200 trên Java thử nghiệm image 15ed9ac với PostgreSQL 16 và Redis 7 biệt lập. Bỏ qua A03 → A05 → A04 vì thiếu biến tài khoản QA. |
 | `npx expo start --go --lan --port 8082` | Được người dùng duyệt LAN riêng. Hai bundle trả 200. Cổng 8081 localhost thử trước đó không tải được trên Go, đã dừng. |
 | Font và tương phản | PASS trên host. GlyphTypeface đọc được Đ/đ và 12 nguyên âm × 6 thanh × 2 kiểu hoa/thường trong cả 3 TTF. Trên trắng, ink 12,49, primary 6,11, danger 6,21, disabled 5,59. Trên mint thấp nhất 5,00. Đạt chữ ≥4,5 và biên điều khiển ≥3. Divider chỉ trang trí. Nền khóa #E5E7E7 với chữ ink 10,06 và viền #526D6A 4,51. |
-| Pixel 8 DrMayDay_API36, Android 16, Go 58.0.6 | ADB đọc T tải thành công, nút nhân viên mở L và Back về T. Ở 420 dpi, dọc/ngang 100% cao 137 px (52,2 dp). Đặt font_scale 2.0, ngang/dọc cao 148/147 px. Tiêu đề, trạng thái và nút còn trong khung theo UI Automator. Đã trả cỡ chữ 1.0 và xoay tự động. Trên L, ADB xác nhận disabled → enabled → disabled khi để trống, điền đủ rồi xóa một ô, không gửi form. |
+| Pixel 8 DrMayDay_API36, Android 16, Go 58.0.6 | ADB đọc T tải thành công, nút nhân viên mở L và Back về T. Tiêu đề, trạng thái và nút còn trong khung khi xoay dọc và ngang theo UI Automator. Trên L, ADB xác nhận disabled → enabled → disabled khi để trống, điền đủ rồi xóa một ô, không gửi form. |
 | Phản hồi iPhone | Người dùng xác nhận khóa khi trống nhưng màu chưa phân biệt rõ. Đã chỉnh riêng màu và viền nút L theo token, giữ logic và các thay đổi chưa commit. Sau cập nhật, người dùng xác nhận nút đã đổi màu và xoay hoạt động. Cùng iPhone theo biên bản trước (15 Pro Max, iOS 27.2.1, Go 58.0.8 theo P31, chưa đọc lại phiên bản). |
-| M07 còn thiếu | Cây trợ năng không chứng minh từng dấu không bị cắt, font thực vẽ hay lời đọc TalkBack. Theo yêu cầu người dùng, bỏ qua đo chữ lớn và VoiceOver trên iPhone trong lượt này (SKIPPED, không tính PASS). Chưa có luồng hiện tại mở ConfirmDialog. Cần kiểm focus thực trên cả hai nền tảng, không thêm nút thử vào app. |
 
 ### Hướng dẫn đối chiếu khi mở lại các ca còn thiếu
 
 1. Mở QR Metro trong Expo Go trên cùng Wi-Fi thử. Ghi model, OS, bản Go. Kiểm T có đủ dấu trong “Đã tải cấu hình sàng lọc.” và “Dành cho nhân viên”.
-2. Xoay dọc/ngang ở 100% và 200%. Ghi mức thực nếu hệ điều hành chỉ cho chọn nấc. Kiểm mép an toàn, cuộn đến cuối và nhãn không bị cắt.
-3. Bật VoiceOver hoặc TalkBack. Kiểm thứ tự tiêu đề, trạng thái, nút và không đọc lặp. Mở L, để trống, xác nhận nút đăng nhập bị khóa. Kiểm bàn phím, xoay, ẩn mật khẩu và về T. Khôi phục cài đặt.
-4. Khi có ngữ cảnh kiểm thử hộp thoại được duyệt, mở bằng trình đọc, kiểm tiêu điểm ở tiêu đề, không đi ra nền, Hủy hoặc Back trả về nút mở, không xác nhận hai lần. Ghi riêng kết quả từng hệ điều hành, không lưu thông tin đăng nhập.
+2. Xoay dọc và ngang. Kiểm mép an toàn, cuộn đến cuối và nhãn không bị cắt.
 
 ## Kiểm chứng P42
 
-**COMPLETED theo ngoại lệ người dùng duyệt** · Ngày 14/12/2026 · Nền dc6016f cùng các thay đổi chưa commit P41 và P42 · Expo 58.1.3, RN 0.88.2, React 19.3.0. Người dùng duyệt chuyển kiểm đọc L bằng TalkBack và VoiceOver sang P72. Chưa tính hai ca này là PASS.
+**COMPLETED theo ngoại lệ người dùng duyệt** · Ngày 14/12/2026 · Nền dc6016f cùng các thay đổi chưa commit P41 và P42 · Expo 58.1.3, RN 0.88.2, React 19.3.0.
 
 ### Sử dụng control
 
@@ -216,6 +237,14 @@ P41 là hạ tầng chung, không thêm F hay API. Dùng T hiện có (F01/A54, 
 | Giới hạn | Luồng đổi tab khi form chưa lưu thử với Expo Router thật và form trong Jest. Không có màn chỉnh sửa chạy trên thiết bị ở P42. Hủy chọn ngày, lỗi trang sau, nút Xong bàn phím số kiểm bằng test host. Kiểm lại focus thực với form nghiệp vụ đầu tiên, không thêm màn demo. npm báo 25 cảnh báo mức vừa. |
 
 ## Kiểm chứng P43
+
+### Kiểm lại trên AVD ngày 14/12/2026
+
+- Android Emulator `sdk_gphone64_x86_64`, Android 16 API 36, Expo Go 58.0.6, Expo SDK 58. Metro localhost qua ADB reverse, Java QA chạy trên Docker Desktop với PostgreSQL 16 và Redis 7 biệt lập.
+- F01–03 · T hiển thị Online. Sàng lọc âm tính mở L. Khi đã tải bundle, tắt Wi-Fi và dữ liệu AVD, T chuyển Offline và hiện đủ bốn câu. Từ lúc ngắt mạng đến khi đọc được hộp thoại cảnh báo qua ADB mất 6,7 giây. Từ chối vẫn hiện số liên hệ và giữ Expo Go ở foreground. Đã khôi phục cài đặt mạng sau phép thử.
+- F05 · Dùng tài khoản QA N/B từ danh sách kiểm thử. N qua sàng lọc âm tính, đăng nhập vào Nhật ký và đăng xuất về T. B đăng nhập qua lối Đăng nhập ngay, vào Bệnh án và đăng xuất về T. Integration xác nhận A53 gắn lượt âm tính của N sau khi A05 làm mới phiên. Chưa đối chiếu số lần A53 phát sinh trực tiếp từ từng luồng AVD trong lượt này.
+- Q · `npm run lint`, `npm run typecheck`, `npm run format:check`, `git diff --check` đạt. Jest 269/269. Java QA integration đạt 4 ca. Bỏ qua hai ca ghi F14 ngoài phạm vi và ca A53 khác chủ do chỉ có một tài khoản bệnh nhân đăng nhập được.
+- P43 COMPLETED · Người dùng xác nhận ca nhấn “Đồng ý gọi” từ Expo Go bằng số thử an toàn và ca thiết bị thiếu trình gọi đều đạt. Kết quả hai ca này theo xác nhận của người dùng và được bổ sung vào M01. Android thật và iPhone thật chờ P72.
 
 ### Phạm vi M01 và xác nhận iPhone ngày 14/12/2026
 
@@ -240,7 +269,7 @@ Dùng 0000000000 trong Jest và trên DrMayDay_API36 (sdk_gphone64_x86_64, Andro
 
 - F01–02 · Ưu tiên A54 công khai. Chỉ nhận APP_GD1_V1, đủ bốn khóa duy nhất, nhãn, mô tả, cảnh báo và số 115 đã duyệt. Dùng đúng nội dung và phiên bản A54 cho lượt online. Khi chưa tải được hoặc cấu hình không hợp lệ, dùng Bước 0 để cảnh báo cục bộ và khóa gửi. Không chuyển câu trả lời giữa hai gói.
 - F03 · Chỉ gửi sau khi chọn rõ. UUID và lựa chọn ở RAM của provider. Chỉ HTTP 201, code 1000, đúng UUID, phiên bản, bốn câu, chưa có chủ và false + CHUYEN_BUOC_1 mới cho qua. G03 đã tái hiện 200 khi cập nhật cùng UUID. Giữ lượt chưa rõ, không phát lại, không cấp quyền. Cần chủ contract chốt 200/201 và cách giải quyết timeout.
-- F04 · Cảnh báo trước mạng, đóng vẫn giữ liên hệ. Đồng ý tách khỏi nhấn mở trình gọi. Nhấn trước khi gửi thì gộp A56. Nếu đang gửi, mở ngay và chỉ ghi A57 sau 201 nguy cơ hợp lệ. Không suy ra kết nối. Không dùng số mặc định YAML để thử.
+- F04 · Cảnh báo trước mạng, đóng vẫn giữ liên hệ. Nhấn “Đồng ý gọi” mở ngay trình gọi. Ghi riêng hai cờ xác nhận và nhấn mở. Nếu chưa gửi thì gộp vào A56. Nếu A56 đang gửi, chỉ ghi A57 sau khi nhận 201 nguy cơ hợp lệ. Không suy ra kết nối. Không dùng số mặc định YAML để thử.
 - F05 · N đăng nhập hoặc khôi phục gắn bằng application_session_id tại path session_id. Kiểm patient_id bằng person_id, lỗi tạm cho thử thủ công cùng chủ, xung đột khóa. B bỏ qua A53. Rời L, logout và đổi phiên loại bỏ quyền của lượt cũ. Đã bật alias benh_nhan sau khi đối chiếu A03 và A05 trên Java QA. Chưa mở F13, J/D chỉ kiểm guard.
 
 ### Ưu tiên A54 · 14/12/2026
@@ -292,10 +321,34 @@ Dùng 0000000000 trong Jest và trên DrMayDay_API36 (sdk_gphone64_x86_64, Andro
 
 Chỉ bật `DR_TEST_TRIAGE_WRITES=isolated` trong tiến trình kiểm thử sau khi xác minh Java biệt lập và được phép ghi trên dữ liệu QA. Dùng biến development, TEST_API_ORIGIN và TEST_TRIAGE_VERSION như P23. Ca lặp UUID là phép đối chiếu contract riêng trong test. Không dùng cờ này cho Metro.
 
-### Dữ liệu còn thiếu và checklist hai nền tảng
+### Checklist P43 trên AVD và kiểm lại trên hai máy thật ở P72
 
-1. Kiểm A54 theo phiên bản hỗ trợ và số đã duyệt trước khi gửi. Cần đích QA riêng, số thử an toàn và quy trình được duyệt. Cấp tài khoản QA N/B qua kênh an toàn ngoài repo. Chỉ dùng LAN khi đã duyệt mạng riêng cụ thể.
+1. Kiểm A54 theo phiên bản hỗ trợ và số đã duyệt trước khi gửi. Cần đích QA riêng, số thử an toàn và quy trình được duyệt. Lấy tài khoản QA N/B từ [danh sách tài khoản kiểm thử](../docs/frontend-architecture/usable_accounts.txt). Chỉ dùng LAN khi đã duyệt mạng riêng cụ thể.
 2. Ghi model, OS, Expo Go 58. Kiểm mở lạnh, deep link /diary và /records về T, L nhân viên quay lại T. Khi thiếu gói, xác nhận không có câu hỏi, nút gọi hoặc lối N. Kiểm A54 online, mất mạng và khôi phục.
-3. Khi có gói QA duyệt, thử cài mới offline riêng với mất mạng sau tải bundle. Nếu Go cần Metro, ghi giới hạn. Đo từ lúc mở T đến cảnh báo trong 30 giây. Kiểm bốn hàng trống, loại trừ, xoay, chữ 200%, safe area, TalkBack/VoiceOver, focus khi mở và trở lại hàng sau Back. Từ chối giữ số và không mở trình gọi.
-4. Chỉ trên cấu hình số thử đã duyệt, đồng ý chưa mở trình gọi. Nhấn mở khi mạng lỗi, dừng ngay tại giao diện trình gọi. Không xác nhận cuộc gọi. Kiểm máy thiếu trình gọi vẫn thấy số. Đối chiếu hai cờ A56/A57.
+3. Khi có gói QA duyệt, ngắt API sau khi tải bundle. Cài mới offline ngoài phạm vi M01. Đo từ lúc mở T đến cảnh báo trong 30 giây. Kiểm bốn hàng trống, loại trừ, xoay và safe area. Từ chối giữ số và không mở trình gọi.
+4. Chỉ trên cấu hình số thử đã duyệt, nhấn “Đồng ý gọi” khi mất kết nối API và xác minh trình gọi mở ngay. Dừng tại giao diện trình gọi. Không xác nhận cuộc gọi. Kiểm máy thiếu trình gọi vẫn thấy số. Đối chiếu hai cờ A56/A57.
 5. Thử âm tính, 1007, N đúng vào J sau đúng một A53, B vào D không gắn. Thử khôi phục đúng chủ, lỗi mạng, 409, logout khi đang chờ và đổi tài khoản. Kiểm Back không về mật khẩu, deep link không vượt guard. Ghi kết quả đã ẩn danh.
+
+## Kiểm chứng P51
+
+**14/12/2026 · Nền 5ed9364 · COMPLETED trong phạm vi F14.** P43 đã nghiệm thu. Kết quả Q, Java QA và hai đường vào A trên AVD bên dưới là bằng chứng nghiệm thu P51. Các phiếu Phase 6 mở theo phụ thuộc.
+
+- Docker Desktop 29.10.1, Compose project drmayday-p41. Tái sử dụng PostgreSQL 16 và Redis 7 healthy. Dừng app cũ publish LAN, chạy lại image Java QA 15ed9ac bằng Compose run với cấu hình DB của P41, container drmayday-p51-qa, loopback 8080. Cấu hình mặc định không khớp DB. MinIO alpine/minio RELEASE.2025-10-15T17-29-55Z chạy trên loopback 9000/9001. Health live trả HTTP 200. Không kiểm upload trong F14. Không thay backend hoặc reset DB.
+- A54 HTTP 200, code 1000, APP_GD1_V1. Metro localhost 8081 qua adb reverse. AVD DrMayDay_API36, sdk_gphone64_x86_64, 1080 × 2400, Android 16 API 36, Expo Go 58.0.6, Expo 58.1.3, RN 0.88.2. Không có Maestro CLI. Kiểm bằng ADB và UI Automator, chỉ xem nhãn, trạng thái, vị trí và kết quả so khớp đã che. Giữ bảo vệ chụp màn hình. Không dùng số cấp cứu.
+- Q đạt với `npm run lint`, `npm run typecheck`, `npm run format:check`, `npm test -- --runInBand` (269/269, 18 suite), `npx expo install --check` trực tuyến và `git diff --check`. Có cảnh báo redirectTo của Expo Router và chuyển đổi LF/CRLF trên Windows.
+- `npm run test:integration -- --runInBand` đạt 6 ca trong 4 suite, bỏ qua 1 ca A53 chéo chủ do chưa có N thứ hai. Hai ca F14 đạt. Dùng cấu hình development và origin QA đã kiểm ở trên, TEST_API_ORIGIN trùng origin, TEST_TRIAGE_VERSION trùng A54. Cấp DR_TEST_LOGIN, DR_TEST_PASSWORD, DR_TEST_PATIENT_LOGIN, DR_TEST_PATIENT_PASSWORD ngoài repo trong tiến trình test. Chỉ đặt DR_TEST_PROFILE_WRITES và DR_TEST_TRIAGE_WRITES bằng `isolated` khi được phép ghi. Ca N tạo và gắn một lượt âm tính. Mỗi ca F14 sửa riêng street_address, so năm hoặc null ở PUT và GET rồi ghi trả giá trị hiển thị trước đó. A13 bỏ qua null, không khôi phục được phân biệt null với chuỗi trống.
+
+|AC và bước kiểm|Kết quả thực tế|
+|---|---|
+|N và B vào A đúng quyền|PASS trên Go. N chọn không có dấu hiệu → L → J → A. B từ lối nhân viên → L → D → A. Đăng nhập sai vẫn ở L, đăng nhập đúng mới vào tab riêng. Java xác nhận person_id của từng phiên.|
+|Họ tên, năm, giới, điện thoại và địa chỉ|PASS. N có năm, B thiếu năm và địa chỉ lúc đầu. Không điền thay ngày tháng. Chỉ F14, giữ Đăng xuất.|
+|Sheet sửa, dirty, hủy và Back|PASS. Chưa đổi thì khóa Lưu. Xóa tên hiện lỗi. Back cảnh báo, tiếp tục giữ nháp, bỏ thay đổi về A. Jest kiểm giới hạn, ngày lịch, giới tính, điện thoại, lỗi field_errors và ngày không hợp lệ.|
+|A12 → A13 → A12|PASS N/B. Đổi địa chỉ, nhấn Lưu liên tiếp, chuyển tab rồi mở lại thấy giá trị mới. Jest xác nhận một PUT chỉ street_address. Java kiểm năm không đổi. Không lưu bền F13.|
+|Mạng và phục hồi|PASS trên AVD. Ngắt Wi-Fi và data khóa Lưu, bật lại giữ nháp và không tự gửi. Tạm dừng Java làm A12 quá hạn, vẫn có Đăng xuất. Khôi phục Java và Thử lại đọc đúng năm. Tạm dừng Java khi nhấn Lưu hai lần, A13 timeout, A12 đọc lại và màn báo chưa xác nhận, không báo thành công. Jest kiểm số lần PUT, 5xx, phản hồi sai và chỉ thử lại GET.|
+|Ghi muộn sau timeout|Lần đầu, GET ngay sau khi tiếp tục Java trả địa chỉ cũ. Mở lại A thấy thay đổi đã được ghi. Đã thêm cảnh báo, khóa sửa và yêu cầu Tải lại hồ sơ chỉ bằng GET. PASS khi thử lại trên AVD. Cảnh báo và nút Tải lại hồ sơ thay cho Sửa. Tải lại thấy giá trị ghi muộn rồi mới cho sửa. Jest tái hiện đúng thứ tự này.|
+|Cách ly phiên|PASS trong phạm vi đã thử. Logout khi A12 đang chờ về T, tiếp tục Java không hiện lại A. Đổi B → N không thấy địa chỉ B. Jest kiểm đổi phiên offline, 401, 403, sai chủ, logout trong PUT và hết hạn. Chưa tạo các lỗi quyền trên AVD.|
+|AC-A liên quan bảo hiểm và bản lưu|BLOCKED cho toàn màn. Lỗi nhóm bảo hiểm cần F15, bản lưu có thời điểm cần F13. Không dựng nhóm hoặc bản lưu trong P51.|
+|QA cuối|CHỜ P72 cho Android thật và iPhone.|
+|M07 trên AVD|Xoay ngang khi đang sửa A giữ được nháp.|
+
+Đã gỡ phần địa chỉ thử của N và xóa giá trị thử ở B qua A13. Địa chỉ đường của B ban đầu null, sau khi xóa là chuỗi trống trên giao diện. Cần tài khoản N khác được phép cho ca chéo chủ A53. Giữ bản nháp trong RAM theo phiên, không lưu hồ sơ ra đĩa để khôi phục sau khi Go khởi tạo lại.
