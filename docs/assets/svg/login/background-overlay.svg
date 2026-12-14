@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="390" height="844" viewBox="0 0 390 844">
+  <title>Nhịp tim DrMayDay trên nền trong suốt</title>
+  <path fill="#E1F7F2" d="M0 0h390v88C265 176 131 55 0 144ZM0 795c138-103 242 39 390-78v127H0Z"/>
+  <g fill="none" stroke="#006E69" stroke-linejoin="round">
+    <path opacity=".15" d="M0 155C137 60 278 197 390 99M0 782c138-103 242 39 390-78"/>
+    <path opacity=".32" stroke-width="2" d="M0 70h251l9-15 12 30 9-15h109"/>
+  </g>
+</svg>

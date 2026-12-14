@@ -101,7 +101,7 @@ Nối L và nút thoát A với coordinator, dùng control RN tối thiểu. Tr�
 
 Nạp font, [icon theo mẫu SVG](../assets/svg/README.md), safe area, ScreenFrame, TextBlock, ActionButton, StatusPanel, ConfirmDialog.
 
-- Phụ thuộc P12 · TODO · Q + G · Go 58 Android/iOS
+- Phụ thuộc P12 · COMPLETED theo ngoại lệ người dùng duyệt · Q đạt, xoay trên hai máy. Kiểm focus khi tích hợp hộp thoại, chữ lớn và TalkBack/VoiceOver ở P72 · [Biên bản P41](../../mobile/README.md#kiểm-chứng-p41)
 - Màn — · hạ tầng chung · API —
 - Module dự kiến `design, shared/ui, assets` · Rủi ro Font thiếu glyph
 - Kiểm tay và điều kiện đạt — Xoay và tăng chữ 200%, đo chạm và tương phản, đóng hộp thoại trả focus.
@@ -110,7 +110,7 @@ Nạp font, [icon theo mẫu SVG](../assets/svg/README.md), safe area, ScreenFra
 
 Hoàn tất nhóm 2 trong design system, thay control tối thiểu trên L/A, giữ hành vi auth.
 
-- Phụ thuộc P41, P33 · TODO · Q + G · Go 58 Android/iOS
+- Phụ thuộc P41, P33 · COMPLETED theo ngoại lệ người dùng duyệt · [157 test, G hai máy, đổi tab khi chưa lưu trong Jest](../../mobile/README.md#kiểm-chứng-p42) · Chuyển đọc L bằng TalkBack và VoiceOver sang P72
 - Màn [T](../frontend-specification/screen-inventory.md#t) [L](../frontend-specification/screen-inventory.md#l) [A](../frontend-specification/screen-inventory.md#a) [J](../frontend-specification/screen-inventory.md#j) [H](../frontend-specification/screen-inventory.md#h) [D](../frontend-specification/screen-inventory.md#d) · [F06](../frontend-specification/api-mapping.md#f06) [F11](../frontend-specification/api-mapping.md#f11) [F12](../frontend-specification/api-mapping.md#f12) · API A03 → A04
 - Module dự kiến `shared/forms, shared/ui, navigation/RootTabs, features/auth` · Rủi ro Bàn phím iOS
 - Kiểm tay và điều kiện đạt — Đọc L bằng TalkBack và VoiceOver, đổi tab khi sheet bẩn, thử ngày hủy và lỗi cuối trang trong test.
@@ -416,4 +416,4 @@ Kiểm UI, hiệu năng, bảo mật, vòng đời, tổng hợp kết quả.
 - Phụ thuộc P71 · TODO · Q + G · Go 58 Android/iOS
 - Màn tất cả · F01–39 · API toàn bảng
 - Module dự kiến `test/evidence, test/regression` · Rủi ro G04 T7
-- Kiểm tay và điều kiện đạt — Chạy M01–07 và toàn bộ AC trên hai máy, kiểm log và file, ghi rõ giới hạn chưa đạt.
+- Kiểm tay và điều kiện đạt — Chạy M01–07 và toàn bộ AC trên hai máy, kiểm log và file, ghi rõ giới hạn chưa đạt. Bao gồm ngoại lệ P41–42 đã duyệt chuyển sang M07, kiểm chữ 200%, TalkBack và VoiceOver trên L, đối chiếu focus hộp thoại sau khi tích hợp.

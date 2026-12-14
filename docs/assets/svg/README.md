@@ -1,6 +1,22 @@
 # ![DrMayDay](brand/drmayday.svg) Kho SVG DrMayDay
 
-19 hình tách từ [mẫu UI gốc](../../DrMayDay-Mobile-UI.html). Bấm tên để mở tệp SVG. Mỗi tệp có kích thước, màu và nét riêng, dùng được khi ngoại tuyến mà không cần CSS của trang mẫu.
+Kho gồm 19 hình tách từ [mẫu UI gốc](../../DrMayDay-Mobile-UI.html) và 10 SVG bổ sung cho đăng nhập. Mỗi tệp dùng được ngoại tuyến.
+
+## Đăng nhập nhân viên
+
+| Định danh | Mật khẩu | Hiện | Ẩn | Quay lại | Lỗi |
+| :---: | :---: | :---: | :---: | :---: | :---: |
+| [![Định danh](icons/staff-id.svg)](icons/staff-id.svg) | [![Khóa](icons/lock.svg)](icons/lock.svg) | [![Hiện](icons/eye.svg)](icons/eye.svg) | [![Ẩn](icons/eye-off.svg)](icons/eye-off.svg) | [![Về sàng lọc](icons/arrow-left.svg)](icons/arrow-left.svg) | [![Lỗi](icons/alert-circle.svg)](icons/alert-circle.svg) |
+
+| Mẫu ô nhập 328 × 52 | Cách dùng trên [màn L](../../frontend-specification/screen-inventory.md#l) |
+| --- | --- |
+| [![Định danh](login/username.svg)](login/username.svg) | Tên đăng nhập hoặc số điện thoại |
+| [![Mật khẩu đang ẩn](login/password.svg)](login/password.svg) | Mặc định ẩn, nút “Hiện mật khẩu” |
+| [![Mật khẩu đang hiện](login/password-visible.svg)](login/password-visible.svg) | Khi đang hiện, nút “Ẩn mật khẩu” |
+
+Khi dựng native, dùng icon rời với TextInput và Pressable. Giữ nhãn cố định phía trên, cách icon đầu 12 đơn vị đến chữ và dành 52 × 52 ở cuối ô cho nút mắt. Cho phép ô giãn theo cỡ chữ. Dùng màu danger cho icon cạnh thông báo lỗi.
+
+[Lớp nền trong suốt 390 × 844](login/background-overlay.svg) dùng trên nền trắng. Giữ đường nhịp tim ở mép trên, đặt biểu mẫu trong vùng trống giữa hai dải màu. Lớp này bỏ qua thao tác chạm và trình đọc màn hình.
 
 ## Biểu tượng giao diện
 

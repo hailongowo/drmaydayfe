@@ -1,5 +1,6 @@
 import { render, screen, fireEvent, act } from '@testing-library/react-native';
 import { RequestError } from '@/core/http/contracts/decode';
+import { colors } from '@/design/tokens';
 import { LoginScreen } from './LoginScreen';
 
 test.each(['network', '1007', '1001'])('locks repeats, preserves identifier and clears secret on %s', async reason => {
@@ -11,13 +12,25 @@ test.each(['network', '1007', '1001'])('locks repeats, preserves identifier and 
   const password = screen.getByLabelText('Mật khẩu');
   const button = screen.getByRole('button', { name: 'Đăng nhập' });
   expect(button).toBeDisabled();
+  expect(button).toHaveStyle({ backgroundColor: colors.disabledSurface });
+  expect(screen.getByText('Đăng nhập')).toHaveStyle({ color: colors.ink });
   await fireEvent.changeText(id, '  qa  ');
   await fireEvent.changeText(password, '   ');
   expect(button).toBeDisabled();
   await fireEvent.changeText(password, ' x ');
+  expect(button).toBeEnabled();
+  expect(button).toHaveStyle({ backgroundColor: colors.primary });
+  expect(screen.getByText('Đăng nhập')).toHaveStyle({ color: colors.onStrong });
+  expect(password.props.secureTextEntry).toBe(true);
   await fireEvent.press(screen.getByLabelText('Hiện mật khẩu'));
   expect(password.props.secureTextEntry).toBe(false);
+  await fireEvent.press(screen.getByRole('button', { name: 'Ẩn mật khẩu' }));
+  expect(password.props.secureTextEntry).toBe(true);
+  expect(password.props.value).toBe(' x ');
+  await fireEvent.press(screen.getByLabelText('Hiện mật khẩu'));
   await fireEvent.press(button);
+  expect(screen.getByLabelText('Hiện mật khẩu')).toBeDisabled();
+  expect(password.props.secureTextEntry).toBe(true);
   await fireEvent.press(button);
   expect(submit).toHaveBeenCalledTimes(1);
   expect(submit).toHaveBeenCalledWith('qa', ' x ');

@@ -1,6 +1,6 @@
-import { ScrollView, StyleSheet, Text } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
-
+import { ScreenFrame } from '@/shared/ui/ScreenFrame';
+import { StatusPanel } from '@/shared/ui/StatusPanel';
+import { TextBlock } from '@/shared/ui/TextBlock';
 import { readEnvironment } from '@/core/config/environment';
 
 import { useConfigStatus } from './useConfigStatus';
@@ -19,21 +19,11 @@ export default function BootstrapScreen({ children }: { children?: React.ReactNo
   const status = useConfigStatus(config);
 
   return (
-    <SafeAreaView style={styles.page}>
-      <ScrollView contentContainerStyle={styles.content}>
-        <Text accessibilityRole="header" style={styles.title}>DrMayDay</Text>
-        <Text accessibilityLiveRegion="polite" style={styles.body}>
-          {config.origin ? messages[status] : 'Cần cấu hình địa chỉ API.'}
-        </Text>
-        {config.origin ? children : null}
-      </ScrollView>
-    </SafeAreaView>
+    <ScreenFrame centered>
+      <TextBlock role="header" variant="question" tone="primary" text="DrMayDay" />
+      <StatusPanel state={!config.origin ? 'error' : status === 'ready' ? 'success' : status}
+        message={config.origin ? messages[status] : 'Cần cấu hình địa chỉ API.'} />
+      {config.origin ? children : null}
+    </ScreenFrame>
   );
 }
-
-const styles = StyleSheet.create({
-  page: { flex: 1, backgroundColor: '#FFFFFF' },
-  content: { flexGrow: 1, justifyContent: 'center', gap: 8, padding: 24 },
-  title: { fontSize: 24, lineHeight: 36, fontWeight: '700', color: '#006E69' },
-  body: { fontSize: 16, lineHeight: 24, color: '#193937' },
-});

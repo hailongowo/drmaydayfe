@@ -1,6 +1,8 @@
-import { Pressable, Text } from 'react-native';
+import { ActionButton } from '@/shared/ui/ActionButton';
+import { ScreenFrame } from '@/shared/ui/ScreenFrame';
+
 export function Logout({ onPress }: { onPress: () => void }) {
-  return <Pressable accessibilityRole="button" onPress={onPress} style={{ margin: 24, minHeight: 52, justifyContent: 'center' }}>
-    <Text style={{ fontSize: 16, fontWeight: '600', color: '#A02626' }}>Đăng xuất</Text>
-  </Pressable>;
+  return <ScreenFrame safeInsets={{ top: 0, bottom: 0 }}>
+    <ActionButton label="Đăng xuất" variant="danger" onPress={onPress} />
+  </ScreenFrame>;
 }

@@ -1,4 +1,5 @@
-import { Pressable, Text } from 'react-native';
+import { ActionButton } from '@/shared/ui/ActionButton';
+import { TextBlock } from '@/shared/ui/TextBlock';
 import BootstrapScreen from '@/features/triage/BootstrapScreen';
 import { useActions, useSession } from '@/navigation/providers/SessionProvider';
 
@@ -7,9 +8,7 @@ export default function Triage() {
   const { phase } = useSession();
   const ready = phase === 'active' || phase === 'guest' || phase === 'expired';
   return <BootstrapScreen>
-    {notice && <Text accessibilityLiveRegion="polite">{notice}</Text>}
-    {ready && <Pressable accessibilityRole="button" onPress={enter} style={{ minHeight: 52, justifyContent: 'center' }}>
-      <Text style={{ fontSize: 16, fontWeight: '600', color: '#006E69' }}>Dành cho nhân viên</Text>
-    </Pressable>}
+    {notice && <TextBlock announce text={notice} />}
+    {ready && <ActionButton variant="text" onPress={enter} label="Dành cho nhân viên" />}
   </BootstrapScreen>;
 }

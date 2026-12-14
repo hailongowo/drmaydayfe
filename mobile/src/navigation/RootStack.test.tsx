@@ -1,10 +1,12 @@
 import * as environment from '@/core/config/environment';
 import { useState } from 'react';
-import { AppState } from 'react-native';
+import { AppState, Text } from 'react-native';
 import { join } from 'node:path';
 import { renderRouter, screen, act, fireEvent } from 'expo-router/testing-library';
 import { router } from 'expo-router';
 
+import * as logout from '@/features/account/session/Logout';
+import { FormSheet } from '@/shared/forms/FormSheet';
 import { treeFor, permits } from '@/core/policy/access';
 import { redirectSystemPath } from '../app/+native-intent';
 import { href } from './routes';
@@ -94,4 +96,27 @@ test.each(['bac_si', 'PATIENT'])('staff entry checks %s with real coordinator an
   expect(screen.queryByText('Nhật ký')).toBeNull();
   expect(router.canGoBack()).toBe(false);
 
+});
+
+test('real tab switch waits for discard and keeps the current tab on cancel', async () => {
+  const provider = jest.requireActual<typeof import('./providers/SessionProvider')>('./providers/SessionProvider');
+  jest.spyOn(provider, 'useSession').mockReturnValue({ tree: 'doctor', phase: 'active', generation: 2 });
+  jest.spyOn(logout, 'Logout').mockImplementation(function TestSheet() {
+    const [visible, show] = useState(true);
+    return <FormSheet visible={visible} heading="Sửa" dirty submitting={false}
+      background={<Text>Nền</Text>} onCancel={() => show(false)} onSave={jest.fn()}>
+      <Text>Bản nháp</Text>
+    </FormSheet>;
+  });
+  const result = await renderRouter(app);
+  await act(async () => { jest.advanceTimersByTime(500); });
+  await fireEvent.press(screen.getByRole('tab', { name: 'Tài khoản' }));
+  expect(result.getPathname()).toBe('/account');
+  await fireEvent.press(screen.getByRole('tab', { name: 'Bệnh án' }));
+  expect(result.getPathname()).toBe('/account');
+  await fireEvent.press(screen.getByText('Tiếp tục chỉnh sửa'));
+  expect(screen.getByText('Bản nháp')).toBeVisible();
+  await fireEvent.press(screen.getByRole('tab', { name: 'Bệnh án' }));
+  await fireEvent.press(screen.getByText('Bỏ thay đổi'));
+  expect(result.getPathname()).toBe('/records');
 });

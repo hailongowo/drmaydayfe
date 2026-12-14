@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="328" height="52" viewBox="0 0 328 52" fill="none" stroke="#006E69" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+  <title>Tên đăng nhập hoặc số điện thoại</title>
+  <rect x=".75" y=".75" width="326.5" height="50.5" rx="11.25" fill="#FFFFFF" stroke-width="1.5"/>
+  <g transform="translate(16 14)">
+    <rect x="2" y="5" width="20" height="15" rx="3"/>
+    <circle cx="8.5" cy="11" r="2"/>
+    <path d="M5 16.5a4 4 0 0 1 7 0M15 10h4m-4 4h3"/>
+  </g>
+</svg>

@@ -1,0 +1,24 @@
+export const colors = {
+  surface: '#FFFFFF', ink: '#193937', primary: '#006E69', selected: '#E1F7F2',
+  danger: '#B72936', onStrong: '#FFFFFF', divider: '#DAE7E5', disabled: '#526D6A', disabledSurface: '#E5E7E7',
+  scrim: 'rgba(25,57,55,0.48)',
+} as const;
+
+export const space = { gap: 8, padding: 16, group: 24, section: 32 } as const;
+export const radius = { control: 12, card: 16, sheet: 24, pill: 999 } as const;
+export const sizes = { target: 52, icon: 24, stroke: 1.8, focus: 2, column: 680 } as const;
+export const shadows = {
+  flat: { elevation: 0 },
+  overlay: {
+    elevation: 4, shadowColor: colors.ink, shadowOpacity: 0.12,
+    shadowRadius: 8, shadowOffset: { width: 0, height: 4 },
+  },
+} as const;
+
+export const typography = {
+  question: { fontSize: 24, lineHeight: 36, fontWeight: '700' },
+  compact: { fontSize: 22, lineHeight: 32, fontWeight: '700' },
+  action: { fontSize: 16, lineHeight: 24, fontWeight: '600' },
+  body: { fontSize: 16, lineHeight: 24, fontWeight: '400' },
+  caption: { fontSize: 15, lineHeight: 22, fontWeight: '400' },
+} as const;

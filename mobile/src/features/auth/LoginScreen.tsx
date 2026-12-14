@@ -1,7 +1,14 @@
 import { useEffect, useRef, useState } from 'react';
-import { BackHandler, Keyboard, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { BackHandler, Keyboard, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { RequestError } from '@/core/http/contracts/decode';
+import { colors, space } from '@/design/tokens';
+import { BrandMark, LoginIcon, LoginOverlay } from '@/design/icons/LoginIcons';
+
+import { Field } from '@/shared/forms/Field';
+import { SecretField } from '@/shared/forms/SecretField';
+import { ActionButton } from '@/shared/ui/ActionButton';
+import { TextBlock } from '@/shared/ui/TextBlock';
 
 function safeError(error: unknown) {
   if (error instanceof RequestError) {
@@ -15,7 +22,6 @@ type Props = { submit: (id: string, password: string) => Promise<void>; back: ()
 export function LoginScreen({ submit, back, expired }: Props) {
   const [id, setId] = useState('');
   const [password, secret] = useState('');
-  const [visible, reveal] = useState(false);
   const [loading, busy] = useState(false);
   const [error, report] = useState(expired ? 'Phiên đã hết hạn. Vui lòng đăng nhập lại.' : '');
   const locked = useRef(false);
@@ -29,37 +35,39 @@ export function LoginScreen({ submit, back, expired }: Props) {
     if (locked.current || disabled) return;
     locked.current = true;
     Keyboard.dismiss();
-    busy(true); report(''); reveal(false); secret('');
+    busy(true); report(''); secret('');
     try { await submit(id.trim(), password); }
     catch (e) { report(safeError(e)); }
     finally { locked.current = false; busy(false); }
   }
-  return <SafeAreaView style={{ flex: 1, backgroundColor: 'white' }}>
-    <ScrollView automaticallyAdjustKeyboardInsets keyboardShouldPersistTaps="handled" contentContainerStyle={s.page}>
-      <Text style={s.brand}>DrMayDay</Text>
-      <Text accessibilityRole="header" style={s.heading}>Đăng nhập nhân viên</Text>
-      <Text style={s.label}>Tên đăng nhập hoặc số điện thoại</Text>
-      <TextInput accessibilityLabel="Tên đăng nhập hoặc số điện thoại" autoCapitalize="none" autoCorrect={false} editable={!loading} value={id} onChangeText={setId} style={s.input} returnKeyType="next" onSubmitEditing={() => field.current?.focus()} />
-      <Text style={s.label}>Mật khẩu</Text>
-      <View style={s.row}>
-        <TextInput ref={field} accessibilityLabel="Mật khẩu" autoComplete="off" importantForAutofill="no" autoCapitalize="none" autoCorrect={false} secureTextEntry={!visible} editable={!loading} value={password} onChangeText={secret} style={[s.input, { flex: 1 }]} onSubmitEditing={send} />
-        <Pressable accessibilityRole="button" accessibilityLabel={visible ? 'Ẩn mật khẩu' : 'Hiện mật khẩu'} onPress={() => reveal(!visible)} style={s.button}><Text style={s.brand}>{visible ? 'Ẩn' : 'Hiện'}</Text></Pressable>
-      </View>
-      {!!error && <Text accessibilityRole="alert" accessibilityLiveRegion="assertive" style={s.error}>{error}</Text>}
-      <Pressable accessibilityRole="button" accessibilityState={{ disabled, busy: loading }} disabled={disabled} onPress={() => { void send(); }} style={[s.button, s.submit, disabled && { backgroundColor: '#526D6A' }]}>
-        <Text style={[s.brand, { color: 'white' }]}>{loading ? 'Đang đăng nhập…' : 'Đăng nhập'}</Text>
-      </Pressable>
-      <Pressable accessibilityRole="button" style={s.button} onPress={back}><Text style={s.brand}>Về sàng lọc</Text></Pressable>
-    </ScrollView></SafeAreaView>;
+  return <View style={{ flex: 1, backgroundColor: colors.surface }}>
+    <View pointerEvents="none" importantForAccessibility="no-hide-descendants" accessibilityElementsHidden style={StyleSheet.absoluteFill}>
+      <LoginOverlay />
+    </View>
+    <SafeAreaView style={{ flex: 1 }}>
+      <ScrollView automaticallyAdjustKeyboardInsets keyboardShouldPersistTaps="handled" contentContainerStyle={s.page}>
+        <View style={s.wordmark}><BrandMark /><TextBlock variant="action" tone="primary" text="DrMayDay" /></View>
+        <TextBlock role="header" variant="question" text="Đăng nhập nhân viên" />
+        <Field label="Tên đăng nhập hoặc số điện thoại" icon="staff-id" autoCapitalize="none"
+          disabled={loading} value={id} onChange={setId} returnKeyType="next"
+          onSubmitEditing={() => field.current?.focus()} />
+        <SecretField ref={field} label="Mật khẩu" disabled={loading} value={password}
+          onChange={secret} onSubmitEditing={send} />
+        {!!error && <View style={s.message}>
+          <LoginIcon name="alert-circle" color={colors.danger} />
+          <View style={{ flex: 1 }}><TextBlock role="alert" tone="danger" text={error} /></View>
+        </View>}
+        <ActionButton label="Đăng nhập" busyLabel="Đang đăng nhập…" busy={loading}
+          disabled={disabled} disabledReason="Nhập đủ tên đăng nhập hoặc số điện thoại và mật khẩu."
+          onPress={() => { void send(); }} />
+        <ActionButton variant="text" icon="arrow-left" label="Về sàng lọc" onPress={back} />
+      </ScrollView>
+    </SafeAreaView>
+  </View>;
 }
+
 const s = StyleSheet.create({
-  page: { padding: 24, flexGrow: 1, justifyContent: 'center', gap: 8 },
-  heading: { fontSize: 24, lineHeight: 36, fontWeight: '700', color: '#193937', marginBottom: 12 },
-  brand: { fontSize: 16, lineHeight: 24, color: '#006E69', fontWeight: '600' },
-  label: { marginTop: 8, fontSize: 16, color: '#193937' },
-  row: { flexDirection: 'row', alignItems: 'center' },
-  input: { borderWidth: 1, borderColor: '#648480', borderRadius: 10, paddingHorizontal: 14, minHeight: 52, fontSize: 16, color: '#193937' },
-  button: { minHeight: 52, justifyContent: 'center', alignItems: 'center', paddingHorizontal: 16 },
-  submit: { backgroundColor: '#006E69', borderRadius: 10, marginTop: 16 },
-  error: { fontSize: 16, color: '#A02626' }
+  page: { padding: space.group, flexGrow: 1, justifyContent: 'center', gap: space.padding },
+  wordmark: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  message: { flexDirection: 'row', gap: space.gap, alignItems: 'flex-start' },
 });

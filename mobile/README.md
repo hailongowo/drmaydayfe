@@ -149,3 +149,66 @@ Ngày 14/12/2026. Baseline chạy lại 80/80 test. Dùng Metro LAN của dự �
 - Pixel 8 AVD Android 16 API 36, Expo Go 58.0.6. Kiểm lỗi sai mật khẩu và cờ SECURE ở L. Đã sửa đích L → Bệnh án và chờ File.write hoàn tất trước khi đọc kiểm. Sau sửa, tắt hẳn Expo Go, mở lại thấy T, chọn lối nhân viên vào Bệnh án không nhập lại. Đã thấy xác nhận logout online. Khi tắt cả Wi-Fi và dữ liệu, kiểm tuyến tới API báo mất mạng, logout về T, chỉ báo thoát cục bộ. Bật mạng và mở lại thấy L, Back về T. Không có hàng đợi A04.
 - iPhone 15 Pro Max, phiên bản theo biên bản P31. Người dùng xác nhận cả 5 bước đạt. Sai mật khẩu giữ tên và xóa bí mật, đăng nhập đúng vào Bệnh án, tắt hẳn Expo Go rồi chọn lối nhân viên khôi phục được phiên, logout online về sàng lọc, logout offline rồi bật mạng và mở lại thấy form trống.
 - GET 401 đồng thời, hết hạn khi resume, hỏng tag, đổi chủ, đổi quyền, gửi trùng và Back kiểm bằng Jest. A05 thật được gọi chủ động từ integration host. Chưa chờ hết TTL trên thiết bị. Không suy từ Expo Go sang bản phát hành hoặc Android vật lý.
+
+## Kiểm chứng P41
+
+Ngày 14/12/2026 · Nền dc6016f và thay đổi chưa commit · Phase 4 theo [kế hoạch](../docs/frontend-architecture/implementation-plan.md) · **COMPLETED theo ngoại lệ người dùng phê duyệt**. P33 và P41 cho phép bắt đầu P42. Kiểm focus khi tích hợp hộp thoại vào luồng thật. Chuyển kiểm chữ lớn và TalkBack/VoiceOver sang P72, không tính ca chưa chạy là PASS.
+
+Cỡ chữ 200% và trả focus khi đóng hộp thoại nằm trong phiếu P41. [Design System](../docs/frontend-architecture/design-system-architecture.md) yêu cầu TalkBack và VoiceOver, [M07](../docs/frontend-specification/mobile-requirements.md) bao gồm xoay, chữ lớn, bàn phím, trình đọc và Back.
+
+P41 là hạ tầng chung, không thêm F hay API. Dùng T hiện có (F01/A54, lối nhân viên F06) để thử giao diện, giữ điều kiện hiển thị và Back của P33. Không mở sàng lọc hay thay control trên L/A. Expo 58.1.3, RN 0.88.2, React 19.3.0. Không thêm plugin native.
+
+### Dùng giao diện chung
+
+- `design/tokens` xuất colors, typography, space, radius, sizes và shadows. `design/Fonts` nạp [Be Vietnam Pro](https://github.com/google/fonts/tree/main/ofl/bevietnampro) TTF 400/600/700 và giữ OFL trong assets/fonts. [expo-font](https://docs.expo.dev/versions/v58.0.0/sdk/font/) ~58.0.12 theo manifest. FontProvider không chặn render khi chờ hoặc lỗi. Jest tìm expo-asset từ cây dependency của Expo.
+- `design/icons/Icon` dùng 8 hình UI và 6 hình đăng nhập từ [kho SVG](../docs/assets/svg/README.md), kích thước 24, nét 1,8. Đặt nhãn chữ tại control. LoginIcons giữ các export cũ.
+- Import từng tệp trong `shared/ui`. ScreenFrame nhận title, onBack và footer tùy chọn. Router cung cấp SafeAreaProvider. Truyền `safeInsets={{ bottom: 0 }}` khi thanh tab đã xử lý cạnh dưới, `scroll={false}` khi thân là FlatList. Giới hạn mỗi vùng header/footer ở 33% và cho cuộn riêng để còn chỗ đọc khi xoay ngang.
+- TextBlock nhận text, variant, tone, role và announce. ActionButton nhận label, onPress, variant, busy, busyLabel, disabled và disabledReason. Chủ thao tác phải truyền busy trong thời gian gửi.
+- StatusPanel nhận state và message. Chỉ truyền retry cho lỗi có thể thử lại an toàn. Với saved, truyền updatedAt đã định dạng theo giờ địa phương. Không truyền thông báo thô của API.
+- ConfirmDialog điều khiển qua visible. Dùng cùng ref của ActionButton mở hộp thoại cho trigger. Giữ component mounted khi đóng, đặt visible về false khi cancel hoặc confirm xong. Nếu xử lý bất đồng bộ, truyền busy trong lúc chờ. onRequestClose và thao tác thoát VoiceOver cùng đi qua cancel. iOS trả focus khi onDismiss, Android ở khung hình tiếp theo sau đóng.
+
+### Kết quả Q và G
+
+| Kiểm tra | Thực tế |
+| --- | --- |
+| `npm run format`, `npm run format:check`, `npm run typecheck`, `npm run lint`, `git diff --check` | PASS |
+| `npm test -- --runInBand` | PASS 134/134, 12 suite. Có ca fallback font, giữ ô nhập khi đổi inset, busy, retry, Back, chống xác nhận hai lần và gửi sự kiện focus mở/đóng trên hai OS. |
+| `npm test -- --runInBand --preset=jest-expo/android Foundation BootstrapScreen LoginScreen` | PASS 11/11 |
+| `npm ls --all`, `npx expo install --check`, `npx --yes expo-doctor@1.21.9` | PASS, Doctor 20/20. npm install báo 25 cảnh báo mức vừa, chưa xử lý trong P41. |
+| `npm run test:integration -- --runInBand` | A54 PASS, HTTP 200 trên Java thử nghiệm image 15ed9ac với PostgreSQL 16 và Redis 7 biệt lập. Bỏ qua A03 → A05 → A04 vì thiếu biến tài khoản QA. |
+| `npx expo start --go --lan --port 8082` | Được người dùng duyệt LAN riêng. Hai bundle trả 200. Cổng 8081 localhost thử trước đó không tải được trên Go, đã dừng. |
+| Font và tương phản | PASS trên host. GlyphTypeface đọc được Đ/đ và 12 nguyên âm × 6 thanh × 2 kiểu hoa/thường trong cả 3 TTF. Trên trắng, ink 12,49, primary 6,11, danger 6,21, disabled 5,59. Trên mint thấp nhất 5,00. Đạt chữ ≥4,5 và biên điều khiển ≥3. Divider chỉ trang trí. Nền khóa #E5E7E7 với chữ ink 10,06 và viền #526D6A 4,51. |
+| Pixel 8 DrMayDay_API36, Android 16, Go 58.0.6 | ADB đọc T tải thành công, nút nhân viên mở L và Back về T. Ở 420 dpi, dọc/ngang 100% cao 137 px (52,2 dp). Đặt font_scale 2.0, ngang/dọc cao 148/147 px. Tiêu đề, trạng thái và nút còn trong khung theo UI Automator. Đã trả cỡ chữ 1.0 và xoay tự động. Trên L, ADB xác nhận disabled → enabled → disabled khi để trống, điền đủ rồi xóa một ô, không gửi form. |
+| Phản hồi iPhone | Người dùng xác nhận khóa khi trống nhưng màu chưa phân biệt rõ. Đã chỉnh riêng màu và viền nút L theo token, giữ logic và các thay đổi chưa commit. Sau cập nhật, người dùng xác nhận nút đã đổi màu và xoay hoạt động. Cùng iPhone theo biên bản trước (15 Pro Max, iOS 27.2.1, Go 58.0.8 theo P31, chưa đọc lại phiên bản). |
+| M07 còn thiếu | Cây trợ năng không chứng minh từng dấu không bị cắt, font thực vẽ hay lời đọc TalkBack. Theo yêu cầu người dùng, bỏ qua đo chữ lớn và VoiceOver trên iPhone trong lượt này (SKIPPED, không tính PASS). Chưa có luồng hiện tại mở ConfirmDialog. Cần kiểm focus thực trên cả hai nền tảng, không thêm nút thử vào app. |
+
+### Hướng dẫn đối chiếu khi mở lại các ca còn thiếu
+
+1. Mở QR Metro trong Expo Go trên cùng Wi-Fi thử. Ghi model, OS, bản Go. Kiểm T có đủ dấu trong “Đã tải cấu hình sàng lọc.” và “Dành cho nhân viên”.
+2. Xoay dọc/ngang ở 100% và 200%. Ghi mức thực nếu hệ điều hành chỉ cho chọn nấc. Kiểm mép an toàn, cuộn đến cuối và nhãn không bị cắt.
+3. Bật VoiceOver hoặc TalkBack. Kiểm thứ tự tiêu đề, trạng thái, nút và không đọc lặp. Mở L, để trống, xác nhận nút đăng nhập bị khóa. Kiểm bàn phím, xoay, ẩn mật khẩu và về T. Khôi phục cài đặt.
+4. Khi có ngữ cảnh kiểm thử hộp thoại được duyệt, mở bằng trình đọc, kiểm tiêu điểm ở tiêu đề, không đi ra nền, Hủy hoặc Back trả về nút mở, không xác nhận hai lần. Ghi riêng kết quả từng hệ điều hành, không lưu thông tin đăng nhập.
+
+## Kiểm chứng P42
+
+**COMPLETED theo ngoại lệ người dùng duyệt** · Ngày 14/12/2026 · Nền dc6016f cùng các thay đổi chưa commit P41 và P42 · Expo 58.1.3, RN 0.88.2, React 19.3.0. Người dùng duyệt chuyển kiểm đọc L bằng TalkBack và VoiceOver sang P72. Chưa tính hai ca này là PASS.
+
+### Sử dụng control
+
+- L (F06) dùng Field và SecretField trong shared/forms. Truyền label, value, onChange, error và ref để chuyển focus. Mật khẩu mặc định ẩn, tắt tự sửa và autofill, ẩn lại khi gửi. Field dùng nút Xong của TextInput trên bàn phím số iOS. Giữ chuỗi đang nhập và chỉ gọi parseDecimal khi kiểm giá trị, không bỏ dấu phân cách để nối chữ số.
+- DateField nhận mode date với YYYY-MM-DD hoặc datetime có offset. Dùng [datetimepicker 9.2.1](https://docs.expo.dev/versions/v58.0.0/sdk/date-time-picker/) theo manifest Go 58, không thêm plugin native. Android chọn ngày rồi giờ, iOS dùng sheet có Xong và Hủy. Hủy không đổi giá trị. ChoiceGroup nhận single hoặc multiple, đánh dấu exclusive cho phương án loại trừ.
+- SourceValue trong shared/ui giữ giá trị 0, phân biệt false với thiếu và chỉ hiện unit khi có dữ liệu. ResourceList dùng FlatList trong ScreenFrame với scroll={false}. Truyền rows, keyOf, renderRow và emptyMessage. Chỉ truyền loadMore khi còn trang, truyền loadingMore trong lúc tải và moreError khi lỗi. Provider dữ liệu chịu trách nhiệm khóa request theo trang và chủ.
+- FormSheet bọc màn tab bằng background, children giữ phần chỉnh sửa. Chủ giữ draft, dirty, submitting, xử lý lỗi onSave và đóng bằng visible. Dùng disabledReason nếu chưa thể lưu. RootTabs kiểm yêu cầu đổi hoặc chạm lại tab trước khi phát tabPress. Hủy và Android Back qua cùng xác nhận bỏ sửa. Giữ tab khả dụng khi sheet mở. Khi đổi phiên, cây cũ vẫn bị gỡ theo RootStack.
+- A (F11, F12) dùng ActionButton và ScreenFrame cho đăng xuất. Giữ nguyên callback phiên, guard D/A cho B và J/H/A cho N. Không mở thêm chức năng tài khoản hoặc sàng lọc.
+
+### Bằng chứng
+
+| Phạm vi | Kết quả |
+| --- | --- |
+| Q | PASS npm run format, npm run format:check, npm run lint, npm run typecheck, git diff --check. npm test -- --runInBand đạt 157/157 trong 15 suite. |
+| Preset Android | PASS 45/45 trong 7 suite với npm test -- --runInBand --preset=jest-expo/android Foundation BootstrapScreen LoginScreen Controls ResourceList RootStack values. |
+| Dependency | PASS npm ls --all, npx expo install --check và npx --yes expo-doctor@1.21.9 (20/20). Metro trả HTTP 200 cho bundle Android và iOS. |
+| G trên Pixel 8 DrMayDay_API36, Android 16 API 36, Go 58.0.6 | PASS qua ADB. T tải A54, mở L, hai ô trống khóa nút. Phím Tiếp sang mật khẩu. Nhập đủ bật nút, xoay khi đang nhập giữ focus và nút vẫn bật. Mắt chuyển ẩn → hiện → ẩn. Xóa một ô khóa lại, Back đóng bàn phím rồi về T. Không gửi tài khoản. |
+| G trên iPhone 15 Pro Max theo P41, iOS 27.2.1 và Go 58.0.8 theo P31, chưa đọc lại phiên bản | Người dùng xác nhận ổn với T → L, phím Tiếp, hiện/ẩn, xoay khi mở bàn phím, xóa ô, trạng thái xám → xanh → xám và về T. |
+| G và integration | Metro LAN cổng 8082. Java image 15ed9ac, PostgreSQL 16 và Redis 7 biệt lập dùng lại từ P41. A54 HTTP 200, npm run test:integration -- --runInBand qua 1, bỏ qua 1 do thiếu DR_TEST_LOGIN và DR_TEST_PASSWORD. Chưa chạy lại A03 → A05 → A04 trên Java hoặc thử tài khoản thật. |
+| Giới hạn | Luồng đổi tab khi form chưa lưu thử với Expo Router thật và form trong Jest. Không có màn chỉnh sửa chạy trên thiết bị ở P42. Hủy chọn ngày, lỗi trang sau, nút Xong bàn phím số kiểm bằng test host. Kiểm lại focus thực với form nghiệp vụ đầu tiên, không thêm màn demo. npm báo 25 cảnh báo mức vừa. |
