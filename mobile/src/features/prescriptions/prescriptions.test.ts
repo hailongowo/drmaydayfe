@@ -12,7 +12,7 @@ describe('prescriptions & stop instructions (P621-P625)', () => {
         prescription_id: '101',
         record_id: '10',
         prescribed_date: '2026-12-14',
-        prescription_status: 'DANG_DUNG',
+        prescription_status: 'DANG_DIEU_TRI',
         stop_medication_next_time: false,
         items: [{ medicine_id: '1', medicine_name: 'Cetirizine', dosage: '10mg', duration: '14 ngày' }],
       },
@@ -20,7 +20,7 @@ describe('prescriptions & stop instructions (P621-P625)', () => {
         prescription_id: '102',
         record_id: '10',
         prescribed_date: '2026-12-14',
-        prescription_status: 'DANG_DUNG',
+        prescription_status: 'DANG_DIEU_TRI',
         stop_medication_next_time: false,
         items: [{ custom_medicine_name: 'Thuốc riêng', dosage: '1 viên', duration: '7 ngày' }],
       },
@@ -35,7 +35,7 @@ describe('prescriptions & stop instructions (P621-P625)', () => {
       mode: 'create',
       recordId: 10,
       prescribedDate: '2026-12-14',
-      status: 'DANG_DUNG',
+      status: 'DANG_DIEU_TRI',
       treatmentNotes: '',
       stopNextTime: true,
       medicationsToStop: '',
@@ -50,7 +50,7 @@ describe('prescriptions & stop instructions (P621-P625)', () => {
       mode: 'edit',
       recordId: 10,
       prescribedDate: '2026-12-14',
-      status: 'DANG_DUNG',
+      status: 'DANG_DIEU_TRI',
       treatmentNotes: 'Uống tối',
       stopNextTime: false,
       medicationsToStop: 'Should be omitted',
@@ -61,7 +61,7 @@ describe('prescriptions & stop instructions (P621-P625)', () => {
     });
     expect(ok.valid).toBe(true);
     expect(ok.body).toMatchObject({
-      prescription_status: 'DANG_DUNG',
+      prescription_status: 'DANG_DIEU_TRI',
       stop_medication_next_time: false,
       items: [
         { medicine_id: '1', dosage: '10mg', duration: '14 ngày', treatment_plan_id: '9' },

@@ -4,8 +4,9 @@ import { AppState, BackHandler, StyleSheet, View } from 'react-native';
 
 import type { createClient } from '@/core/http/client';
 import { RequestError } from '@/core/http/contracts/decode';
+import { Icon } from '@/design/icons/Icon';
 import { colors, radius, space } from '@/design/tokens';
-import { ChoiceGroup } from '@/shared/forms/ChoiceGroup';
+import { ScoreSlider } from '@/shared/forms/ScoreSlider';
 import { calendarDay } from '@/shared/forms/values';
 import { ActionButton } from '@/shared/ui/ActionButton';
 import { ScreenFrame } from '@/shared/ui/ScreenFrame';
@@ -165,9 +166,11 @@ export function DailyEntryScreen({
   return (
     <ScreenFrame
       title={mode === 'create' ? 'Ghi điểm hôm nay' : 'Sửa điểm hôm nay'}
+      overlay="calm"
       onBack={saving ? undefined : onBack}
       footer={
         <ActionButton
+          icon="save"
           label={mode === 'create' ? 'Lưu điểm hôm nay' : 'Cập nhật điểm'}
           busyLabel="Đang lưu…"
           busy={saving}
@@ -185,10 +188,9 @@ export function DailyEntryScreen({
         />
       )}
 
-      <ChoiceGroup
+      <ScoreSlider
         label="Điểm sẩn phù (HSS)"
-        mode="single"
-        items={HSS_OPTIONS.map(o => ({ id: o.id, label: o.label }))}
+        options={HSS_OPTIONS.map(o => ({ id: o.id, label: o.label }))}
         value={hss}
         disabled={saving || dayChanged}
         onChange={v => {
@@ -197,10 +199,9 @@ export function DailyEntryScreen({
         }}
       />
 
-      <ChoiceGroup
+      <ScoreSlider
         label="Điểm ngứa (ISS)"
-        mode="single"
-        items={ISS_OPTIONS.map(o => ({ id: o.id, label: o.label }))}
+        options={ISS_OPTIONS.map(o => ({ id: o.id, label: o.label }))}
         value={iss}
         disabled={saving || dayChanged}
         onChange={v => {
@@ -211,11 +212,19 @@ export function DailyEntryScreen({
 
       {hssNum !== undefined && issNum !== undefined && (
         <View style={styles.summary}>
-          <TextBlock variant="caption" tone="primary" text="Xem lại cặp điểm trước khi lưu" />
-          <TextBlock
-            variant="action"
-            text={`HSS: ${hssNum} · ISS: ${issNum} (Tổng dự kiến: ${hssNum + issNum})`}
-          />
+          <View style={styles.summaryRow}>
+            <Icon name="activity" color={colors.primary} size={22} />
+            <View style={{ flex: 1, gap: 2 }}>
+              <TextBlock variant="caption" tone="primary" text="Xem lại cặp điểm trước khi lưu" />
+              <TextBlock
+                variant="action"
+                text={`HSS: ${hssNum} · ISS: ${issNum} (Tổng dự kiến: ${hssNum + issNum})`}
+              />
+            </View>
+            <View style={styles.totalBadge}>
+              <TextBlock variant="action" tone="onStrong" text={`${hssNum + issNum}/6`} />
+            </View>
+          </View>
         </View>
       )}
 
@@ -227,10 +236,20 @@ export function DailyEntryScreen({
 const styles = StyleSheet.create({
   summary: {
     padding: space.padding,
-    borderRadius: radius.control,
+    borderRadius: radius.card,
     backgroundColor: colors.selected,
-    borderWidth: 1,
+    borderWidth: 1.5,
     borderColor: colors.primary,
-    gap: 4,
+  },
+  summaryRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+  },
+  totalBadge: {
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: radius.pill,
+    backgroundColor: colors.primary,
   },
 });

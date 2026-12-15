@@ -3,8 +3,10 @@ import { BackHandler, Pressable, StyleSheet, View } from 'react-native';
 
 import type { createClient } from '@/core/http/client';
 import { RequestError } from '@/core/http/contracts/decode';
+import { Icon } from '@/design/icons/Icon';
 import { colors, radius, space } from '@/design/tokens';
 import { ActionButton } from '@/shared/ui/ActionButton';
+import { IconButton } from '@/shared/ui/IconButton';
 import { ResourceList } from '@/shared/ui/ResourceList';
 import { ScreenFrame } from '@/shared/ui/ScreenFrame';
 import { StatusPanel } from '@/shared/ui/StatusPanel';
@@ -192,10 +194,23 @@ export function PrescriptionsScreen({ client, role, recordId, patientName, onBac
     <ScreenFrame
       title={`Đơn thuốc · Hồ sơ #${recordId}`}
       onBack={onBack}
+      headerRight={
+        <IconButton
+          icon="refresh"
+          label="Tải lại đơn thuốc"
+          variant="tinted"
+          onPress={() => {
+            client.invalidate('A95');
+            setLoading(true);
+            setError('');
+            setRefreshTick(n => n + 1);
+          }}
+        />
+      }
       scroll={false}
       footer={
         isDoctor ? (
-          <ActionButton label="Lập đơn thuốc mới" onPress={() => setFormMode({ kind: 'create' })} />
+          <ActionButton icon="plus" label="Lập đơn thuốc mới" onPress={() => setFormMode({ kind: 'create' })} />
         ) : undefined
       }
     >
@@ -223,10 +238,14 @@ export function PrescriptionsScreen({ client, role, recordId, patientName, onBac
               <View style={styles.card}>
                 <Pressable
                   accessibilityRole="button"
+                  accessibilityLabel={`Đơn số ${item.prescriptionId}`}
                   accessibilityState={{ expanded: open }}
                   onPress={() => toggleExpand(item.prescriptionId)}
-                  style={styles.cardHeader}
+                  style={({ pressed }) => [styles.cardHeader, pressed && styles.cardPressed]}
                 >
+                  <View style={styles.pillIcon}>
+                    <Icon name="pill" color={colors.primary} size={20} />
+                  </View>
                   <View style={{ flex: 1, gap: 2 }}>
                     <TextBlock
                       variant="action"
@@ -235,10 +254,10 @@ export function PrescriptionsScreen({ client, role, recordId, patientName, onBac
                     <TextBlock
                       variant="caption"
                       tone="primary"
-                      text={`Trạng thái: ${item.prescriptionStatus} · ${item.items.length} thuốc`}
+                      text={`${item.prescriptionStatus} · ${item.items.length} thuốc`}
                     />
                   </View>
-                  <TextBlock variant="caption" tone="primary" text={open ? 'Thu gọn' : 'Chi tiết'} />
+                  <Icon name={open ? 'chevron-up' : 'chevron-down'} color={colors.primary} size={20} />
                 </Pressable>
 
                 {open && (
@@ -299,6 +318,7 @@ export function PrescriptionsScreen({ client, role, recordId, patientName, onBac
                     {isDoctor && (
                       <ActionButton
                         variant="secondary"
+                        icon="edit"
                         label="Sửa đơn & chỉ dẫn ngừng thuốc"
                         onPress={() =>
                           setFormMode({
@@ -322,7 +342,7 @@ export function PrescriptionsScreen({ client, role, recordId, patientName, onBac
 
 const styles = StyleSheet.create({
   card: {
-    borderRadius: radius.control,
+    borderRadius: radius.card,
     borderWidth: 1,
     borderColor: colors.divider,
     backgroundColor: colors.surface,
@@ -333,7 +353,18 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    gap: space.gap,
+    gap: 10,
+  },
+  cardPressed: {
+    backgroundColor: colors.selected,
+  },
+  pillIcon: {
+    width: 38,
+    height: 38,
+    borderRadius: radius.pill,
+    backgroundColor: colors.selected,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   cardBody: {
     padding: space.padding,

@@ -4,7 +4,8 @@ import { BackHandler, StyleSheet, View } from 'react-native';
 
 import type { createClient } from '@/core/http/client';
 import { RequestError } from '@/core/http/contracts/decode';
-import { colors, space } from '@/design/tokens';
+import { Icon } from '@/design/icons/Icon';
+import { colors, radius, space } from '@/design/tokens';
 import { CycleHistorySection } from '@/features/diary/history/CycleHistorySection';
 import { RecordHeader } from '@/shared/clinical/RecordHeader';
 import { SectionTabs, type SectionTabItem } from '@/shared/clinical/SectionTabs';
@@ -12,6 +13,7 @@ import { ChoiceGroup } from '@/shared/forms/ChoiceGroup';
 import { Field } from '@/shared/forms/Field';
 import { FormSheet } from '@/shared/forms/FormSheet';
 import { ActionButton } from '@/shared/ui/ActionButton';
+import { IconButton } from '@/shared/ui/IconButton';
 import { ScreenFrame } from '@/shared/ui/ScreenFrame';
 import { StatusPanel } from '@/shared/ui/StatusPanel';
 import { TextBlock } from '@/shared/ui/TextBlock';
@@ -57,15 +59,15 @@ export function WorkspaceScreen({
   const isMan = record.recordType === 'MAN';
   const tabs: SectionTabItem<WorkspaceTab>[] = isMan
     ? [
-      { id: 'A', label: 'A · Hành chính' },
-      { id: 'B', label: 'B · Lâm sàng' },
-      { id: 'D', label: 'D · Ảnh MAN' },
-      { id: 'C', label: 'C · Lịch sử khám' },
+      { id: 'A', label: 'Hành chính', icon: 'clipboard' },
+      { id: 'B', label: 'Lâm sàng', icon: 'stethoscope' },
+      { id: 'D', label: 'Ảnh MAN', icon: 'image' },
+      { id: 'C', label: 'Lịch sử khám', icon: 'clock' },
     ]
     : [
-      { id: 'A', label: 'A · Hành chính' },
-      { id: 'B', label: 'B · Lâm sàng' },
-      { id: 'C', label: 'C · Lịch sử khám' },
+      { id: 'A', label: 'Hành chính', icon: 'clipboard' },
+      { id: 'B', label: 'Lâm sàng', icon: 'stethoscope' },
+      { id: 'C', label: 'Lịch sử khám', icon: 'clock' },
     ];
 
   const [activeTab, setActiveTab] = useState<WorkspaceTab>('A');
@@ -175,8 +177,14 @@ export function WorkspaceScreen({
       <SectionTabs tabs={tabs} active={activeTab} onChange={setActiveTab} />
 
       {activeTab === 'A' && (
-        <View style={styles.section}>
-          <TextBlock role="header" variant="action" tone="primary" text="Chuyển tuyến & điều trị ngoại trú" />
+        <View style={styles.card}>
+          <View style={styles.cardHeader}>
+            <View style={styles.cardTitle}>
+              <Icon name="clipboard" color={colors.primary} size={20} />
+              <TextBlock role="header" variant="action" tone="primary" text="Chuyển tuyến & ngoại trú" />
+            </View>
+            <IconButton icon="edit" label="Cập nhật chuyển tuyến" variant="tinted" onPress={openReferralSheet} />
+          </View>
           <View style={styles.row}>
             <TextBlock variant="caption" tone="primary" text="Chẩn đoán tuyến trước" />
             <TextBlock text={record.referralDiagnosis || missing} />
@@ -185,35 +193,49 @@ export function WorkspaceScreen({
             <TextBlock variant="caption" tone="primary" text="Chẩn đoán ban đầu phòng khám" />
             <TextBlock text={record.initialClinicDiagnosis || missing} />
           </View>
-          <View style={styles.row}>
-            <TextBlock variant="caption" tone="primary" text="Ngày bắt đầu điều trị ngoại trú" />
-            <TextBlock text={formatDateVn(record.outpatientTreatmentStartDate)} />
+          <View style={styles.dateGrid}>
+            <View style={styles.dateTile}>
+              <View style={styles.cardTitle}>
+                <Icon name="calendar" color={colors.primary} size={15} />
+                <TextBlock variant="caption" tone="primary" text="Bắt đầu ngoại trú" />
+              </View>
+              <TextBlock variant="action" text={formatDateVn(record.outpatientTreatmentStartDate)} />
+            </View>
+            <View style={styles.dateTile}>
+              <View style={styles.cardTitle}>
+                <Icon name="calendar" color={colors.primary} size={15} />
+                <TextBlock variant="caption" tone="primary" text="Kết thúc ngoại trú" />
+              </View>
+              <TextBlock variant="action" text={formatDateVn(record.outpatientTreatmentEndDate)} />
+            </View>
           </View>
-          <View style={styles.row}>
-            <TextBlock variant="caption" tone="primary" text="Ngày kết thúc điều trị ngoại trú" />
-            <TextBlock text={formatDateVn(record.outpatientTreatmentEndDate)} />
-          </View>
-          <ActionButton variant="secondary" label="Cập nhật chuyển tuyến" onPress={openReferralSheet} />
         </View>
       )}
 
       {activeTab === 'B' && (
         <View style={styles.section}>
-          <TextBlock role="header" variant="action" tone="primary" text="Tiền sử gia đình" />
-          <View style={styles.row}>
-            <TextBlock variant="caption" tone="primary" text="Tình trạng" />
-            <TextBlock text={familyLabel(record.familyHistory)} />
+          <View style={styles.card}>
+            <View style={styles.cardHeader}>
+              <View style={styles.cardTitle}>
+                <Icon name="person" color={colors.primary} size={20} />
+                <TextBlock role="header" variant="action" tone="primary" text="Tiền sử gia đình" />
+              </View>
+              <IconButton icon="edit" label="Cập nhật tiền sử gia đình" variant="tinted" onPress={openFamilySheet} />
+            </View>
+            <View style={styles.row}>
+              <TextBlock variant="caption" tone="primary" text="Tình trạng" />
+              <TextBlock text={familyLabel(record.familyHistory)} />
+            </View>
+            <View style={styles.rowLast}>
+              <TextBlock variant="caption" tone="primary" text="Mô tả chi tiết" />
+              <TextBlock text={record.familyHistoryDetails || missing} />
+            </View>
           </View>
-          <View style={styles.row}>
-            <TextBlock variant="caption" tone="primary" text="Mô tả chi tiết" />
-            <TextBlock text={record.familyHistoryDetails || missing} />
-          </View>
-          <ActionButton variant="secondary" label="Cập nhật tiền sử gia đình" onPress={openFamilySheet} />
 
           <View style={styles.actions}>
-            {onCreateVisit && <ActionButton label="Tạo lượt khám mới" onPress={onCreateVisit} />}
+            {onCreateVisit && <ActionButton icon="plus" label="Tạo lượt khám mới" onPress={onCreateVisit} />}
             {onOpenPrescriptions && (
-              <ActionButton variant="secondary" label="Xem đơn thuốc của hồ sơ" onPress={onOpenPrescriptions} />
+              <ActionButton variant="secondary" icon="pill" trailingIcon="chevron-right" label="Xem đơn thuốc của hồ sơ" onPress={onOpenPrescriptions} />
             )}
           </View>
 
@@ -228,14 +250,17 @@ export function WorkspaceScreen({
       )}
 
       {activeTab === 'D' && isMan && (
-        <View style={styles.section}>
-          <TextBlock role="header" variant="action" tone="primary" text="Hình ảnh tổn thương (MAN)" />
+        <View style={styles.card}>
+          <View style={styles.cardTitle}>
+            <Icon name="image" color={colors.primary} size={20} />
+            <TextBlock role="header" variant="action" tone="primary" text="Hình ảnh tổn thương (MAN)" />
+          </View>
           <TextBlock
             variant="caption"
             text="Xem album ảnh theo đợt và vị trí tổn thương do bệnh nhân tải lên (chế độ chỉ xem cho bác sĩ)."
           />
           {onOpenGallery ? (
-            <ActionButton label="Mở album ảnh tổn thương" onPress={onOpenGallery} />
+            <ActionButton icon="image" trailingIcon="chevron-right" label="Mở album ảnh tổn thương" onPress={onOpenGallery} />
           ) : (
             <StatusPanel state="empty" message="Chức năng album ảnh sẽ mở ở P626." />
           )}
@@ -244,7 +269,7 @@ export function WorkspaceScreen({
 
       {activeTab === 'C' && (
         <View style={styles.section}>
-          {onCreateVisit && <ActionButton label="Tạo lượt khám mới" onPress={onCreateVisit} />}
+          {onCreateVisit && <ActionButton icon="plus" label="Tạo lượt khám mới" onPress={onCreateVisit} />}
           {visitsSection ?? <StatusPanel state="empty" message="Lịch sử lượt khám sẽ mở ở P614." />}
         </View>
       )}
@@ -322,16 +347,48 @@ export function WorkspaceScreen({
 const styles = StyleSheet.create({
   section: {
     gap: space.padding,
-    paddingTop: space.gap,
+  },
+  card: {
+    padding: space.padding,
+    borderRadius: radius.card,
+    borderWidth: 1,
+    borderColor: colors.divider,
+    backgroundColor: colors.surface,
+    gap: 12,
+  },
+  cardHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: space.gap,
+  },
+  cardTitle: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.gap,
+    flexShrink: 1,
   },
   row: {
     gap: 4,
-    paddingBottom: space.gap,
+    paddingBottom: 10,
     borderBottomWidth: 1,
     borderBottomColor: colors.divider,
   },
-  actions: {
+  rowLast: {
+    gap: 4,
+  },
+  dateGrid: {
+    flexDirection: 'row',
     gap: space.gap,
-    paddingTop: space.gap,
+  },
+  dateTile: {
+    flex: 1,
+    padding: 12,
+    borderRadius: radius.control,
+    backgroundColor: colors.selected,
+    gap: 4,
+  },
+  actions: {
+    gap: 12,
   },
 });

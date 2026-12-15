@@ -3,6 +3,7 @@ import { BackHandler, StyleSheet, View } from 'react-native';
 
 import type { createClient } from '@/core/http/client';
 import { RequestError } from '@/core/http/contracts/decode';
+import { Icon } from '@/design/icons/Icon';
 import { colors, radius, space } from '@/design/tokens';
 import {
   decodeStimulationSession,
@@ -11,7 +12,7 @@ import {
 import { TestSessionScreen } from '@/features/stimulation/TestSessionScreen';
 import { decodeVitalSignsList, type VitalSignItem } from '@/features/vitals/vitals';
 import { VitalsFormScreen } from '@/features/vitals/VitalsFormScreen';
-import { ActionButton } from '@/shared/ui/ActionButton';
+import { IconButton } from '@/shared/ui/IconButton';
 import { ScreenFrame } from '@/shared/ui/ScreenFrame';
 import { SourceValue } from '@/shared/ui/SourceValue';
 import { StatusPanel } from '@/shared/ui/StatusPanel';
@@ -220,7 +221,11 @@ export function VisitDetailScreen({
   }
 
   return (
-    <ScreenFrame title={`Chi tiết lần khám #${examId}`} onBack={onBack}>
+    <ScreenFrame
+      title={`Lần khám #${examId}`}
+      onBack={onBack}
+      headerRight={<IconButton icon="refresh" label="Tải lại" variant="tinted" onPress={refreshAll} />}
+    >
       {!!banner && <StatusPanel state="success" message={banner} />}
 
       {detailError ? (
@@ -230,40 +235,70 @@ export function VisitDetailScreen({
       ) : (
         <View style={styles.container}>
           <View style={styles.section}>
-            <TextBlock
-              role="header"
-              variant="action"
-              tone="primary"
-              text={`Lần khám #${detail.visitNumber} · ${detail.recordType}`}
-            />
-            <SourceValue label="Ngày khám" value={formatDateVn(detail.examDate)} />
-            <SourceValue
-              label="Ngày hẹn tái khám"
-              value={detail.followUpDate ? formatDateVn(detail.followUpDate) : undefined}
-            />
-            <SourceValue label="Bác sĩ phụ trách" value={detail.doctor?.doctorName ?? undefined} />
-            <SourceValue label="Phòng khám" value={detail.clinic?.clinicName ?? undefined} />
-            <SourceValue label="Lời dặn bệnh nhân" value={detail.instructions ?? undefined} />
+            <View style={styles.sectionHeader}>
+              <View style={styles.sectionTitle}>
+                <Icon name="stethoscope" color={colors.primary} size={20} />
+                <TextBlock
+                  role="header"
+                  variant="action"
+                  tone="primary"
+                  text={`Lần khám #${detail.visitNumber} · ${detail.recordType}`}
+                />
+              </View>
+            </View>
+            <View style={styles.grid}>
+              <SourceValue compact icon="calendar" label="Ngày khám" value={formatDateVn(detail.examDate)} />
+              <SourceValue
+                compact
+                icon="calendar"
+                label="Tái khám"
+                value={detail.followUpDate ? formatDateVn(detail.followUpDate) : undefined}
+              />
+              <SourceValue compact icon="person" label="Bác sĩ phụ trách" value={detail.doctor?.doctorName ?? undefined} />
+              <SourceValue compact icon="building" label="Phòng khám" value={detail.clinic?.clinicName ?? undefined} />
+            </View>
+            <SourceValue icon="info" label="Lời dặn bệnh nhân" value={detail.instructions ?? undefined} />
           </View>
 
           {isDoctor && (
             <>
               <View style={styles.section}>
-                <TextBlock role="header" variant="action" tone="primary" text="Ghi nhận lâm sàng (Bác sĩ)" />
+                <View style={styles.sectionHeader}>
+                  <View style={styles.sectionTitle}>
+                    <Icon name="clipboard" color={colors.primary} size={20} />
+                    <TextBlock role="header" variant="action" tone="primary" text="Ghi nhận lâm sàng" />
+                  </View>
+                  <IconButton
+                    icon="edit"
+                    label="Sửa lượt khám và ngày hẹn"
+                    variant="tinted"
+                    onPress={() => setSubScreen('editVisit')}
+                  />
+                </View>
+                <View style={styles.grid}>
+                  <SourceValue compact icon="flask" label="Mẫu huyết thanh" value={detail.serumSampleCollected} />
+                  <SourceValue compact icon="thermometer" label="Có sốt" value={detail.hasFever} />
+                  {detail.feverTemperatureC !== null && (
+                    <SourceValue compact icon="thermometer" label="Nhiệt độ sốt" value={detail.feverTemperatureC} unit="°C" />
+                  )}
+                </View>
                 <SourceValue label="Tóm tắt lần khám" value={detail.visitSummary ?? undefined} />
                 <SourceValue label="Kế hoạch lần khám tới" value={detail.nextVisitPlan ?? undefined} />
-                <SourceValue label="Lấy mẫu huyết thanh" value={detail.serumSampleCollected} />
-                <SourceValue label="Có sốt" value={detail.hasFever} />
-                <SourceValue label="Nhiệt độ sốt" value={detail.feverTemperatureC} unit="°C" />
-                <ActionButton
-                  variant="secondary"
-                  label="Sửa lượt khám và ngày hẹn"
-                  onPress={() => setSubScreen('editVisit')}
-                />
               </View>
 
               <View style={styles.section}>
-                <TextBlock role="header" variant="action" tone="primary" text="Sinh hiệu (Lần đo)" />
+                <View style={styles.sectionHeader}>
+                  <View style={styles.sectionTitle}>
+                    <Icon name="heart-pulse" color={colors.primary} size={20} />
+                    <TextBlock role="header" variant="action" tone="primary" text="Sinh hiệu" />
+                  </View>
+                  <IconButton
+                    icon="plus"
+                    label="Thêm lần đo sinh hiệu"
+                    variant="tinted"
+                    onPress={() => setSubScreen('addVitals')}
+                  />
+                </View>
                 {vitalsError ? (
                   <StatusPanel state="error" message={vitalsError} retry={refreshAll} />
                 ) : vitals === undefined ? (
@@ -274,35 +309,50 @@ export function VisitDetailScreen({
                   <View style={styles.list}>
                     {vitals.map(v => (
                       <View key={v.vitalSignId} style={styles.card}>
-                        <TextBlock variant="caption" tone="primary" text={`Đo lúc: ${formatDateTimeVn(v.measuredAt)}`} />
-                        <SourceValue label="Mạch" value={v.heartRate} unit="lần/phút" />
-                        <SourceValue
-                          label="Huyết áp"
-                          value={
-                            v.systolicBp !== null && v.diastolicBp !== null
-                              ? `${v.systolicBp}/${v.diastolicBp}`
-                              : undefined
-                          }
-                          unit="mmHg"
-                        />
-                        <SourceValue label="Nhịp thở" value={v.respiratoryRate} unit="lần/phút" />
-                        <SourceValue label="SpO₂" value={v.oxygenSaturation} unit="%" />
-                        <SourceValue label="Nhiệt độ" value={v.temperature} unit="°C" />
-                        <SourceValue label="Ý thức" value={v.consciousnessLevel ?? undefined} />
+                        <View style={styles.sectionTitle}>
+                          <Icon name="clock" color={colors.primary} size={16} />
+                          <TextBlock variant="caption" tone="primary" text={`Đo lúc: ${formatDateTimeVn(v.measuredAt)}`} />
+                        </View>
+                        <View style={styles.grid}>
+                          <SourceValue compact icon="heart-pulse" label="Mạch" value={v.heartRate} unit="l/p" />
+                          <SourceValue
+                            compact
+                            icon="activity"
+                            label="Huyết áp"
+                            value={
+                              v.systolicBp !== null && v.diastolicBp !== null
+                                ? `${v.systolicBp}/${v.diastolicBp}`
+                                : undefined
+                            }
+                            unit="mmHg"
+                          />
+                          <SourceValue compact icon="activity" label="Nhịp thở" value={v.respiratoryRate} unit="l/p" />
+                          <SourceValue compact icon="activity" label="SpO₂" value={v.oxygenSaturation} unit="%" />
+                          <SourceValue compact icon="thermometer" label="Nhiệt độ" value={v.temperature} unit="°C" />
+                          <SourceValue compact icon="info" label="Ý thức" value={v.consciousnessLevel ?? undefined} />
+                        </View>
                       </View>
                     ))}
                   </View>
                 )}
-                <ActionButton
-                  variant="secondary"
-                  label="Thêm lần đo sinh hiệu"
-                  onPress={() => setSubScreen('addVitals')}
-                />
               </View>
 
               {detail.recordType === 'MAN' && (
                 <View style={styles.section}>
-                  <TextBlock role="header" variant="action" tone="primary" text="Nghiệm pháp kích thích (MAN)" />
+                  <View style={styles.sectionHeader}>
+                    <View style={styles.sectionTitle}>
+                      <Icon name="flask" color={colors.primary} size={20} />
+                      <TextBlock role="header" variant="action" tone="primary" text="Nghiệm pháp kích thích (MAN)" />
+                    </View>
+                    {isResponsibleDoctor && !stimError && (
+                      <IconButton
+                        icon="edit"
+                        label="Cập nhật thông tin phiên test"
+                        variant="tinted"
+                        onPress={() => setSubScreen('editTestSession')}
+                      />
+                    )}
+                  </View>
                   {stimError ? (
                     <StatusPanel state="error" message={stimError} retry={refreshAll} />
                   ) : stimMissing ? (
@@ -314,48 +364,59 @@ export function VisitDetailScreen({
                     <StatusPanel state="loading" message="Đang tải phiên nghiệm pháp…" />
                   ) : (
                     <View style={styles.list}>
-                      <SourceValue label="Ngừng kháng histamine" value={stim.antihistamineDiscontinued} />
-                      <SourceValue
-                        label="Số ngày ngừng kháng histamine"
-                        value={stim.antihistamineDiscontinuationDays}
-                        unit="ngày"
-                      />
-                      <SourceValue label="Ngừng corticosteroid" value={stim.corticosteroidDiscontinued} />
-                      <SourceValue
-                        label="Số ngày ngừng corticosteroid"
-                        value={stim.corticosteroidDiscontinuationDays}
-                        unit="ngày"
-                      />
+                      <View style={styles.grid}>
+                        <SourceValue compact label="Ngừng kháng histamin" value={stim.antihistamineDiscontinued} />
+                        <SourceValue
+                          compact
+                          label="Số ngày ngừng AH"
+                          value={stim.antihistamineDiscontinuationDays}
+                          unit="ngày"
+                        />
+                        <SourceValue compact label="Ngừng corticoid" value={stim.corticosteroidDiscontinued} />
+                        <SourceValue
+                          compact
+                          label="Số ngày ngừng CS"
+                          value={stim.corticosteroidDiscontinuationDays}
+                          unit="ngày"
+                        />
+                      </View>
                       {stim.results.length === 0 ? (
                         <StatusPanel state="empty" message="Chưa có kết quả nghiệm pháp." />
                       ) : (
                         stim.results.map(r => (
                           <View key={r.resultId} style={styles.card}>
                             <TextBlock variant="action" text={r.testTypeName} />
-                            <SourceValue label="Kết quả" value={r.result ?? undefined} />
-                            <SourceValue
-                              label="Ngưỡng"
-                              value={
-                                r.numericThreshold !== null
-                                  ? r.numericThreshold
-                                  : r.textThreshold ?? undefined
-                              }
-                              unit={r.unit ?? undefined}
-                            />
-                            <SourceValue label="Ngứa (NRS)" value={r.itchNrsScore} />
-                            <SourceValue label="Đau (NRS)" value={r.painNrsScore} />
-                            <SourceValue label="Bỏng rát (NRS)" value={r.burningNrsScore} />
+                            <View style={styles.grid}>
+                              <SourceValue compact label="Kết quả" value={r.result ?? undefined} />
+                              <SourceValue
+                                compact
+                                label="Ngưỡng"
+                                value={
+                                  r.numericThreshold !== null
+                                    ? r.numericThreshold
+                                    : r.textThreshold ?? undefined
+                                }
+                                unit={r.unit ?? undefined}
+                              />
+                            </View>
+                            <View style={styles.nrsRow}>
+                              <View style={styles.nrsChip}>
+                                <TextBlock variant="caption" tone="primary" text="Ngứa" />
+                                <TextBlock variant="action" text={r.itchNrsScore != null ? String(r.itchNrsScore) : '—'} />
+                              </View>
+                              <View style={styles.nrsChip}>
+                                <TextBlock variant="caption" tone="primary" text="Đau" />
+                                <TextBlock variant="action" text={r.painNrsScore != null ? String(r.painNrsScore) : '—'} />
+                              </View>
+                              <View style={styles.nrsChip}>
+                                <TextBlock variant="caption" tone="primary" text="Bỏng rát" />
+                                <TextBlock variant="action" text={r.burningNrsScore != null ? String(r.burningNrsScore) : '—'} />
+                              </View>
+                            </View>
                           </View>
                         ))
                       )}
                     </View>
-                  )}
-                  {isResponsibleDoctor && !stimError && (
-                    <ActionButton
-                      variant="secondary"
-                      label="Cập nhật thông tin phiên test"
-                      onPress={() => setSubScreen('editTestSession')}
-                    />
                   )}
                 </View>
               )}
@@ -368,20 +429,53 @@ export function VisitDetailScreen({
 }
 
 const styles = StyleSheet.create({
-  container: { gap: space.group },
+  container: { gap: space.padding },
   section: {
-    gap: space.gap,
-    paddingTop: space.padding,
-    borderTopWidth: 1,
-    borderTopColor: colors.divider,
-  },
-  list: { gap: space.gap },
-  card: {
+    gap: 12,
     padding: space.padding,
-    borderRadius: radius.control,
+    borderRadius: radius.card,
     borderWidth: 1,
     borderColor: colors.divider,
     backgroundColor: colors.surface,
-    gap: 4,
+  },
+  sectionHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: space.gap,
+  },
+  sectionTitle: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.gap,
+    flex: 1,
+  },
+  grid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: space.gap,
+  },
+  list: { gap: 12 },
+  card: {
+    padding: 12,
+    borderRadius: radius.control,
+    borderWidth: 1,
+    borderColor: colors.divider,
+    backgroundColor: colors.selected,
+    gap: space.gap,
+  },
+  nrsRow: {
+    flexDirection: 'row',
+    gap: space.gap,
+  },
+  nrsChip: {
+    flex: 1,
+    alignItems: 'center',
+    paddingVertical: 8,
+    borderRadius: radius.control,
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.divider,
+    gap: 2,
   },
 });

@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react';
 import { type HostInstance, Pressable, StyleSheet, View } from 'react-native';
 
+import { Icon } from '@/design/icons/Icon';
 import { colors, radius, sizes, space } from '@/design/tokens';
 import { ConfirmDialog } from '@/shared/ui/ConfirmDialog';
 import { TextBlock } from '@/shared/ui/TextBlock';
@@ -11,7 +12,10 @@ export function ScreeningMode({ online }: { online: boolean }) {
   const label = online ? 'Online' : 'Offline';
   const close = () => setVisible(false);
   return <View style={styles.header}>
-    <TextBlock role="header" variant="question" tone="primary" text="Sàng lọc" />
+    <View style={styles.titleRow}>
+      <Icon name="shield-check" color={colors.primary} size={26} />
+      <TextBlock role="header" variant="question" tone="primary" text="Sàng lọc" />
+    </View>
     <Pressable ref={trigger} accessibilityRole="button" accessibilityLabel={label}
       accessibilityHint="Xem giải thích chế độ sàng lọc" onPress={() => setVisible(true)}
       style={styles.target}>
@@ -21,6 +25,7 @@ export function ScreeningMode({ online }: { online: boolean }) {
       }]}>
         <View style={[styles.dot, { backgroundColor: online ? colors.online : colors.danger }]} />
         <TextBlock variant="action" tone={online ? 'online' : 'danger'} text={label} />
+        <Icon name="info" color={online ? colors.online : colors.danger} size={16} />
       </View>}
     </Pressable>
     <ConfirmDialog visible={visible} trigger={trigger} summary={'Chế độ ' + label}
@@ -33,10 +38,11 @@ export function ScreeningMode({ online }: { online: boolean }) {
 
 const styles = StyleSheet.create({
   header: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: space.gap },
+  titleRow: { flexDirection: 'row', alignItems: 'center', gap: space.gap },
   target: { minHeight: sizes.target, justifyContent: 'center' },
   badge: {
-    flexDirection: 'row', alignItems: 'center', gap: space.gap, borderRadius: radius.control,
-    paddingHorizontal: 12, paddingVertical: 5
+    flexDirection: 'row', alignItems: 'center', gap: space.gap, borderRadius: radius.pill,
+    paddingHorizontal: 12, paddingVertical: 6
   },
   dot: { width: 9, height: 9, borderRadius: radius.pill },
 });

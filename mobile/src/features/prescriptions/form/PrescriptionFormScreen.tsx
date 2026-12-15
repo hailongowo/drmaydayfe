@@ -4,13 +4,16 @@ import { BackHandler, type HostInstance, Keyboard, StyleSheet, View } from 'reac
 
 import type { createClient } from '@/core/http/client';
 import { RequestError } from '@/core/http/contracts/decode';
+import { Icon } from '@/design/icons/Icon';
 import { colors, radius, space } from '@/design/tokens';
 import { ChoiceGroup } from '@/shared/forms/ChoiceGroup';
 import { DateField } from '@/shared/forms/DateField';
 import { Field } from '@/shared/forms/Field';
+import { SelectField } from '@/shared/forms/SelectField';
 import { calendarDay } from '@/shared/forms/values';
 import { ActionButton } from '@/shared/ui/ActionButton';
 import { ConfirmDialog } from '@/shared/ui/ConfirmDialog';
+import { IconButton } from '@/shared/ui/IconButton';
 import { ScreenFrame } from '@/shared/ui/ScreenFrame';
 import { StatusPanel } from '@/shared/ui/StatusPanel';
 import { TextBlock } from '@/shared/ui/TextBlock';
@@ -80,7 +83,7 @@ export function PrescriptionFormScreen({
   const [prescribedDate, setPrescribedDate] = useState(
     existing ? existing.prescribedDate.slice(0, 10) : calendarDay(new Date()),
   );
-  const [status, setStatus] = useState(existing?.prescriptionStatus ?? 'DANG_DUNG');
+  const [status, setStatus] = useState(existing?.prescriptionStatus ?? 'DANG_DIEU_TRI');
   const [treatmentNotes, setTreatmentNotes] = useState(existing?.treatmentNotes ?? '');
   const [stopNextTime, setStopNextTime] = useState(existing?.stopMedicationNextTime ? 'true' : 'false');
   const [medicationsToStop, setMedicationsToStop] = useState(existing?.medicationsToStopBeforeFollowUp ?? '');
@@ -247,6 +250,7 @@ export function PrescriptionFormScreen({
       onBack={saving || savingStop ? undefined : onBack}
       footer={
         <ActionButton
+          icon="save"
           label={savedPrescriptionId ? 'Lưu cập nhật đơn thuốc' : 'Lưu đơn thuốc mới'}
           busyLabel="Đang lưu đơn…"
           busy={saving}
@@ -256,11 +260,14 @@ export function PrescriptionFormScreen({
         />
       }
     >
-      <TextBlock
-        variant="caption"
-        tone="primary"
-        text={`Hồ sơ #${recordId}${patientName ? ` · ${patientName}` : ''}`}
-      />
+      <View style={styles.recordBanner}>
+        <Icon name="folder" color={colors.primary} size={18} />
+        <TextBlock
+          variant="caption"
+          tone="primary"
+          text={`Hồ sơ #${recordId}${patientName ? ` · ${patientName}` : ''}`}
+        />
+      </View>
 
       {mode === 'create' && (
         <DateField
@@ -272,9 +279,8 @@ export function PrescriptionFormScreen({
         />
       )}
 
-      <ChoiceGroup
+      <SelectField
         label="Trạng thái đơn"
-        mode="single"
         items={[...PRESCRIPTION_STATUSES]}
         value={status}
         disabled={saving}
@@ -282,15 +288,19 @@ export function PrescriptionFormScreen({
       />
 
       <View style={styles.section}>
-        <TextBlock role="header" variant="action" tone="primary" text={`Danh sách thuốc (${rows.length} dòng)`} />
+        <View style={styles.sectionHeader}>
+          <Icon name="pill" color={colors.primary} size={20} />
+          <TextBlock role="header" variant="action" tone="primary" text={`Danh sách thuốc (${rows.length} dòng)`} />
+        </View>
         {rows.map((row, index) => (
           <View key={row.key} style={styles.rowCard}>
             <View style={styles.rowHeader}>
               <TextBlock variant="action" text={`Thuốc #${index + 1}`} />
               {rows.length > 1 && (
-                <ActionButton
-                  variant="text"
-                  label="Xóa dòng"
+                <IconButton
+                  icon="trash"
+                  label={`Xóa thuốc #${index + 1}`}
+                  variant="danger"
                   disabled={saving}
                   onPress={() => setRows(cur => cur.filter(r => r.key !== row.key))}
                 />
@@ -299,9 +309,10 @@ export function PrescriptionFormScreen({
             <ChoiceGroup
               label="Nguồn thuốc"
               mode="single"
+              layout="row"
               items={[
-                { id: 'catalog', label: 'Chọn từ danh mục' },
-                { id: 'custom', label: 'Nhập tên riêng' },
+                { id: 'catalog', label: 'Danh mục' },
+                { id: 'custom', label: 'Nhập riêng' },
               ]}
               value={row.mode}
               disabled={saving}
@@ -315,10 +326,12 @@ export function PrescriptionFormScreen({
             />
             {row.mode === 'catalog' ? (
               medicines.length > 0 ? (
-                <ChoiceGroup
+                <SelectField
                   label="Thuốc trong danh mục"
-                  mode="single"
-                  items={medicines.slice(0, 15).map(m => ({ id: m.medicineId, label: m.medicineName }))}
+                  placeholder="Chọn thuốc từ danh mục"
+                  icon="pill"
+                  searchable
+                  items={medicines.map(m => ({ id: m.medicineId, label: m.medicineName }))}
                   value={row.medicineId}
                   disabled={saving}
                   onChange={v => updateRow(row.key, { medicineId: v })}
@@ -326,6 +339,7 @@ export function PrescriptionFormScreen({
               ) : (
                 <Field
                   label="Mã thuốc trong danh mục"
+                  icon="pill"
                   value={row.medicineId}
                   disabled={saving}
                   onChange={v => updateRow(row.key, { medicineId: v })}
@@ -334,27 +348,35 @@ export function PrescriptionFormScreen({
             ) : (
               <Field
                 label="Tên thuốc riêng"
+                icon="pill"
                 value={row.customMedicineName}
                 disabled={saving}
                 onChange={v => updateRow(row.key, { customMedicineName: v })}
               />
             )}
-            <Field
-              label="Liều dùng"
-              value={row.dosage}
-              disabled={saving}
-              onChange={v => updateRow(row.key, { dosage: v })}
-            />
-            <Field
-              label="Thời gian dùng"
-              value={row.duration}
-              disabled={saving}
-              onChange={v => updateRow(row.key, { duration: v })}
-            />
+            <View style={styles.twoCol}>
+              <View style={styles.col}>
+                <Field
+                  label="Liều dùng"
+                  value={row.dosage}
+                  disabled={saving}
+                  onChange={v => updateRow(row.key, { dosage: v })}
+                />
+              </View>
+              <View style={styles.col}>
+                <Field
+                  label="Thời gian dùng"
+                  value={row.duration}
+                  disabled={saving}
+                  onChange={v => updateRow(row.key, { duration: v })}
+                />
+              </View>
+            </View>
           </View>
         ))}
         <ActionButton
           variant="secondary"
+          icon="plus"
           label="Thêm dòng thuốc"
           disabled={saving}
           onPress={() => setRows(cur => [...cur, emptyDrugRow()])}
@@ -372,6 +394,7 @@ export function PrescriptionFormScreen({
       <ChoiceGroup
         label="Ngừng thuốc trước lần khám tới"
         mode="single"
+        layout="row"
         items={[
           { id: 'false', label: 'Không' },
           { id: 'true', label: 'Có' },
@@ -394,26 +417,33 @@ export function PrescriptionFormScreen({
 
       {savedPrescriptionId && (
         <View style={styles.section}>
-          <TextBlock
-            role="header"
-            variant="action"
-            tone="primary"
-            text="Thay bảng chỉ dẫn ngừng thuốc (giao dịch riêng)"
-          />
+          <View style={styles.sectionHeader}>
+            <Icon name="alert-circle" color={colors.primary} size={20} />
+            <View style={{ flex: 1 }}>
+              <TextBlock
+                role="header"
+                variant="action"
+                tone="primary"
+                text="Bảng chỉ dẫn ngừng thuốc (giao dịch riêng)"
+              />
+            </View>
+          </View>
           {!!stopBanner && <StatusPanel state="success" message={stopBanner} />}
           {stopRows.map((row, idx) => (
             <View key={row.key} style={styles.rowCard}>
               <View style={styles.rowHeader}>
                 <TextBlock variant="action" text={`Chỉ dẫn #${idx + 1}`} />
-                <ActionButton
-                  variant="text"
-                  label="Xóa"
+                <IconButton
+                  icon="trash"
+                  label={`Xóa chỉ dẫn #${idx + 1}`}
+                  variant="danger"
                   disabled={savingStop}
                   onPress={() => setStopRows(cur => cur.filter(r => r.key !== row.key))}
                 />
               </View>
               <Field
                 label="Thuốc cần ngừng"
+                icon="pill"
                 value={row.medicationToStop}
                 disabled={savingStop}
                 onChange={v => updateStopRow(row.key, { medicationToStop: v })}
@@ -427,14 +457,14 @@ export function PrescriptionFormScreen({
               />
               <Field
                 label="Số ngày ngừng"
+                icon="calendar"
                 value={row.durationOffDays}
                 disabled={savingStop}
                 keyboardType="number-pad"
                 onChange={v => updateStopRow(row.key, { durationOffDays: v })}
               />
-              <ChoiceGroup
+              <SelectField
                 label="Mục đích ngừng thuốc"
-                mode="single"
                 items={[...STOP_PURPOSES]}
                 value={row.purpose}
                 disabled={savingStop}
@@ -452,6 +482,7 @@ export function PrescriptionFormScreen({
           ))}
           <ActionButton
             variant="secondary"
+            icon="plus"
             label="Thêm dòng chỉ dẫn ngừng thuốc"
             disabled={savingStop}
             onPress={() => setStopRows(cur => [...cur, emptyStopRow()])}
@@ -459,6 +490,7 @@ export function PrescriptionFormScreen({
           <ActionButton
             ref={stopTriggerRef}
             variant="danger"
+            icon="save"
             label="Thay toàn bộ bảng chỉ dẫn"
             busy={savingStop}
             disabled={offline}
@@ -493,22 +525,43 @@ export function PrescriptionFormScreen({
 }
 
 const styles = StyleSheet.create({
+  recordBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.gap,
+    padding: 12,
+    borderRadius: radius.control,
+    backgroundColor: colors.selected,
+  },
   section: {
     gap: space.padding,
     paddingTop: space.padding,
     borderTopWidth: 1,
     borderTopColor: colors.divider,
   },
+  sectionHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.gap,
+  },
   rowCard: {
     padding: space.padding,
-    borderRadius: radius.control,
+    borderRadius: radius.card,
     borderWidth: 1,
     borderColor: colors.divider,
-    gap: space.gap,
+    backgroundColor: colors.surface,
+    gap: 12,
   },
   rowHeader: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
+  },
+  twoCol: {
+    flexDirection: 'row',
+    gap: space.gap,
+  },
+  col: {
+    flex: 1,
   },
 });

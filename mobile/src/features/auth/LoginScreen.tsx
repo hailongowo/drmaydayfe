@@ -109,13 +109,13 @@ export function LoginScreen({ submit, back, expired, notice, onRegister, onRecov
           <LoginIcon name="alert-circle" color={colors.danger} />
           <View style={{ flex: 1 }}><TextBlock role="alert" tone="danger" text={message} /></View>
         </View>}
-        <ActionButton label="Đăng nhập" busyLabel="Đang đăng nhập…" busy={loading}
+        <ActionButton label="Đăng nhập" trailingIcon="arrow-right" busyLabel="Đang đăng nhập…" busy={loading}
           onPress={() => { void send(); }} />
         {onRegister && (
-          <ActionButton variant="secondary" label="Đăng ký bệnh nhân" disabled={loading} onPress={onRegister} />
+          <ActionButton variant="secondary" icon="user-plus" label="Đăng ký bệnh nhân" disabled={loading} onPress={onRegister} />
         )}
         {onRecovery && (
-          <ActionButton variant="text" label="Quên mật khẩu" disabled={loading} onPress={onRecovery} />
+          <ActionButton variant="text" icon="key" label="Quên mật khẩu" disabled={loading} onPress={onRecovery} />
         )}
         <ActionButton variant="text" icon="arrow-left" label="Về sàng lọc" onPress={back} />
       </ScrollView>

@@ -135,6 +135,7 @@ export function VisitFormScreen({ client, recordId, existing, onBack, onSaved }:
       onBack={saving ? undefined : onBack}
       footer={
         <ActionButton
+          icon="save"
           label={mode === 'create' ? 'Lưu lượt khám' : 'Cập nhật lần khám'}
           busyLabel="Đang lưu…"
           busy={saving}
@@ -158,6 +159,7 @@ export function VisitFormScreen({ client, recordId, existing, onBack, onSaved }:
       <ChoiceGroup
         label="Lấy mẫu huyết thanh"
         mode="single"
+        layout="row"
         items={YES_NO}
         value={draft.serumSampleCollected}
         disabled={saving}
@@ -167,6 +169,7 @@ export function VisitFormScreen({ client, recordId, existing, onBack, onSaved }:
       <ChoiceGroup
         label="Có sốt"
         mode="single"
+        layout="row"
         items={YES_NO}
         value={draft.hasFever}
         error={errors.hasFever}
@@ -177,6 +180,7 @@ export function VisitFormScreen({ client, recordId, existing, onBack, onSaved }:
       {draft.hasFever === 'true' && (
         <Field
           label="Nhiệt độ sốt (°C)"
+          icon="thermometer"
           value={draft.feverTemperatureC}
           error={errors.feverTemperatureC}
           disabled={saving}
@@ -195,7 +199,7 @@ export function VisitFormScreen({ client, recordId, existing, onBack, onSaved }:
           onChange={v => edit('followUpDate', v)}
         />
         {!!draft.followUpDate && mode === 'create' && (
-          <ActionButton variant="text" label="Bỏ ngày hẹn" disabled={saving} onPress={() => edit('followUpDate', '')} />
+          <ActionButton variant="text" icon="trash" label="Bỏ ngày hẹn" disabled={saving} onPress={() => edit('followUpDate', '')} />
         )}
       </View>
 

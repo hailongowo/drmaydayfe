@@ -1,9 +1,10 @@
 import { useNetworkState } from 'expo-network';
-import { useEffect, useRef, useState } from 'react';
-import { BackHandler, Keyboard } from 'react-native';
+import { type ComponentRef, useEffect, useRef, useState } from 'react';
+import { BackHandler, Keyboard, StyleSheet, type TextInput, View } from 'react-native';
 
 import type { createClient } from '@/core/http/client';
 import { RequestError } from '@/core/http/contracts/decode';
+import { space } from '@/design/tokens';
 import { DateField } from '@/shared/forms/DateField';
 import { Field } from '@/shared/forms/Field';
 import { ActionButton } from '@/shared/ui/ActionButton';
@@ -26,6 +27,13 @@ export function VitalsFormScreen({ client, examId, onBack, onSaved }: Props) {
   const [message, setMessage] = useState('');
   const locked = useRef(false);
   const live = useRef(false);
+  const respRef = useRef<ComponentRef<typeof TextInput>>(null);
+  const sysRef = useRef<ComponentRef<typeof TextInput>>(null);
+  const diaRef = useRef<ComponentRef<typeof TextInput>>(null);
+  const spo2Ref = useRef<ComponentRef<typeof TextInput>>(null);
+  const tempRef = useRef<ComponentRef<typeof TextInput>>(null);
+  const consRef = useRef<ComponentRef<typeof TextInput>>(null);
+
   const network = useNetworkState();
   const offline = network.isConnected === false || network.isInternetReachable === false;
 
@@ -94,6 +102,7 @@ export function VitalsFormScreen({ client, examId, onBack, onSaved }: Props) {
       onBack={saving ? undefined : onBack}
       footer={
         <ActionButton
+          icon="save"
           label="Lưu lần đo"
           busyLabel="Đang lưu…"
           busy={saving}
@@ -110,61 +119,116 @@ export function VitalsFormScreen({ client, examId, onBack, onSaved }: Props) {
         disabled={saving}
         onChange={v => edit('measuredAt', v)}
       />
+
+      <View style={styles.row}>
+        <View style={styles.col}>
+          <Field
+            label="Mạch (lần/phút)"
+            icon="heart-pulse"
+            value={draft.heartRate}
+            error={errors.heartRate}
+            disabled={saving}
+            keyboardType="number-pad"
+            returnKeyType="next"
+            onChange={v => edit('heartRate', v)}
+            onSubmitEditing={() => respRef.current?.focus()}
+          />
+        </View>
+        <View style={styles.col}>
+          <Field
+            ref={respRef}
+            label="Nhịp thở (l/p)"
+            icon="activity"
+            value={draft.respiratoryRate}
+            error={errors.respiratoryRate}
+            disabled={saving}
+            keyboardType="number-pad"
+            returnKeyType="next"
+            onChange={v => edit('respiratoryRate', v)}
+            onSubmitEditing={() => sysRef.current?.focus()}
+          />
+        </View>
+      </View>
+
+      <View style={styles.row}>
+        <View style={styles.col}>
+          <Field
+            ref={sysRef}
+            label="HA tâm thu (mmHg)"
+            value={draft.systolicBp}
+            error={errors.systolicBp}
+            disabled={saving}
+            keyboardType="number-pad"
+            returnKeyType="next"
+            onChange={v => edit('systolicBp', v)}
+            onSubmitEditing={() => diaRef.current?.focus()}
+          />
+        </View>
+        <View style={styles.col}>
+          <Field
+            ref={diaRef}
+            label="HA tâm trương (mmHg)"
+            value={draft.diastolicBp}
+            error={errors.diastolicBp}
+            disabled={saving}
+            keyboardType="number-pad"
+            returnKeyType="next"
+            onChange={v => edit('diastolicBp', v)}
+            onSubmitEditing={() => spo2Ref.current?.focus()}
+          />
+        </View>
+      </View>
+
+      <View style={styles.row}>
+        <View style={styles.col}>
+          <Field
+            ref={spo2Ref}
+            label="SpO₂ (%)"
+            value={draft.oxygenSaturation}
+            error={errors.oxygenSaturation}
+            disabled={saving}
+            keyboardType="decimal-pad"
+            returnKeyType="next"
+            onChange={v => edit('oxygenSaturation', v)}
+            onSubmitEditing={() => tempRef.current?.focus()}
+          />
+        </View>
+        <View style={styles.col}>
+          <Field
+            ref={tempRef}
+            label="Nhiệt độ (°C)"
+            icon="thermometer"
+            value={draft.temperature}
+            error={errors.temperature}
+            disabled={saving}
+            keyboardType="decimal-pad"
+            returnKeyType="next"
+            onChange={v => edit('temperature', v)}
+            onSubmitEditing={() => consRef.current?.focus()}
+          />
+        </View>
+      </View>
+
       <Field
-        label="Mạch (lần/phút)"
-        value={draft.heartRate}
-        error={errors.heartRate}
-        disabled={saving}
-        keyboardType="number-pad"
-        onChange={v => edit('heartRate', v)}
-      />
-      <Field
-        label="Huyết áp tâm thu (mmHg)"
-        value={draft.systolicBp}
-        error={errors.systolicBp}
-        disabled={saving}
-        keyboardType="number-pad"
-        onChange={v => edit('systolicBp', v)}
-      />
-      <Field
-        label="Huyết áp tâm trương (mmHg)"
-        value={draft.diastolicBp}
-        error={errors.diastolicBp}
-        disabled={saving}
-        keyboardType="number-pad"
-        onChange={v => edit('diastolicBp', v)}
-      />
-      <Field
-        label="Nhịp thở (lần/phút)"
-        value={draft.respiratoryRate}
-        error={errors.respiratoryRate}
-        disabled={saving}
-        keyboardType="number-pad"
-        onChange={v => edit('respiratoryRate', v)}
-      />
-      <Field
-        label="SpO₂ (%)"
-        value={draft.oxygenSaturation}
-        error={errors.oxygenSaturation}
-        disabled={saving}
-        keyboardType="decimal-pad"
-        onChange={v => edit('oxygenSaturation', v)}
-      />
-      <Field
-        label="Nhiệt độ (°C)"
-        value={draft.temperature}
-        error={errors.temperature}
-        disabled={saving}
-        keyboardType="decimal-pad"
-        onChange={v => edit('temperature', v)}
-      />
-      <Field
+        ref={consRef}
         label="Mức độ ý thức"
+        icon="info"
         value={draft.consciousnessLevel}
         disabled={saving}
+        returnKeyType="done"
         onChange={v => edit('consciousnessLevel', v)}
       />
       {!!message && <TextBlock role="alert" tone="danger" text={message} />}
     </ScreenFrame>
   );
 }
+
+const styles = StyleSheet.create({
+  row: {
+    flexDirection: 'row',
+    gap: space.gap,
+  },
+  col: {
+    flex: 1,
+  },
+});

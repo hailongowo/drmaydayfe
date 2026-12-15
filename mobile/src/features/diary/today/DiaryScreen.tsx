@@ -1,9 +1,11 @@
 import { type ReactNode, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
-import { colors, space } from '@/design/tokens';
+import { Icon } from '@/design/icons/Icon';
+import { colors, radius, space } from '@/design/tokens';
 import { WeekStrip } from '@/shared/clinical/WeekStrip';
 import { ActionButton } from '@/shared/ui/ActionButton';
+import { IconButton } from '@/shared/ui/IconButton';
 import { ScreenFrame } from '@/shared/ui/ScreenFrame';
 import { StatusPanel } from '@/shared/ui/StatusPanel';
 import { TextBlock } from '@/shared/ui/TextBlock';
@@ -60,10 +62,13 @@ export function DiaryScreen({ client, owner, historySection, onOpenGallery }: Pr
   );
 
   return (
-    <ScreenFrame safeInsets={{ top: 0, bottom: 0 }}>
+    <ScreenFrame overlay="calm" safeInsets={{ top: 0, bottom: 0 }}>
       <View style={styles.headerRow}>
-        <TextBlock role="header" variant="action" tone="primary" text="Nhật ký bảy ngày (UAS7)" />
-        <ActionButton variant="text" label="Tải lại" onPress={() => { setBanner(''); refresh(); }} />
+        <View style={styles.headerTitle}>
+          <Icon name="journal" color={colors.primary} size={22} />
+          <TextBlock role="header" variant="action" tone="primary" text="Nhật ký bảy ngày (UAS7)" />
+        </View>
+        <IconButton icon="refresh" label="Tải lại" variant="tinted" onPress={() => { setBanner(''); refresh(); }} />
       </View>
 
       {!!banner && <StatusPanel state="success" message={banner} />}
@@ -82,14 +87,23 @@ export function DiaryScreen({ client, owner, historySection, onOpenGallery }: Pr
           ) : (
             <>
               <View style={styles.statusCard}>
-                <TextBlock
-                  variant="action"
-                  text={
-                    eligibility.scoredToday
-                      ? `Hôm nay đã ghi điểm${eligibility.currentDayInCycle ? ` (Ngày ${eligibility.currentDayInCycle}/7)` : ''}.`
-                      : `Chưa ghi điểm hôm nay${eligibility.currentDayInCycle ? ` (Ngày ${eligibility.currentDayInCycle}/7)` : ''}.`
-                  }
-                />
+                <View style={styles.statusHeader}>
+                  <Icon
+                    name={eligibility.scoredToday ? 'check-circle' : 'edit'}
+                    color={eligibility.scoredToday ? colors.online : colors.primary}
+                    size={22}
+                  />
+                  <View style={{ flex: 1 }}>
+                    <TextBlock
+                      variant="action"
+                      text={
+                        eligibility.scoredToday
+                          ? `Hôm nay đã ghi điểm${eligibility.currentDayInCycle ? ` (Ngày ${eligibility.currentDayInCycle}/7)` : ''}.`
+                          : `Chưa ghi điểm hôm nay${eligibility.currentDayInCycle ? ` (Ngày ${eligibility.currentDayInCycle}/7)` : ''}.`
+                      }
+                    />
+                  </View>
+                </View>
                 {editIntegrityError && (
                   <StatusPanel
                     state="error"
@@ -99,6 +113,7 @@ export function DiaryScreen({ client, owner, historySection, onOpenGallery }: Pr
                 )}
                 {canCreate && eligibility.activeRecordId && (
                   <ActionButton
+                    icon="plus"
                     label="Ghi điểm hôm nay"
                     onPress={() => {
                       setBanner('');
@@ -109,6 +124,7 @@ export function DiaryScreen({ client, owner, historySection, onOpenGallery }: Pr
                 {canEdit && eligibility.activeRecordId && todayLog && (
                   <ActionButton
                     variant="secondary"
+                    icon="edit"
                     label="Sửa điểm hôm nay"
                     onPress={() => {
                       setBanner('');
@@ -152,6 +168,8 @@ export function DiaryScreen({ client, owner, historySection, onOpenGallery }: Pr
               {onOpenGallery && eligibility.activeRecordId && (
                 <ActionButton
                   variant="secondary"
+                  icon="image"
+                  trailingIcon="chevron-right"
                   label="Xem album ảnh tổn thương"
                   onPress={() => onOpenGallery(eligibility.activeRecordId!)}
                 />
@@ -171,14 +189,28 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
+    gap: space.gap,
+  },
+  headerTitle: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.gap,
+    flex: 1,
   },
   content: {
     gap: space.padding,
   },
   statusCard: {
-    gap: space.padding,
-    paddingLeft: space.padding,
+    gap: 12,
+    padding: space.padding,
+    borderRadius: radius.card,
+    backgroundColor: colors.selected,
     borderLeftWidth: 4,
     borderLeftColor: colors.primary,
+  },
+  statusHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
   },
 });

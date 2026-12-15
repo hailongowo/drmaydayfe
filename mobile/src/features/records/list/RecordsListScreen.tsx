@@ -1,13 +1,16 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 
 import type { createClient } from '@/core/http/client';
 import { RequestError } from '@/core/http/contracts/decode';
-import { colors, radius, space } from '@/design/tokens';
+import { Icon } from '@/design/icons/Icon';
+import { colors, radius, shadows, sizes, space } from '@/design/tokens';
 import { recordStatusLabel, recordTypeLabel } from '@/shared/clinical/RecordHeader';
 import { ChoiceGroup } from '@/shared/forms/ChoiceGroup';
 import { Field } from '@/shared/forms/Field';
 import { ActionButton } from '@/shared/ui/ActionButton';
+import { IconButton } from '@/shared/ui/IconButton';
 import { ResourceList } from '@/shared/ui/ResourceList';
 import { ScreenFrame } from '@/shared/ui/ScreenFrame';
 import { TextBlock } from '@/shared/ui/TextBlock';
@@ -52,6 +55,7 @@ type Props = {
 export function RecordsListScreen({ client, onSelect, refreshSignal = 0 }: Props) {
   const [draftFilter, setDraftFilter] = useState<RecordFilter>(emptyFilter);
   const [appliedFilter, setAppliedFilter] = useState<RecordFilter>(emptyFilter);
+  const [filterOpen, setFilterOpen] = useState(false);
   const [patientIdError, setPatientIdError] = useState('');
   const [rows, setRows] = useState<MedicalRecordItem[]>([]);
   const [loading, setLoading] = useState(true);
@@ -148,6 +152,16 @@ export function RecordsListScreen({ client, onSelect, refreshSignal = 0 }: Props
     };
   }, [appliedFilter, client, refreshSignal]);
 
+  const hasActiveFilter = Boolean(
+    appliedFilter.patientId || appliedFilter.recordType || appliedFilter.status,
+  );
+
+  function openFilter() {
+    setDraftFilter(appliedFilter);
+    setPatientIdError('');
+    setFilterOpen(true);
+  }
+
   function applyFilter() {
     const pid = draftFilter.patientId.trim();
     if (pid && !/^\d+$/.test(pid)) {
@@ -156,51 +170,72 @@ export function RecordsListScreen({ client, onSelect, refreshSignal = 0 }: Props
     }
     setPatientIdError('');
     setAppliedFilter({ ...draftFilter, patientId: pid });
+    setFilterOpen(false);
   }
 
   function clearFilter() {
     setPatientIdError('');
     setDraftFilter(emptyFilter);
     setAppliedFilter(emptyFilter);
+    setFilterOpen(false);
   }
 
   return (
     <ScreenFrame scroll={false} safeInsets={{ top: 0, bottom: 0 }}>
-      <View style={styles.filterBox}>
-        <TextBlock role="header" variant="action" tone="primary" text="Tìm hồ sơ bệnh án" />
-        <Field
-          label="Mã bệnh nhân (ID số)"
-          value={draftFilter.patientId}
-          error={patientIdError || undefined}
-          keyboardType="number-pad"
-          onChange={v => {
-            setDraftFilter(cur => ({ ...cur, patientId: v }));
-            if (patientIdError) setPatientIdError('');
-          }}
-        />
-        <ChoiceGroup
-          label="Loại hồ sơ"
-          mode="single"
-          items={TYPE_ITEMS}
-          value={draftFilter.recordType}
-          onChange={v => setDraftFilter(cur => ({ ...cur, recordType: v as RecordFilter['recordType'] }))}
-        />
-        <ChoiceGroup
-          label="Trạng thái"
-          mode="single"
-          items={STATUS_ITEMS}
-          value={draftFilter.status}
-          onChange={v => setDraftFilter(cur => ({ ...cur, status: v }))}
-        />
-        <View style={styles.filterActions}>
-          <View style={{ flex: 1 }}>
-            <ActionButton label="Áp dụng lọc" onPress={applyFilter} />
-          </View>
-          <View style={{ flex: 1 }}>
-            <ActionButton variant="secondary" label="Xóa lọc" onPress={clearFilter} />
-          </View>
+      <View style={styles.toolbar}>
+        <View style={styles.titleRow}>
+          <Icon name="clipboard" color={colors.primary} size={22} />
+          <TextBlock role="header" variant="action" tone="primary" text="Hồ sơ bệnh án" />
+        </View>
+        <View style={styles.toolbarActions}>
+          <IconButton
+            icon="filter"
+            label="Lọc hồ sơ bệnh án"
+            variant="tinted"
+            badge={hasActiveFilter}
+            onPress={openFilter}
+          />
+          <IconButton
+            icon="refresh"
+            label="Tải lại danh sách"
+            variant="tinted"
+            onPress={() => {
+              client.invalidate('A71');
+              fetchPage(appliedFilter, 1, false);
+            }}
+          />
         </View>
       </View>
+
+      {hasActiveFilter && (
+        <View style={styles.activeChips}>
+          {!!appliedFilter.patientId && (
+            <View style={styles.chip}>
+              <TextBlock variant="caption" tone="primary" text={`BN #${appliedFilter.patientId}`} />
+            </View>
+          )}
+          {!!appliedFilter.recordType && (
+            <View style={styles.chip}>
+              <TextBlock variant="caption" tone="primary" text={appliedFilter.recordType} />
+            </View>
+          )}
+          {!!appliedFilter.status && (
+            <View style={styles.chip}>
+              <TextBlock variant="caption" tone="primary" text={recordStatusLabel(appliedFilter.status)} />
+            </View>
+          )}
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Xóa lọc"
+            onPress={clearFilter}
+            style={styles.clearChip}
+          >
+            <Icon name="close" color={colors.danger} size={14} />
+            <TextBlock variant="caption" tone="danger" text="Xóa lọc" />
+          </Pressable>
+        </View>
+      )}
+
       <View style={{ flex: 1 }}>
         <ResourceList
           rows={rows}
@@ -209,6 +244,11 @@ export function RecordsListScreen({ client, onSelect, refreshSignal = 0 }: Props
           loading={loading && rows.length === 0}
           error={error || undefined}
           retry={() => fetchPage(appliedFilter, 1, false)}
+          refresh={() => {
+            client.invalidate('A71');
+            fetchPage(appliedFilter, 1, false);
+          }}
+          refreshing={loading && rows.length > 0}
           loadMore={nextPage ? () => fetchPage(appliedFilter, nextPage, true) : undefined}
           loadingMore={loadingMore}
           moreError={moreError || undefined}
@@ -218,53 +258,225 @@ export function RecordsListScreen({ client, onSelect, refreshSignal = 0 }: Props
               onPress={() => onSelect(item)}
               style={({ pressed }) => [styles.rowCard, pressed && styles.rowPressed]}
             >
-              <View style={styles.rowTop}>
-                <TextBlock variant="action" text={item.fullName} />
-                <TextBlock variant="caption" tone="primary" text={item.recordType} />
+              <View style={styles.avatar}>
+                <Icon name="person" color={colors.primary} size={20} />
               </View>
-              <TextBlock
-                variant="caption"
-                text={`Hồ sơ #${item.recordId} · BN #${item.patientId} · ${recordTypeLabel(item.recordType)}`}
-              />
-              <TextBlock
-                variant="caption"
-                text={`Trạng thái: ${recordStatusLabel(item.status)} · Khám đầu: ${formatDateVn(item.firstExaminationAt)}`}
-              />
+              <View style={styles.rowBody}>
+                <View style={styles.rowTop}>
+                  <View style={{ flex: 1 }}>
+                    <TextBlock variant="action" text={item.fullName} />
+                  </View>
+                  <View style={styles.typeBadge}>
+                    <TextBlock variant="caption" tone="primary" text={item.recordType} />
+                  </View>
+                </View>
+                <TextBlock
+                  variant="caption"
+                  text={`Hồ sơ #${item.recordId} · BN #${item.patientId} · ${recordTypeLabel(item.recordType)}`}
+                />
+                <View style={styles.rowMeta}>
+                  <Icon name="calendar" color={colors.primary} size={14} />
+                  <TextBlock
+                    variant="caption"
+                    text={`${recordStatusLabel(item.status)} · ${formatDateVn(item.firstExaminationAt)}`}
+                  />
+                </View>
+              </View>
+              <Icon name="chevron-right" color={colors.primary} size={20} />
             </Pressable>
           )}
         />
       </View>
+
+      <Modal visible={filterOpen} transparent animationType="fade" onRequestClose={() => setFilterOpen(false)}>
+        <SafeAreaProvider>
+          <SafeAreaView style={styles.scrim} accessibilityViewIsModal onAccessibilityEscape={() => setFilterOpen(false)}>
+            <View style={styles.sheet}>
+              <View style={styles.handle} />
+              <View style={styles.sheetHeader}>
+                <View style={styles.titleRow}>
+                  <Icon name="filter" color={colors.primary} size={20} />
+                  <TextBlock role="header" variant="action" text="Tìm & lọc bệnh án" />
+                </View>
+                <IconButton icon="close" label="Đóng" variant="tinted" onPress={() => setFilterOpen(false)} />
+              </View>
+              <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.sheetBody}>
+                <Field
+                  label="Mã bệnh nhân (ID số)"
+                  icon="search"
+                  value={draftFilter.patientId}
+                  error={patientIdError || undefined}
+                  keyboardType="number-pad"
+                  returnKeyType="done"
+                  onChange={v => {
+                    setDraftFilter(cur => ({ ...cur, patientId: v }));
+                    if (patientIdError) setPatientIdError('');
+                  }}
+                  onSubmitEditing={applyFilter}
+                />
+                <ChoiceGroup
+                  label="Loại hồ sơ"
+                  mode="single"
+                  layout="row"
+                  items={TYPE_ITEMS}
+                  value={draftFilter.recordType}
+                  onChange={v => setDraftFilter(cur => ({ ...cur, recordType: v as RecordFilter['recordType'] }))}
+                />
+                <ChoiceGroup
+                  label="Trạng thái"
+                  mode="single"
+                  items={STATUS_ITEMS}
+                  value={draftFilter.status}
+                  onChange={v => setDraftFilter(cur => ({ ...cur, status: v }))}
+                />
+                <View style={styles.filterActions}>
+                  <View style={{ flex: 1 }}>
+                    <ActionButton variant="secondary" icon="trash" label="Xóa lọc" onPress={clearFilter} />
+                  </View>
+                  <View style={{ flex: 1 }}>
+                    <ActionButton icon="check" label="Áp dụng lọc" onPress={applyFilter} />
+                  </View>
+                </View>
+              </ScrollView>
+            </View>
+          </SafeAreaView>
+        </SafeAreaProvider>
+      </Modal>
     </ScreenFrame>
   );
 }
 
 const styles = StyleSheet.create({
-  filterBox: {
-    gap: space.padding,
-    paddingBottom: space.padding,
-    marginBottom: space.gap,
-    borderBottomWidth: 1,
-    borderBottomColor: colors.divider,
-  },
-  filterActions: {
+  toolbar: {
     flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingTop: space.gap,
+    paddingBottom: space.gap,
     gap: space.gap,
   },
+  titleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.gap,
+    flex: 1,
+  },
+  toolbarActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.gap,
+  },
+  activeChips: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    gap: space.gap,
+    paddingBottom: space.gap,
+  },
+  chip: {
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: radius.pill,
+    backgroundColor: colors.selected,
+    borderWidth: 1,
+    borderColor: colors.primary,
+  },
+  clearChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: radius.pill,
+    backgroundColor: colors.offlineSurface,
+    borderWidth: 1,
+    borderColor: colors.danger,
+  },
   rowCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
     padding: space.padding,
-    borderRadius: radius.control,
+    borderRadius: radius.card,
     borderWidth: 1,
     borderColor: colors.divider,
     backgroundColor: colors.surface,
-    gap: 4,
+    gap: 12,
   },
   rowPressed: {
     backgroundColor: colors.selected,
+    borderColor: colors.primary,
+  },
+  avatar: {
+    width: 40,
+    height: 40,
+    borderRadius: radius.pill,
+    backgroundColor: colors.selected,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  rowBody: {
+    flex: 1,
+    gap: 4,
   },
   rowTop: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
     gap: space.gap,
+  },
+  typeBadge: {
+    paddingHorizontal: 10,
+    paddingVertical: 2,
+    borderRadius: radius.pill,
+    backgroundColor: colors.selected,
+    borderWidth: 1,
+    borderColor: colors.primary,
+  },
+  rowMeta: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  scrim: {
+    flex: 1,
+    justifyContent: 'flex-end',
+    backgroundColor: colors.scrim,
+  },
+  sheet: {
+    ...shadows.overlay,
+    maxHeight: '85%',
+    width: '100%',
+    maxWidth: sizes.column,
+    alignSelf: 'center',
+    backgroundColor: colors.surface,
+    borderTopLeftRadius: radius.sheet,
+    borderTopRightRadius: radius.sheet,
+  },
+  handle: {
+    alignSelf: 'center',
+    width: 40,
+    height: 4,
+    borderRadius: radius.pill,
+    backgroundColor: colors.divider,
+    marginTop: 10,
+    marginBottom: 4,
+  },
+  sheetHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: space.padding,
+    paddingBottom: space.gap,
+    borderBottomWidth: 1,
+    borderBottomColor: colors.divider,
+    gap: space.gap,
+  },
+  sheetBody: {
+    padding: space.padding,
+    gap: space.padding,
+  },
+  filterActions: {
+    flexDirection: 'row',
+    gap: space.gap,
+    paddingTop: space.gap,
   },
 });

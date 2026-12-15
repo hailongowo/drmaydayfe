@@ -1,5 +1,6 @@
 import { Pressable, StyleSheet, View } from 'react-native';
 
+import { Icon } from '@/design/icons/Icon';
 import { colors, radius, space } from '@/design/tokens';
 import { TextBlock } from '@/shared/ui/TextBlock';
 import { formatDateVn } from '@/shared/utils/dates';
@@ -29,35 +30,72 @@ export function VisitRow({
       onPress={onPress}
       style={({ pressed }) => [styles.card, pressed && styles.pressed]}
     >
-      <View style={styles.top}>
-        <TextBlock variant="action" text={`Lần khám #${visitNumber} · ${formatDateVn(examDate)}`} />
-        <TextBlock variant="caption" tone="primary" text={recordType} />
+      <View style={styles.main}>
+        <View style={styles.top}>
+          <View style={styles.titleRow}>
+            <Icon name="stethoscope" color={colors.primary} size={18} />
+            <TextBlock variant="action" text={`Lần khám #${visitNumber} · ${formatDateVn(examDate)}`} />
+          </View>
+          <View style={styles.badge}>
+            <TextBlock variant="caption" tone="primary" text={recordType} />
+          </View>
+        </View>
+        <TextBlock variant="caption" text={`Hồ sơ #${recordId}${doctorName ? ` · BS: ${doctorName}` : ''}`} />
+        <View style={styles.metaRow}>
+          <Icon name="calendar" color={colors.primary} size={15} />
+          <TextBlock
+            variant="caption"
+            text={`Tái khám: ${followUpDate ? formatDateVn(followUpDate) : 'Chưa có lịch hẹn'}`}
+          />
+        </View>
       </View>
-      <TextBlock variant="caption" text={`Hồ sơ #${recordId}${doctorName ? ` · BS: ${doctorName}` : ''}`} />
-      <TextBlock
-        variant="caption"
-        text={`Hẹn tái khám: ${followUpDate ? formatDateVn(followUpDate) : 'Chưa có lịch hẹn'}`}
-      />
+      <Icon name="chevron-right" color={colors.primary} size={20} />
     </Pressable>
   );
 }
 
 const styles = StyleSheet.create({
   card: {
+    flexDirection: 'row',
+    alignItems: 'center',
     padding: space.padding,
-    borderRadius: radius.control,
+    borderRadius: radius.card,
     borderWidth: 1,
     borderColor: colors.divider,
     backgroundColor: colors.surface,
-    gap: 4,
+    gap: 10,
+  },
+  main: {
+    flex: 1,
+    gap: 6,
   },
   pressed: {
     backgroundColor: colors.selected,
+    borderColor: colors.primary,
   },
   top: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
     gap: space.gap,
+  },
+  titleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    flexShrink: 1,
+  },
+  badge: {
+    paddingHorizontal: 10,
+    paddingVertical: 2,
+    borderRadius: radius.pill,
+    backgroundColor: colors.selected,
+    borderWidth: 1,
+    borderColor: colors.primary,
+  },
+  metaRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
   },
 });

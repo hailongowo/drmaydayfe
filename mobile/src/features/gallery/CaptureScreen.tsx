@@ -6,8 +6,8 @@ import type { createClient } from '@/core/http/client';
 import { RequestError } from '@/core/http/contracts/decode';
 import { colors, radius, space } from '@/design/tokens';
 import { type PickedImage, pickFromCamera, pickFromLibrary } from '@/platform/media/picker';
+import { ChoiceGroup } from '@/shared/forms/ChoiceGroup';
 import { DateField } from '@/shared/forms/DateField';
-import { Field } from '@/shared/forms/Field';
 import { ActionButton } from '@/shared/ui/ActionButton';
 import { ScreenFrame } from '@/shared/ui/ScreenFrame';
 import { StatusPanel } from '@/shared/ui/StatusPanel';
@@ -201,6 +201,7 @@ export function CaptureScreen({
       onBack={busy ? undefined : onBack}
       footer={
         <ActionButton
+          icon="save"
           label={uploadedAttachmentId !== null ? 'Thử gắn lại ảnh đã tải' : 'Tải lên và gắn ảnh'}
           busyLabel={step === 'uploading' ? 'Bước 1/2: Đang tải ảnh…' : 'Bước 2/2: Đang gắn ảnh…'}
           busy={busy}
@@ -232,6 +233,7 @@ export function CaptureScreen({
         <View style={{ flex: 1 }}>
           <ActionButton
             variant="secondary"
+            icon="camera"
             label="Chụp ảnh"
             disabled={busy || uploadedAttachmentId !== null}
             onPress={() => { void handlePick('camera'); }}
@@ -240,7 +242,8 @@ export function CaptureScreen({
         <View style={{ flex: 1 }}>
           <ActionButton
             variant="secondary"
-            label="Chọn từ thư viện"
+            icon="image"
+            label="Thư viện"
             disabled={busy || uploadedAttachmentId !== null}
             onPress={() => { void handlePick('library'); }}
           />
@@ -273,8 +276,16 @@ export function CaptureScreen({
         disabled={busy}
         onChange={setCapturedAt}
       />
-      <Field
+      <ChoiceGroup
         label="Giai đoạn tiến triển (tùy chọn)"
+        mode="single"
+        layout="grid"
+        items={[
+          { id: '', label: 'Không chọn' },
+          { id: 'start', label: 'Khởi phát' },
+          { id: 'peak', label: 'Đỉnh điểm' },
+          { id: 'normal', label: 'Bình thường' },
+        ]}
         value={stage}
         disabled={busy}
         onChange={setStage}

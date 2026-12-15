@@ -3,6 +3,7 @@ import { StyleSheet, View } from 'react-native';
 
 import type { createClient } from '@/core/http/client';
 import { RequestError } from '@/core/http/contracts/decode';
+import { Icon } from '@/design/icons/Icon';
 import { colors, space } from '@/design/tokens';
 import { VisitRow } from '@/shared/clinical/VisitRow';
 import { ActionButton } from '@/shared/ui/ActionButton';
@@ -110,13 +111,16 @@ export function VisitHistoryList({
         <View key={recordId} style={styles.group}>
           {filterRecordId === undefined && (
             <View style={styles.groupHeader}>
-              <TextBlock variant="action" tone="primary" text={`Hồ sơ #${recordId} (${group.recordType})`} />
+              <View style={styles.groupTitle}>
+                <Icon name="folder" color={colors.primary} size={18} />
+                <TextBlock variant="action" tone="primary" text={`Hồ sơ #${recordId} (${group.recordType})`} />
+              </View>
               <View style={styles.groupLinks}>
                 {onOpenPrescriptions && (
-                  <ActionButton variant="text" label="Đơn thuốc" onPress={() => onOpenPrescriptions(recordId)} />
+                  <ActionButton variant="text" icon="pill" label="Đơn thuốc" onPress={() => onOpenPrescriptions(recordId)} />
                 )}
                 {onOpenGallery && group.recordType === 'MAN' && (
-                  <ActionButton variant="text" label="Ảnh MAN" onPress={() => onOpenGallery(recordId)} />
+                  <ActionButton variant="text" icon="image" label="Ảnh MAN" onPress={() => onOpenGallery(recordId)} />
                 )}
               </View>
             </View>
@@ -155,6 +159,11 @@ const styles = StyleSheet.create({
     paddingBottom: 4,
     borderBottomWidth: 1,
     borderBottomColor: colors.divider,
+  },
+  groupTitle: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
   },
   groupLinks: {
     flexDirection: 'row',

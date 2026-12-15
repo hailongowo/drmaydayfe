@@ -46,7 +46,7 @@ export function DateField({ label, value, mode, onChange, error, disabled, minim
   }
   return <View style={{ gap: space.gap }}>
     <TextBlock text={label} />
-    <ActionButton variant="secondary" label={display} disabled={disabled} onPress={open} />
+    <ActionButton variant="secondary" icon="calendar" trailingIcon="chevron-down" label={display} disabled={disabled} onPress={open} />
     {problem && <TextBlock role="alert" tone="danger" text={problem} />}
     {draft && !disabled && (Platform.OS === 'ios' ?
       <Modal visible onRequestClose={close} presentationStyle="pageSheet">

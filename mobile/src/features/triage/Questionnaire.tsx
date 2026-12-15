@@ -2,6 +2,7 @@ import { ReactNode, useCallback, useEffect, useRef, useSyncExternalStore } from 
 import { AccessibilityInfo, HostInstance, Modal, Platform, Pressable, StyleSheet, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
+import { Icon } from '@/design/icons/Icon';
 import { colors, radius, sizes, space } from '@/design/tokens';
 import { ActionButton } from '@/shared/ui/ActionButton';
 import { ScreenFrame } from '@/shared/ui/ScreenFrame';
@@ -51,8 +52,8 @@ export function Questionnaire({ gate, pack, online, message, children }: Props) 
             accessibilityState={{ checked, disabled: locked }} disabled={locked}
             style={({ pressed }) => [styles.row, (checked || pressed) && styles.active]}
             onPress={() => { trigger.current = rows.current.get(key) ?? null; gate.select(key); }}>
-            <View style={[styles.box, checked && styles.active]}>
-              {checked && <TextBlock variant="action" tone="primary" text="✓" />}
+            <View style={[styles.box, checked && styles.boxChecked]}>
+              {checked && <Icon name="check" color={colors.onStrong} size={16} />}
             </View>
             <View style={{ flex: 1 }}>
               <TextBlock text={description} />
@@ -67,7 +68,10 @@ export function Questionnaire({ gate, pack, online, message, children }: Props) 
             if (!gate.snapshot().none) gate.select();
             if (online) void gate.send();
           }}>
-          <TextBlock variant="action" tone="primary" text={(state.none ? '✓  ' : '') + 'Không có dấu hiệu nào'} />
+          <Icon name={state.none ? 'check-circle' : 'shield-check'} color={colors.primary} size={22} />
+          <View style={{ flex: 1 }}>
+            <TextBlock variant="action" tone="primary" text="Không có dấu hiệu nào" />
+          </View>
         </Pressable>
         {state.none && !write && <TextBlock announce text={online
           ? 'Nhấn lại “Không có dấu hiệu nào” để gửi.'
@@ -102,7 +106,7 @@ function EmergencyPanel({ gate, pack, online, restore, children }: Omit<Props, '
     onShow={() => { if (heading.current) AccessibilityInfo.sendAccessibilityEvent(heading.current, 'focus'); }}>
     <SafeAreaProvider>
       <View style={{ flex: 1 }} accessibilityViewIsModal onAccessibilityEscape={close}>
-        <ScreenFrame centered>
+        <ScreenFrame centered overlay="none">
           <TextBlock ref={heading} variant="question" role="header" tone="danger" text={pack.emergency_warning_message} />
           {emergency}
           {children}
@@ -119,7 +123,8 @@ const styles = StyleSheet.create({
   },
   box: {
     minHeight: sizes.icon, minWidth: sizes.icon, alignItems: 'center', justifyContent: 'center',
-    borderWidth: sizes.focus, borderColor: colors.disabled, borderRadius: space.gap
+    borderWidth: sizes.focus, borderColor: colors.disabled, borderRadius: space.gap, backgroundColor: colors.surface,
   },
+  boxChecked: { backgroundColor: colors.primary, borderColor: colors.primary },
   active: { backgroundColor: colors.selected, borderColor: colors.primary },
 });

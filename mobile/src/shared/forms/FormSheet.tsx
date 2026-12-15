@@ -5,6 +5,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { colors, radius, shadows, sizes, space } from '@/design/tokens';
 import { ActionButton } from '@/shared/ui/ActionButton';
 import { ConfirmDialog } from '@/shared/ui/ConfirmDialog';
+import { IconButton } from '@/shared/ui/IconButton';
 import { TextBlock } from '@/shared/ui/TextBlock';
 
 type Leave = (after?: () => void) => void;
@@ -98,13 +99,21 @@ function OpenSheet({ heading, children, dirty, submitting, onSave, onCancel, dis
     <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={styles.container}>
       <View style={styles.sheet} accessibilityElementsHidden={discard}
         importantForAccessibility={discard ? 'no-hide-descendants' : 'auto'}>
+        <View style={styles.handle} />
+        <View style={styles.sheetHeader}>
+          <View style={{ flex: 1 }}>
+            <TextBlock ref={title} role="header" variant="question" text={heading} />
+          </View>
+          <IconButton icon="close" label="Đóng" variant="tinted" disabled={submitting} onPress={() => leave()} />
+        </View>
         <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.content}>
-          <TextBlock ref={title} role="header" variant="question" text={heading} />
           {children}
-          <ActionButton label="Lưu" busyLabel="Đang lưu…" busy={submitting}
-            disabled={!!disabledReason || !dirty} disabledReason={disabledReason ?? 'Chưa có thay đổi.'} onPress={() => { void save(); }} />
-          <ActionButton ref={cancelButton} label="Hủy" variant="secondary" disabled={submitting}
-            disabledReason="Vui lòng chờ lưu xong." onPress={() => leave()} />
+          <View style={styles.footerActions}>
+            <ActionButton icon="save" label="Lưu" busyLabel="Đang lưu…" busy={submitting}
+              disabled={!!disabledReason || !dirty} disabledReason={disabledReason ?? 'Chưa có thay đổi.'} onPress={() => { void save(); }} />
+            <ActionButton ref={cancelButton} label="Hủy" variant="secondary" disabled={submitting}
+              disabledReason="Vui lòng chờ lưu xong." onPress={() => leave()} />
+          </View>
         </ScrollView>
       </View>
     </KeyboardAvoidingView>
@@ -127,8 +136,18 @@ const styles = StyleSheet.create({
   scrim: { ...StyleSheet.absoluteFill, backgroundColor: colors.scrim },
   container: { flex: 1, justifyContent: 'flex-end' },
   sheet: {
-    ...shadows.overlay, maxHeight: '100%', width: '100%', maxWidth: sizes.column,
+    ...shadows.overlay, maxHeight: '94%', width: '100%', maxWidth: sizes.column,
     alignSelf: 'center', backgroundColor: colors.surface, borderTopLeftRadius: radius.sheet, borderTopRightRadius: radius.sheet
   },
+  handle: {
+    alignSelf: 'center', width: 40, height: 4, borderRadius: radius.pill,
+    backgroundColor: colors.divider, marginTop: 10, marginBottom: 4,
+  },
+  sheetHeader: {
+    flexDirection: 'row', alignItems: 'center', gap: space.gap,
+    paddingHorizontal: space.padding, paddingBottom: space.gap,
+    borderBottomWidth: 1, borderBottomColor: colors.divider,
+  },
   content: { padding: space.padding, gap: space.padding },
+  footerActions: { gap: space.gap, paddingTop: space.gap },
 });

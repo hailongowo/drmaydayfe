@@ -3,7 +3,8 @@ import { AccessibilityInfo, BackHandler, type HostInstance, Keyboard, StyleSheet
 
 import type { createClient } from '@/core/http/client';
 import { RequestError } from '@/core/http/contracts/decode';
-import { colors, space } from '@/design/tokens';
+import { Icon } from '@/design/icons/Icon';
+import { colors, radius, space } from '@/design/tokens';
 import { ChoiceGroup } from '@/shared/forms/ChoiceGroup';
 import { DateField } from '@/shared/forms/DateField';
 import { Field } from '@/shared/forms/Field';
@@ -144,6 +145,7 @@ export function RegisterScreen({ client, onBack, onSuccess }: Props) {
       onBack={busy ? undefined : onBack}
       footer={
         <ActionButton
+          icon="user-plus"
           label="Tạo tài khoản"
           busyLabel="Đang tạo tài khoản…"
           busy={busy}
@@ -157,10 +159,14 @@ export function RegisterScreen({ client, onBack, onSuccess }: Props) {
       />
 
       <View style={styles.section}>
-        <TextBlock role="header" variant="action" tone="primary" text="Thông tin bắt buộc" />
+        <View style={styles.sectionTitle}>
+          <Icon name="person" color={colors.primary} size={20} />
+          <TextBlock role="header" variant="action" tone="primary" text="Thông tin bắt buộc" />
+        </View>
         <Field
           ref={fullNameRef}
           label="Họ và tên"
+          icon="person"
           value={draft.fullName}
           error={errors.fullName}
           disabled={busy}
@@ -172,6 +178,7 @@ export function RegisterScreen({ client, onBack, onSuccess }: Props) {
         <Field
           ref={phoneRef}
           label="Số điện thoại"
+          icon="phone"
           value={draft.phoneNumber}
           error={errors.phoneNumber}
           disabled={busy}
@@ -183,6 +190,7 @@ export function RegisterScreen({ client, onBack, onSuccess }: Props) {
         <Field
           ref={usernameRef}
           label="Tên đăng nhập"
+          icon="staff-id"
           value={draft.username}
           error={errors.username}
           disabled={busy}
@@ -211,7 +219,10 @@ export function RegisterScreen({ client, onBack, onSuccess }: Props) {
       </View>
 
       <View style={styles.section}>
-        <TextBlock role="header" variant="action" tone="primary" text="Thông tin bổ sung (tùy chọn)" />
+        <View style={styles.sectionTitle}>
+          <Icon name="map-pin" color={colors.primary} size={20} />
+          <TextBlock role="header" variant="action" tone="primary" text="Thông tin bổ sung (tùy chọn)" />
+        </View>
         <View style={styles.fieldGroup}>
           <DateField
             label="Ngày sinh"
@@ -225,6 +236,7 @@ export function RegisterScreen({ client, onBack, onSuccess }: Props) {
           {!!draft.birthDate && (
             <ActionButton
               variant="text"
+              icon="trash"
               label="Xóa ngày sinh"
               disabled={busy}
               onPress={() => edit('birthDate', '')}
@@ -234,35 +246,43 @@ export function RegisterScreen({ client, onBack, onSuccess }: Props) {
         <ChoiceGroup
           label="Giới tính"
           mode="single"
+          layout="row"
           items={genders}
           value={draft.gender}
           error={errors.gender}
           disabled={busy}
           onChange={v => edit('gender', v)}
         />
-        <Field
-          ref={provinceRef}
-          label="Tỉnh, thành phố"
-          value={draft.provinceCity}
-          error={errors.provinceCity}
-          disabled={busy}
-          returnKeyType="next"
-          onChange={v => edit('provinceCity', v)}
-          onSubmitEditing={() => wardRef.current?.focus()}
-        />
-        <Field
-          ref={wardRef}
-          label="Phường, xã"
-          value={draft.wardCommune}
-          error={errors.wardCommune}
-          disabled={busy}
-          returnKeyType="next"
-          onChange={v => edit('wardCommune', v)}
-          onSubmitEditing={() => streetRef.current?.focus()}
-        />
+        <View style={styles.twoCol}>
+          <View style={styles.col}>
+            <Field
+              ref={provinceRef}
+              label="Tỉnh, thành phố"
+              value={draft.provinceCity}
+              error={errors.provinceCity}
+              disabled={busy}
+              returnKeyType="next"
+              onChange={v => edit('provinceCity', v)}
+              onSubmitEditing={() => wardRef.current?.focus()}
+            />
+          </View>
+          <View style={styles.col}>
+            <Field
+              ref={wardRef}
+              label="Phường, xã"
+              value={draft.wardCommune}
+              error={errors.wardCommune}
+              disabled={busy}
+              returnKeyType="next"
+              onChange={v => edit('wardCommune', v)}
+              onSubmitEditing={() => streetRef.current?.focus()}
+            />
+          </View>
+        </View>
         <Field
           ref={streetRef}
           label="Số nhà, đường, thôn"
+          icon="map-pin"
           value={draft.streetAddress}
           error={errors.streetAddress}
           disabled={busy}
@@ -283,9 +303,23 @@ export function RegisterScreen({ client, onBack, onSuccess }: Props) {
 const styles = StyleSheet.create({
   section: {
     gap: space.padding,
-    paddingTop: space.gap,
-    borderTopWidth: 1,
-    borderTopColor: colors.divider,
+    padding: space.padding,
+    borderRadius: radius.card,
+    borderWidth: 1,
+    borderColor: colors.divider,
+    backgroundColor: colors.surface,
+  },
+  sectionTitle: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.gap,
+  },
+  twoCol: {
+    flexDirection: 'row',
+    gap: space.gap,
+  },
+  col: {
+    flex: 1,
   },
   fieldGroup: {
     gap: space.gap,

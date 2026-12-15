@@ -9,9 +9,9 @@ export const STOP_PURPOSES = [
 ] as const;
 
 export const PRESCRIPTION_STATUSES = [
-  { id: 'DANG_DUNG', label: 'Đang dùng' },
+  { id: 'DANG_DIEU_TRI', label: 'Đang điều trị' },
   { id: 'HOAN_THANH', label: 'Hoàn thành' },
-  { id: 'DA_NGUNG', label: 'Đã ngưng' },
+  { id: 'HUY', label: 'Hủy' },
 ] as const;
 
 export type MedicineItem = {

@@ -1,5 +1,6 @@
 import { StyleSheet, View } from 'react-native';
 
+import { Icon } from '@/design/icons/Icon';
 import { colors, radius, space } from '@/design/tokens';
 import { TextBlock } from '@/shared/ui/TextBlock';
 
@@ -33,7 +34,14 @@ export function RecordHeader({ recordId, fullName, recordType, status }: Props) 
   return (
     <View style={styles.card}>
       <View style={styles.top}>
-        <TextBlock role="header" variant="action" text={fullName} />
+        <View style={styles.nameRow}>
+          <View style={styles.avatar}>
+            <Icon name="person" color={colors.primary} size={20} />
+          </View>
+          <View style={{ flex: 1 }}>
+            <TextBlock role="header" variant="action" text={fullName} />
+          </View>
+        </View>
         <View style={styles.badge}>
           <TextBlock variant="caption" tone="primary" text={recordType} />
         </View>
@@ -60,6 +68,22 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     gap: space.gap,
+  },
+  nameRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    flex: 1,
+  },
+  avatar: {
+    width: 36,
+    height: 36,
+    borderRadius: radius.pill,
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.primary,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   badge: {
     paddingHorizontal: 10,

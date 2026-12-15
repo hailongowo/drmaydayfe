@@ -2,13 +2,15 @@ import { useNetworkState } from 'expo-network';
 import { type ComponentRef, type ReactNode, useRef } from 'react';
 import { StyleSheet, type TextInput, View } from 'react-native';
 
-import { colors, space } from '@/design/tokens';
-import { ChoiceGroup } from '@/shared/forms/ChoiceGroup';
+import { Icon } from '@/design/icons/Icon';
+import { colors, radius, space } from '@/design/tokens';
 import { DateField } from '@/shared/forms/DateField';
 import { Field } from '@/shared/forms/Field';
 import { FormSheet } from '@/shared/forms/FormSheet';
+import { SelectField } from '@/shared/forms/SelectField';
 import { formatDateVn } from '@/shared/utils/dates';
 import { ActionButton } from '@/shared/ui/ActionButton';
+import { IconButton } from '@/shared/ui/IconButton';
 import { StatusPanel } from '@/shared/ui/StatusPanel';
 import { TextBlock } from '@/shared/ui/TextBlock';
 
@@ -17,55 +19,45 @@ import { type PatientScope, usePatient, useUpdatePatient } from './usePatient';
 
 const missing = 'Chưa cập nhật';
 
-function PatientSummary({
-  profile,
-  onEdit,
-  onReload,
-  readOnly,
-}: {
-  profile: PatientProfile;
-  onEdit: () => void;
-  onReload?: () => void;
-  readOnly?: boolean;
-}) {
+function PatientSummary({ profile }: { profile: PatientProfile }) {
   return (
     <View style={styles.body}>
-      <View style={styles.row}>
-        <TextBlock variant="caption" tone="primary" text="Nghề nghiệp" />
-        <TextBlock text={profile.occupation ? occupationLabel(profile.occupation) : missing} />
+      <View style={styles.grid}>
+        <View style={styles.tile}>
+          <TextBlock variant="caption" tone="primary" text="Nghề nghiệp" />
+          <TextBlock text={profile.occupation ? occupationLabel(profile.occupation) : missing} />
+        </View>
+        <View style={styles.tile}>
+          <TextBlock variant="caption" tone="primary" text="Dân tộc" />
+          <TextBlock text={profile.ethnicity || missing} />
+        </View>
+        <View style={styles.tile}>
+          <TextBlock variant="caption" tone="primary" text="Số thẻ BHYT" />
+          <TextBlock text={profile.healthInsuranceNumber || missing} />
+        </View>
+        <View style={styles.tile}>
+          <TextBlock variant="caption" tone="primary" text="Hạn thẻ BHYT" />
+          <TextBlock
+            text={
+              profile.healthInsuranceValidUntil
+                ? formatDateVn(profile.healthInsuranceValidUntil)
+                : missing
+            }
+          />
+        </View>
       </View>
-      <View style={styles.row}>
-        <TextBlock variant="caption" tone="primary" text="Dân tộc" />
-        <TextBlock text={profile.ethnicity || missing} />
+      <View style={styles.contactCard}>
+        <View style={styles.contactRow}>
+          <Icon name="phone" color={colors.primary} size={18} />
+          <View style={{ flex: 1, gap: 2 }}>
+            <TextBlock variant="caption" tone="primary" text="Liên hệ khẩn cấp" />
+            <TextBlock text={profile.emergencyContactNameAndAddress || missing} />
+            {!!profile.emergencyContactPhoneNumber && (
+              <TextBlock variant="action" text={profile.emergencyContactPhoneNumber} />
+            )}
+          </View>
+        </View>
       </View>
-      <View style={styles.row}>
-        <TextBlock variant="caption" tone="primary" text="Số thẻ BHYT" />
-        <TextBlock text={profile.healthInsuranceNumber || missing} />
-      </View>
-      <View style={styles.row}>
-        <TextBlock variant="caption" tone="primary" text="Hạn thẻ BHYT" />
-        <TextBlock
-          text={
-            profile.healthInsuranceValidUntil
-              ? formatDateVn(profile.healthInsuranceValidUntil)
-              : missing
-          }
-        />
-      </View>
-      <View style={styles.row}>
-        <TextBlock variant="caption" tone="primary" text="Người liên hệ khẩn cấp" />
-        <TextBlock text={profile.emergencyContactNameAndAddress || missing} />
-      </View>
-      <View style={styles.row}>
-        <TextBlock variant="caption" tone="primary" text="Số điện thoại khẩn cấp" />
-        <TextBlock text={profile.emergencyContactPhoneNumber || missing} />
-      </View>
-      {!readOnly &&
-        (onReload ? (
-          <ActionButton variant="secondary" label="Tải lại thông tin hành chính" onPress={onReload} />
-        ) : (
-          <ActionButton variant="secondary" label="Sửa thông tin hành chính" onPress={onEdit} />
-        ))}
     </View>
   );
 }
@@ -95,15 +87,21 @@ export function PatientSection(
 
   const card = (
     <View style={styles.section}>
-      <TextBlock role="header" variant="action" tone="primary" text="Hành chính & bảo hiểm" />
+      <View style={styles.sectionHeader}>
+        <View style={styles.sectionTitle}>
+          <Icon name="clipboard" color={colors.primary} size={20} />
+          <TextBlock role="header" variant="action" tone="primary" text="Hành chính & bảo hiểm" />
+        </View>
+        {profile && !readOnly &&
+          (notice?.state === 'error' ? (
+            <IconButton icon="refresh" label="Tải lại thông tin hành chính" variant="tinted" onPress={() => refresh()} />
+          ) : (
+            <IconButton icon="edit" label="Sửa thông tin hành chính" variant="tinted" onPress={form.open} />
+          ))}
+      </View>
       {notice && <StatusPanel state={notice.state} message={notice.message} />}
       {profile ? (
-        <PatientSummary
-          profile={profile}
-          onEdit={form.open}
-          onReload={notice?.state === 'error' ? () => refresh() : undefined}
-          readOnly={readOnly}
-        />
+        <PatientSummary profile={profile} />
       ) : error ? (
         <StatusPanel state="error" message={error} retry={blocked ? undefined : () => refresh()} />
       ) : (
@@ -125,9 +123,10 @@ export function PatientSection(
     >
       {form.draft && (
         <>
-          <ChoiceGroup
+          <SelectField
             label="Nghề nghiệp"
-            mode="single"
+            placeholder="Chọn nghề nghiệp"
+            searchable
             items={[...OCCUPATIONS]}
             value={form.draft.occupation}
             error={form.errors.occupation}
@@ -202,14 +201,52 @@ export function PatientSection(
 
 const styles = StyleSheet.create({
   section: {
-    gap: space.padding,
-    marginTop: space.group,
-    paddingTop: space.padding,
-    borderTopWidth: 1,
-    borderTopColor: colors.divider,
+    gap: 12,
+    padding: space.padding,
+    borderRadius: radius.card,
+    borderWidth: 1,
+    borderColor: colors.divider,
+    backgroundColor: colors.surface,
+  },
+  sectionHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: space.gap,
+  },
+  sectionTitle: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.gap,
+    flex: 1,
   },
   body: {
-    gap: space.padding,
+    gap: 12,
+  },
+  grid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: space.gap,
+  },
+  tile: {
+    flex: 1,
+    minWidth: '46%',
+    padding: 12,
+    borderRadius: radius.control,
+    backgroundColor: colors.selected,
+    gap: 2,
+  },
+  contactCard: {
+    padding: 12,
+    borderRadius: radius.control,
+    borderWidth: 1,
+    borderColor: colors.divider,
+    backgroundColor: colors.surface,
+  },
+  contactRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 10,
   },
   row: {
     gap: 4,

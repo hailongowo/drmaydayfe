@@ -2,7 +2,8 @@ import { type ComponentRef, useCallback, useEffect, useRef, useState } from 'rea
 import { AccessibilityInfo, BackHandler, type HostInstance, Keyboard, StyleSheet, type TextInput, View } from 'react-native';
 
 import type { createClient } from '@/core/http/client';
-import { colors, space } from '@/design/tokens';
+import { Icon } from '@/design/icons/Icon';
+import { colors, radius, space } from '@/design/tokens';
 import { Field } from '@/shared/forms/Field';
 import { SecretField } from '@/shared/forms/SecretField';
 import { ActionButton } from '@/shared/ui/ActionButton';
@@ -163,6 +164,7 @@ export function RecoveryScreen({ client, onBack, onSuccess }: Props) {
       footer={
         step === 'phone' ? (
           <ActionButton
+            trailingIcon="arrow-right"
             label="Gửi mã khôi phục"
             busyLabel="Đang gửi mã…"
             busy={busy}
@@ -172,6 +174,7 @@ export function RecoveryScreen({ client, onBack, onSuccess }: Props) {
           />
         ) : (
           <ActionButton
+            icon="check"
             label="Đặt lại mật khẩu"
             busyLabel="Đang đặt lại mật khẩu…"
             busy={busy}
@@ -180,6 +183,16 @@ export function RecoveryScreen({ client, onBack, onSuccess }: Props) {
         )
       }
     >
+      <View style={styles.stepper}>
+        <View style={[styles.stepPill, styles.stepActive]}>
+          <TextBlock variant="caption" tone="onStrong" text="1. Số điện thoại" />
+        </View>
+        <View style={styles.stepLine} />
+        <View style={[styles.stepPill, step === 'reset' && styles.stepActive]}>
+          <TextBlock variant="caption" tone={step === 'reset' ? 'onStrong' : 'primary'} text="2. Đặt mật khẩu" />
+        </View>
+      </View>
+
       {step === 'phone' ? (
         <View style={styles.section}>
           <TextBlock
@@ -188,6 +201,7 @@ export function RecoveryScreen({ client, onBack, onSuccess }: Props) {
           />
           <Field
             label="Số điện thoại"
+            icon="phone"
             value={phone}
             error={phoneError || undefined}
             disabled={busy}
@@ -205,12 +219,16 @@ export function RecoveryScreen({ client, onBack, onSuccess }: Props) {
         <View style={styles.section}>
           {!!statusMessage && <StatusPanel state="success" message={statusMessage} />}
           <View style={styles.phoneBox}>
-            <TextBlock variant="caption" tone="primary" text="Số điện thoại khôi phục" />
-            <TextBlock variant="action" text={phone} />
+            <Icon name="phone" color={colors.primary} size={20} />
+            <View style={{ flex: 1, gap: 2 }}>
+              <TextBlock variant="caption" tone="primary" text="Số điện thoại khôi phục" />
+              <TextBlock variant="action" text={phone} />
+            </View>
           </View>
           <Field
             ref={tokenRef}
             label="Mã khôi phục"
+            icon="key"
             value={resetToken}
             error={errors.resetToken}
             disabled={busy}
@@ -253,6 +271,7 @@ export function RecoveryScreen({ client, onBack, onSuccess }: Props) {
           <View style={styles.secondaryActions}>
             <ActionButton
               variant="secondary"
+              icon="refresh"
               label="Gửi lại mã"
               busy={busy}
               disabled={rateLimited}
@@ -261,6 +280,7 @@ export function RecoveryScreen({ client, onBack, onSuccess }: Props) {
             />
             <ActionButton
               variant="text"
+              icon="arrow-left"
               label="Đổi số điện thoại"
               disabled={busy}
               onPress={changePhone}
@@ -279,12 +299,42 @@ export function RecoveryScreen({ client, onBack, onSuccess }: Props) {
 }
 
 const styles = StyleSheet.create({
+  stepper: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.gap,
+  },
+  stepPill: {
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: radius.pill,
+    borderWidth: 1,
+    borderColor: colors.primary,
+    backgroundColor: colors.surface,
+  },
+  stepActive: {
+    backgroundColor: colors.primary,
+  },
+  stepLine: {
+    flex: 1,
+    height: 2,
+    backgroundColor: colors.divider,
+  },
   section: {
     gap: space.padding,
+    padding: space.padding,
+    borderRadius: radius.card,
+    borderWidth: 1,
+    borderColor: colors.divider,
+    backgroundColor: colors.surface,
   },
   phoneBox: {
-    gap: 4,
-    paddingLeft: space.padding,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    padding: 12,
+    borderRadius: radius.control,
+    backgroundColor: colors.selected,
     borderLeftWidth: 4,
     borderLeftColor: colors.primary,
   },

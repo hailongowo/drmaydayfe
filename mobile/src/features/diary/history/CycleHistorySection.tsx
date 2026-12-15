@@ -3,6 +3,7 @@ import { Pressable, StyleSheet, View } from 'react-native';
 
 import type { createClient } from '@/core/http/client';
 import { RequestError } from '@/core/http/contracts/decode';
+import { Icon } from '@/design/icons/Icon';
 import { colors, radius, space } from '@/design/tokens';
 import {
   decodeCycleDetail,
@@ -98,7 +99,10 @@ export function CycleHistorySection({ client, patientId, title = 'Lịch sử ch
 
   return (
     <View style={styles.section}>
-      <TextBlock role="header" variant="action" tone="primary" text={title} />
+      <View style={styles.headerRow}>
+        <Icon name="clock" color={colors.primary} size={20} />
+        <TextBlock role="header" variant="action" tone="primary" text={title} />
+      </View>
       {error ? (
         <StatusPanel state="error" message={error} retry={retryList} />
       ) : cycles === undefined ? (
@@ -114,10 +118,12 @@ export function CycleHistorySection({ client, patientId, title = 'Lịch sử ch
               <View key={item.cycleId} style={styles.card}>
                 <Pressable
                   accessibilityRole="button"
+                  accessibilityLabel={`${formatDateVn(item.startDate)} đến ${formatDateVn(item.endDate)}`}
                   accessibilityState={{ expanded: open }}
                   onPress={() => toggleCycle(item.cycleId)}
-                  style={styles.cardHeader}
+                  style={({ pressed }) => [styles.cardHeader, pressed && styles.cardPressed]}
                 >
+                  <Icon name="calendar" color={colors.primary} size={20} />
                   <View style={{ flex: 1, gap: 2 }}>
                     <TextBlock
                       variant="action"
@@ -128,7 +134,7 @@ export function CycleHistorySection({ client, patientId, title = 'Lịch sử ch
                       text={`Mã chu kỳ #${item.cycleId} · Hợp lệ: ${item.eligibleDayCount}/7 ngày`}
                     />
                   </View>
-                  <TextBlock variant="caption" tone="primary" text={open ? 'Thu gọn' : 'Xem chi tiết'} />
+                  <Icon name={open ? 'chevron-up' : 'chevron-down'} color={colors.primary} size={20} />
                 </Pressable>
                 {open && (
                   <View style={styles.cardBody}>
@@ -172,17 +178,22 @@ export function CycleHistorySection({ client, patientId, title = 'Lịch sử ch
 
 const styles = StyleSheet.create({
   section: {
-    gap: space.padding,
-    marginTop: space.group,
+    gap: 12,
+    marginTop: space.gap,
     paddingTop: space.padding,
     borderTopWidth: 1,
     borderTopColor: colors.divider,
+  },
+  headerRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.gap,
   },
   list: {
     gap: space.gap,
   },
   card: {
-    borderRadius: radius.control,
+    borderRadius: radius.card,
     borderWidth: 1,
     borderColor: colors.divider,
     backgroundColor: colors.surface,
@@ -193,7 +204,10 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    gap: space.gap,
+    gap: 10,
+  },
+  cardPressed: {
+    backgroundColor: colors.selected,
   },
   cardBody: {
     padding: space.padding,

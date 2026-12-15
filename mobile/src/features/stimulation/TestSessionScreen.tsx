@@ -120,6 +120,7 @@ export function TestSessionScreen({
       footer={
         isResponsibleDoctor ? (
           <ActionButton
+            icon="save"
             label="Lưu thông tin phiên"
             busyLabel="Đang lưu…"
             busy={saving}
@@ -140,6 +141,7 @@ export function TestSessionScreen({
       <ChoiceGroup
         label="Đã ngừng thuốc kháng histamine"
         mode="single"
+        layout="row"
         items={YES_NO}
         value={draft.antihistamineDiscontinued}
         error={errors.antihistamineDiscontinued}
@@ -149,6 +151,7 @@ export function TestSessionScreen({
       {draft.antihistamineDiscontinued === 'true' && (
         <Field
           label="Số ngày ngừng kháng histamine"
+          icon="calendar"
           value={draft.antihistamineDays}
           error={errors.antihistamineDays}
           disabled={saving || !isResponsibleDoctor}
@@ -160,6 +163,7 @@ export function TestSessionScreen({
       <ChoiceGroup
         label="Đã ngừng thuốc corticosteroid"
         mode="single"
+        layout="row"
         items={YES_NO}
         value={draft.corticosteroidDiscontinued}
         error={errors.corticosteroidDiscontinued}
@@ -169,6 +173,7 @@ export function TestSessionScreen({
       {draft.corticosteroidDiscontinued === 'true' && (
         <Field
           label="Số ngày ngừng corticosteroid"
+          icon="calendar"
           value={draft.corticosteroidDays}
           error={errors.corticosteroidDays}
           disabled={saving || !isResponsibleDoctor}

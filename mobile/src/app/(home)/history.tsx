@@ -1,7 +1,10 @@
 import { router, useIsFocused } from 'expo-router';
 import { useState } from 'react';
+import { View } from 'react-native';
 
 import { permits } from '@/core/policy/access';
+import { Icon } from '@/design/icons/Icon';
+import { colors, space } from '@/design/tokens';
 import { GalleryScreen } from '@/features/gallery/GalleryScreen';
 import { PrescriptionsScreen } from '@/features/prescriptions/list/PrescriptionsScreen';
 import { VisitDetailScreen } from '@/features/visits/detail/VisitDetailScreen';
@@ -65,8 +68,11 @@ export default function History() {
   }
 
   return (
-    <ScreenFrame safeInsets={{ top: 0, bottom: 0 }}>
-      <TextBlock role="header" variant="action" tone="primary" text="Lịch sử lần khám" />
+    <ScreenFrame overlay="calm" safeInsets={{ top: 0, bottom: 0 }}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.gap }}>
+        <Icon name="clock" color={colors.primary} size={22} />
+        <TextBlock role="header" variant="action" tone="primary" text="Lịch sử lần khám" />
+      </View>
       <VisitHistoryList
         key={`h-${generation}`}
         client={client}

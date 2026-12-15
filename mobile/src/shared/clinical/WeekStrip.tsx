@@ -1,5 +1,6 @@
 import { StyleSheet, View } from 'react-native';
 
+import { Icon } from '@/design/icons/Icon';
 import { colors, radius, space } from '@/design/tokens';
 import { TextBlock } from '@/shared/ui/TextBlock';
 import { formatDateVn } from '@/shared/utils/dates';
@@ -40,20 +41,30 @@ export function WeekStrip({ days, startDate, endDate, cycleStatus, eligibleDayCo
   for (const item of days) {
     byDay.set(item.dayNumber, item);
   }
+  const completed = Math.min(7, Math.max(0, eligibleDayCount ?? 0));
+  const progressPct = `${Math.round((completed / 7) * 100)}%` as `${number}%`;
 
   return (
     <View style={styles.container}>
       {(startDate || endDate || cycleStatus) && (
-        <View style={styles.meta}>
-          <TextBlock
-            variant="caption"
-            tone="primary"
-            text={`Chu kỳ: ${formatDateVn(startDate)} – ${formatDateVn(endDate)}`}
-          />
-          <TextBlock
-            variant="caption"
-            text={`Trạng thái: ${statusLabel(cycleStatus)} · Số ngày hợp lệ: ${eligibleDayCount ?? 0}/7`}
-          />
+        <View style={styles.metaCard}>
+          <View style={styles.metaHeader}>
+            <View style={styles.metaTitle}>
+              <Icon name="calendar" color={colors.primary} size={18} />
+              <TextBlock
+                variant="caption"
+                tone="primary"
+                text={`${formatDateVn(startDate)} – ${formatDateVn(endDate)}`}
+              />
+            </View>
+            <View style={styles.countBadge}>
+              <TextBlock variant="caption" tone="primary" text={`${completed}/7 ngày`} />
+            </View>
+          </View>
+          <View style={styles.progressTrack}>
+            <View style={[styles.progressFill, { width: progressPct }]} />
+          </View>
+          <TextBlock variant="caption" text={`Trạng thái: ${statusLabel(cycleStatus)}`} />
         </View>
       )}
       <View style={styles.grid}>
@@ -75,7 +86,10 @@ export function WeekStrip({ days, startDate, endDate, cycleStatus, eligibleDayCo
                   : `Ngày ${day}: Chưa ghi điểm`
               }
             >
-              <TextBlock variant="caption" tone="primary" text={`Ngày ${day}`} />
+              <View style={styles.cellTop}>
+                <TextBlock variant="caption" tone="primary" text={`N${day}`} />
+                {hasData && <Icon name="check-circle" color={colors.primary} size={14} />}
+              </View>
               <TextBlock
                 variant="action"
                 tone={hasData ? 'ink' : 'primary'}
@@ -98,10 +112,44 @@ export function WeekStrip({ days, startDate, endDate, cycleStatus, eligibleDayCo
 
 const styles = StyleSheet.create({
   container: {
+    gap: 12,
+  },
+  metaCard: {
+    padding: 12,
+    borderRadius: radius.control,
+    borderWidth: 1,
+    borderColor: colors.divider,
+    backgroundColor: colors.surface,
     gap: space.gap,
   },
-  meta: {
-    gap: 2,
+  metaHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: space.gap,
+  },
+  metaTitle: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    flexShrink: 1,
+  },
+  countBadge: {
+    paddingHorizontal: 10,
+    paddingVertical: 2,
+    borderRadius: radius.pill,
+    backgroundColor: colors.selected,
+  },
+  progressTrack: {
+    height: 6,
+    borderRadius: radius.pill,
+    backgroundColor: colors.divider,
+    overflow: 'hidden',
+  },
+  progressFill: {
+    height: '100%',
+    borderRadius: radius.pill,
+    backgroundColor: colors.primary,
   },
   grid: {
     flexDirection: 'row',
@@ -109,7 +157,7 @@ const styles = StyleSheet.create({
     gap: space.gap,
   },
   cell: {
-    minWidth: 92,
+    minWidth: 82,
     flexGrow: 1,
     padding: 10,
     borderRadius: radius.control,
@@ -117,6 +165,11 @@ const styles = StyleSheet.create({
     borderColor: colors.divider,
     backgroundColor: colors.surface,
     gap: 2,
+  },
+  cellTop: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
   },
   cellFilled: {
     backgroundColor: colors.selected,

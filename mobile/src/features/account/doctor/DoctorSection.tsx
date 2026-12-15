@@ -1,6 +1,7 @@
 import { StyleSheet, View } from 'react-native';
 
-import { colors, space } from '@/design/tokens';
+import { Icon } from '@/design/icons/Icon';
+import { colors, radius, space } from '@/design/tokens';
 import { StatusPanel } from '@/shared/ui/StatusPanel';
 import { TextBlock } from '@/shared/ui/TextBlock';
 
@@ -11,15 +12,21 @@ export function DoctorSection(props: DoctorScope) {
 
   return (
     <View style={styles.section}>
-      <TextBlock role="header" variant="action" tone="primary" text="Đơn vị công tác" />
+      <View style={styles.header}>
+        <Icon name="building" color={colors.primary} size={20} />
+        <TextBlock role="header" variant="action" tone="primary" text="Đơn vị công tác" />
+      </View>
       {error ? (
         <StatusPanel state="error" message={error} retry={blocked ? undefined : refresh} />
       ) : empty ? (
         <StatusPanel state="empty" message="Chưa có thông tin đơn vị công tác." />
       ) : profile ? (
-        <View style={styles.row}>
+        <View style={styles.tile}>
           <TextBlock variant="caption" tone="primary" text="Mã chi nhánh" />
-          <TextBlock variant="action" text={profile.branchId !== null ? `Chi nhánh #${profile.branchId}` : 'Chưa có thông tin'} />
+          <TextBlock
+            variant="action"
+            text={profile.branchId !== null ? `Chi nhánh #${profile.branchId}` : 'Chưa có thông tin'}
+          />
         </View>
       ) : (
         <StatusPanel state="loading" message="Đang tải thông tin đơn vị…" />
@@ -30,13 +37,22 @@ export function DoctorSection(props: DoctorScope) {
 
 const styles = StyleSheet.create({
   section: {
-    gap: space.padding,
-    marginTop: space.group,
-    paddingTop: space.padding,
-    borderTopWidth: 1,
-    borderTopColor: colors.divider,
+    gap: 12,
+    padding: space.padding,
+    borderRadius: radius.card,
+    borderWidth: 1,
+    borderColor: colors.divider,
+    backgroundColor: colors.surface,
   },
-  row: {
-    gap: 4,
+  header: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.gap,
+  },
+  tile: {
+    padding: 12,
+    borderRadius: radius.control,
+    backgroundColor: colors.selected,
+    gap: 2,
   },
 });

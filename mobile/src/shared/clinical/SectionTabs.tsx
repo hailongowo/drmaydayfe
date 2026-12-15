@@ -1,11 +1,13 @@
-import { Pressable, StyleSheet, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet } from 'react-native';
 
+import { Icon, type IconName } from '@/design/icons/Icon';
 import { colors, radius, sizes, space } from '@/design/tokens';
 import { TextBlock } from '@/shared/ui/TextBlock';
 
 export type SectionTabItem<T extends string> = {
   id: T;
   label: string;
+  icon?: IconName;
 };
 
 type Props<T extends string> = {
@@ -16,7 +18,12 @@ type Props<T extends string> = {
 
 export function SectionTabs<T extends string>({ tabs, active, onChange }: Props<T>) {
   return (
-    <View style={styles.row} accessibilityRole="tablist">
+    <ScrollView
+      horizontal
+      showsHorizontalScrollIndicator={false}
+      contentContainerStyle={styles.row}
+      accessibilityRole="tablist"
+    >
       {tabs.map(tab => {
         const selected = tab.id === active;
         return (
@@ -31,6 +38,9 @@ export function SectionTabs<T extends string>({ tabs, active, onChange }: Props<
               pressed && styles.tabPressed,
             ]}
           >
+            {tab.icon && (
+              <Icon name={tab.icon} color={selected ? colors.onStrong : colors.primary} size={18} />
+            )}
             <TextBlock
               variant="caption"
               tone={selected ? 'onStrong' : 'primary'}
@@ -39,26 +49,28 @@ export function SectionTabs<T extends string>({ tabs, active, onChange }: Props<
           </Pressable>
         );
       })}
-    </View>
+    </ScrollView>
   );
 }
 
 const styles = StyleSheet.create({
   row: {
     flexDirection: 'row',
-    flexWrap: 'wrap',
     gap: space.gap,
+    paddingVertical: 2,
   },
   tab: {
+    flexDirection: 'row',
     minHeight: sizes.target,
     paddingHorizontal: 14,
     paddingVertical: 10,
-    borderRadius: radius.control,
-    borderWidth: 1,
+    borderRadius: radius.pill,
+    borderWidth: 1.5,
     borderColor: colors.primary,
     backgroundColor: colors.surface,
     justifyContent: 'center',
     alignItems: 'center',
+    gap: 6,
   },
   tabSelected: {
     backgroundColor: colors.primary,

@@ -1,13 +1,16 @@
 import { useNetworkState } from 'expo-network';
 import { useCallback, useEffect, useReducer, useRef, useState } from 'react';
 import { BackHandler, Image, Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 
 import type { createClient } from '@/core/http/client';
 import { RequestError } from '@/core/http/contracts/decode';
+import { Icon } from '@/design/icons/Icon';
 import { colors, radius, space } from '@/design/tokens';
 import { Field } from '@/shared/forms/Field';
 import { FormSheet } from '@/shared/forms/FormSheet';
 import { ActionButton } from '@/shared/ui/ActionButton';
+import { IconButton } from '@/shared/ui/IconButton';
 import { ScreenFrame } from '@/shared/ui/ScreenFrame';
 import { StatusPanel } from '@/shared/ui/StatusPanel';
 import { TextBlock } from '@/shared/ui/TextBlock';
@@ -289,7 +292,11 @@ export function GalleryScreen({ client, role, recordId, onBack }: Props) {
       : undefined;
 
   const main = (
-    <ScreenFrame title={`Album ảnh MAN · Hồ sơ #${recordId}`} onBack={onBack}>
+    <ScreenFrame
+      title={`Album ảnh · #${recordId}`}
+      onBack={onBack}
+      headerRight={<IconButton icon="refresh" label="Tải lại album" variant="tinted" onPress={() => reload()} />}
+    >
       {!!banner && <StatusPanel state="success" message={banner} />}
       {error ? (
         <StatusPanel state="error" message={error} retry={() => reload()} />
@@ -299,11 +306,15 @@ export function GalleryScreen({ client, role, recordId, onBack }: Props) {
         <View style={styles.container}>
           <View style={styles.section}>
             <View style={styles.sectionHeader}>
-              <TextBlock role="header" variant="action" tone="primary" text="1. Đợt tổn thương" />
+              <View style={styles.sectionTitle}>
+                <Icon name="folder" color={colors.primary} size={20} />
+                <TextBlock role="header" variant="action" tone="primary" text="1. Đợt tổn thương" />
+              </View>
               {isPatient && (
-                <ActionButton
-                  variant="text"
-                  label="+ Tạo đợt"
+                <IconButton
+                  icon="plus"
+                  label="Tạo đợt tổn thương"
+                  variant="tinted"
                   onPress={() => {
                     setNameDraft('');
                     setSheetError('');
@@ -318,7 +329,7 @@ export function GalleryScreen({ client, role, recordId, onBack }: Props) {
                 message={isPatient ? 'Chưa có đợt tổn thương. Hãy tạo đợt đầu tiên để bắt đầu.' : 'Bệnh nhân chưa có đợt ảnh nào.'}
               />
             ) : (
-              <View style={styles.chipRow}>
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chipRow}>
                 {episodes.map(ep => {
                   const active = selectedEpisode?.episodeId === ep.episodeId;
                   return (
@@ -336,18 +347,22 @@ export function GalleryScreen({ client, role, recordId, onBack }: Props) {
                     </Pressable>
                   );
                 })}
-              </View>
+              </ScrollView>
             )}
           </View>
 
           {selectedEpisode && (
             <View style={styles.section}>
               <View style={styles.sectionHeader}>
-                <TextBlock role="header" variant="action" tone="primary" text="2. Vị trí tổn thương" />
+                <View style={styles.sectionTitle}>
+                  <Icon name="map-pin" color={colors.primary} size={20} />
+                  <TextBlock role="header" variant="action" tone="primary" text="2. Vị trí tổn thương" />
+                </View>
                 {isPatient && (
-                  <ActionButton
-                    variant="text"
-                    label="+ Tạo vị trí"
+                  <IconButton
+                    icon="plus"
+                    label="Tạo vị trí tổn thương"
+                    variant="tinted"
                     onPress={() => {
                       setNameDraft('');
                       setSheetError('');
@@ -364,7 +379,7 @@ export function GalleryScreen({ client, role, recordId, onBack }: Props) {
                   message={isPatient ? 'Đợt này chưa có vị trí. Hãy tạo vị trí trước khi thêm ảnh.' : 'Đợt này chưa có vị trí tổn thương.'}
                 />
               ) : (
-                <View style={styles.chipRow}>
+                <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chipRow}>
                   {locations.map(loc => {
                     const active = selectedLocation?.locationId === loc.locationId;
                     return (
@@ -380,7 +395,7 @@ export function GalleryScreen({ client, role, recordId, onBack }: Props) {
                       </Pressable>
                     );
                   })}
-                </View>
+                </ScrollView>
               )}
             </View>
           )}
@@ -388,20 +403,29 @@ export function GalleryScreen({ client, role, recordId, onBack }: Props) {
           {selectedEpisode && selectedLocation && (
             <View style={styles.section}>
               <View style={styles.sectionHeader}>
-                <TextBlock role="header" variant="action" tone="primary" text="3. Ảnh theo vị trí" />
+                <View style={styles.sectionTitle}>
+                  <Icon name="image" color={colors.primary} size={20} />
+                  <TextBlock role="header" variant="action" tone="primary" text="3. Ảnh theo vị trí" />
+                </View>
                 {isPatient && (
-                  <ActionButton variant="secondary" label="Thêm ảnh mới" onPress={() => setCaptureOpen(true)} />
+                  <IconButton icon="camera" label="Thêm ảnh mới" variant="tinted" onPress={() => setCaptureOpen(true)} />
                 )}
               </View>
 
               <Field
                 label="Lọc theo ngày chụp (YYYY-MM-DD)"
+                icon="calendar"
                 value={dateFilter}
                 onChange={setDateFilter}
+                trailing={
+                  dateFilter ? (
+                    <IconButton icon="close" label="Xóa lọc ngày" onPress={() => setDateFilter('')} size={18} />
+                  ) : undefined
+                }
               />
 
               {compareIds.length === 2 && (
-                <ActionButton label="So sánh 2 ảnh đã chọn" onPress={openCompare} />
+                <ActionButton icon="compare" label="So sánh 2 ảnh đã chọn" onPress={openCompare} />
               )}
               {!!compareError && <TextBlock role="alert" tone="danger" text={compareError} />}
 
@@ -415,33 +439,47 @@ export function GalleryScreen({ client, role, recordId, onBack }: Props) {
                     const picked = compareIds.includes(photo.photoId);
                     return (
                       <View key={photo.photoId} style={[styles.photoCard, picked && styles.photoPicked]}>
-                        <Pressable
-                          onPress={() => {
-                            setZoom(1);
-                            setViewerPhoto(photo);
-                          }}
-                        >
-                          {photo.fileUrl && (
-                            <Image
-                              source={{ uri: photo.fileUrl, cache: 'reload' }}
-                              style={styles.thumb}
-                              resizeMode="contain"
-                              onError={() => refreshSignedUrlsOnce(photo.attachmentId)}
+                        <View style={styles.thumbWrap}>
+                          <Pressable
+                            accessibilityRole="button"
+                            accessibilityLabel="Xem ảnh phóng to"
+                            onPress={() => {
+                              setZoom(1);
+                              setViewerPhoto(photo);
+                            }}
+                          >
+                            {photo.fileUrl && (
+                              <Image
+                                source={{ uri: photo.fileUrl, cache: 'reload' }}
+                                style={styles.thumb}
+                                resizeMode="contain"
+                                onError={() => refreshSignedUrlsOnce(photo.attachmentId)}
+                              />
+                            )}
+                          </Pressable>
+                          <Pressable
+                            accessibilityRole="checkbox"
+                            accessibilityLabel={picked ? 'Bỏ chọn so sánh' : 'Chọn so sánh'}
+                            accessibilityState={{ checked: picked }}
+                            onPress={() => toggleCompare(photo.photoId)}
+                            style={[styles.compareBadge, picked && styles.compareBadgeActive]}
+                          >
+                            <Icon
+                              name={picked ? 'check' : 'compare'}
+                              color={picked ? colors.onStrong : colors.primary}
+                              size={16}
                             />
-                          )}
-                        </Pressable>
+                          </Pressable>
+                        </View>
                         <TextBlock
                           variant="caption"
                           text={photo.capturedAt ? formatDateTimeVn(photo.capturedAt) : 'Thiếu thời điểm chụp'}
                         />
                         {!!photo.progressionStage && (
-                          <TextBlock variant="caption" tone="primary" text={photo.progressionStage} />
+                          <View style={styles.stagePill}>
+                            <TextBlock variant="caption" tone="primary" text={photo.progressionStage} />
+                          </View>
                         )}
-                        <ActionButton
-                          variant="text"
-                          label={picked ? 'Bỏ chọn so sánh' : 'Chọn so sánh'}
-                          onPress={() => toggleCompare(photo.photoId)}
-                        />
                       </View>
                     );
                   })}
@@ -452,17 +490,26 @@ export function GalleryScreen({ client, role, recordId, onBack }: Props) {
         </View>
       )}
 
-      {/* PhotoViewer Modal (P626) */}
+      {/* PhotoViewer Modal (P626) - Dark immersive overlay */}
       <Modal visible={!!viewerPhoto} animationType="fade" onRequestClose={() => setViewerPhoto(null)}>
-        <ScreenFrame title="Xem ảnh tổn thương" onBack={() => setViewerPhoto(null)}>
-          {viewerPhoto && (
-            <View style={styles.viewer}>
-              <View style={styles.zoomBar}>
-                <ActionButton variant="secondary" label="Thu nhỏ (-)" onPress={() => setZoom(z => Math.max(1, z - 0.5))} />
-                <ActionButton variant="secondary" label="100%" onPress={() => setZoom(1)} />
-                <ActionButton variant="secondary" label="Phóng to (+)" onPress={() => setZoom(z => Math.min(3, z + 0.5))} />
+        <SafeAreaProvider>
+          <SafeAreaView style={styles.viewerOverlay}>
+            <View style={styles.viewerTopBar}>
+              <IconButton icon="close" label="Đóng xem ảnh" variant="dark" onPress={() => setViewerPhoto(null)} />
+              <View style={{ flex: 1 }}>
+                <TextBlock
+                  variant="action"
+                  tone="onStrong"
+                  text={viewerPhoto?.capturedAt ? formatDateTimeVn(viewerPhoto.capturedAt) : 'Xem ảnh tổn thương'}
+                />
               </View>
-              <ScrollView horizontal contentContainerStyle={{ alignItems: 'center' }}>
+            </View>
+            {viewerPhoto && (
+              <ScrollView
+                style={{ flex: 1 }}
+                contentContainerStyle={styles.viewerCanvas}
+                horizontal
+              >
                 {viewerPhoto.fileUrl && (
                   <Image
                     source={{ uri: viewerPhoto.fileUrl, cache: 'reload' }}
@@ -472,28 +519,54 @@ export function GalleryScreen({ client, role, recordId, onBack }: Props) {
                   />
                 )}
               </ScrollView>
-              <TextBlock
-                variant="caption"
-                text={`Thời điểm chụp: ${viewerPhoto.capturedAt ? formatDateTimeVn(viewerPhoto.capturedAt) : 'Không rõ'}`}
+            )}
+            <View style={styles.zoomBar}>
+              <IconButton
+                icon="zoom-out"
+                label="Thu nhỏ"
+                variant="dark"
+                disabled={zoom <= 1}
+                onPress={() => setZoom(z => Math.max(1, z - 0.5))}
+              />
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Đặt lại tỷ lệ 100%"
+                onPress={() => setZoom(1)}
+                style={styles.zoomPill}
+              >
+                <TextBlock variant="action" tone="onStrong" text={`${Math.round(zoom * 100)}%`} />
+              </Pressable>
+              <IconButton
+                icon="zoom-in"
+                label="Phóng to"
+                variant="dark"
+                disabled={zoom >= 3}
+                onPress={() => setZoom(z => Math.min(3, z + 0.5))}
               />
             </View>
-          )}
-        </ScreenFrame>
+          </SafeAreaView>
+        </SafeAreaProvider>
       </Modal>
 
       {/* Compare Modal (P627) */}
       <Modal visible={compareOpen && !!pairResult?.valid} animationType="slide" onRequestClose={() => setCompareOpen(false)}>
         <ScreenFrame title="So sánh trước / sau" onBack={() => setCompareOpen(false)}>
           {pairResult?.valid && (
-            <View style={styles.compareBox}>
+            <View style={styles.compareGrid}>
               <View style={styles.compareCard}>
-                <TextBlock variant="action" tone="primary" text={`Trước · ${formatDateTimeVn(pairResult.before.capturedAt)}`} />
+                <View style={styles.stagePill}>
+                  <TextBlock variant="caption" tone="primary" text="Trước" />
+                </View>
+                <TextBlock variant="caption" text={formatDateTimeVn(pairResult.before.capturedAt)} />
                 {pairResult.before.fileUrl && (
                   <Image source={{ uri: pairResult.before.fileUrl, cache: 'reload' }} style={styles.compareImg} resizeMode="contain" />
                 )}
               </View>
               <View style={styles.compareCard}>
-                <TextBlock variant="action" tone="primary" text={`Sau · ${formatDateTimeVn(pairResult.after.capturedAt)}`} />
+                <View style={styles.stagePill}>
+                  <TextBlock variant="caption" tone="primary" text="Sau" />
+                </View>
+                <TextBlock variant="caption" text={formatDateTimeVn(pairResult.after.capturedAt)} />
                 {pairResult.after.fileUrl && (
                   <Image source={{ uri: pairResult.after.fileUrl, cache: 'reload' }} style={styles.compareImg} resizeMode="contain" />
                 )}
@@ -531,32 +604,108 @@ export function GalleryScreen({ client, role, recordId, onBack }: Props) {
 }
 
 const styles = StyleSheet.create({
-  container: { gap: space.group },
-  section: { gap: space.gap, paddingTop: space.gap, borderTopWidth: 1, borderTopColor: colors.divider },
-  sectionHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  chipRow: { flexDirection: 'row', flexWrap: 'wrap', gap: space.gap },
+  container: { gap: space.padding },
+  section: {
+    gap: 10,
+    padding: space.padding,
+    borderRadius: radius.card,
+    borderWidth: 1,
+    borderColor: colors.divider,
+    backgroundColor: colors.surface,
+  },
+  sectionHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: space.gap },
+  sectionTitle: { flexDirection: 'row', alignItems: 'center', gap: space.gap, flex: 1 },
+  chipRow: { flexDirection: 'row', gap: space.gap, paddingVertical: 2 },
   chip: {
     paddingHorizontal: 14,
     paddingVertical: 10,
-    borderRadius: radius.control,
-    borderWidth: 1,
+    borderRadius: radius.pill,
+    borderWidth: 1.5,
     borderColor: colors.primary,
     backgroundColor: colors.surface,
   },
   chipActive: { backgroundColor: colors.primary },
-  grid: { gap: space.padding },
+  grid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: space.gap,
+  },
   photoCard: {
-    padding: space.padding,
-    borderRadius: radius.control,
+    width: '48%',
+    flexGrow: 1,
+    padding: 10,
+    borderRadius: radius.card,
     borderWidth: 1,
     borderColor: colors.divider,
-    gap: 4,
+    backgroundColor: colors.surface,
+    gap: 6,
   },
   photoPicked: { borderWidth: 2, borderColor: colors.primary, backgroundColor: colors.selected },
-  thumb: { width: '100%', height: 180, backgroundColor: colors.surface },
-  viewer: { gap: space.padding },
-  zoomBar: { flexDirection: 'row', flexWrap: 'wrap', gap: space.gap },
-  compareBox: { gap: space.group },
-  compareCard: { gap: space.gap, padding: space.padding, borderRadius: radius.control, borderWidth: 1, borderColor: colors.divider },
-  compareImg: { width: '100%', height: 240, backgroundColor: colors.surface },
+  thumbWrap: { position: 'relative' },
+  thumb: { width: '100%', height: 140, borderRadius: radius.control, backgroundColor: colors.selected },
+  compareBadge: {
+    position: 'absolute',
+    top: 6,
+    right: 6,
+    width: 34,
+    height: 34,
+    borderRadius: radius.pill,
+    backgroundColor: colors.surface,
+    borderWidth: 1.5,
+    borderColor: colors.primary,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  compareBadgeActive: {
+    backgroundColor: colors.primary,
+  },
+  stagePill: {
+    alignSelf: 'flex-start',
+    paddingHorizontal: 10,
+    paddingVertical: 2,
+    borderRadius: radius.pill,
+    backgroundColor: colors.selected,
+  },
+  viewerOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(16, 30, 29, 0.96)',
+  },
+  viewerTopBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    paddingHorizontal: space.padding,
+    paddingVertical: space.gap,
+  },
+  viewerCanvas: {
+    flexGrow: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: space.padding,
+  },
+  zoomBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 12,
+    padding: space.padding,
+  },
+  zoomPill: {
+    paddingHorizontal: 18,
+    paddingVertical: 12,
+    borderRadius: radius.pill,
+    backgroundColor: 'rgba(255,255,255,0.16)',
+  },
+  compareGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: space.gap },
+  compareCard: {
+    flex: 1,
+    minWidth: 160,
+    gap: space.gap,
+    padding: 12,
+    borderRadius: radius.card,
+    borderWidth: 1,
+    borderColor: colors.divider,
+    backgroundColor: colors.surface,
+  },
+  compareImg: { width: '100%', height: 220, borderRadius: radius.control, backgroundColor: colors.selected },
 });
