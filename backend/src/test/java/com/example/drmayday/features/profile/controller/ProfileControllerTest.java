@@ -4,6 +4,7 @@ import com.example.drmayday.common.exception.AppException;
 import com.example.drmayday.common.exception.ErrorCode;
 import com.example.drmayday.common.exception.GlobalExceptionHandler;
 import com.example.drmayday.common.security.UserPrincipal;
+import com.example.drmayday.features.profile.dto.AvatarResponse;
 import com.example.drmayday.features.profile.dto.EmployeeProfileResponse;
 import com.example.drmayday.features.profile.dto.PatientProfileResponse;
 import com.example.drmayday.features.profile.dto.PersonProfileResponse;
@@ -24,7 +25,9 @@ import org.springframework.context.annotation.ComponentScan;
 import org.springframework.context.annotation.FilterType;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Import;
+import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
+import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
 import org.springframework.security.web.SecurityFilterChain;
@@ -37,12 +40,15 @@ import java.time.OffsetDateTime;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -100,7 +106,8 @@ class ProfileControllerTest {
                     .andExpect(jsonPath("$.data.phone_number").value("0912345678"))
                     .andExpect(jsonPath("$.data.province_city").value("Hà Nội"))
                     .andExpect(jsonPath("$.data.ward_commune").value("Phường A"))
-                    .andExpect(jsonPath("$.data.street_address").value("Số 1"));
+                    .andExpect(jsonPath("$.data.street_address").value("Số 1"))
+                    .andExpect(jsonPath("$.data.avatar_url").value("https://signed.example/avatars/a.png"));
 
             verify(profileService).getPersonProfile(ACCOUNT_ID);
         }
@@ -494,6 +501,77 @@ class ProfileControllerTest {
         }
     }
 
+    @Nested
+    @DisplayName("PROFILE_AVATAR_PUT")
+    class UploadAvatarTests {
+
+        @Test
+        @DisplayName("[Happy Path] Upload avatar trả 200 kèm avatar_url")
+        void uploadAvatar_validFile_returnsAvatarUrl() throws Exception {
+            MockMultipartFile file = new MockMultipartFile("file", "avatar.png", "image/png", new byte[]{1, 2, 3});
+            when(profileService.uploadAvatar(eq(ACCOUNT_ID), any()))
+                    .thenReturn(new AvatarResponse("https://signed.example/avatars/avatar.png"));
+
+            mockMvc.perform(multipart(HttpMethod.PUT, BASE_URL + "/avatar")
+                            .file(file)
+                            .with(user(testUser())))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.code").value("1000"))
+                    .andExpect(jsonPath("$.data.avatar_url").value("https://signed.example/avatars/avatar.png"));
+        }
+
+        @Test
+        @DisplayName("[Unhappy Path] Tệp sai định dạng trả 415 Unsupported Media Type")
+        void uploadAvatar_unsupportedMediaType_returns415() throws Exception {
+            MockMultipartFile file = new MockMultipartFile("file", "doc.pdf", "application/pdf", new byte[]{1});
+            when(profileService.uploadAvatar(eq(ACCOUNT_ID), any()))
+                    .thenThrow(new AppException(ErrorCode.UNSUPPORTED_MEDIA_TYPE));
+
+            mockMvc.perform(multipart(HttpMethod.PUT, BASE_URL + "/avatar")
+                            .file(file)
+                            .with(user(testUser())))
+                    .andExpect(status().isUnsupportedMediaType())
+                    .andExpect(jsonPath("$.code").value("1010"));
+        }
+
+        @Test
+        @DisplayName("[Unhappy Path] Chưa đăng nhập trả 401")
+        void uploadAvatar_unauthenticated_returns401() throws Exception {
+            mockMvc.perform(multipart(HttpMethod.PUT, BASE_URL + "/avatar"))
+                    .andExpect(status().isUnauthorized())
+                    .andExpect(jsonPath("$.code").value("1002"));
+
+            verify(profileService, never()).uploadAvatar(any(), any());
+        }
+    }
+
+    @Nested
+    @DisplayName("PROFILE_AVATAR_DELETE")
+    class DeleteAvatarTests {
+
+        @Test
+        @DisplayName("[Happy Path] Xóa avatar thành công trả 200")
+        void deleteAvatar_authenticated_returnsOk() throws Exception {
+            doNothing().when(profileService).deleteAvatar(ACCOUNT_ID);
+
+            mockMvc.perform(delete(BASE_URL + "/avatar").with(user(testUser())))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.code").value("1000"));
+
+            verify(profileService).deleteAvatar(ACCOUNT_ID);
+        }
+
+        @Test
+        @DisplayName("[Unhappy Path] Chưa đăng nhập trả 401")
+        void deleteAvatar_unauthenticated_returns401() throws Exception {
+            mockMvc.perform(delete(BASE_URL + "/avatar"))
+                    .andExpect(status().isUnauthorized())
+                    .andExpect(jsonPath("$.code").value("1002"));
+
+            verify(profileService, never()).deleteAvatar(any());
+        }
+    }
+
     private static UserPrincipal testUser() {
         return UserPrincipal.create(ACCOUNT_ID, "0912345678", "patient");
     }
@@ -510,7 +588,8 @@ class ProfileControllerTest {
                 "Phường A",
                 "Số 1",
                 timestamp,
-                timestamp);
+                timestamp,
+                "https://signed.example/avatars/a.png");
     }
 
     private static PatientProfileResponse patientResponse() {

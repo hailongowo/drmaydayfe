@@ -242,7 +242,7 @@ public class LesionPhotoServiceImpl implements LesionPhotoService {
                 .orElseThrow(() -> new AppException(ErrorCode.CANNOT_ACCESS_ANOTHER_USER_DATA));
         lesionOwnerCheck.assertCurrentPatientIs(ownerId);
         if (!IMAGE_MEDIA_TYPE.equals(attachment.getMediaType())) {
-            throw new AppException(ErrorCode.IMAGE_FILE_REQUIRED, "attachment must be an image");
+            throw new AppException(ErrorCode.IMAGE_FILE_REQUIRED, "Tệp đính kèm phải là hình ảnh");
         }
         return attachment;
     }
@@ -357,7 +357,7 @@ public class LesionPhotoServiceImpl implements LesionPhotoService {
             return null;
         }
         if (value.isAfter(now.plusMinutes(MAX_FUTURE_SKEW_MINUTES))) {
-            throw invalid("captured_at must not be in the future");
+            throw invalid("captured_at không được ở tương lai");
         }
         return toStored(value);
     }

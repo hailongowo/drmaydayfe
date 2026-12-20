@@ -2,7 +2,7 @@
 
 ## Tra cứu API
 
-Mở [Swagger UI của backend](http://160.191.46.107:8090/swagger-ui/index.html#/) và tìm theo method/path của mã A trong [bảng endpoint](#endpoint). Đối chiếu tham số, schema request/response và mã trạng thái với [hợp đồng API chính thức](../../backend/API_SPECIFICATION.md). Nếu có sai khác, ghi rõ mã A và điểm lệch, khóa phần phụ thuộc cho đến khi xác minh. Giữ nguyên phạm vi và [quyền mobile](../frontend-specification/permission-matrix.md).
+Mở [Swagger UI của backend](http://160.191.46.107:8090/swagger-ui/index.html#/) và tìm theo method/path của mã A trong [bảng endpoint](#endpoint). Đối chiếu tham số, schema request/response và mã trạng thái với [hợp đồng API chính thức](../../backend/API_SPECIFICATION.md). Nếu có sai khác, ghi rõ mã A và điểm lệch, khóa phần phụ thuộc cho đến khi xác minh. Lưu ý bản đồng bộ backend ngày 20/12/2026 (`7455608`) đã bổ sung A135–137 (AAS7, ngoài phạm vi F01–39) vào `API_SPECIFICATION.md`, và còn 32 endpoint mới cùng các trường bổ sung (`avatar_url`, `template_id`, `exam.status`, `his_code` placeholder) chưa có trong `backend/API_SPECIFICATION.md` (xem [KT11](../frontend-specification/gap-analysis.md#đối-chiếu-kỹ-thuật-bổ-sung)); chỉ sử dụng khi hợp đồng chính thức và phạm vi mobile được cập nhật. Giữ nguyên phạm vi và [quyền mobile](../frontend-specification/permission-matrix.md).
 
 Liên kết Swagger UI dùng HTTP. Chỉ dùng để tra cứu, không nhập thông tin đăng nhập, token hoặc dữ liệu bệnh nhân.
 
@@ -20,7 +20,7 @@ T dùng A54 APP_GD1_V1 khi đủ bốn khóa duy nhất, nhãn, mô tả, cảnh
 
 ## Môi trường
 
-Agent tự chạy [Compose](../../backend/docker-compose.yml) trên Docker Desktop cục bộ theo [quy trình PowerShell](../../mobile/README.md#cài-và-chạy). Java 25 nằm trong container app. Không cần JVM trên host. Dùng DB thử biệt lập, kiểm DB_URL trỏ postgres:5432, Redis dùng redis:6379. Compose nạp sql/init.sql khi volume mới, [Spring](../../backend/src/main/resources/application.yml) dùng ddl-auto none. Nếu schema cũ, báo chặn và giữ volume.
+Agent tự chạy [Compose](../../backend/docker-compose.yml) trên Docker Desktop cục bộ theo [quy trình PowerShell](../../mobile/README.md#cài-và-chạy). Java 25 nằm trong container app. Không cần JVM trên host. Dùng DB thử biệt lập, kiểm DB_URL trỏ postgres:5432, Redis dùng redis:6379. Từ bản đồng bộ `7455608`, `sql/init.sql` đã được thay bằng **Flyway migrations** (`backend/src/main/resources/db/migration/V1__init.sql` đến `V7__seed_acute_self_report_template.sql`) chạy tự động khi Spring khởi động với `baseline-on-migrate: true` (`baseline-version: 1`) và [Spring](../../backend/src/main/resources/application.yml) dùng `ddl-auto: validate`. Nếu schema cũ lệch với `validate`, báo chặn và giữ volume. Backend cũng đã bổ sung cấu hình CORS (`app.cors.allowed-origin-patterns`) và liên kết tải ký cho ảnh đại diện (`/api/v1/files/avatars/{file_name}`).
 
 MinIO nội bộ dùng minio:9000. Khi ký, MINIO_PUBLIC_ENDPOINT và MINIO_PUBLIC_URL_PREFIX phải truy cập được từ AVD, ở P72 đổi sang địa chỉ QA cho hai máy thật. Kiểm cấu hình SMS thực sự được chuyển vào container trước khi thử, không mặc định rằng Compose truyền mọi biến trong .env. Không mở DB, Redis hoặc console ra LAN.
 

@@ -166,6 +166,7 @@ export function RegisterScreen({ client, onBack, onSuccess }: Props) {
         <Field
           ref={fullNameRef}
           label="Họ và tên"
+          required
           icon="person"
           value={draft.fullName}
           error={errors.fullName}
@@ -178,6 +179,7 @@ export function RegisterScreen({ client, onBack, onSuccess }: Props) {
         <Field
           ref={phoneRef}
           label="Số điện thoại"
+          required
           icon="phone"
           value={draft.phoneNumber}
           error={errors.phoneNumber}
@@ -190,6 +192,7 @@ export function RegisterScreen({ client, onBack, onSuccess }: Props) {
         <Field
           ref={usernameRef}
           label="Tên đăng nhập"
+          required
           icon="staff-id"
           value={draft.username}
           error={errors.username}
@@ -202,6 +205,7 @@ export function RegisterScreen({ client, onBack, onSuccess }: Props) {
         <SecretField
           ref={passwordRef}
           label="Mật khẩu"
+          required
           value={draft.password}
           error={errors.password}
           disabled={busy}
@@ -211,6 +215,7 @@ export function RegisterScreen({ client, onBack, onSuccess }: Props) {
         <SecretField
           ref={confirmRef}
           label="Xác nhận mật khẩu"
+          required
           value={draft.confirmPassword}
           error={errors.confirmPassword}
           disabled={busy}

@@ -3,6 +3,7 @@ package com.example.drmayday.features.medicalrecord.dto;
 import com.example.drmayday.entity.MedicalVisit;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonProperty;
+import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.Builder;
 import lombok.Data;
 
@@ -18,6 +19,8 @@ public class ExamResponse {
     @JsonProperty("doctor_id") private Long doctorId;
     @JsonProperty("clinic_id") private Long clinicId;
     @JsonProperty("record_type") private String recordType;
+    @Schema(allowableValues = {"draft", "completed"})
+    @JsonProperty("status") private String status;
     @JsonProperty("exam_date") private LocalDate examDate;
     @JsonProperty("visit_number") private Integer visitNumber;
     @JsonProperty("exam_session_type") private String examSessionType;
@@ -38,6 +41,7 @@ public class ExamResponse {
                 .doctorId(visit.getPhysicianId())
                 .clinicId(visit.getClinicRoomId())
                 .recordType(visit.getMedicalRecordType())
+                .status(visit.getStatus())
                 .examDate(visit.getVisitDate())
                 .visitNumber(visit.getVisitNumber())
                 .examSessionType(visit.getVisitType())

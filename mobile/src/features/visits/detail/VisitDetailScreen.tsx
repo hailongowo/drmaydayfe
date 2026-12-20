@@ -223,6 +223,7 @@ export function VisitDetailScreen({
   return (
     <ScreenFrame
       title={`Lần khám #${examId}`}
+      safeInsets={{ top: 0, bottom: 0 }}
       onBack={onBack}
       headerRight={<IconButton icon="refresh" label="Tải lại" variant="tinted" onPress={refreshAll} />}
     >
@@ -231,7 +232,7 @@ export function VisitDetailScreen({
       {detailError ? (
         <StatusPanel state="error" message={detailError} retry={refreshAll} />
       ) : !detail ? (
-        <StatusPanel state="loading" message="Đang tải chi tiết lần khám…" />
+        <StatusPanel state="loading" skeleton="detail" message="Đang tải chi tiết lần khám…" />
       ) : (
         <View style={styles.container}>
           <View style={styles.section}>
@@ -302,7 +303,7 @@ export function VisitDetailScreen({
                 {vitalsError ? (
                   <StatusPanel state="error" message={vitalsError} retry={refreshAll} />
                 ) : vitals === undefined ? (
-                  <StatusPanel state="loading" message="Đang tải lịch sử đo sinh hiệu…" />
+                  <StatusPanel state="loading" skeleton="inline" message="Đang tải lịch sử đo sinh hiệu…" />
                 ) : vitals.length === 0 ? (
                   <StatusPanel state="empty" message="Chưa có lần đo sinh hiệu nào." />
                 ) : (
@@ -361,7 +362,7 @@ export function VisitDetailScreen({
                       message="Chưa có phiên nghiệm pháp cho lượt khám này (chưa thực hiện, không suy ra âm tính)."
                     />
                   ) : !stim ? (
-                    <StatusPanel state="loading" message="Đang tải phiên nghiệm pháp…" />
+                    <StatusPanel state="loading" skeleton="inline" message="Đang tải phiên nghiệm pháp…" />
                   ) : (
                     <View style={styles.list}>
                       <View style={styles.grid}>
@@ -431,7 +432,7 @@ export function VisitDetailScreen({
 const styles = StyleSheet.create({
   container: { gap: space.padding },
   section: {
-    gap: 12,
+    gap: space.md,
     padding: space.padding,
     borderRadius: radius.card,
     borderWidth: 1,
@@ -455,9 +456,9 @@ const styles = StyleSheet.create({
     flexWrap: 'wrap',
     gap: space.gap,
   },
-  list: { gap: 12 },
+  list: { gap: space.md },
   card: {
-    padding: 12,
+    padding: space.md,
     borderRadius: radius.control,
     borderWidth: 1,
     borderColor: colors.divider,
@@ -471,11 +472,11 @@ const styles = StyleSheet.create({
   nrsChip: {
     flex: 1,
     alignItems: 'center',
-    paddingVertical: 8,
+    paddingVertical: space.gap,
     borderRadius: radius.control,
     backgroundColor: colors.surface,
     borderWidth: 1,
     borderColor: colors.divider,
-    gap: 2,
+    gap: space.xs,
   },
 });

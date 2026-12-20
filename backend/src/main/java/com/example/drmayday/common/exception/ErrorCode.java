@@ -66,12 +66,30 @@ public enum ErrorCode {
     MEDICAL_RECORD_NOT_FOUND(StandardResponseCode.RESOURCE_NOT_FOUND, "Không tìm thấy hồ sơ bệnh án", HttpStatus.NOT_FOUND),
     EXAM_NOT_FOUND(StandardResponseCode.RESOURCE_NOT_FOUND, "Không tìm thấy phiên khám", HttpStatus.NOT_FOUND),
     TEMPLATE_NOT_FOUND(StandardResponseCode.RESOURCE_NOT_FOUND, "Không tìm thấy biểu mẫu", HttpStatus.NOT_FOUND),
+    TEMPLATE_CODE_ALREADY_EXISTS(StandardResponseCode.CONFLICT, "Mã mẫu phiếu đã tồn tại", HttpStatus.CONFLICT),
+    QUESTION_ID_ALREADY_EXISTS(StandardResponseCode.CONFLICT, "Mã câu hỏi đã tồn tại", HttpStatus.CONFLICT),
+    TEMPLATE_SECTION_NOT_FOUND(StandardResponseCode.RESOURCE_NOT_FOUND, "Không tìm thấy phần của mẫu phiếu", HttpStatus.NOT_FOUND),
+    TEMPLATE_QUESTION_NOT_FOUND(StandardResponseCode.RESOURCE_NOT_FOUND, "Không tìm thấy câu hỏi của mẫu phiếu", HttpStatus.NOT_FOUND),
+    TEMPLATE_IN_USE(StandardResponseCode.CONFLICT, "Mẫu phiếu đã được dùng để tạo hồ sơ bệnh án", HttpStatus.CONFLICT),
+    TEMPLATE_INACTIVE(StandardResponseCode.CONFLICT, "Mẫu phiếu đã ngừng sử dụng", HttpStatus.CONFLICT),
+    QUESTION_HAS_ANSWERS(StandardResponseCode.CONFLICT, "Câu hỏi đã có câu trả lời", HttpStatus.CONFLICT),
+    QUESTION_HAS_CHILDREN(StandardResponseCode.CONFLICT, "Câu hỏi đang là câu hỏi cha của câu hỏi khác", HttpStatus.CONFLICT),
+    SECTION_HAS_ANSWERS(StandardResponseCode.CONFLICT, "Phần của mẫu phiếu đã có câu trả lời", HttpStatus.CONFLICT),
+    OPTION_IN_USE(StandardResponseCode.CONFLICT, "Lựa chọn đã được dùng trong câu trả lời", HttpStatus.CONFLICT),
+    TEMPLATE_BUSY(StandardResponseCode.CONFLICT, "Mẫu phiếu đang được cập nhật, vui lòng thử lại", HttpStatus.CONFLICT),
+    ANSWER_INVALID(StandardResponseCode.INVALID_REQUEST, "Câu trả lời không hợp lệ hoặc không thuộc mẫu phiếu", HttpStatus.BAD_REQUEST),
+    FORM_SECTION_NOT_FOR_PATIENT(StandardResponseCode.ACCESS_DENIED, "Bệnh nhân không được điền phần này của mẫu phiếu", HttpStatus.FORBIDDEN),
     ACTIVE_MEDICAL_RECORD_REQUIRED(StandardResponseCode.CONFLICT, "Yêu cầu hồ sơ bệnh án đang hoạt động", HttpStatus.CONFLICT),
     MEDICAL_RECORD_ALREADY_COMPLETED(StandardResponseCode.CONFLICT, "Hồ sơ bệnh án đã hoàn tất", HttpStatus.CONFLICT),
     PATIENT_ALREADY_HAS_ACTIVE_RECORD(StandardResponseCode.CONFLICT, "Bệnh nhân đã có hồ sơ bệnh án đang hoạt động", HttpStatus.CONFLICT),
     MEDICAL_RECORD_HAS_CHILD_DATA(StandardResponseCode.CONFLICT, "Hồ sơ bệnh án vẫn còn dữ liệu con", HttpStatus.CONFLICT),
     DUPLICATE_EXAM_SEQUENCE(StandardResponseCode.CONFLICT, "Số thứ tự phiên khám đã tồn tại trong hồ sơ", HttpStatus.CONFLICT),
     RECORD_TYPE_MISMATCH(StandardResponseCode.INVALID_REQUEST, "Loại bệnh án không khớp", HttpStatus.BAD_REQUEST),
+
+    // Pre-visit report errors
+    EXAM_FOLLOW_UP_NOT_SCHEDULED(StandardResponseCode.CONFLICT, "Phiên khám chưa hoàn tất hoặc chưa có lịch hẹn tái khám", HttpStatus.CONFLICT),
+    PRE_VISIT_REPORT_LOCKED(StandardResponseCode.CONFLICT, "Báo cáo trước tái khám đã khoá vì bác sĩ đã mở phiên tái khám", HttpStatus.CONFLICT),
+    PRE_VISIT_REPORT_NOT_FOUND(StandardResponseCode.RESOURCE_NOT_FOUND, "Chưa có báo cáo trước tái khám cho phiên khám này", HttpStatus.NOT_FOUND),
 
     // UAS7 score errors
     UAS7_CYCLE_NOT_FOUND(StandardResponseCode.RESOURCE_NOT_FOUND, "Không tìm thấy chu kỳ theo dõi UAS7", HttpStatus.NOT_FOUND),
@@ -80,6 +98,10 @@ public enum ErrorCode {
     UAS7_NO_ACTIVE_RECORD(StandardResponseCode.CONFLICT, "Bệnh nhân không có hồ sơ bệnh án đang hoạt động để ghi điểm UAS7", HttpStatus.CONFLICT),
     UAS7_OVERLAPPING_CYCLE(StandardResponseCode.CONFLICT, "Đã tồn tại chu kỳ theo dõi UAS7 đang hoạt động bị trùng thời gian", HttpStatus.CONFLICT),
     UAS7_RECORD_ALREADY_EXISTS_TODAY(StandardResponseCode.CONFLICT, "Đã tồn tại bản ghi điểm UAS7 trong ngày hôm nay", HttpStatus.CONFLICT),
+
+    // AAS7 diary errors
+    AAS7_SCORE_OUT_OF_RANGE(StandardResponseCode.INVALID_REQUEST, "Điểm AAS thành phần nằm ngoài khoảng cho phép (0-3)", HttpStatus.BAD_REQUEST),
+    AAS7_RECORD_ALREADY_EXISTS_TODAY(StandardResponseCode.CONFLICT, "Đã tồn tại nhật ký AAS trong ngày", HttpStatus.CONFLICT),
 
     // Lesion tracking and detail errors
     LESION_EPISODE_NOT_FOUND(StandardResponseCode.RESOURCE_NOT_FOUND, "Không tìm thấy đợt tổn thương da", HttpStatus.NOT_FOUND),
@@ -102,6 +124,10 @@ public enum ErrorCode {
     IMAGE_FILE_REQUIRED(StandardResponseCode.INVALID_REQUEST, "Tệp hình ảnh là bắt buộc", HttpStatus.BAD_REQUEST),
     MAXIMUM_NUMBER_OF_IMAGES(StandardResponseCode.INVALID_REQUEST, "Số lượng ảnh vượt quá giới hạn cho phép", HttpStatus.BAD_REQUEST),
     UPLOAD_FILE_FAILED(StandardResponseCode.INTERNAL_ERROR, "Tải tệp lên thất bại", HttpStatus.INTERNAL_SERVER_ERROR),
+    ANSWER_NOT_FOUND(StandardResponseCode.RESOURCE_NOT_FOUND, "Không tìm thấy câu trả lời", HttpStatus.NOT_FOUND),
+    NOTIFICATION_NOT_FOUND(StandardResponseCode.RESOURCE_NOT_FOUND, "Không tìm thấy thông báo", HttpStatus.NOT_FOUND),
+    ANSWER_IMAGE_NOT_FOUND(StandardResponseCode.RESOURCE_NOT_FOUND, "Không tìm thấy ảnh câu trả lời", HttpStatus.NOT_FOUND),
+    ANSWER_IMAGE_ALREADY_EXISTS(StandardResponseCode.CONFLICT, "Ảnh đã được gắn vào câu trả lời này", HttpStatus.CONFLICT),
 
     // Prescription errors
     PRESCRIPTION_NOT_FOUND(StandardResponseCode.RESOURCE_NOT_FOUND, "Không tìm thấy đơn thuốc", HttpStatus.NOT_FOUND),

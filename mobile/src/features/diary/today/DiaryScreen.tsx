@@ -74,7 +74,7 @@ export function DiaryScreen({ client, owner, historySection, onOpenGallery }: Pr
       {!!banner && <StatusPanel state="success" message={banner} />}
 
       {loading ? (
-        <StatusPanel state="loading" message="Đang kiểm tra điều kiện nhật ký hôm nay…" />
+        <StatusPanel state="loading" skeleton="detail" message="Đang kiểm tra điều kiện nhật ký hôm nay…" />
       ) : error ? (
         <StatusPanel state="error" message={error} retry={blocked ? undefined : refresh} />
       ) : eligibility ? (

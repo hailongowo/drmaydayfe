@@ -6,6 +6,8 @@ import com.example.drmayday.entity.Employee;
 import com.example.drmayday.entity.Patient;
 import com.example.drmayday.entity.Person;
 import com.example.drmayday.entity.UserAccount;
+import com.example.drmayday.features.media.service.StorageService;
+import com.example.drmayday.features.profile.dto.AvatarResponse;
 import com.example.drmayday.features.profile.dto.EmployeeProfileResponse;
 import com.example.drmayday.features.profile.dto.PatientProfileResponse;
 import com.example.drmayday.features.profile.dto.PersonProfileResponse;
@@ -22,8 +24,10 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.mock.web.MockMultipartFile;
 
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
@@ -32,8 +36,11 @@ import java.util.Optional;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
@@ -60,6 +67,9 @@ class ProfileServiceImplTest {
     @Mock
     private BranchRepository branchRepository;
 
+    @Mock
+    private StorageService storageService;
+
     private ProfileServiceImpl service;
 
     @BeforeEach
@@ -69,7 +79,8 @@ class ProfileServiceImplTest {
                 personRepository,
                 patientRepository,
                 employeeRepository,
-                branchRepository);
+                branchRepository,
+                storageService);
     }
 
     private void givenAccount(Person person) {
@@ -142,6 +153,21 @@ class ProfileServiceImplTest {
             assertThat(response.streetAddress()).isEqualTo("Số 1");
             assertThat(response.createdAt()).isNotNull();
             assertThat(response.updatedAt()).isNotNull();
+            assertThat(response.avatarUrl()).isNull();
+        }
+
+        @Test
+        @DisplayName("[Alternate Path] Person có avatar trả về avatar_url đã ký")
+        void getPersonProfile_withAvatar_returnsSignedAvatarUrl() {
+            Person person = person();
+            person.setAvatarPath("avatars/avatar.png");
+            givenAccount(person);
+            when(storageService.accessUrl("avatars/avatar.png", null))
+                    .thenReturn("https://signed.example/avatars/avatar.png");
+
+            PersonProfileResponse response = service.getPersonProfile(ACCOUNT_ID);
+
+            assertThat(response.avatarUrl()).isEqualTo("https://signed.example/avatars/avatar.png");
         }
 
         @Test
@@ -560,6 +586,123 @@ class ProfileServiceImplTest {
             request.setBranchId(NEW_BRANCH_ID);
 
             assertThatThrownBy(() -> service.updateEmployeeProfile(ACCOUNT_ID, request)).isSameAs(failure);
+        }
+    }
+
+    @Nested
+    @DisplayName("PROFILE_AVATAR_PUT")
+    class UploadAvatarTests {
+
+        @Test
+        @DisplayName("[Happy Path] Upload avatar lần đầu lưu vào thư mục avatars và trả avatar_url")
+        void uploadAvatar_firstUpload_savesPathAndReturnsUrl() {
+            Person person = person();
+            givenAccount(person);
+            MockMultipartFile file = new MockMultipartFile("file", "avatar.png", "image/png", new byte[]{1, 2, 3});
+            StorageService.StoredFile stored = new StorageService.StoredFile(
+                    "avatar.png", "avatars/new.png", "http://localhost:9000/drmayday/avatars/new.png", "png", "IMAGE", 3L);
+            when(storageService.store(file, "avatars")).thenReturn(stored);
+            when(personRepository.saveAndFlush(any(Person.class))).thenAnswer(inv -> inv.getArgument(0));
+            when(storageService.accessUrl("avatars/new.png", stored.url()))
+                    .thenReturn("https://signed.example/avatars/new.png");
+
+            AvatarResponse response = service.uploadAvatar(ACCOUNT_ID, file);
+
+            assertThat(response.avatarUrl()).isEqualTo("https://signed.example/avatars/new.png");
+            assertThat(person.getAvatarPath()).isEqualTo("avatars/new.png");
+            verify(storageService, never()).delete(any());
+        }
+
+        @Test
+        @DisplayName("[Alternate Path] Thay avatar mới ghi đè đường dẫn và xóa object cũ")
+        void uploadAvatar_replaceExisting_deletesPreviousObject() {
+            Person person = person();
+            person.setAvatarPath("avatars/old.png");
+            givenAccount(person);
+            MockMultipartFile file = new MockMultipartFile("file", "new.webp", "image/webp", new byte[]{4, 5});
+            StorageService.StoredFile stored = new StorageService.StoredFile(
+                    "new.webp", "avatars/new.webp", "http://localhost:9000/drmayday/avatars/new.webp", "webp", "IMAGE", 2L);
+            when(storageService.store(file, "avatars")).thenReturn(stored);
+            when(personRepository.saveAndFlush(any(Person.class))).thenAnswer(inv -> inv.getArgument(0));
+            when(storageService.accessUrl("avatars/new.webp", stored.url()))
+                    .thenReturn("https://signed.example/avatars/new.webp");
+
+            AvatarResponse response = service.uploadAvatar(ACCOUNT_ID, file);
+
+            assertThat(response.avatarUrl()).isEqualTo("https://signed.example/avatars/new.webp");
+            assertThat(person.getAvatarPath()).isEqualTo("avatars/new.webp");
+            verify(storageService).delete("avatars/old.png");
+        }
+
+        @Test
+        @DisplayName("[Exception Path] Lưu DB thất bại xóa object vừa upload để tránh rác")
+        void uploadAvatar_dbFailure_cleansUpNewObject() {
+            Person person = person();
+            person.setAvatarPath("avatars/old.png");
+            givenAccount(person);
+            MockMultipartFile file = new MockMultipartFile("file", "new.jpg", "image/jpeg", new byte[]{1});
+            StorageService.StoredFile stored = new StorageService.StoredFile(
+                    "new.jpg", "avatars/new.jpg", "http://localhost:9000/drmayday/avatars/new.jpg", "jpg", "IMAGE", 1L);
+            when(storageService.store(file, "avatars")).thenReturn(stored);
+            doThrow(new IllegalStateException("db down")).when(personRepository).saveAndFlush(any(Person.class));
+
+            assertThatThrownBy(() -> service.uploadAvatar(ACCOUNT_ID, file))
+                    .isInstanceOf(IllegalStateException.class);
+            verify(storageService).delete("avatars/new.jpg");
+            verify(storageService, never()).delete("avatars/old.png");
+        }
+
+        @Test
+        @DisplayName("[Unhappy Path] Từ chối tệp rỗng, quá dung lượng hoặc sai định dạng")
+        void uploadAvatar_invalidFiles_throwExpectedErrors() {
+            MockMultipartFile empty = new MockMultipartFile("file", "a.png", "image/png", new byte[0]);
+            assertAppException(ErrorCode.IMAGE_FILE_REQUIRED, () -> service.uploadAvatar(ACCOUNT_ID, empty));
+            assertAppException(ErrorCode.IMAGE_FILE_REQUIRED, () -> service.uploadAvatar(ACCOUNT_ID, null));
+
+            MockMultipartFile tooLarge = new MockMultipartFile(
+                    "file", "big.png", "image/png", new byte[(int) ProfileServiceImpl.MAX_AVATAR_SIZE_BYTES + 1]);
+            assertAppException(ErrorCode.FILE_SIZE_EXCEEDS_LIMIT, () -> service.uploadAvatar(ACCOUNT_ID, tooLarge));
+
+            MockMultipartFile wrongMime = new MockMultipartFile("file", "doc.pdf", "application/pdf", new byte[]{1});
+            assertAppException(ErrorCode.UNSUPPORTED_MEDIA_TYPE, () -> service.uploadAvatar(ACCOUNT_ID, wrongMime));
+
+            MockMultipartFile wrongExt = new MockMultipartFile("file", "script.svg", "image/png", new byte[]{1});
+            assertAppException(ErrorCode.UNSUPPORTED_MEDIA_TYPE, () -> service.uploadAvatar(ACCOUNT_ID, wrongExt));
+
+            verifyNoInteractions(storageService);
+        }
+    }
+
+    @Nested
+    @DisplayName("PROFILE_AVATAR_DELETE")
+    class DeleteAvatarTests {
+
+        @Test
+        @DisplayName("[Happy Path] Xóa avatar đặt cột về null và xóa object trong kho")
+        void deleteAvatar_existingAvatar_clearsColumnAndDeletesObject() {
+            Person person = person();
+            person.setAvatarPath("avatars/old.png");
+            givenAccount(person);
+
+            service.deleteAvatar(ACCOUNT_ID);
+
+            assertThat(person.getAvatarPath()).isNull();
+            InOrder order = inOrder(personRepository, storageService);
+            order.verify(personRepository).saveAndFlush(person);
+            order.verify(storageService).delete("avatars/old.png");
+        }
+
+        @Test
+        @DisplayName("[Alternate Path] Chưa có avatar khi xóa không gọi storage delete")
+        void deleteAvatar_noAvatar_returnsWithoutDeletingStorage() {
+            Person person = person();
+            person.setAvatarPath(null);
+            givenAccount(person);
+
+            service.deleteAvatar(ACCOUNT_ID);
+
+            verify(personRepository, never()).saveAndFlush(any());
+            verifyNoInteractions(storageService);
         }
     }
 }

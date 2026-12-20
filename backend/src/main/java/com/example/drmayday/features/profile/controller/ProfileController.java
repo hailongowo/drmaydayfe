@@ -1,5 +1,6 @@
 package com.example.drmayday.features.profile.controller;
 
+import com.example.drmayday.features.profile.dto.AvatarResponse;
 import com.example.drmayday.features.profile.dto.EmployeeProfileResponse;
 import com.example.drmayday.features.profile.dto.PatientProfileResponse;
 import com.example.drmayday.features.profile.dto.PersonProfileResponse;
@@ -10,8 +11,10 @@ import com.example.drmayday.features.profile.service.ProfileService;
 import com.example.drmayday.common.dto.BaseResponse;
 import com.example.drmayday.common.security.SecurityUtils;
 import jakarta.validation.Valid;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.multipart.MultipartFile;
 
 /**
  * Controller for profile APIs belonging to the authenticated user.
@@ -44,6 +47,25 @@ public class ProfileController {
         PersonProfileResponse response = profileService.updatePersonProfile(
                 SecurityUtils.getCurrentUserId(), request);
         return ResponseEntity.ok(BaseResponse.success("Cập nhật thông tin thành công", response));
+    }
+
+    /**
+     * PROFILE_AVATAR_PUT - Uploads or replaces the authenticated user's avatar image.
+     */
+    @PutMapping(value = "/avatar", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    public ResponseEntity<BaseResponse<AvatarResponse>> uploadAvatar(
+            @RequestParam(value = "file", required = false) MultipartFile file) {
+        AvatarResponse response = profileService.uploadAvatar(SecurityUtils.getCurrentUserId(), file);
+        return ResponseEntity.ok(BaseResponse.success("Cập nhật ảnh đại diện thành công", response));
+    }
+
+    /**
+     * PROFILE_AVATAR_DELETE - Removes the authenticated user's avatar image.
+     */
+    @DeleteMapping("/avatar")
+    public ResponseEntity<BaseResponse<Void>> deleteAvatar() {
+        profileService.deleteAvatar(SecurityUtils.getCurrentUserId());
+        return ResponseEntity.ok(BaseResponse.success("Xóa ảnh đại diện thành công", null));
     }
 
     /**

@@ -246,4 +246,47 @@ class LocalStorageServiceTest {
             Files.deleteIfExists(tempDir.getParent().resolve("outside-" + tempDir.getFileName() + ".txt"));
         }
     }
+
+    @Nested
+    @DisplayName("Avatar folder storage and signed URLs")
+    class AvatarStorage {
+
+        @Test
+        @DisplayName("[Happy Path] Lưu avatar vào thư mục avatars/, tạo link ký và xóa được")
+        void storeAccessAndDeleteAvatar() throws Exception {
+            LocalStorageService service = newService("http://localhost:9000/drmayday/attachments");
+            MockMultipartFile file = new MockMultipartFile("file", "face.png", "image/png", new byte[]{7, 8, 9});
+
+            StorageService.StoredFile stored = service.store(file, "avatars");
+
+            assertTrue(stored.storagePath().startsWith("avatars/"));
+            Path avatarFile = tempDir.resolve("avatars").resolve(Path.of(stored.storagePath()).getFileName());
+            assertTrue(Files.isRegularFile(avatarFile));
+
+            String signedUrl = service.accessUrl(stored.storagePath(), stored.url());
+            assertTrue(signedUrl.startsWith("http://api.test/api/v1/files/avatars/"), signedUrl);
+
+            String fileName = Path.of(stored.storagePath()).getFileName().toString();
+            Path loaded = service.loadAvatarForDownload(fileName, query(signedUrl, "expires"), query(signedUrl, "signature"));
+            assertArrayEquals(new byte[]{7, 8, 9}, Files.readAllBytes(loaded));
+
+            // Attachment endpoint must reject an avatar signature
+            AppException crossFolder = assertThrows(AppException.class,
+                    () -> service.loadForDownload(fileName, query(signedUrl, "expires"), query(signedUrl, "signature")));
+            assertEquals(ErrorCode.FILE_URL_SIGNATURE_INVALID, crossFolder.getErrorCode());
+
+            service.delete(stored.storagePath());
+            assertFalse(Files.exists(avatarFile));
+        }
+
+        @Test
+        @DisplayName("[Unhappy Path] Thư mục lưu trữ không hợp lệ bị từ chối")
+        void store_invalidFolder_throwsInvalidParameter() {
+            LocalStorageService service = newService("http://localhost:9000/drmayday/attachments");
+            MockMultipartFile file = new MockMultipartFile("file", "face.png", "image/png", new byte[]{1});
+
+            AppException error = assertThrows(AppException.class, () -> service.store(file, "../evil"));
+            assertEquals(ErrorCode.INVALID_PARAMETER_VALUE, error.getErrorCode());
+        }
+    }
 }

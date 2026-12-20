@@ -285,14 +285,14 @@ class LesionPhotoApiIntegrationTest {
         void rejectsWrongFileAndMismatch() throws Exception {
             call(post(BASE), owner, body(givenAttachment(recordId, "DOCUMENT"), inEpisode(), ""))
                     .andExpect(jsonPath("$.code").value("1001"))
-                    .andExpect(jsonPath("$.message").value("Request contains invalid fields"))
+                    .andExpect(jsonPath("$.message").value("Tệp đính kèm phải là hình ảnh"))
                     .andExpect(jsonPath("$.data").doesNotExist());
             call(post(BASE), owner, body(givenAttachment(recordId, null), inEpisode(), ""))
                     .andExpect(jsonPath("$.code").value("1001"));
             long otherLocation = givenLocation(givenEpisode(ownerId));
             call(post(BASE), owner,
                     body(attachmentId, inEpisode() + ",\"location_id\":\"" + otherLocation + "\"", ""))
-                    .andExpect(jsonPath("$.code").value("1005"))
+                    .andExpect(jsonPath("$.code").value("1001"))
                     .andExpect(jsonPath("$.data").doesNotExist());
         }
 
@@ -320,7 +320,7 @@ class LesionPhotoApiIntegrationTest {
             call(post(BASE), owner, "{\"attachment_id\":\"" + attachmentId + "\",\"captured_at\":\""
                     + OffsetDateTime.now().plusHours(1) + "\"," + inEpisode() + "}")
                     .andExpect(jsonPath("$.code").value("1001"))
-                    .andExpect(jsonPath("$.message").value("Request contains invalid fields"))
+                    .andExpect(jsonPath("$.message").value("captured_at không được ở tương lai"))
                     .andExpect(jsonPath("$.data").doesNotExist());
 
             assertEquals(0, count("anhchuptonthuong", "ma_tep_dinh_kem", attachmentId));
@@ -444,7 +444,7 @@ class LesionPhotoApiIntegrationTest {
             call(get(BASE).param("location_id", "999999999"), owner).andExpect(jsonPath("$.code").value("1004"));
             call(get(BASE).param("episode_id", String.valueOf(givenEpisode(ownerId)))
                     .param("location_id", String.valueOf(locationId)), owner)
-                    .andExpect(jsonPath("$.code").value("1004"));
+                    .andExpect(jsonPath("$.code").value("1001"));
             listByEpisode(otherPatient).andExpect(jsonPath("$.code").value("1003"));
             call(get(BASE).param("location_id", String.valueOf(locationId)), otherPatient)
                     .andExpect(jsonPath("$.code").value("1003"));
@@ -522,9 +522,9 @@ class LesionPhotoApiIntegrationTest {
             call(put(BASE + "/" + id), admin, "{}").andExpect(status().isForbidden());
             call(put(BASE + "/" + id), nurse, "{}").andExpect(status().isForbidden());
             call(put(BASE + "/" + id), owner, "{\"progression_stage\":\"end\"}")
-                    .andExpect(jsonPath("$.code").value("1004"));
+                    .andExpect(jsonPath("$.code").value("1001"));
             call(put(BASE + "/" + id), owner, "{\"diem_dau_nrs\":-1}")
-                    .andExpect(jsonPath("$.code").value("1004"));
+                    .andExpect(jsonPath("$.code").value("1001"));
 
             jdbcTemplate.update("UPDATE anhchuptonthuong SET ma_dot_ton_thuong_da = NULL WHERE ma_anh = ?", id);
             call(put(BASE + "/" + id), owner, "{}").andExpect(jsonPath("$.code").value("1003"));

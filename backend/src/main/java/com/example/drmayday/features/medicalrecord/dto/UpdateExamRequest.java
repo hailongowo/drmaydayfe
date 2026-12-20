@@ -1,6 +1,7 @@
 package com.example.drmayday.features.medicalrecord.dto;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
+import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.Data;
 
 import java.math.BigDecimal;
@@ -18,4 +19,6 @@ public class UpdateExamRequest {
     @JsonProperty("visit_summary") private String visitSummary;
     @JsonProperty("next_visit_plan") private String nextVisitPlan;
     @JsonProperty("instructions") private String instructions;
+    @Schema(description = "Exam status", allowableValues = {"draft", "completed"})
+    @JsonProperty("status") private String status;
 }

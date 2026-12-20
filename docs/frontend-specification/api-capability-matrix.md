@@ -2,7 +2,7 @@
 
 [Nguồn và ký hiệu](frontend-specification.md) · [Hợp đồng](../../backend/API_SPECIFICATION.md) · [Swagger UI](http://160.191.46.107:8090/swagger-ui/index.html#/) · [Hành động và phụ thuộc](api-mapping.md) · [Sai khác](gap-analysis.md)
 
-134 mục theo thứ tự nguồn. A là số tra cứu nội bộ. Tên thao tác liên kết tới mục nguồn có DTO, service và tình huống kiểm thử. Cột quyền là giới hạn đầu vào của hợp đồng, còn phải kiểm tra tài nguyên. F trong ngoặc là đối chiếu đã hoãn. Dấu — là API không có hành động mobile tương ứng.
+137 mục theo thứ tự nguồn `backend/API_SPECIFICATION.md`. A là số tra cứu nội bộ. Tên thao tác liên kết tới mục nguồn có DTO, service và tình huống kiểm thử. Cột quyền là giới hạn đầu vào của hợp đồng, còn phải kiểm tra tài nguyên. F trong ngoặc là đối chiếu đã hoãn. Dấu — là API không có hành động mobile tương ứng. Đối chiếu bổ sung từ mã nguồn backend `7455608` (32 endpoint mới và trường bổ sung chưa có trong `API_SPECIFICATION.md`) nằm ở [cuối tài liệu](#bổ-sung-từ-mã-nguồn-backend-chưa-có-trong-api_specificationmd-commit-7455608).
 
 | API | Phương thức và đường dẫn | Quyền theo spec | Chức năng |
 | --- | --- | --- | --- |
@@ -140,6 +140,9 @@
 | [A132](#a132) | `DELETE /api/v1/wheal-characteristics/{characteristic_id}` | hasRole('ADMIN') | — |
 | [A133](#a133) | `GET /api/v1/wheal-characteristics` | isAuthenticated() | (F56) |
 | [A134](#a134) | `PUT /api/v1/wheal-characteristics/{characteristic_id}` | hasRole('ADMIN') | — |
+| [A135](#a135) | `POST /api/v1/aas7-scores` | hasAnyRole('PATIENT','BENH_NHAN') | (F47) |
+| [A136](#a136) | `GET /api/v1/aas7-scores/patient/{patient_id}` | hasAnyRole('PATIENT','DOCTOR','ADMIN') | (F47) |
+| [A137](#a137) | `PUT /api/v1/aas7-scores/{aas7_score_id}` | hasAnyRole('PATIENT','BENH_NHAN') | (F47) |
 
 ## Quy tắc đọc hợp đồng
 
@@ -1491,3 +1494,80 @@ Sửa đặc điểm sẩn.
 - Vào `path characteristic_id: integer! · Thân JSON (UpdateWhealCharacteristicRequest) · characteristic_name: string · description: string`
 - Ra `HTTP 200 · BaseResponse<WhealCharacteristicResponse> · data: WhealCharacteristicResponse · wheal_characteristic_id: integer · characteristic_name: string · description: string`
 - Lỗi 1001, 1004, 1005
+
+### A135
+
+`POST /api/v1/aas7-scores` · [AAS7_SCORE_CREATE_DAILY_SCORE](../../backend/API_SPECIFICATION.md#aas7_score_create_daily_score) · Nhật ký AAS7 (phù mạch) · (F47)
+
+- Vào `Thân JSON (CreateAasScoreRequest) · record_id: integer · date: string (YYYY-MM-DD) · has_swelling_episode: boolean! · onset_at: string · discomfort_level: integer (0–3) · activity_limitation: integer (0–3) · appearance_impact: integer (0–3) · overall_severity: integer (0–3)`
+- Ra `HTTP 201 · BaseResponse<AasScoreResponse> · data: AasScoreResponse · aas_id: integer · patient_id: integer · record_id: integer | null · tracking_date: string · has_swelling_episode: boolean · onset_at: string | null · discomfort_level: integer | null · activity_limitation: integer | null · appearance_impact: integer | null · overall_severity: integer | null · daily_aas_score: integer (0–12) · updated_at: string`
+- Lỗi 1001, 1003, 1005
+
+### A136
+
+`GET /api/v1/aas7-scores/patient/{patient_id}` · [AAS7_SCORE_LIST_PATIENT_SCORES](../../backend/API_SPECIFICATION.md#aas7_score_list_patient_scores) · Nhật ký AAS7 (phù mạch) · (F47)
+
+- Vào `path patient_id: integer! · query from_date: string? · query to_date: string?`
+- Ra `HTTP 200 · BaseResponse<List<Aas7DailyScoreResponse>> · data: Aas7DailyScoreResponse[] · aas7_score_id: integer · patient_id: integer · chronic_record_id: integer | null · tracking_date: string · has_swelling_episode: boolean · onset_time: string | null · discomfort_level: integer | null · activity_limitation: integer | null · appearance_impact: integer | null · overall_severity: integer | null · daily_aas_score: integer (0–12) · updated_at: string`
+- Lỗi 1001, 1003
+
+### A137
+
+`PUT /api/v1/aas7-scores/{aas7_score_id}` · [AAS7_SCORE_UPDATE_DAILY_SCORE](../../backend/API_SPECIFICATION.md#aas7_score_update_daily_score) · Nhật ký AAS7 (phù mạch) · (F47)
+
+- Vào `path aas7_score_id: integer! · Thân JSON (UpdateAasScoreRequest) · has_swelling_episode: boolean · onset_at: string · discomfort_level: integer (0–3) · activity_limitation: integer (0–3) · appearance_impact: integer (0–3) · overall_severity: integer (0–3)`
+- Ra `HTTP 200 · BaseResponse<AasScoreResponse> · data: AasScoreResponse · aas_id: integer · patient_id: integer · record_id: integer | null · tracking_date: string · has_swelling_episode: boolean · onset_at: string | null · discomfort_level: integer | null · activity_limitation: integer | null · appearance_impact: integer | null · overall_severity: integer | null · daily_aas_score: integer (0–12) · updated_at: string`
+- Lỗi 1001, 1003, 1004
+
+## Bổ sung từ mã nguồn backend chưa có trong API_SPECIFICATION.md (commit `7455608`)
+
+Đồng bộ từ `anhhoangtrung05/DrMayDayBackend` nhánh `main` (`7455608`, ngày 20/12/2026). Các mục dưới đây đã có trong mã nguồn Java nhưng **chưa được cập nhật vào `backend/API_SPECIFICATION.md`** ([KT11](gap-analysis.md#đối-chiếu-kỹ-thuật-bổ-sung)). Chưa mở rộng phạm vi mobile F01–39 trước khi hợp đồng chính thức được đồng bộ.
+
+### Trường và tham số bổ sung trên A01–137 hiện có
+
+| API | Thay đổi trong mã nguồn `7455608` |
+| --- | --- |
+| A06 | `RegisterPatientRequest` nhận thêm `his_code: string` tùy chọn (`@Size(max = 50)`). Theo JavaDoc backend, đây chỉ là placeholder để kiểm tra độ dài và **chưa lưu DB / chưa xác minh HIS** — mobile không hiển thị hay gửi trường chưa lưu. |
+| A12, A13, A16, A21, A29 | `PersonProfileResponse` bổ sung `avatar_url: string \| null` (migration `V3__add_person_avatar.sql`). |
+| A60, A72 | `CreateExamRequest` và `UpdateExamRequest` nhận thêm `status: "draft" \| "completed"` tùy chọn; `ExamResponse` trả `status`. A60 tự tạo dòng khám CAP/MAN kèm phiên khám. |
+| A65, A66, A70 | `ExamDetailResponse`, `ExamSummaryResponse`, `ExamHistoryResponse` bổ sung `status: "draft" \| "completed"`. A66 và A70 nhận thêm query `status` tùy chọn. A70 đã bảo vệ trường hợp `doctor_id`/`clinic_id` null. |
+| A69, A71, A75 | `MedicalRecordResponse` bổ sung `template_id: string \| null` (luôn serialize kể cả null). |
+| A102 | `LocalFileController` đổi prefix gốc thành `/api/v1/files` (giữ nguyên `/api/v1/files/attachments/{file_name}` ký HMAC và bổ sung `/api/v1/files/avatars/{file_name}`). MinIO trả presigned URL. |
+| A129 | Query `treatment_group` khai báo 5 giá trị Swagger enum: `Khang histamine H1 TH2`, `Sinh hoc/dich`, `Uc che mien dich`, `Corticosteroid toan than`, `Khac`. |
+
+### 32 endpoint mới trong mã nguồn `7455608`
+
+| Nhóm | Phương thức và đường dẫn | Quyền (`@PreAuthorize` / SecurityConfig) | Liên quan |
+| --- | --- | --- | --- |
+| Pre-Visit Report (B.9) | `PUT /api/v1/exams/{exam_id}/pre-visit-report` | `hasAnyRole('PATIENT','BENH_NHAN')` | (G46) |
+| Pre-Visit Report (B.9) | `GET /api/v1/exams/{exam_id}/pre-visit-report` | `hasAnyRole('PATIENT','DOCTOR','ADMIN')` | (G46) |
+| Profile Avatar | `PUT /api/v1/profile/avatar` (multipart `file`) | Bearer | F14 |
+| Profile Avatar | `DELETE /api/v1/profile/avatar` | Bearer | F14 |
+| Media Local | `GET /api/v1/files/avatars/{file_name}` | Công khai (URL ký HMAC) | F14 |
+| Doctor Patient | `GET /api/v1/doctor/patients/search` (`q`, `page`, `page_size`) | `hasAnyRole('DOCTOR','NURSE')` | (G50) |
+| Doctor Patient | `GET /api/v1/doctor/patients/{patient_id}` | `hasAnyRole('DOCTOR','NURSE')` | (G50), (G51) |
+| Activity Assessment | `PUT /api/v1/activity-assessments` | `hasAnyRole('DOCTOR','ADMIN')` | (G48), (G55) |
+| Activity Assessment | `GET /api/v1/activity-assessments` (`exam_id`) | `hasAnyRole('PATIENT','DOCTOR','NURSE','ADMIN')` | (G48), (G55) |
+| PROMS | `PUT /api/v1/proms` | `hasAnyRole('DOCTOR','ADMIN')` | (G48), (G55) |
+| PROMS | `GET /api/v1/proms` (`exam_id`) | `hasAnyRole('PATIENT','DOCTOR','NURSE','ADMIN')` | (G48), (G55) |
+| Notification | `POST /api/v1/notifications/token` (`fcm_token`, `device_type`) | Bearer | (G49) |
+| Notification | `GET /api/v1/notifications` (`page`, `page_size`) | Bearer | (G49) |
+| Notification | `PUT /api/v1/notifications/{id}/read` | Bearer | (G49) |
+| Notification | `DELETE /api/v1/notifications/{id}` | Bearer | (G49) |
+| Form Template | `POST /api/v1/templates` | `hasRole('ADMIN')` | — |
+| Form Template | `GET /api/v1/templates/all` (`is_active`, phân trang) | Bearer | (G40–45) |
+| Form Template | `GET /api/v1/templates/{id}` | Bearer | (G40–45) |
+| Form Template | `PUT /api/v1/templates/{id}` | `hasRole('ADMIN')` | — |
+| Form Template | `DELETE /api/v1/templates/{id}` | `hasRole('ADMIN')` | — |
+| Form Template | `POST /api/v1/templates/{template_id}/sections` | `hasRole('ADMIN')` | — |
+| Form Template | `PUT /api/v1/templates/sections/{section_id}` | `hasRole('ADMIN')` | — |
+| Form Template | `DELETE /api/v1/templates/sections/{section_id}` | `hasRole('ADMIN')` | — |
+| Form Template | `POST /api/v1/templates/sections/{section_id}/questions` | `hasRole('ADMIN')` | — |
+| Form Template | `PUT /api/v1/templates/questions/{question_id}` | `hasRole('ADMIN')` | — |
+| Form Template | `DELETE /api/v1/templates/questions/{question_id}` | `hasRole('ADMIN')` | — |
+| Form Record | `POST /api/v1/medical_records` | `hasAnyRole('ADMIN','BAC_SI','BENH_NHAN')` | (G40–45) |
+| Form Record | `PUT /api/v1/medical_records/{id}/answers` | `hasAnyRole('ADMIN','BAC_SI','BENH_NHAN')` | (G40–45) |
+| Form Record | `GET /api/v1/medical_records/{id}/answers` | `hasAnyRole('ADMIN','BAC_SI','BENH_NHAN')` | (G40–45) |
+| Answer Image | `POST /api/v1/answer-images` | `hasAnyRole('PATIENT','DOCTOR','ADMIN')` | (G44) |
+| Answer Image | `GET /api/v1/answer-images/{answer_id}` | `hasAnyRole('PATIENT','DOCTOR','ADMIN')` | (G44) |
+| Answer Image | `DELETE /api/v1/answer-images/{id}` | `hasAnyRole('PATIENT','DOCTOR','ADMIN')` | (G44) |

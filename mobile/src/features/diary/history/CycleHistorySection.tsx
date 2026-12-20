@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useReducer, useState } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 
 import type { createClient } from '@/core/http/client';
 import { RequestError } from '@/core/http/contracts/decode';
 import { Icon } from '@/design/icons/Icon';
-import { colors, radius, space } from '@/design/tokens';
+import { colors, space } from '@/design/tokens';
 import {
   decodeCycleDetail,
   decodeCycleList,
@@ -12,6 +12,7 @@ import {
   type Uas7CycleSummary,
 } from '@/features/diary/diary';
 import { WeekStrip } from '@/shared/clinical/WeekStrip';
+import { ExpandableCard } from '@/shared/motion/ExpandableCard';
 import { StatusPanel } from '@/shared/ui/StatusPanel';
 import { TextBlock } from '@/shared/ui/TextBlock';
 import { formatDateVn } from '@/shared/utils/dates';
@@ -106,7 +107,7 @@ export function CycleHistorySection({ client, patientId, title = 'Lịch sử ch
       {error ? (
         <StatusPanel state="error" message={error} retry={retryList} />
       ) : cycles === undefined ? (
-        <StatusPanel state="loading" message="Đang tải lịch sử chu kỳ…" />
+        <StatusPanel state="loading" skeleton="list" message="Đang tải lịch sử chu kỳ…" />
       ) : cycles.length === 0 ? (
         <StatusPanel state="empty" message="Chưa có chu kỳ UAS7 nào được ghi nhận." />
       ) : (
@@ -115,59 +116,55 @@ export function CycleHistorySection({ client, patientId, title = 'Lịch sử ch
             const open = expandedId === item.cycleId;
             const detail = details[item.cycleId];
             return (
-              <View key={item.cycleId} style={styles.card}>
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel={`${formatDateVn(item.startDate)} đến ${formatDateVn(item.endDate)}`}
-                  accessibilityState={{ expanded: open }}
-                  onPress={() => toggleCycle(item.cycleId)}
-                  style={({ pressed }) => [styles.cardHeader, pressed && styles.cardPressed]}
-                >
-                  <Icon name="calendar" color={colors.primary} size={20} />
-                  <View style={{ flex: 1, gap: 2 }}>
-                    <TextBlock
-                      variant="action"
-                      text={`${formatDateVn(item.startDate)} – ${formatDateVn(item.endDate)}`}
-                    />
-                    <TextBlock
-                      variant="caption"
-                      text={`Mã chu kỳ #${item.cycleId} · Hợp lệ: ${item.eligibleDayCount}/7 ngày`}
-                    />
-                  </View>
-                  <Icon name={open ? 'chevron-up' : 'chevron-down'} color={colors.primary} size={20} />
-                </Pressable>
-                {open && (
-                  <View style={styles.cardBody}>
-                    {detail?.loading ? (
-                      <StatusPanel state="loading" message="Đang tải chi tiết chu kỳ…" />
-                    ) : detail?.error ? (
-                      <StatusPanel
-                        state="error"
-                        message={detail.error}
-                        retry={() => {
-                          setDetails(cur => ({ ...cur, [item.cycleId]: {} }));
-                          toggleCycle(item.cycleId);
-                        }}
+              <ExpandableCard
+                key={item.cycleId}
+                expanded={open}
+                onToggle={() => toggleCycle(item.cycleId)}
+                accessibilityLabel={`${formatDateVn(item.startDate)} đến ${formatDateVn(item.endDate)}`}
+                header={
+                  <>
+                    <Icon name="calendar" color={colors.primary} size={20} />
+                    <View style={{ flex: 1, gap: space.xs }}>
+                      <TextBlock
+                        variant="action"
+                        text={`${formatDateVn(item.startDate)} – ${formatDateVn(item.endDate)}`}
                       />
-                    ) : detail?.data ? (
-                      <WeekStrip
-                        startDate={detail.data.startDate}
-                        endDate={detail.data.endDate}
-                        cycleStatus={detail.data.cycleStatus}
-                        eligibleDayCount={detail.data.eligibleDayCount}
-                        days={detail.data.logs.map(log => ({
-                          dayNumber: log.cycleDayNumber,
-                          scoreDate: log.scoreDate,
-                          hssScore: log.hssScore,
-                          issScore: log.issScore,
-                          totalScore: log.totalScore,
-                          dailyStatus: log.dailyStatus,
-                        }))}
+                      <TextBlock
+                        variant="caption"
+                        text={`Mã chu kỳ #${item.cycleId} · Hợp lệ: ${item.eligibleDayCount}/7 ngày`}
                       />
-                    ) : null}
-                  </View>
-                )}
-              </View>
+                    </View>
+                  </>
+                }
+              >
+                {detail?.loading ? (
+                  <StatusPanel state="loading" skeleton="inline" message="Đang tải chi tiết chu kỳ…" />
+                ) : detail?.error ? (
+                  <StatusPanel
+                    state="error"
+                    message={detail.error}
+                    retry={() => {
+                      setDetails(cur => ({ ...cur, [item.cycleId]: {} }));
+                      toggleCycle(item.cycleId);
+                    }}
+                  />
+                ) : detail?.data ? (
+                  <WeekStrip
+                    startDate={detail.data.startDate}
+                    endDate={detail.data.endDate}
+                    cycleStatus={detail.data.cycleStatus}
+                    eligibleDayCount={detail.data.eligibleDayCount}
+                    days={detail.data.logs.map(log => ({
+                      dayNumber: log.cycleDayNumber,
+                      scoreDate: log.scoreDate,
+                      hssScore: log.hssScore,
+                      issScore: log.issScore,
+                      totalScore: log.totalScore,
+                      dailyStatus: log.dailyStatus,
+                    }))}
+                  />
+                ) : null}
+              </ExpandableCard>
             );
           })}
         </View>
@@ -178,7 +175,7 @@ export function CycleHistorySection({ client, patientId, title = 'Lịch sử ch
 
 const styles = StyleSheet.create({
   section: {
-    gap: 12,
+    gap: space.md,
     marginTop: space.gap,
     paddingTop: space.padding,
     borderTopWidth: 1,
@@ -191,26 +188,5 @@ const styles = StyleSheet.create({
   },
   list: {
     gap: space.gap,
-  },
-  card: {
-    borderRadius: radius.card,
-    borderWidth: 1,
-    borderColor: colors.divider,
-    backgroundColor: colors.surface,
-    overflow: 'hidden',
-  },
-  cardHeader: {
-    padding: space.padding,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 10,
-  },
-  cardPressed: {
-    backgroundColor: colors.selected,
-  },
-  cardBody: {
-    padding: space.padding,
-    paddingTop: 0,
   },
 });

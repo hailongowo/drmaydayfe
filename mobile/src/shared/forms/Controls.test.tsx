@@ -101,3 +101,18 @@ test('single selection and inactive options expose their state', async () => {
   await fireEvent.press(screen.getByRole('radio', { name: 'B' }));
   expect(change).toHaveBeenCalledWith('b');
 });
+
+test('required fields render (*) with a red asterisk while preserving input label', async () => {
+  await render(
+    <ChoiceGroup
+      label="Trạng thái"
+      required
+      mode="single"
+      value={null}
+      onChange={jest.fn()}
+      items={[{ id: 'a', label: 'A' }]}
+    />,
+  );
+  expect(screen.getByText('Trạng thái (*)')).toBeVisible();
+  expect(screen.getByText('*')).toHaveStyle({ color: '#B72936' });
+});

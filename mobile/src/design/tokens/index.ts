@@ -5,7 +5,7 @@ export const colors = {
   scrim: 'rgba(25,57,55,0.48)',
 } as const;
 
-export const space = { gap: 8, padding: 16, group: 24, section: 32 } as const;
+export const space = { xs: 4, gap: 8, md: 12, padding: 16, group: 24, section: 32 } as const;
 export const radius = { control: 12, card: 16, sheet: 24, pill: 999 } as const;
 export const sizes = { target: 52, icon: 24, stroke: 1.8, focus: 2, column: 680 } as const;
 export const shadows = {

@@ -1,7 +1,9 @@
-import { StyleSheet, View } from 'react-native';
+import { useEffect, useState } from 'react';
+import { Animated, Easing, StyleSheet, View } from 'react-native';
 
 import { Icon } from '@/design/icons/Icon';
 import { colors, radius, space } from '@/design/tokens';
+import { useReduceMotion } from '@/shared/motion/useReduceMotion';
 import { TextBlock } from '@/shared/ui/TextBlock';
 import { formatDateVn } from '@/shared/utils/dates';
 
@@ -37,12 +39,32 @@ function statusLabel(status?: string): string {
 }
 
 export function WeekStrip({ days, startDate, endDate, cycleStatus, eligibleDayCount }: Props) {
+  const reduced = useReduceMotion();
   const byDay = new Map<number, WeekStripDay>();
   for (const item of days) {
     byDay.set(item.dayNumber, item);
   }
   const completed = Math.min(7, Math.max(0, eligibleDayCount ?? 0));
-  const progressPct = `${Math.round((completed / 7) * 100)}%` as `${number}%`;
+  const targetRatio = completed / 7;
+  const [progress] = useState(() => new Animated.Value(reduced ? targetRatio : 0));
+
+  useEffect(() => {
+    if (reduced) {
+      progress.setValue(targetRatio);
+      return;
+    }
+    Animated.timing(progress, {
+      toValue: targetRatio,
+      duration: 320,
+      easing: Easing.out(Easing.cubic),
+      useNativeDriver: false,
+    }).start();
+  }, [progress, reduced, targetRatio]);
+
+  const progressWidth = progress.interpolate({
+    inputRange: [0, 1],
+    outputRange: ['0%', '100%'],
+  });
 
   return (
     <View style={styles.container}>
@@ -62,7 +84,7 @@ export function WeekStrip({ days, startDate, endDate, cycleStatus, eligibleDayCo
             </View>
           </View>
           <View style={styles.progressTrack}>
-            <View style={[styles.progressFill, { width: progressPct }]} />
+            <Animated.View style={[styles.progressFill, { width: progressWidth }]} />
           </View>
           <TextBlock variant="caption" text={`Trạng thái: ${statusLabel(cycleStatus)}`} />
         </View>
@@ -112,10 +134,10 @@ export function WeekStrip({ days, startDate, endDate, cycleStatus, eligibleDayCo
 
 const styles = StyleSheet.create({
   container: {
-    gap: 12,
+    gap: space.md,
   },
   metaCard: {
-    padding: 12,
+    padding: space.md,
     borderRadius: radius.control,
     borderWidth: 1,
     borderColor: colors.divider,
@@ -131,12 +153,12 @@ const styles = StyleSheet.create({
   metaTitle: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
+    gap: space.gap,
     flexShrink: 1,
   },
   countBadge: {
-    paddingHorizontal: 10,
-    paddingVertical: 2,
+    paddingHorizontal: space.md,
+    paddingVertical: space.xs,
     borderRadius: radius.pill,
     backgroundColor: colors.selected,
   },
@@ -159,12 +181,12 @@ const styles = StyleSheet.create({
   cell: {
     minWidth: 82,
     flexGrow: 1,
-    padding: 10,
+    padding: space.md,
     borderRadius: radius.control,
     borderWidth: 1,
     borderColor: colors.divider,
     backgroundColor: colors.surface,
-    gap: 2,
+    gap: space.xs,
   },
   cellTop: {
     flexDirection: 'row',

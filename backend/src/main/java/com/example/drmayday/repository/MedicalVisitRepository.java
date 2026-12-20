@@ -8,6 +8,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 import java.util.List;
+import java.util.Optional;
 
 public interface MedicalVisitRepository extends JpaRepository<MedicalVisit, Long> {
 
@@ -20,7 +21,20 @@ public interface MedicalVisitRepository extends JpaRepository<MedicalVisit, Long
 
     Page<MedicalVisit> findByMedicalRecordIdOrderByVisitNumberAsc(Long medicalRecordId, Pageable pageable);
 
+    List<MedicalVisit> findByMedicalRecordIdAndStatusOrderByVisitNumberAsc(Long medicalRecordId, String status);
+
+    Page<MedicalVisit> findByMedicalRecordIdAndStatusOrderByVisitNumberAsc(
+            Long medicalRecordId, String status, Pageable pageable);
+
+    Optional<MedicalVisit> findFirstByMedicalRecordIdOrderByVisitDateDescVisitNumberDescMedicalVisitIdDesc(
+            Long medicalRecordId);
+
+    @Query("SELECT v.medicalVisitId FROM MedicalVisit v WHERE v.medicalRecordId = :recordId")
+    List<Long> findVisitIdsByMedicalRecordId(@Param("recordId") Long recordId);
+
     boolean existsByMedicalRecordIdAndVisitNumber(Long medicalRecordId, Integer visitNumber);
+
+    boolean existsByMedicalRecordIdAndVisitNumberGreaterThan(Long medicalRecordId, Integer visitNumber);
 
     @Query("SELECT v FROM MedicalVisit v JOIN v.medicalRecord r " +
            "WHERE r.patientId = :patientId ORDER BY v.visitDate DESC")

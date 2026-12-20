@@ -15,6 +15,9 @@ public class MedicalRecordResponse {
     @JsonProperty("record_id") private Long recordId;
     @JsonProperty("patient_id") private Long patientId;
     @JsonProperty("record_type") private String loaiBenhAn;
+    @JsonProperty("template_id")
+    @JsonInclude(JsonInclude.Include.ALWAYS)
+    private String templateId;
     @JsonProperty("status") private String trangThai;
     @JsonProperty("referral_diagnosis") private String chanDoanTuyenTruoc;
     @JsonProperty("initial_clinic_diagnosis") private String chanDoanBanDauPhongKham;
@@ -33,6 +36,7 @@ public class MedicalRecordResponse {
                 .recordId(r.getMedicalRecordId())
                 .patientId(r.getPatientId())
                 .loaiBenhAn(r.getMedicalRecordType())
+                .templateId(r.getTemplateId())
                 .trangThai(r.getStatus())
                 .chanDoanTuyenTruoc(r.getReferringFacilityDiagnosis())
                 .chanDoanBanDauPhongKham(r.getInitialClinicDiagnosis())

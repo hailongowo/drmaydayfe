@@ -23,7 +23,7 @@ import java.nio.file.Path;
  * expiry in the link are the authorization, like a MinIO presigned URL.
  */
 @RestController
-@RequestMapping("/api/v1/files/attachments")
+@RequestMapping("/api/v1/files")
 @ConditionalOnProperty(prefix = "app.storage", name = "provider", havingValue = "local", matchIfMissing = true)
 public class LocalFileController {
 
@@ -33,13 +33,23 @@ public class LocalFileController {
         this.localStorageService = localStorageService;
     }
 
-    @GetMapping("/{file_name}")
+    @GetMapping("/attachments/{file_name}")
     public ResponseEntity<FileSystemResource> download(
             @PathVariable("file_name") String fileName,
             @RequestParam(value = "expires", required = false) String expires,
             @RequestParam(value = "signature", required = false) String signature) {
+        return inlineResponse(fileName, localStorageService.loadForDownload(fileName, expires, signature));
+    }
 
-        Path file = localStorageService.loadForDownload(fileName, expires, signature);
+    @GetMapping("/avatars/{file_name}")
+    public ResponseEntity<FileSystemResource> downloadAvatar(
+            @PathVariable("file_name") String fileName,
+            @RequestParam(value = "expires", required = false) String expires,
+            @RequestParam(value = "signature", required = false) String signature) {
+        return inlineResponse(fileName, localStorageService.loadAvatarForDownload(fileName, expires, signature));
+    }
+
+    private static ResponseEntity<FileSystemResource> inlineResponse(String fileName, Path file) {
         MediaType contentType = MediaTypeFactory.getMediaType(fileName).orElse(MediaType.APPLICATION_OCTET_STREAM);
         return ResponseEntity.ok()
                 .contentType(contentType)

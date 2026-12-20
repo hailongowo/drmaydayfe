@@ -167,6 +167,7 @@ export function DailyEntryScreen({
     <ScreenFrame
       title={mode === 'create' ? 'Ghi điểm hôm nay' : 'Sửa điểm hôm nay'}
       overlay="calm"
+      safeInsets={{ top: 0, bottom: 0 }}
       onBack={saving ? undefined : onBack}
       footer={
         <ActionButton
@@ -190,6 +191,7 @@ export function DailyEntryScreen({
 
       <ScoreSlider
         label="Điểm sẩn phù (HSS)"
+        required
         options={HSS_OPTIONS.map(o => ({ id: o.id, label: o.label }))}
         value={hss}
         disabled={saving || dayChanged}
@@ -201,6 +203,7 @@ export function DailyEntryScreen({
 
       <ScoreSlider
         label="Điểm ngứa (ISS)"
+        required
         options={ISS_OPTIONS.map(o => ({ id: o.id, label: o.label }))}
         value={iss}
         disabled={saving || dayChanged}
@@ -244,11 +247,11 @@ const styles = StyleSheet.create({
   summaryRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 12,
+    gap: space.md,
   },
   totalBadge: {
-    paddingHorizontal: 12,
-    paddingVertical: 6,
+    paddingHorizontal: space.md,
+    paddingVertical: space.xs,
     borderRadius: radius.pill,
     backgroundColor: colors.primary,
   },

@@ -247,6 +247,7 @@ export function PrescriptionFormScreen({
   return (
     <ScreenFrame
       title={mode === 'create' ? 'Lập đơn thuốc' : `Sửa đơn #${existing?.prescriptionId}`}
+      safeInsets={{ top: 0, bottom: 0 }}
       onBack={saving || savingStop ? undefined : onBack}
       footer={
         <ActionButton
@@ -272,6 +273,7 @@ export function PrescriptionFormScreen({
       {mode === 'create' && (
         <DateField
           label="Ngày kê đơn"
+          required
           mode="date"
           value={prescribedDate || null}
           disabled={saving}
@@ -281,6 +283,7 @@ export function PrescriptionFormScreen({
 
       <SelectField
         label="Trạng thái đơn"
+        required
         items={[...PRESCRIPTION_STATUSES]}
         value={status}
         disabled={saving}
@@ -308,6 +311,7 @@ export function PrescriptionFormScreen({
             </View>
             <ChoiceGroup
               label="Nguồn thuốc"
+              required
               mode="single"
               layout="row"
               items={[
@@ -328,6 +332,7 @@ export function PrescriptionFormScreen({
               medicines.length > 0 ? (
                 <SelectField
                   label="Thuốc trong danh mục"
+                  required
                   placeholder="Chọn thuốc từ danh mục"
                   icon="pill"
                   searchable
@@ -339,6 +344,7 @@ export function PrescriptionFormScreen({
               ) : (
                 <Field
                   label="Mã thuốc trong danh mục"
+                  required
                   icon="pill"
                   value={row.medicineId}
                   disabled={saving}
@@ -348,6 +354,7 @@ export function PrescriptionFormScreen({
             ) : (
               <Field
                 label="Tên thuốc riêng"
+                required
                 icon="pill"
                 value={row.customMedicineName}
                 disabled={saving}
@@ -358,6 +365,7 @@ export function PrescriptionFormScreen({
               <View style={styles.col}>
                 <Field
                   label="Liều dùng"
+                  required
                   value={row.dosage}
                   disabled={saving}
                   onChange={v => updateRow(row.key, { dosage: v })}
@@ -366,6 +374,7 @@ export function PrescriptionFormScreen({
               <View style={styles.col}>
                 <Field
                   label="Thời gian dùng"
+                  required
                   value={row.duration}
                   disabled={saving}
                   onChange={v => updateRow(row.key, { duration: v })}
@@ -393,6 +402,7 @@ export function PrescriptionFormScreen({
 
       <ChoiceGroup
         label="Ngừng thuốc trước lần khám tới"
+        required
         mode="single"
         layout="row"
         items={[
@@ -406,6 +416,7 @@ export function PrescriptionFormScreen({
       {stopNextTime === 'true' && (
         <Field
           label="Mô tả thuốc cần ngừng trước tái khám"
+          required
           value={medicationsToStop}
           disabled={saving}
           multiline
@@ -443,6 +454,7 @@ export function PrescriptionFormScreen({
               </View>
               <Field
                 label="Thuốc cần ngừng"
+                required
                 icon="pill"
                 value={row.medicationToStop}
                 disabled={savingStop}
@@ -465,6 +477,7 @@ export function PrescriptionFormScreen({
               />
               <SelectField
                 label="Mục đích ngừng thuốc"
+                required
                 items={[...STOP_PURPOSES]}
                 value={row.purpose}
                 disabled={savingStop}
@@ -473,6 +486,7 @@ export function PrescriptionFormScreen({
               {row.purpose === 'Khac' && (
                 <Field
                   label="Chi tiết mục đích khác"
+                  required
                   value={row.otherPurposeDetails}
                   disabled={savingStop}
                   onChange={v => updateStopRow(row.key, { otherPurposeDetails: v })}

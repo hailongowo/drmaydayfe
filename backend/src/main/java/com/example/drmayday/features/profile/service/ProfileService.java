@@ -1,11 +1,13 @@
 package com.example.drmayday.features.profile.service;
 
+import com.example.drmayday.features.profile.dto.AvatarResponse;
 import com.example.drmayday.features.profile.dto.EmployeeProfileResponse;
 import com.example.drmayday.features.profile.dto.PatientProfileResponse;
 import com.example.drmayday.features.profile.dto.PersonProfileResponse;
 import com.example.drmayday.features.profile.dto.UpdateEmployeeProfileRequest;
 import com.example.drmayday.features.profile.dto.UpdatePatientProfileRequest;
 import com.example.drmayday.features.profile.dto.UpdatePersonProfileRequest;
+import org.springframework.web.multipart.MultipartFile;
 
 public interface ProfileService {
     /**
@@ -17,6 +19,16 @@ public interface ProfileService {
      * PROFILE_PERSON_PUT - Updates the personal details of the person linked to the authenticated account.
      */
     PersonProfileResponse updatePersonProfile(Long accountId, UpdatePersonProfileRequest request);
+
+    /**
+     * PROFILE_AVATAR_PUT - Uploads or replaces the authenticated user's avatar image.
+     */
+    AvatarResponse uploadAvatar(Long accountId, MultipartFile file);
+
+    /**
+     * PROFILE_AVATAR_DELETE - Removes the authenticated user's avatar image.
+     */
+    void deleteAvatar(Long accountId);
 
     /**
      * PROFILE_PATIENT_GET - Retrieves the patient record linked to the authenticated account.

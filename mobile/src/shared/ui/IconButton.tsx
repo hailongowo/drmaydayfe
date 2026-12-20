@@ -1,8 +1,9 @@
 import { useState, type Ref } from 'react';
-import { type HostInstance, Pressable, StyleSheet, View } from 'react-native';
+import { type HostInstance, StyleSheet, View } from 'react-native';
 
 import { Icon, type IconName } from '@/design/icons/Icon';
 import { colors, radius, sizes } from '@/design/tokens';
+import { PressableScale } from '@/shared/motion/PressableScale';
 
 export type IconButtonProps = {
   icon: IconName;
@@ -36,8 +37,9 @@ export function IconButton({
         : colors.primary;
 
   return (
-    <Pressable
+    <PressableScale
       ref={ref}
+      scaleTo={0.92}
       accessibilityRole="button"
       accessibilityLabel={label}
       accessibilityState={{ disabled }}
@@ -58,7 +60,7 @@ export function IconButton({
     >
       <Icon name={icon} color={iconColor} size={size} />
       {badge && <View style={styles.badge} />}
-    </Pressable>
+    </PressableScale>
   );
 }
 

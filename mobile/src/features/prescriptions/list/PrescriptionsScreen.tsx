@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { BackHandler, Pressable, StyleSheet, View } from 'react-native';
+import { BackHandler, StyleSheet, View } from 'react-native';
 
 import type { createClient } from '@/core/http/client';
 import { RequestError } from '@/core/http/contracts/decode';
 import { Icon } from '@/design/icons/Icon';
 import { colors, radius, space } from '@/design/tokens';
+import { ExpandableCard } from '@/shared/motion/ExpandableCard';
 import { ActionButton } from '@/shared/ui/ActionButton';
 import { IconButton } from '@/shared/ui/IconButton';
 import { ResourceList } from '@/shared/ui/ResourceList';
@@ -193,6 +194,7 @@ export function PrescriptionsScreen({ client, role, recordId, patientName, onBac
   return (
     <ScreenFrame
       title={`Đơn thuốc · Hồ sơ #${recordId}`}
+      safeInsets={{ top: 0, bottom: 0 }}
       onBack={onBack}
       headerRight={
         <IconButton
@@ -235,103 +237,99 @@ export function PrescriptionsScreen({ client, role, recordId, patientName, onBac
             const open = expandedId === item.prescriptionId;
             const stopState = stopMap[item.prescriptionId];
             return (
-              <View style={styles.card}>
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel={`Đơn số ${item.prescriptionId}`}
-                  accessibilityState={{ expanded: open }}
-                  onPress={() => toggleExpand(item.prescriptionId)}
-                  style={({ pressed }) => [styles.cardHeader, pressed && styles.cardPressed]}
-                >
-                  <View style={styles.pillIcon}>
-                    <Icon name="pill" color={colors.primary} size={20} />
-                  </View>
-                  <View style={{ flex: 1, gap: 2 }}>
-                    <TextBlock
-                      variant="action"
-                      text={`Đơn #${item.prescriptionId} · ${formatDateVn(item.prescribedDate)}`}
-                    />
-                    <TextBlock
-                      variant="caption"
-                      tone="primary"
-                      text={`${item.prescriptionStatus} · ${item.items.length} thuốc`}
-                    />
-                  </View>
-                  <Icon name={open ? 'chevron-up' : 'chevron-down'} color={colors.primary} size={20} />
-                </Pressable>
-
-                {open && (
-                  <View style={styles.cardBody}>
-                    <View style={styles.drugList}>
-                      {item.items.map((drug, idx) => (
-                        <View key={drug.prescriptionItemId ?? String(idx)} style={styles.drugRow}>
-                          <TextBlock
-                            variant="action"
-                            text={drug.medicineName || drug.customMedicineName || `Thuốc #${drug.medicineId}`}
-                          />
-                          <TextBlock variant="caption" text={`Liều dùng: ${drug.dosage || '—'}`} />
-                          <TextBlock variant="caption" text={`Thời gian: ${drug.duration || '—'}`} />
-                        </View>
-                      ))}
+              <ExpandableCard
+                expanded={open}
+                onToggle={() => toggleExpand(item.prescriptionId)}
+                accessibilityLabel={`Đơn số ${item.prescriptionId}`}
+                header={
+                  <>
+                    <View style={styles.pillIcon}>
+                      <Icon name="pill" color={colors.primary} size={20} />
                     </View>
-
-                    {!!item.treatmentNotes && (
-                      <TextBlock variant="caption" text={`Ghi chú điều trị: ${item.treatmentNotes}`} />
-                    )}
-                    {item.stopMedicationNextTime && !!item.medicationsToStopBeforeFollowUp && (
+                    <View style={{ flex: 1, gap: space.xs }}>
+                      <TextBlock
+                        variant="action"
+                        text={`Đơn #${item.prescriptionId} · ${formatDateVn(item.prescribedDate)}`}
+                      />
                       <TextBlock
                         variant="caption"
-                        tone="danger"
-                        text={`Thuốc cần ngừng trước tái khám: ${item.medicationsToStopBeforeFollowUp}`}
+                        tone="primary"
+                        text={`${item.prescriptionStatus} · ${item.items.length} thuốc`}
                       />
-                    )}
-
-                    <View style={styles.stopBox}>
-                      <TextBlock variant="caption" tone="primary" text="Bảng chỉ dẫn ngừng thuốc" />
-                      {stopState?.loading ? (
-                        <StatusPanel state="loading" message="Đang tải chỉ dẫn ngừng thuốc…" />
-                      ) : stopState?.error ? (
-                        <StatusPanel
-                          state="error"
-                          message={stopState.error}
-                          retry={() => loadStopInstructions(item.prescriptionId)}
-                        />
-                      ) : stopState?.data && stopState.data.instructions.length > 0 ? (
-                        stopState.data.instructions.map((s, idx) => (
-                          <View key={s.stopInstructionId ?? String(idx)} style={styles.stopRow}>
-                            <TextBlock variant="action" text={s.medicationToStop} />
-                            <TextBlock
-                              variant="caption"
-                              text={`Mục đích: ${s.purpose}${s.otherPurposeDetails ? ` (${s.otherPurposeDetails})` : ''}`}
-                            />
-                            <TextBlock
-                              variant="caption"
-                              text={`Từ ngày: ${formatDateVn(s.stopFromDate)} · Số ngày ngừng: ${s.durationOffDays ?? '—'}`}
-                            />
-                          </View>
-                        ))
-                      ) : (
-                        <TextBlock variant="caption" text="Chưa có bảng chỉ dẫn ngừng thuốc riêng." />
-                      )}
                     </View>
+                  </>
+                }
+              >
+                <View style={styles.cardBody}>
+                  <View style={styles.drugList}>
+                    {item.items.map((drug, idx) => (
+                      <View key={drug.prescriptionItemId ?? String(idx)} style={styles.drugRow}>
+                        <TextBlock
+                          variant="action"
+                          text={drug.medicineName || drug.customMedicineName || `Thuốc #${drug.medicineId}`}
+                        />
+                        <TextBlock variant="caption" text={`Liều dùng: ${drug.dosage || '—'}`} />
+                        <TextBlock variant="caption" text={`Thời gian: ${drug.duration || '—'}`} />
+                      </View>
+                    ))}
+                  </View>
 
-                    {isDoctor && (
-                      <ActionButton
-                        variant="secondary"
-                        icon="edit"
-                        label="Sửa đơn & chỉ dẫn ngừng thuốc"
-                        onPress={() =>
-                          setFormMode({
-                            kind: 'edit',
-                            item,
-                            stopData: stopState?.data,
-                          })
-                        }
+                  {!!item.treatmentNotes && (
+                    <TextBlock variant="caption" text={`Ghi chú điều trị: ${item.treatmentNotes}`} />
+                  )}
+                  {item.stopMedicationNextTime && !!item.medicationsToStopBeforeFollowUp && (
+                    <TextBlock
+                      variant="caption"
+                      tone="danger"
+                      text={`Thuốc cần ngừng trước tái khám: ${item.medicationsToStopBeforeFollowUp}`}
+                    />
+                  )}
+
+                  <View style={styles.stopBox}>
+                    <TextBlock variant="caption" tone="primary" text="Bảng chỉ dẫn ngừng thuốc" />
+                    {stopState?.loading ? (
+                      <StatusPanel state="loading" skeleton="inline" message="Đang tải chỉ dẫn ngừng thuốc…" />
+                    ) : stopState?.error ? (
+                      <StatusPanel
+                        state="error"
+                        message={stopState.error}
+                        retry={() => loadStopInstructions(item.prescriptionId)}
                       />
+                    ) : stopState?.data && stopState.data.instructions.length > 0 ? (
+                      stopState.data.instructions.map((s, idx) => (
+                        <View key={s.stopInstructionId ?? String(idx)} style={styles.stopRow}>
+                          <TextBlock variant="action" text={s.medicationToStop} />
+                          <TextBlock
+                            variant="caption"
+                            text={`Mục đích: ${s.purpose}${s.otherPurposeDetails ? ` (${s.otherPurposeDetails})` : ''}`}
+                          />
+                          <TextBlock
+                            variant="caption"
+                            text={`Từ ngày: ${formatDateVn(s.stopFromDate)} · Số ngày ngừng: ${s.durationOffDays ?? '—'}`}
+                          />
+                        </View>
+                      ))
+                    ) : (
+                      <TextBlock variant="caption" text="Chưa có bảng chỉ dẫn ngừng thuốc riêng." />
                     )}
                   </View>
-                )}
-              </View>
+
+                  {isDoctor && (
+                    <ActionButton
+                      variant="secondary"
+                      icon="edit"
+                      label="Sửa đơn & chỉ dẫn ngừng thuốc"
+                      onPress={() =>
+                        setFormMode({
+                          kind: 'edit',
+                          item,
+                          stopData: stopState?.data,
+                        })
+                      }
+                    />
+                  )}
+                </View>
+              </ExpandableCard>
             );
           }}
         />
@@ -341,23 +339,6 @@ export function PrescriptionsScreen({ client, role, recordId, patientName, onBac
 }
 
 const styles = StyleSheet.create({
-  card: {
-    borderRadius: radius.card,
-    borderWidth: 1,
-    borderColor: colors.divider,
-    backgroundColor: colors.surface,
-    overflow: 'hidden',
-  },
-  cardHeader: {
-    padding: space.padding,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 10,
-  },
-  cardPressed: {
-    backgroundColor: colors.selected,
-  },
   pillIcon: {
     width: 38,
     height: 38,
@@ -367,18 +348,16 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   cardBody: {
-    padding: space.padding,
-    paddingTop: 0,
     gap: space.padding,
   },
   drugList: {
     gap: space.gap,
   },
   drugRow: {
-    padding: 10,
+    padding: space.md,
     borderRadius: radius.control,
     backgroundColor: colors.selected,
-    gap: 2,
+    gap: space.xs,
   },
   stopBox: {
     gap: space.gap,
@@ -387,10 +366,10 @@ const styles = StyleSheet.create({
     borderTopColor: colors.divider,
   },
   stopRow: {
-    padding: 10,
+    padding: space.md,
     borderRadius: radius.control,
     borderWidth: 1,
     borderColor: colors.divider,
-    gap: 2,
+    gap: space.xs,
   },
 });

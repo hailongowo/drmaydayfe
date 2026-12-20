@@ -40,6 +40,9 @@ public class Person {
     @Column(name = "dia_chi_so_nha_thon_pho", length = 255)
     private String streetAddress;
 
+    @Column(name = "duong_dan_anh_dai_dien", length = 500)
+    private String avatarPath;
+
     @Column(name = "thoi_diem_tao", nullable = false)
     private OffsetDateTime createdAt;
 

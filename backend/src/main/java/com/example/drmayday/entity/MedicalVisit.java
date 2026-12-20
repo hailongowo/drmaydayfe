@@ -32,6 +32,9 @@ public class MedicalVisit {
     @Column(name = "tom_tat_buoi_kham") private String visitSummary;
     @Column(name = "huong_xu_tri_lan_sau") private String nextVisitManagement;
     @Column(name = "dan_do") private String instructions;
+    @Builder.Default
+    @Column(name = "trang_thai", nullable = false, length = 20)
+    private String status = "draft";
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumns({

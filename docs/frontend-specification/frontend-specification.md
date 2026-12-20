@@ -1,6 +1,6 @@
 # DrMayDay · Đặc tả triển khai React Native cho Android và iOS
 
-Bản rà soát ngày 14/12/2026. **18 màn hình** cho người bệnh và bác sĩ, có sàng lọc trước định danh. Trong **63 chức năng**, 39 có phần triển khai, 24 hoãn toàn bộ. Chưa thể nghiệm thu trọn bộ tiêu chí vì thiếu push. Chưa phát hành tình huống cấp khi số gọi và cấu hình ngoại tuyến chưa được duyệt.
+Bản rà soát ngày 20/12/2026 (đồng bộ mã nguồn backend `anhhoangtrung05/DrMayDayBackend` nhánh `main` commit `7455608`). **18 màn hình** cho người bệnh và bác sĩ, có sàng lọc trước định danh. Trong **63 chức năng**, 39 có phần triển khai, 24 hoãn toàn bộ. Chưa thể nghiệm thu trọn bộ tiêu chí vì thiếu cơ chế thu hồi token thiết bị, sự kiện nguồn và giới hạn Expo Go Android cho push. Chưa phát hành tình huống cấp khi số gọi và cấu hình ngoại tuyến chưa được duyệt.
 
 | Trạng thái | Số chức năng |
 | --- | --- |
@@ -16,12 +16,12 @@ Bản rà soát ngày 14/12/2026. **18 màn hình** cho người bệnh và bác
 Đối chiếu [kho SVG DrMayDay](../assets/svg/README.md) với [quy tắc hiển thị](mobile-requirements.md) khi chọn biểu tượng và hình minh họa.
 
 1. Đọc [phạm vi](feature-scope.md) và [luồng thay đổi](adjusted-user-flows.md). Một F là một mục tiêu, dùng chung mã giữa các vai trò. Không tự bật mục hoãn.
-2. Từ [màn hình và AC](screen-inventory.md), tra [điều hướng](navigation-specification.md), [quyền](permission-matrix.md) và [ánh xạ hành động](api-mapping.md). Theo liên kết A tới [134 hợp đồng](api-capability-matrix.md) và tên thao tác gốc.
+2. Từ [màn hình và AC](screen-inventory.md), tra [điều hướng](navigation-specification.md), [quyền](permission-matrix.md) và [ánh xạ hành động](api-mapping.md). Theo liên kết A tới [137 hợp đồng](api-capability-matrix.md) và tên thao tác gốc.
 3. Áp dụng [thành phần](component-inventory.md) và [yêu cầu thiết bị](mobile-requirements.md). Kiểm [chênh lệch và điều kiện mở lại](gap-analysis.md) trước khi giao việc. G cùng số F chỉ phần bị giới hạn.
 
 ## Nguồn và mức xác nhận
 
-- **A01–134** theo [API Specification](../../backend/API_SPECIFICATION.md), nguồn quyết định phương thức, quyền, dữ liệu và thao tác. Kiểm tra tĩnh khớp 134 cặp phương thức và đường dẫn chính trong [features](../../backend/src/main/java/com/example/drmayday/features/). Phần Nguồn của từng thao tác dẫn tới controller, service, DTO và test liên quan. Kiểm tra thêm [SecurityConfig](../../backend/src/main/java/com/example/drmayday/features/security/SecurityConfig.java) và [BaseResponse](../../backend/src/main/java/com/example/drmayday/common/dto/BaseResponse.java). Mã nguồn bổ sung ràng buộc chi tiết tại F khi đặc tả không ghi rõ. Mâu thuẫn được giới hạn trong G hoặc KT, không đổi hợp đồng.
+- **A01–137** theo [API Specification](../../backend/API_SPECIFICATION.md), nguồn quyết định phương thức, quyền, dữ liệu và thao tác. Kiểm tra tĩnh khớp 137 cặp phương thức và đường dẫn chính trong [features](../../backend/src/main/java/com/example/drmayday/features/) (bao gồm A135–137 phân hệ 15 Nhật ký AAS7 mới cập nhật). Lưu ý: bản đồng bộ mã nguồn backend ngày 20/12/2026 (`7455608`) còn có 32 endpoint mới và các trường mới (`avatar_url`, `template_id`, `exam.status`, `his_code` placeholder) chưa được cập nhật vào `backend/API_SPECIFICATION.md`; danh sách đối chiếu nằm tại cuối [ma trận API](api-capability-matrix.md#bổ-sung-từ-mã-nguồn-backend-chưa-có-trong-api_specificationmd-commit-7455608) và [KT11](gap-analysis.md#đối-chiếu-kỹ-thuật-bổ-sung). Phần Nguồn của từng thao tác dẫn tới controller, service, DTO và test liên quan. Kiểm tra thêm [SecurityConfig](../../backend/src/main/java/com/example/drmayday/features/security/SecurityConfig.java) và [BaseResponse](../../backend/src/main/java/com/example/drmayday/common/dto/BaseResponse.java). Mã nguồn bổ sung ràng buộc chi tiết tại F khi đặc tả không ghi rõ. Mâu thuẫn được giới hạn trong G hoặc KT, không đổi hợp đồng.
 - **U** là [DrMayDay Mobile UI](../DrMayDay-Mobile-UI.html), chuẩn trình bày và tương tác. **T1–7** là [tiêu chí thiết bị](../tieuchi.txt).
 - **P** là [luồng cập nhật](../Thiet_ke_Luong_App_Benh_nhan_Cap_nhat_1.docx), số sau P là bước, A/B là nhánh hoặc phụ lục theo ghi chú. **H** là [bệnh án bệnh nhân](../Giao_dien_Benh_nhan_BA_man_chot.docx). **M** kèm số trang là [mockup](../Mobile_app_mockup_slide_deck%202.pptx.pdf).
 - **B** ở cột nguồn là [thiết kế bác sĩ](../Thiet_ke_giao_dien_Bac_si_BA_man_chot.docx) theo thẻ và mục. **V** là [bảng biến bác sĩ](../Bang_bien_Bac_si_v2.docx). **I** là [từ điển dữ liệu v2](../DATA_DICTIONARY_SPECIFICATION_v2.0.pdf). Mô hình nghiên cứu và biến mong muốn không tự tạo quyền ghi.
@@ -49,4 +49,4 @@ Nguồn A mục Mã lỗi tổng hợp. reason gồm required, invalid_type, inv
 
 ## Kiểm tra nhất quán
 
-134 mục thuộc 14 phân hệ, 48 GET, 30 POST, 40 PUT và 16 DELETE. Mỗi F gắn vai trò, nguồn và bước. Mỗi route có hành động trong phạm vi và AC. Các thao tác hoãn không có đường vào. Phiên bản này chỉ giao tài liệu, không sửa backend, ứng dụng hay luồng gốc.
+137 mục thuộc 15 phân hệ, 49 GET, 31 POST, 41 PUT và 16 DELETE. Mỗi F gắn vai trò, nguồn và bước. Mỗi route có hành động trong phạm vi và AC. Các thao tác hoãn không có đường vào. Phiên bản này chỉ giao tài liệu, không sửa backend, ứng dụng hay luồng gốc.

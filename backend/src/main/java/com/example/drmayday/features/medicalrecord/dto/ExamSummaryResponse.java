@@ -15,6 +15,7 @@ public class ExamSummaryResponse {
     @JsonProperty("exam_id") private Long examId;
     @JsonProperty("record_id") private Long recordId;
     @JsonProperty("record_type") private String recordType;
+    @JsonProperty("status") private String status;
     @JsonProperty("doctor") private ExamDoctorResponse doctor;
     @JsonProperty("clinic") private ExamClinicResponse clinic;
     @JsonProperty("visit_number") private Integer visitNumber;

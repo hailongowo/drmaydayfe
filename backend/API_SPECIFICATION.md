@@ -5665,3 +5665,136 @@ Mọi phản hồi dùng envelope `BaseResponse`: `code` (string, 4 chữ số),
 
 Lỗi validation trả `1001`; khi có lỗi ràng buộc trường, `data.field_errors` gồm `field` cùng một `reason` ổn định (`required`, `invalid_type`, `invalid_format`, `out_of_range`, `too_long`, `not_allowed` hoặc `invalid_value`). Các lỗi nghiệp vụ khác không trả tên `ErrorCode` nội bộ hoặc chi tiết exception.
 
+### 15. Nhật ký AAS7 (phù mạch)
+
+#### `AAS7_SCORE_CREATE_DAILY_SCORE`
+
+- **Phương thức:** `POST`
+- **Đường dẫn:** `/api/v1/aas7-scores`
+- **Phân hệ:** Nhật ký AAS7 (phù mạch)
+- **Đầu vào:**
+  - Thân JSON (`CreateAasScoreRequest`):
+    - `record_id`: integer; tùy chọn, hồ sơ mạn của chính bệnh nhân.
+    - `date`: string `YYYY-MM-DD`; tùy chọn, mặc định hôm nay theo giờ Việt Nam (`Asia/Ho_Chi_Minh`), không được sau ngày đó.
+    - `has_swelling_episode`: boolean; bắt buộc.
+    - `onset_at`: string; tùy chọn, tối đa 50 ký tự.
+    - `discomfort_level`: integer (0 đến 3).
+    - `activity_limitation`: integer (0 đến 3).
+    - `appearance_impact`: integer (0 đến 3).
+    - `overall_severity`: integer (0 đến 3).
+- **Đầu ra:**
+  - Trạng thái HTTP: `201`.
+  - Envelope phản hồi: `BaseResponse<AasScoreResponse>`.
+  - `data`: `AasScoreResponse`.
+    - `aas_id`: integer.
+    - `patient_id`: integer.
+    - `record_id`: integer hoặc null.
+    - `tracking_date`: string.
+    - `has_swelling_episode`: boolean.
+    - `onset_at`: string hoặc null.
+    - `discomfort_level`: integer hoặc null.
+    - `activity_limitation`: integer hoặc null.
+    - `appearance_impact`: integer hoặc null.
+    - `overall_severity`: integer hoặc null.
+    - `daily_aas_score`: integer (0 đến 12).
+    - `updated_at`: string.
+- **Phân quyền:** `hasAnyRole('PATIENT','BENH_NHAN')`. `patient_id` lấy từ tài khoản đang đăng nhập.
+- **Mã lỗi:**
+  - `1001` — Thiếu `has_swelling_episode`, điểm ngoài khoảng 0 đến 3, điểm không khớp `has_swelling_episode`, `onset_at` quá dài, `date` sau ngày hôm nay (giờ Việt Nam), hoặc `record_id` không phải hồ sơ MẠN.
+  - `1003` — Sai vai trò, hoặc `record_id` không thuộc bệnh nhân (kể cả không tồn tại).
+  - `1005` — Đã tồn tại nhật ký AAS trong ngày.
+- **Hành vi backend và cơ sở dữ liệu:**
+  - Mỗi bệnh nhân một nhật ký mỗi ngày (`uq_nhatkyaas_benhnhan_ngay`).
+  - Ngày có phù mạch phải đủ 4 điểm; ngày không phù mạch không được gửi điểm.
+  - `daily_aas_score` do cột sinh `diem_aas_ngay` tính.
+- **Nguồn:**
+  - [`Aas7Controller.java`](./src/main/java/com/example/drmayday/features/aas7/controller/Aas7Controller.java)
+  - [`CreateAasScoreRequest.java`](./src/main/java/com/example/drmayday/features/aas7/dto/CreateAasScoreRequest.java)
+  - [`AasScoreResponse.java`](./src/main/java/com/example/drmayday/features/aas7/dto/AasScoreResponse.java)
+  - [`Aas7ServiceImpl.java`](./src/main/java/com/example/drmayday/features/aas7/service/impl/Aas7ServiceImpl.java)
+  - [`DailyAasLogRepository.java`](./src/main/java/com/example/drmayday/repository/DailyAasLogRepository.java)
+
+#### `AAS7_SCORE_LIST_PATIENT_SCORES`
+
+- **Phương thức:** `GET`
+- **Đường dẫn:** `/api/v1/aas7-scores/patient/{patient_id}`
+- **Phân hệ:** Nhật ký AAS7 (phù mạch)
+- **Đầu vào:**
+  - Tham số đường dẫn `patient_id`: số nguyên; bắt buộc.
+  - Query `from_date`, `to_date`: string `YYYY-MM-DD`; tùy chọn, tính cả hai đầu.
+- **Đầu ra:**
+  - Trạng thái HTTP: `200`.
+  - Envelope phản hồi: `BaseResponse<List<Aas7DailyScoreResponse>>`.
+  - `data`: `Aas7DailyScoreResponse[]`.
+    - `aas7_score_id`: integer.
+    - `patient_id`: integer.
+    - `chronic_record_id`: integer hoặc null.
+    - `tracking_date`: string.
+    - `has_swelling_episode`: boolean.
+    - `onset_time`: string hoặc null.
+    - `discomfort_level`: integer hoặc null.
+    - `activity_limitation`: integer hoặc null.
+    - `appearance_impact`: integer hoặc null.
+    - `overall_severity`: integer hoặc null.
+    - `daily_aas_score`: integer (0 đến 12).
+    - `updated_at`: string.
+- **Phân quyền:** `hasAnyRole('PATIENT','DOCTOR','ADMIN')`. Bệnh nhân chỉ xem dữ liệu của mình; bác sĩ và quản trị viên xem được mọi bệnh nhân.
+- **Mã lỗi:**
+  - `1001` — `from_date` lớn hơn `to_date`, hoặc sai kiểu tham số.
+  - `1003` — Sai vai trò, hoặc bệnh nhân xem dữ liệu của người khác.
+- **Hành vi backend và cơ sở dữ liệu:**
+  - Sắp xếp theo ngày, mới nhất trước.
+  - Không có dữ liệu trả về HTTP 200 với danh sách rỗng.
+  - Tên trường khác với API tạo và cập nhật: `aas7_score_id`, `chronic_record_id`, `onset_time`.
+- **Nguồn:**
+  - [`Aas7Controller.java`](./src/main/java/com/example/drmayday/features/aas7/controller/Aas7Controller.java)
+  - [`Aas7DailyScoreResponse.java`](./src/main/java/com/example/drmayday/features/aas7/dto/Aas7DailyScoreResponse.java)
+  - [`Aas7ServiceImpl.java`](./src/main/java/com/example/drmayday/features/aas7/service/impl/Aas7ServiceImpl.java)
+  - [`DailyAasLogRepository.java`](./src/main/java/com/example/drmayday/repository/DailyAasLogRepository.java)
+
+#### `AAS7_SCORE_UPDATE_DAILY_SCORE`
+
+- **Phương thức:** `PUT`
+- **Đường dẫn:** `/api/v1/aas7-scores/{aas7_score_id}`
+- **Phân hệ:** Nhật ký AAS7 (phù mạch)
+- **Đầu vào:**
+  - Tham số đường dẫn `aas7_score_id`: số nguyên; bắt buộc.
+  - Thân JSON (`UpdateAasScoreRequest`), gửi ít nhất một trường:
+    - `has_swelling_episode`: boolean.
+    - `onset_at`: string; chuỗi rỗng sẽ xóa giá trị.
+    - `discomfort_level`: integer (0 đến 3).
+    - `activity_limitation`: integer (0 đến 3).
+    - `appearance_impact`: integer (0 đến 3).
+    - `overall_severity`: integer (0 đến 3).
+- **Đầu ra:**
+  - Trạng thái HTTP: `200`.
+  - Envelope phản hồi: `BaseResponse<AasScoreResponse>`.
+  - `data`: `AasScoreResponse`.
+    - `aas_id`: integer.
+    - `patient_id`: integer.
+    - `record_id`: integer hoặc null.
+    - `tracking_date`: string.
+    - `has_swelling_episode`: boolean.
+    - `onset_at`: string hoặc null.
+    - `discomfort_level`: integer hoặc null.
+    - `activity_limitation`: integer hoặc null.
+    - `appearance_impact`: integer hoặc null.
+    - `overall_severity`: integer hoặc null.
+    - `daily_aas_score`: integer (0 đến 12).
+    - `updated_at`: string.
+- **Phân quyền:** `hasAnyRole('PATIENT','BENH_NHAN')`, và chỉ chủ sở hữu nhật ký.
+- **Mã lỗi:**
+  - `1001` — Không gửi trường nào, điểm ngoài khoảng 0 đến 3, điểm không khớp `has_swelling_episode`, hoặc `onset_at` quá dài.
+  - `1003` — Sai vai trò, hoặc nhật ký của người khác.
+  - `1004` — Không tìm thấy nhật ký AAS.
+- **Hành vi backend và cơ sở dữ liệu:**
+  - Trường không gửi được giữ nguyên. Không sửa được ngày và bệnh nhân.
+  - Gửi `has_swelling_episode=false` sẽ xóa cả 4 điểm (điểm gửi kèm bị bỏ qua); `onset_at` được giữ.
+  - Nhật ký đang không phù mạch mà gửi điểm nhưng không gửi `has_swelling_episode=true` thì bị từ chối.
+  - Trả về tổng điểm mới do cơ sở dữ liệu tính.
+- **Nguồn:**
+  - [`Aas7Controller.java`](./src/main/java/com/example/drmayday/features/aas7/controller/Aas7Controller.java)
+  - [`UpdateAasScoreRequest.java`](./src/main/java/com/example/drmayday/features/aas7/dto/UpdateAasScoreRequest.java)
+  - [`AasScoreResponse.java`](./src/main/java/com/example/drmayday/features/aas7/dto/AasScoreResponse.java)
+  - [`Aas7ServiceImpl.java`](./src/main/java/com/example/drmayday/features/aas7/service/impl/Aas7ServiceImpl.java)
+  - [`DailyAasLogRepository.java`](./src/main/java/com/example/drmayday/repository/DailyAasLogRepository.java)

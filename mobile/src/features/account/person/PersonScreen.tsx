@@ -88,9 +88,9 @@ function Editor({ form, year }: { form: ReturnType<typeof useUpdatePerson>; year
   }, [firstError]);
   if (!draft) return null;
   return <>
-    <Field ref={name} label="Họ và tên" icon="person" value={draft.fullName} error={errors.fullName} disabled={saving}
+    <Field ref={name} label="Họ và tên" required icon="person" value={draft.fullName} error={errors.fullName} disabled={saving}
       autoCapitalize="words" onChange={v => edit('fullName', v)} returnKeyType="next" onSubmitEditing={() => phone.current?.focus()} />
-    <Field ref={phone} label="Số điện thoại" icon="phone" value={draft.phoneNumber} error={errors.phoneNumber} disabled={saving}
+    <Field ref={phone} label="Số điện thoại" required icon="phone" value={draft.phoneNumber} error={errors.phoneNumber} disabled={saving}
       keyboardType="phone-pad" onChange={v => edit('phoneNumber', v)} />
     <ChoiceGroup label="Giới tính" mode="single" layout="row" items={genders} disabled={saving}
       value={draft.gender} error={errors.gender} onChange={v => edit('gender', v)} />
@@ -158,27 +158,27 @@ const styles = StyleSheet.create({
   profile: { gap: space.padding },
   heroCard: {
     padding: space.padding, borderRadius: radius.card, backgroundColor: colors.selected,
-    borderLeftWidth: 4, borderLeftColor: colors.primary, gap: 12,
+    borderLeftWidth: 4, borderLeftColor: colors.primary, gap: space.md,
   },
-  heroTop: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  heroTop: { flexDirection: 'row', alignItems: 'center', gap: space.md },
   avatar: {
     width: 48, height: 48, borderRadius: radius.pill, backgroundColor: colors.surface,
     borderWidth: 1.5, borderColor: colors.primary, alignItems: 'center', justifyContent: 'center',
   },
   metaGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: space.gap },
   metaChip: {
-    flexDirection: 'row', alignItems: 'center', gap: 6,
-    paddingHorizontal: 10, paddingVertical: 5, borderRadius: radius.pill,
+    flexDirection: 'row', alignItems: 'center', gap: space.xs,
+    paddingHorizontal: space.md, paddingVertical: space.xs, borderRadius: radius.pill,
     backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.divider,
   },
   infoCard: {
     padding: space.padding, borderRadius: radius.card, borderWidth: 1,
-    borderColor: colors.divider, backgroundColor: colors.surface, gap: 12,
+    borderColor: colors.divider, backgroundColor: colors.surface, gap: space.md,
   },
-  infoRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 12 },
+  infoRow: { flexDirection: 'row', alignItems: 'flex-start', gap: space.md },
   infoDivider: { height: 1, backgroundColor: colors.divider },
   twoCol: { flexDirection: 'row', gap: space.gap },
   col: { flex: 1 },
   detail: { gap: space.gap },
-  logout: { marginTop: space.gap, paddingTop: space.padding, borderTopWidth: 1, borderColor: colors.divider, gap: 12 },
+  logout: { marginTop: space.gap, paddingTop: space.padding, borderTopWidth: 1, borderColor: colors.divider, gap: space.md },
 });

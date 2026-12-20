@@ -81,6 +81,14 @@ public class BaseResponse<T> {
         return error(errorCode, (ErrorDetail) null);
     }
 
+    public static BaseResponse<ErrorDetail> error(ErrorCode errorCode, String message, ErrorDetail detail) {
+        return BaseResponse.<ErrorDetail>builder()
+                .code(errorCode.getCode())
+                .message(message)
+                .data(detail)
+                .build();
+    }
+
     public static BaseResponse<ErrorDetail> error(ErrorCode errorCode, ErrorDetail detail) {
         return BaseResponse.<ErrorDetail>builder()
                 .code(errorCode.getCode())

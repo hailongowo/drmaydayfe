@@ -5,6 +5,8 @@ import com.example.drmayday.features.medicine.dto.CreateMedicineRequest;
 import com.example.drmayday.features.medicine.dto.MedicineResponse;
 import com.example.drmayday.features.medicine.dto.UpdateMedicineRequest;
 import com.example.drmayday.features.medicine.service.MedicineService;
+import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
@@ -42,6 +44,15 @@ public class MedicineController {
     @GetMapping
     @PreAuthorize("isAuthenticated()")
     public ResponseEntity<BaseResponse<List<MedicineResponse>>> getMedicines(
+            @Parameter(
+                    description = "Optional treatment group filter",
+                    schema = @Schema(allowableValues = {
+                            "Khang histamine H1 TH2",
+                            "Sinh hoc/dich",
+                            "Uc che mien dich",
+                            "Corticosteroid toan than",
+                            "Khac"
+                    }))
             @RequestParam(name = "treatment_group", required = false) String treatmentGroup) {
         return ResponseEntity.ok(BaseResponse.ok(medicineService.getMedicines(treatmentGroup)));
     }

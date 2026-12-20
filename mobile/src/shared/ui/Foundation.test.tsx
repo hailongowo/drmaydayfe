@@ -61,6 +61,18 @@ test('only an explicitly recoverable error offers retry', async () => {
   expect(screen.getByText(/Bản lưu lúc 09:45/)).toBeVisible();
 });
 
+test('loading state renders skeleton shimmer placeholders instead of a spinner', async () => {
+  await render(<StatusPanel state="loading" message="Đang tải hồ sơ…" />);
+  expect(screen.getByRole('progressbar', { busy: true })).toBeVisible();
+  expect(screen.getByText('Đang tải hồ sơ…')).toBeVisible();
+  expect(screen.getByTestId('skeleton-card', { includeHiddenElements: true })).toBeTruthy();
+
+  for (const variant of ['list', 'detail', 'inline'] as const) {
+    await screen.rerender(<StatusPanel state="loading" skeleton={variant} message={`Đang tải ${variant}…`} />);
+    expect(screen.getByTestId(`skeleton-${variant}`, { includeHiddenElements: true })).toBeTruthy();
+  }
+});
+
 test('confirmation is single-use, Back and cancel follow the busy guard', async () => {
   const confirm = jest.fn();
   const cancel = jest.fn();

@@ -132,6 +132,7 @@ export function VisitFormScreen({ client, recordId, existing, onBack, onSaved }:
   return (
     <ScreenFrame
       title={mode === 'create' ? 'Tạo lượt khám mới' : `Sửa lần khám #${existing?.visitNumber}`}
+      safeInsets={{ top: 0, bottom: 0 }}
       onBack={saving ? undefined : onBack}
       footer={
         <ActionButton
@@ -148,6 +149,7 @@ export function VisitFormScreen({ client, recordId, existing, onBack, onSaved }:
       {mode === 'create' && (
         <DateField
           label="Ngày khám"
+          required
           mode="date"
           value={draft.examDate || null}
           disabled={saving}
@@ -180,6 +182,7 @@ export function VisitFormScreen({ client, recordId, existing, onBack, onSaved }:
       {draft.hasFever === 'true' && (
         <Field
           label="Nhiệt độ sốt (°C)"
+          required
           icon="thermometer"
           value={draft.feverTemperatureC}
           error={errors.feverTemperatureC}

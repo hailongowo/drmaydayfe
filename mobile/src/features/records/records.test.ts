@@ -82,4 +82,9 @@ describe('medical records (P610-P612)', () => {
       body: { tien_su_gia_dinh: 'Khong ro' },
     });
   });
+
+  test('accepts additive template_id from backend 7455608', () => {
+    expect(decodeMedicalRecord({ ...wireRecord, template_id: 'CAP_TU_KHAI' }).recordId).toBe(50);
+    expect(decodeMedicalRecord({ ...wireRecord, template_id: null }).recordId).toBe(50);
+  });
 });

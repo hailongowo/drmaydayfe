@@ -99,6 +99,7 @@ export function VitalsFormScreen({ client, examId, onBack, onSaved }: Props) {
   return (
     <ScreenFrame
       title="Thêm lần đo sinh hiệu"
+      safeInsets={{ top: 0, bottom: 0 }}
       onBack={saving ? undefined : onBack}
       footer={
         <ActionButton

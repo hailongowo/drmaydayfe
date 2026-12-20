@@ -5,10 +5,12 @@ import { family, FontsReady } from '@/design/Fonts';
 import { Icon, type IconName } from '@/design/icons/Icon';
 import { colors, radius, sizes, space, typography } from '@/design/tokens';
 import { TextBlock } from '@/shared/ui/TextBlock';
+import { FieldLabel } from './FieldLabel';
 
 export type FieldProps = {
   ref?: Ref<ComponentRef<typeof TextInput>>;
   label: string;
+  required?: boolean;
   value: string;
   onChange: (text: string) => void;
   error?: string;
@@ -20,16 +22,16 @@ export type FieldProps = {
   secret?: boolean;
 } & Pick<TextInputProps, 'keyboardType' | 'returnKeyType' | 'onSubmitEditing' | 'autoCapitalize' | 'maxLength' | 'multiline'>;
 
-export function Field({ ref, label, value, onChange, error, invalid, disabled, icon, trailing,
+export function Field({ ref, label, required, value, onChange, error, invalid, disabled, icon, trailing,
   secure, secret, keyboardType, ...input }: FieldProps) {
   const [focused, setFocused] = useState(false);
   const loaded = useContext(FontsReady);
   const accessory = Platform.OS === 'ios' && keyboardType &&
     ['decimal-pad', 'number-pad', 'phone-pad', 'numeric'].includes(keyboardType);
   return <View style={styles.group}>
-    <TextBlock text={label} />
+    <FieldLabel text={label} required={required} />
     <View style={[styles.row, focused && styles.focus, error || invalid ? styles.error : null]}>
-      {icon && <View style={{ paddingLeft: 14 }}><Icon name={icon} /></View>}
+      {icon && <View style={{ paddingLeft: space.md }}><Icon name={icon} /></View>}
       <TextInput {...input} ref={ref} accessibilityLabel={label} accessibilityHint={error}
         accessibilityState={{ disabled }} editable={!disabled} value={value} onChangeText={onChange}
         autoCorrect={false} secureTextEntry={secure} keyboardType={keyboardType}
@@ -51,5 +53,5 @@ const styles = StyleSheet.create({
   },
   focus: { outlineWidth: sizes.focus, outlineColor: colors.primary, outlineOffset: 2 },
   error: { borderColor: colors.danger },
-  input: { ...typography.body, flex: 1, minHeight: sizes.target, paddingHorizontal: 12, color: colors.ink },
+  input: { ...typography.body, flex: 1, minHeight: sizes.target, paddingHorizontal: space.md, color: colors.ink },
 });

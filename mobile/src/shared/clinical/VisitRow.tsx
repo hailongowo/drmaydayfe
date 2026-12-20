@@ -1,7 +1,8 @@
-import { Pressable, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 
 import { Icon } from '@/design/icons/Icon';
 import { colors, radius, space } from '@/design/tokens';
+import { PressableScale } from '@/shared/motion/PressableScale';
 import { TextBlock } from '@/shared/ui/TextBlock';
 import { formatDateVn } from '@/shared/utils/dates';
 
@@ -25,7 +26,8 @@ export function VisitRow({
   onPress,
 }: Props) {
   return (
-    <Pressable
+    <PressableScale
+      scaleTo={0.985}
       accessibilityRole="button"
       onPress={onPress}
       style={({ pressed }) => [styles.card, pressed && styles.pressed]}
@@ -50,7 +52,7 @@ export function VisitRow({
         </View>
       </View>
       <Icon name="chevron-right" color={colors.primary} size={20} />
-    </Pressable>
+    </PressableScale>
   );
 }
 
@@ -63,11 +65,11 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: colors.divider,
     backgroundColor: colors.surface,
-    gap: 10,
+    gap: space.md,
   },
   main: {
     flex: 1,
-    gap: 6,
+    gap: space.xs,
   },
   pressed: {
     backgroundColor: colors.selected,
@@ -82,12 +84,12 @@ const styles = StyleSheet.create({
   titleRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
+    gap: space.gap,
     flexShrink: 1,
   },
   badge: {
-    paddingHorizontal: 10,
-    paddingVertical: 2,
+    paddingHorizontal: space.md,
+    paddingVertical: space.xs,
     borderRadius: radius.pill,
     backgroundColor: colors.selected,
     borderWidth: 1,
@@ -96,6 +98,6 @@ const styles = StyleSheet.create({
   metaRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
+    gap: space.gap,
   },
 });

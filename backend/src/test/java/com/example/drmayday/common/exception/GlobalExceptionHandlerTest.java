@@ -61,6 +61,16 @@ class GlobalExceptionHandlerTest {
         String internalFail() {
             throw new AppException(ErrorCode.INTERNAL_SERVER_ERROR);
         }
+
+        @GetMapping("/client-fail-detail")
+        String clientFailDetail() {
+            throw new AppException(ErrorCode.INVALID_PARAMETER_VALUE, "Mật khẩu xác nhận không khớp");
+        }
+
+        @GetMapping("/internal-fail-detail")
+        String internalFailDetail() {
+            throw new AppException(ErrorCode.INTERNAL_SERVER_ERROR, "Nhà cung cấp SMS chưa được cấu hình");
+        }
     }
 
     static class Body {
@@ -162,6 +172,25 @@ class GlobalExceptionHandlerTest {
                     .andExpect(jsonPath("$.code").value("1012"))
                     .andExpect(jsonPath("$.message").value("An unexpected error occurred"))
                     .andExpect(jsonPath("$.data.trace_id").value(matchesPattern("[0-9a-f]{8}")));
+        }
+
+        @Test
+        @DisplayName("[Unhappy Path] AppException 4xx có message riêng trả đúng message đó cho frontend")
+        void clientErrorKeepsCustomMessage() throws Exception {
+            mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get("/client-fail-detail"))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.code").value("1001"))
+                    .andExpect(jsonPath("$.message").value("Mật khẩu xác nhận không khớp"))
+                    .andExpect(jsonPath("$.data").doesNotExist());
+        }
+
+        @Test
+        @DisplayName("[Exception Path] AppException 5xx có message riêng vẫn chỉ trả message chung")
+        void serverErrorHidesCustomMessage() throws Exception {
+            mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get("/internal-fail-detail"))
+                    .andExpect(status().isInternalServerError())
+                    .andExpect(jsonPath("$.code").value("1012"))
+                    .andExpect(jsonPath("$.message").value("An unexpected error occurred"));
         }
 
         @Test

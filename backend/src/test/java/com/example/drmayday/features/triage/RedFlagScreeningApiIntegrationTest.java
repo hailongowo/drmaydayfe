@@ -440,7 +440,7 @@ class RedFlagScreeningApiIntegrationTest {
         }
 
         @Test
-        @DisplayName("[Exception Path] Lỗi nghiệp vụ qua full stack trả đúng mã 2001, 8403, 8401 mà không gây lỗi CSDL")
+        @DisplayName("[Exception Path] Lỗi nghiệp vụ qua full stack trả đúng mã 1001, 1005, 1004 mà không gây lỗi CSDL")
         void validationAndDomainErrors_returnCleanBusinessErrorCodes() throws Exception {
             mockMvc.perform(post(BASE)
                             .contentType(MediaType.APPLICATION_JSON)
@@ -453,8 +453,8 @@ class RedFlagScreeningApiIntegrationTest {
                                       "has_abdominal_pain_or_persistent_vomiting": false
                                     }
                                     """.formatted(UUID.randomUUID())))
-                    .andExpect(status().isConflict())
-                    .andExpect(jsonPath("$.code").value("1005"));
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.code").value("1001"));
 
             UUID safeSession = UUID.randomUUID();
             mockMvc.perform(post(BASE)
@@ -479,8 +479,8 @@ class RedFlagScreeningApiIntegrationTest {
                                       "emergency_phone_number": "115"
                                     }
                                     """))
-                    .andExpect(status().isBadRequest())
-                    .andExpect(jsonPath("$.code").value("1001"));
+                    .andExpect(status().isConflict())
+                    .andExpect(jsonPath("$.code").value("1005"));
 
             mockMvc.perform(put(BASE + "/{session_id}/emergency-call", UUID.randomUUID())
                             .contentType(MediaType.APPLICATION_JSON)

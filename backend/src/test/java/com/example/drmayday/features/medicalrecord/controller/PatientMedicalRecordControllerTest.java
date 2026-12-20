@@ -69,12 +69,25 @@ class PatientMedicalRecordControllerTest {
         @DisplayName("[Happy Path] Patient history is returned using the specified patient id")
         void getPatientRecordHistory_existingPatient_returnsExamHistory() throws Exception {
             when(medicalRecordService.getPatientRecordHistory("9")).thenReturn(List.of(
-                    ExamHistoryResponse.builder().recordId(101L).examId(12L).loaiBenhAn("CAP").build()));
+                    ExamHistoryResponse.builder().recordId(101L).examId(12L).loaiBenhAn("CAP").status("draft").build()));
 
             mockMvc.perform(get("/api/v1/patients/9/medical-records/history"))
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.data[0].record_id").value(101))
-                    .andExpect(jsonPath("$.data[0].exam_id").value(12));
+                    .andExpect(jsonPath("$.data[0].exam_id").value(12))
+                    .andExpect(jsonPath("$.data[0].status").value("draft"));
+        }
+
+        @Test
+        @DisplayName("[Alternate Path] Lọc lịch sử phiên khám theo query status")
+        void getPatientRecordHistory_withStatusFilter_passesStatus() throws Exception {
+            when(medicalRecordService.getPatientRecordHistory("9", "completed")).thenReturn(List.of(
+                    ExamHistoryResponse.builder().recordId(101L).examId(15L).loaiBenhAn("MAN").status("completed").build()));
+
+            mockMvc.perform(get("/api/v1/patients/9/medical-records/history").param("status", "completed"))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data[0].exam_id").value(15))
+                    .andExpect(jsonPath("$.data[0].status").value("completed"));
         }
     }
 }

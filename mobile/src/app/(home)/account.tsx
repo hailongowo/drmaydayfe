@@ -1,5 +1,5 @@
 import { useIsFocused } from 'expo-router';
-import { useState } from 'react';
+import { type ReactNode, useState } from 'react';
 
 import { permits } from '@/core/policy/access';
 import { DoctorSection } from '@/features/account/doctor/DoctorSection';
@@ -29,7 +29,21 @@ export default function Account() {
   const logout = <Logout onPress={signOut} />;
   if (!personId || !validOwner) return logout;
 
-  const extraSections =
+  const renderPersonScreen = (extraSections: ReactNode) => (
+    <PersonScreen
+      key={generation}
+      owner={personId}
+      client={client}
+      fallback={snapshot?.person}
+      savedAt={snapshot?.syncedAt ? formatSyncTime(snapshot.syncedAt) : undefined}
+      onSynced={person => persist({ person })}
+      extraSections={extraSections}
+      onOpenPassword={() => setPasswordOpen(true)}
+      logout={logout}
+    />
+  );
+
+  const accountContent =
     role === 'PATIENT' ? (
       <PatientSection
         key={`pat-${generation}`}
@@ -37,16 +51,21 @@ export default function Account() {
         client={client}
         fallback={snapshot?.patient}
         onSynced={patient => persist({ patient })}
+        renderBackground={card => renderPersonScreen(card)}
       />
     ) : role === 'DOCTOR' ? (
-      <DoctorSection
-        key={`doc-${generation}`}
-        owner={personId}
-        client={client}
-        fallback={snapshot?.employee}
-        onSynced={employee => persist({ employee })}
-      />
-    ) : null;
+      renderPersonScreen(
+        <DoctorSection
+          key={`doc-${generation}`}
+          owner={personId}
+          client={client}
+          fallback={snapshot?.employee}
+          onSynced={employee => persist({ employee })}
+        />,
+      )
+    ) : (
+      renderPersonScreen(null)
+    );
 
   return (
     <ChangePasswordSheet
@@ -58,19 +77,7 @@ export default function Account() {
         setPasswordOpen(false);
         passwordChanged();
       }}
-      background={
-        <PersonScreen
-          key={generation}
-          owner={personId}
-          client={client}
-          fallback={snapshot?.person}
-          savedAt={snapshot?.syncedAt ? formatSyncTime(snapshot.syncedAt) : undefined}
-          onSynced={person => persist({ person })}
-          extraSections={extraSections}
-          onOpenPassword={() => setPasswordOpen(true)}
-          logout={logout}
-        />
-      }
+      background={accountContent}
     />
   );
 }

@@ -41,7 +41,10 @@ public class GlobalExceptionHandler {
         log.warn("AppException [code={}, key={}, detail={}]", errorCode.getCode(), errorCode.name(), ex.getMessage());
         return ResponseEntity
                 .status(errorCode.getHttpStatus())
-                .body(BaseResponse.error(errorCode));
+                .body(errorCode.getHttpStatus().is4xxClientError()
+                        && ex.getCustomMessage() != null && !ex.getCustomMessage().isBlank()
+                        ? BaseResponse.error(errorCode, ex.getCustomMessage(), null)
+                        : BaseResponse.error(errorCode));
     }
 
     @ExceptionHandler(MethodArgumentNotValidException.class)

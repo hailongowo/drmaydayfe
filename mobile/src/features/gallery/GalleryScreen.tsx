@@ -294,6 +294,7 @@ export function GalleryScreen({ client, role, recordId, onBack }: Props) {
   const main = (
     <ScreenFrame
       title={`Album ảnh · #${recordId}`}
+      safeInsets={{ top: 0, bottom: 0 }}
       onBack={onBack}
       headerRight={<IconButton icon="refresh" label="Tải lại album" variant="tinted" onPress={() => reload()} />}
     >
@@ -301,7 +302,7 @@ export function GalleryScreen({ client, role, recordId, onBack }: Props) {
       {error ? (
         <StatusPanel state="error" message={error} retry={() => reload()} />
       ) : episodes === undefined ? (
-        <StatusPanel state="loading" message="Đang tải album ảnh tổn thương…" />
+        <StatusPanel state="loading" skeleton="list" message="Đang tải album ảnh tổn thương…" />
       ) : (
         <View style={styles.container}>
           <View style={styles.section}>
@@ -372,7 +373,7 @@ export function GalleryScreen({ client, role, recordId, onBack }: Props) {
                 )}
               </View>
               {locations === undefined ? (
-                <StatusPanel state="loading" message="Đang tải vị trí…" />
+                <StatusPanel state="loading" skeleton="inline" message="Đang tải vị trí…" />
               ) : locations.length === 0 ? (
                 <StatusPanel
                   state="empty"
@@ -430,7 +431,7 @@ export function GalleryScreen({ client, role, recordId, onBack }: Props) {
               {!!compareError && <TextBlock role="alert" tone="danger" text={compareError} />}
 
               {photos === undefined ? (
-                <StatusPanel state="loading" message="Đang tải ảnh…" />
+                <StatusPanel state="loading" skeleton="inline" message="Đang tải ảnh…" />
               ) : visiblePhotos.length === 0 ? (
                 <StatusPanel state="empty" message="Chưa có ảnh nào ở vị trí này." />
               ) : (
@@ -591,6 +592,7 @@ export function GalleryScreen({ client, role, recordId, onBack }: Props) {
     >
       <Field
         label={sheet === 'episode' ? 'Tên đợt tổn thương' : 'Vị trí trên cơ thể'}
+        required
         value={nameDraft}
         disabled={sheetSaving}
         onChange={v => {
@@ -606,7 +608,7 @@ export function GalleryScreen({ client, role, recordId, onBack }: Props) {
 const styles = StyleSheet.create({
   container: { gap: space.padding },
   section: {
-    gap: 10,
+    gap: space.md,
     padding: space.padding,
     borderRadius: radius.card,
     borderWidth: 1,
@@ -615,10 +617,10 @@ const styles = StyleSheet.create({
   },
   sectionHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: space.gap },
   sectionTitle: { flexDirection: 'row', alignItems: 'center', gap: space.gap, flex: 1 },
-  chipRow: { flexDirection: 'row', gap: space.gap, paddingVertical: 2 },
+  chipRow: { flexDirection: 'row', gap: space.gap, paddingVertical: space.xs },
   chip: {
-    paddingHorizontal: 14,
-    paddingVertical: 10,
+    paddingHorizontal: space.padding,
+    paddingVertical: space.gap,
     borderRadius: radius.pill,
     borderWidth: 1.5,
     borderColor: colors.primary,
@@ -633,12 +635,12 @@ const styles = StyleSheet.create({
   photoCard: {
     width: '48%',
     flexGrow: 1,
-    padding: 10,
+    padding: space.md,
     borderRadius: radius.card,
     borderWidth: 1,
     borderColor: colors.divider,
     backgroundColor: colors.surface,
-    gap: 6,
+    gap: space.gap,
   },
   photoPicked: { borderWidth: 2, borderColor: colors.primary, backgroundColor: colors.selected },
   thumbWrap: { position: 'relative' },

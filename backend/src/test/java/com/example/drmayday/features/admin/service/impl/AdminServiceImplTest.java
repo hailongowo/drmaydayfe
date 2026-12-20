@@ -566,6 +566,20 @@ class AdminServiceImplTest {
             assertThat(response.items().get(0).personId()).isEqualTo(11L);
             assertThat(response.items().get(0).occupation()).isEqualTo("Nong dan");
         }
+
+        @Test
+        @DisplayName("[Alternate Path] Blank occupation supplied — treated as omitted and passes null to query")
+        void listPatients_blankOccupation_passesNullToQuery() {
+            Patient patient = Patient.builder().patientId(11L).person(managementPerson())
+                    .hisCode("HIS-1").occupation("Khac").build();
+            when(patientRepository.searchAdminPatients(eq(null), eq(null), any(Pageable.class)))
+                    .thenReturn(new PageImpl<>(java.util.List.of(patient), PageRequest.of(0, 20), 1));
+
+            var response = service.listPatients("   ", "   ", 1, 20);
+
+            assertThat(response.items()).hasSize(1);
+            verify(patientRepository).searchAdminPatients(eq(null), eq(null), any(Pageable.class));
+        }
     }
 
     @Nested

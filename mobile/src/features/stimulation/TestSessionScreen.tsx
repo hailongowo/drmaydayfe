@@ -116,6 +116,7 @@ export function TestSessionScreen({
   return (
     <ScreenFrame
       title="Thông tin phiên nghiệm pháp"
+      safeInsets={{ top: 0, bottom: 0 }}
       onBack={saving ? undefined : onBack}
       footer={
         isResponsibleDoctor ? (
@@ -140,6 +141,7 @@ export function TestSessionScreen({
 
       <ChoiceGroup
         label="Đã ngừng thuốc kháng histamine"
+        required
         mode="single"
         layout="row"
         items={YES_NO}
@@ -151,6 +153,7 @@ export function TestSessionScreen({
       {draft.antihistamineDiscontinued === 'true' && (
         <Field
           label="Số ngày ngừng kháng histamine"
+          required
           icon="calendar"
           value={draft.antihistamineDays}
           error={errors.antihistamineDays}
@@ -162,6 +165,7 @@ export function TestSessionScreen({
 
       <ChoiceGroup
         label="Đã ngừng thuốc corticosteroid"
+        required
         mode="single"
         layout="row"
         items={YES_NO}
@@ -173,6 +177,7 @@ export function TestSessionScreen({
       {draft.corticosteroidDiscontinued === 'true' && (
         <Field
           label="Số ngày ngừng corticosteroid"
+          required
           icon="calendar"
           value={draft.corticosteroidDays}
           error={errors.corticosteroidDays}

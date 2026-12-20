@@ -198,6 +198,7 @@ export function CaptureScreen({
   return (
     <ScreenFrame
       title="Thêm ảnh tổn thương"
+      safeInsets={{ top: 0, bottom: 0 }}
       onBack={busy ? undefined : onBack}
       footer={
         <ActionButton
@@ -260,8 +261,8 @@ export function CaptureScreen({
         </View>
       )}
 
-      {step === 'uploading' && <StatusPanel state="loading" message="Bước 1/2: Đang tải tệp ảnh lên kho lưu trữ…" />}
-      {step === 'linking' && <StatusPanel state="loading" message="Bước 2/2: Đang gắn ảnh vào vị trí tổn thương…" />}
+      {step === 'uploading' && <StatusPanel state="loading" skeleton="inline" message="Bước 1/2: Đang tải tệp ảnh lên kho lưu trữ…" />}
+      {step === 'linking' && <StatusPanel state="loading" skeleton="inline" message="Bước 2/2: Đang gắn ảnh vào vị trí tổn thương…" />}
       {step === 'uploaded_needs_link' && (
         <StatusPanel
           state="error"
@@ -271,6 +272,7 @@ export function CaptureScreen({
 
       <DateField
         label="Thời điểm chụp"
+        required
         mode="datetime"
         value={capturedAt}
         disabled={busy}

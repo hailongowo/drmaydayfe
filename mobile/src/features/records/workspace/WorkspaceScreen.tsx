@@ -164,7 +164,7 @@ export function WorkspaceScreen({
   }
 
   const content = (
-    <ScreenFrame title={`Bệnh án #${record.recordId}`} onBack={onBack}>
+    <ScreenFrame title={`Bệnh án #${record.recordId}`} safeInsets={{ top: 0, bottom: 0 }} onBack={onBack}>
       <RecordHeader
         recordId={record.recordId}
         fullName={record.fullName}
@@ -321,6 +321,7 @@ export function WorkspaceScreen({
         <>
           <ChoiceGroup
             label="Tiền sử gia đình"
+            required
             mode="single"
             items={[...FAMILY_HISTORY_OPTIONS]}
             value={familyDraft}
@@ -330,6 +331,7 @@ export function WorkspaceScreen({
           {familyDraft === 'Co' && (
             <Field
               label="Mô tả tiền sử gia đình"
+              required
               value={familyDetailsDraft}
               disabled={saving}
               multiline
@@ -354,7 +356,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: colors.divider,
     backgroundColor: colors.surface,
-    gap: 12,
+    gap: space.md,
   },
   cardHeader: {
     flexDirection: 'row',
@@ -369,13 +371,13 @@ const styles = StyleSheet.create({
     flexShrink: 1,
   },
   row: {
-    gap: 4,
-    paddingBottom: 10,
+    gap: space.xs,
+    paddingBottom: space.md,
     borderBottomWidth: 1,
     borderBottomColor: colors.divider,
   },
   rowLast: {
-    gap: 4,
+    gap: space.xs,
   },
   dateGrid: {
     flexDirection: 'row',
@@ -383,12 +385,12 @@ const styles = StyleSheet.create({
   },
   dateTile: {
     flex: 1,
-    padding: 12,
+    padding: space.md,
     borderRadius: radius.control,
     backgroundColor: colors.selected,
-    gap: 4,
+    gap: space.xs,
   },
   actions: {
-    gap: 12,
+    gap: space.md,
   },
 });

@@ -16,6 +16,7 @@ import com.example.drmayday.features.auth.service.PatientRegistrationService;
 import com.example.drmayday.features.security.JwtAuthenticationFilter;
 import com.example.drmayday.features.security.SecurityConfig;
 import org.junit.jupiter.api.DisplayName;
+import org.mockito.ArgumentCaptor;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -32,6 +33,7 @@ import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.matchesPattern;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -124,6 +126,41 @@ class AuthControllerTest {
                                     """))
                     .andExpect(status().isCreated())
                     .andExpect(jsonPath("$.data.role_name").value("benh_nhan"));
+        }
+
+        @Test
+        @DisplayName("[Alternate Path] Optional his_code — accepted and passed to the service")
+        void registerPatient_hisCodeSupplied_isAccepted() throws Exception {
+            when(patientRegistrationService.registerPatient(any(RegisterPatientRequest.class)))
+                    .thenReturn(new RegisterPatientResponse(7L, 42L, "patient.a", "Nguyễn Văn A", PHONE,
+                            "benh_nhan", true, null));
+
+            mockMvc.perform(post(BASE_URL + "/register")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("""
+                                    {"full_name":"Nguyễn Văn A","phone_number":"0912345678","username":"patient.a",
+                                     "password":"Secret123","confirm_password":"Secret123","his_code":"HIS-000123"}
+                                    """))
+                    .andExpect(status().isCreated());
+
+            ArgumentCaptor<RegisterPatientRequest> sent = ArgumentCaptor.forClass(RegisterPatientRequest.class);
+            verify(patientRegistrationService).registerPatient(sent.capture());
+            assertThat(sent.getValue().hisCode()).isEqualTo("HIS-000123");
+        }
+
+        @Test
+        @DisplayName("[Unhappy Path] his_code longer than 50 characters — returns 400 without calling the service")
+        void registerPatient_hisCodeTooLong_returnsBadRequest() throws Exception {
+            mockMvc.perform(post(BASE_URL + "/register")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("""
+                                    {"full_name":"Nguyễn Văn A","phone_number":"0912345678","username":"patient.a",
+                                     "password":"Secret123","confirm_password":"Secret123","his_code":"%s"}
+                                    """.formatted("H".repeat(51))))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.code").value("1001"));
+
+            verify(patientRegistrationService, never()).registerPatient(any());
         }
 
         @Test

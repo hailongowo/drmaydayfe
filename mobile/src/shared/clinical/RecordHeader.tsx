@@ -57,11 +57,11 @@ export function RecordHeader({ recordId, fullName, recordType, status }: Props) 
 const styles = StyleSheet.create({
   card: {
     padding: space.padding,
-    borderRadius: radius.control,
+    borderRadius: radius.card,
     backgroundColor: colors.selected,
     borderLeftWidth: 4,
     borderLeftColor: colors.primary,
-    gap: 4,
+    gap: space.gap,
   },
   top: {
     flexDirection: 'row',
@@ -72,7 +72,7 @@ const styles = StyleSheet.create({
   nameRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 10,
+    gap: space.md,
     flex: 1,
   },
   avatar: {
@@ -86,9 +86,9 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   badge: {
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-    borderRadius: 999,
+    paddingHorizontal: space.md,
+    paddingVertical: space.xs,
+    borderRadius: radius.pill,
     backgroundColor: colors.surface,
     borderWidth: 1,
     borderColor: colors.primary,

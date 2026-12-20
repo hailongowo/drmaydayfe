@@ -9,6 +9,10 @@ public interface StorageService {
 
     StoredFile store(MultipartFile file);
 
+    default StoredFile store(MultipartFile file, String folder) {
+        return store(file);
+    }
+
     void delete(String storagePath);
 
     /**

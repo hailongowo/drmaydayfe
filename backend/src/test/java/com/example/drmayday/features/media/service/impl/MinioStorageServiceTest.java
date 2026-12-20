@@ -99,6 +99,28 @@ class MinioStorageServiceTest {
         }
 
         @Test
+        @DisplayName("[Alternate Path] Lưu avatar vào tiền tố avatars/ trong MinIO")
+        void store_avatarFolder_usesAvatarsPrefix() throws Exception {
+            MinioClient client = mock(MinioClient.class);
+            MockMultipartFile file = new MockMultipartFile("file", "avatar.png", "image/png", new byte[]{1, 2});
+
+            StorageService.StoredFile result = service(client).store(file, "avatars");
+
+            assertTrue(result.storagePath().startsWith("avatars/"));
+            assertTrue(result.url().startsWith(URL_PREFIX + "/avatars/"));
+        }
+
+        @Test
+        @DisplayName("[Unhappy Path] Thư mục không hợp lệ bị từ chối")
+        void store_invalidFolder_throwsInvalidParameter() {
+            MinioClient client = mock(MinioClient.class);
+            MockMultipartFile file = new MockMultipartFile("file", "avatar.png", "image/png", new byte[]{1, 2});
+
+            AppException error = assertThrows(AppException.class, () -> service(client).store(file, "other"));
+            assertEquals(ErrorCode.INVALID_PARAMETER_VALUE, error.getErrorCode());
+        }
+
+        @Test
         @DisplayName("[Exception Path] Reports an upload failure")
         void store_minioFailure_throwsUploadFileFailed() throws Exception {
             MinioClient client = mock(MinioClient.class);

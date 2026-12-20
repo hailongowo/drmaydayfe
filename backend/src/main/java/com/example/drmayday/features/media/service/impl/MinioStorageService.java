@@ -62,13 +62,22 @@ public class MinioStorageService implements StorageService {
 
     @Override
     public StoredFile store(MultipartFile file) {
+        return store(file, "attachments");
+    }
+
+    @Override
+    public StoredFile store(MultipartFile file, String folder) {
         if (file == null || file.isEmpty()) {
             throw new AppException(ErrorCode.IMAGE_FILE_REQUIRED, "Tệp đính kèm là bắt buộc");
         }
+        if (folder == null || (!"attachments".equals(folder.trim()) && !"avatars".equals(folder.trim()))) {
+            throw new AppException(ErrorCode.INVALID_PARAMETER_VALUE, "Thư mục lưu trữ không hợp lệ");
+        }
 
+        String normalizedFolder = folder.trim();
         String originalName = StoredFileMetadata.sanitizeFilename(file.getOriginalFilename());
         String extension = StoredFileMetadata.extension(originalName, file.getContentType());
-        String objectName = "attachments/" + UUID.randomUUID()
+        String objectName = normalizedFolder + "/" + UUID.randomUUID()
                 + (extension.isEmpty() ? "" : "." + extension);
         String contentType = file.getContentType() == null ? "application/octet-stream" : file.getContentType();
 

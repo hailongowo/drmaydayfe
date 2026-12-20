@@ -376,7 +376,7 @@ class LesionLocationApiIntegrationTest {
             call(delete(BASE + "/" + id), owner)
                     .andExpect(status().isConflict())
                     .andExpect(jsonPath("$.code").value("1005"))
-                    .andExpect(jsonPath("$.message").value("Request conflicts with the current resource state"))
+                    .andExpect(jsonPath("$.message").value("Vị trí tổn thương vẫn còn ảnh đính kèm"))
                     .andExpect(jsonPath("$.data").doesNotExist());
         }
 

@@ -44,14 +44,19 @@ public class ExamController {
     @PreAuthorize("hasAnyRole('PATIENT','DOCTOR','ADMIN')")
     public ResponseEntity<BaseResponse<?>> getListExams(
             @RequestParam("record_id") Long recordId,
+            @RequestParam(name = "status", required = false) String status,
             @RequestParam(name = "page", required = false) Integer page,
             @RequestParam(name = "page_size", required = false) Integer pageSize) {
+        boolean hasStatus = status != null && !status.isBlank();
         if (page == null && pageSize == null) {
-            return ResponseEntity.ok(BaseResponse.ok(examService.getListExams(recordId)));
+            return ResponseEntity.ok(BaseResponse.ok(
+                    hasStatus ? examService.getListExams(recordId, status) : examService.getListExams(recordId)));
         }
         int resolvedPage = page != null ? page : 1;
-        Page<ExamSummaryResponse> result = examService.getListExams(
-                recordId, resolvedPage, pageSize != null ? pageSize : 20);
+        int resolvedSize = pageSize != null ? pageSize : 20;
+        Page<ExamSummaryResponse> result = hasStatus
+                ? examService.getListExams(recordId, status, resolvedPage, resolvedSize)
+                : examService.getListExams(recordId, resolvedPage, resolvedSize);
         return ResponseEntity.ok(BaseResponse.paged(result.getContent(), resolvedPage, result.isEmpty()));
     }
 

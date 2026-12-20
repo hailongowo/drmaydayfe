@@ -89,7 +89,7 @@ export function LoginScreen({ submit, back, expired, notice, onRegister, onRecov
         <TextBlock role="header" variant="question" text="Đăng nhập" />
         {!!notice && !message && <TextBlock announce tone="primary" text={notice} />}
         <Animated.View style={flash?.id && needsId && { transform: [{ translateX: offset }] }}>
-          <Field label="Tên đăng nhập hoặc số điện thoại" icon="staff-id" autoCapitalize="none"
+          <Field label="Tên đăng nhập hoặc số điện thoại" required icon="staff-id" autoCapitalize="none"
             invalid={flash?.id && needsId} disabled={loading} value={id} returnKeyType="next"
             onChange={value => {
               setId(value);
@@ -98,7 +98,7 @@ export function LoginScreen({ submit, back, expired, notice, onRegister, onRecov
             onSubmitEditing={() => field.current?.focus()} />
         </Animated.View>
         <Animated.View style={flash?.password && needsPassword && { transform: [{ translateX: offset }] }}>
-          <SecretField ref={field} label="Mật khẩu" disabled={loading} value={password}
+          <SecretField ref={field} label="Mật khẩu" required disabled={loading} value={password}
             invalid={flash?.password && needsPassword} onSubmitEditing={send}
             onChange={value => {
               secret(value);

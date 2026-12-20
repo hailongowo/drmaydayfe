@@ -1,5 +1,6 @@
 package com.example.drmayday.repository;
 
+import com.example.drmayday.common.util.LikePatternUtils;
 import com.example.drmayday.entity.UserAccount;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -37,14 +38,44 @@ public interface UserAccountRepository extends JpaRepository<UserAccount, Long> 
     @EntityGraph(attributePaths = {"person", "role"})
     Optional<UserAccount> findById(Long accountId);
 
+    default Page<UserAccount> searchAdminUsers(
+            String keyword,
+            Long roleId,
+            Boolean active,
+            Pageable pageable) {
+        String pattern = LikePatternUtils.toLowerContainsPattern(keyword);
+        if (pattern == null) {
+            return findAdminUsersWithoutKeyword(roleId, active, pageable);
+        }
+        return findAdminUsersByKeyword(pattern, roleId, active, pageable);
+    }
+
     @Query(value = """
             SELECT u FROM UserAccount u
             JOIN FETCH u.person p
             JOIN FETCH u.role r
-            WHERE (:keyword IS NULL
-                OR LOWER(u.username) LIKE LOWER(CONCAT('%', :keyword, '%'))
-                OR LOWER(p.fullName) LIKE LOWER(CONCAT('%', :keyword, '%'))
-                OR p.phoneNumber LIKE CONCAT('%', :keyword, '%'))
+            WHERE (:roleId IS NULL OR r.roleId = :roleId)
+              AND (:active IS NULL OR u.active = :active)
+            """,
+            countQuery = """
+            SELECT COUNT(u) FROM UserAccount u
+            JOIN u.person p
+            JOIN u.role r
+            WHERE (:roleId IS NULL OR r.roleId = :roleId)
+              AND (:active IS NULL OR u.active = :active)
+            """)
+    Page<UserAccount> findAdminUsersWithoutKeyword(
+            @Param("roleId") Long roleId,
+            @Param("active") Boolean active,
+            Pageable pageable);
+
+    @Query(value = """
+            SELECT u FROM UserAccount u
+            JOIN FETCH u.person p
+            JOIN FETCH u.role r
+            WHERE (LOWER(u.username) LIKE :keywordPattern ESCAPE '\\'
+                OR LOWER(p.fullName) LIKE :keywordPattern ESCAPE '\\'
+                OR LOWER(p.phoneNumber) LIKE :keywordPattern ESCAPE '\\')
               AND (:roleId IS NULL OR r.roleId = :roleId)
               AND (:active IS NULL OR u.active = :active)
             """,
@@ -52,15 +83,14 @@ public interface UserAccountRepository extends JpaRepository<UserAccount, Long> 
             SELECT COUNT(u) FROM UserAccount u
             JOIN u.person p
             JOIN u.role r
-            WHERE (:keyword IS NULL
-                OR LOWER(u.username) LIKE LOWER(CONCAT('%', :keyword, '%'))
-                OR LOWER(p.fullName) LIKE LOWER(CONCAT('%', :keyword, '%'))
-                OR p.phoneNumber LIKE CONCAT('%', :keyword, '%'))
+            WHERE (LOWER(u.username) LIKE :keywordPattern ESCAPE '\\'
+                OR LOWER(p.fullName) LIKE :keywordPattern ESCAPE '\\'
+                OR LOWER(p.phoneNumber) LIKE :keywordPattern ESCAPE '\\')
               AND (:roleId IS NULL OR r.roleId = :roleId)
               AND (:active IS NULL OR u.active = :active)
             """)
-    Page<UserAccount> searchAdminUsers(
-            @Param("keyword") String keyword,
+    Page<UserAccount> findAdminUsersByKeyword(
+            @Param("keywordPattern") String keywordPattern,
             @Param("roleId") Long roleId,
             @Param("active") Boolean active,
             Pageable pageable);

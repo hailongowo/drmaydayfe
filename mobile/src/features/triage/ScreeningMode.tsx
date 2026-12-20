@@ -42,7 +42,7 @@ const styles = StyleSheet.create({
   target: { minHeight: sizes.target, justifyContent: 'center' },
   badge: {
     flexDirection: 'row', alignItems: 'center', gap: space.gap, borderRadius: radius.pill,
-    paddingHorizontal: 12, paddingVertical: 6
+    paddingHorizontal: space.md, paddingVertical: space.xs,
   },
   dot: { width: 9, height: 9, borderRadius: radius.pill },
 });

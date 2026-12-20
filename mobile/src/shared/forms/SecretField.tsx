@@ -1,11 +1,11 @@
 import { useState } from 'react';
-import { Pressable } from 'react-native';
 
-import { Icon } from '@/design/icons/Icon';
 import { colors, radius, sizes } from '@/design/tokens';
+import { EyeMorphIcon } from '@/shared/motion/MorphingIcons';
+import { PressableScale } from '@/shared/motion/PressableScale';
 import { Field, type FieldProps } from './Field';
 
-export type SecretFieldProps = Pick<FieldProps, 'ref' | 'label' | 'value' | 'onChange' | 'disabled' | 'error' | 'invalid' | 'onSubmitEditing' | 'returnKeyType'>;
+export type SecretFieldProps = Pick<FieldProps, 'ref' | 'label' | 'required' | 'value' | 'onChange' | 'disabled' | 'error' | 'invalid' | 'onSubmitEditing' | 'returnKeyType'>;
 
 export function SecretField(props: SecretFieldProps) {
   const [visible, reveal] = useState(false);
@@ -14,12 +14,12 @@ export function SecretField(props: SecretFieldProps) {
     if (!value) reveal(false);
     props.onChange(value);
   }} autoCapitalize="none" icon="lock" secret secure={!visible || props.disabled}
-    trailing={<Pressable accessibilityRole="button" accessibilityLabel={visible ? 'Ẩn mật khẩu' : 'Hiện mật khẩu'}
+    trailing={<PressableScale scaleTo={0.9} accessibilityRole="button" accessibilityLabel={visible ? 'Ẩn mật khẩu' : 'Hiện mật khẩu'}
       onPress={() => reveal(!visible)} disabled={props.disabled}
       style={({ pressed }) => ({
         height: sizes.target, width: sizes.target, alignItems: 'center', justifyContent: 'center',
         borderRadius: radius.control, backgroundColor: pressed ? colors.selected : colors.surface,
       })}>
-      <Icon name={visible ? 'eye-off' : 'eye'} />
-    </Pressable>} />;
+      <EyeMorphIcon slashed={visible} />
+    </PressableScale>} />;
 }

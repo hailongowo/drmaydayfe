@@ -27,8 +27,8 @@ export function ResourceList<T>({ rows, keyOf, renderRow, emptyMessage, loading,
     onRefresh={refresh && !loading && !loadingMore ? refresh : undefined} refreshing={refreshing}
     onEndReached={rows.length && !pending && !moreError && !error ? loadMore : undefined}
     ListHeaderComponent={error && !pending ? <StatusPanel state="error" message={error} retry={retry} /> : undefined}
-    ListEmptyComponent={pending ? <StatusPanel state="loading" message="Đang tải…" /> :
+    ListEmptyComponent={pending ? <StatusPanel state="loading" skeleton="list" message="Đang tải…" /> :
       error ? undefined : <StatusPanel state="empty" message={emptyMessage} />}
-    ListFooterComponent={loadingMore ? <StatusPanel state="loading" message="Đang tải thêm…" /> :
+    ListFooterComponent={loadingMore ? <StatusPanel state="loading" skeleton="inline" message="Đang tải thêm…" /> :
       moreError && !error && !pending ? <StatusPanel state="error" message={moreError} retry={loadMore} /> : undefined} />;
 }

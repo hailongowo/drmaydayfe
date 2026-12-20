@@ -11,6 +11,10 @@ import java.time.LocalDate;
 /**
  * AUTH_REGISTER_PATIENT request. There is intentionally no role field: self sign-up always
  * creates a patient (benh_nhan) account; unknown fields such as role_id are ignored.
+ *
+ * <p>{@code his_code} is a placeholder so the sign-up screen can collect the hospital (HIS) patient
+ * code. It is validated for length only and is NOT stored or checked yet: there is no hospital API to
+ * verify it, and saving an unverified value into the UNIQUE benhnhan.ma_his could block the real owner.
  */
 public record RegisterPatientRequest(
         @JsonProperty("full_name")
@@ -55,5 +59,9 @@ public record RegisterPatientRequest(
 
         @JsonProperty("street_address")
         @Size(max = 255, message = "INVALID_PARAMETER_VALUE")
-        String streetAddress) {
+        String streetAddress,
+
+        @JsonProperty("his_code")
+        @Size(max = 50, message = "INVALID_PARAMETER_VALUE")
+        String hisCode) {
 }

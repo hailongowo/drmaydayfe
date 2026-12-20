@@ -2,6 +2,8 @@ package com.example.drmayday.entity;
 
 import jakarta.persistence.*;
 import lombok.*;
+import org.hibernate.annotations.Generated;
+import org.hibernate.generator.EventType;
 import java.time.*;
 
 @Entity
@@ -24,6 +26,7 @@ public class DailyAasLog {
     @Column(name = "han_che_hoat_dong") private Short activityLimitation;
     @Column(name = "anh_huong_ngoai_hinh") private Short appearanceImpact;
     @Column(name = "do_nang_tong_the") private Short overallSeverity;
+    @Generated(event = {EventType.INSERT, EventType.UPDATE})
     @Column(name = "diem_aas_ngay", insertable = false, updatable = false) private Short dailyAasScore;
     @Column(name = "thoi_diem_cap_nhat", nullable = false) private OffsetDateTime updatedAt;
 

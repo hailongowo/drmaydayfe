@@ -45,17 +45,18 @@ class ExamControllerTest {
     @DisplayName("MEDICAL_RECORDS_CREATE_EXAM")
     class CreateExamTests {
         @Test
-        @DisplayName("[Happy Path] Valid exam request returns created exam")
+        @DisplayName("[Happy Path] Valid exam request returns created exam with draft status")
         void createExam_validRequest_returnsCreated() throws Exception {
             when(examService.createExam(any(CreateExamRequest.class))).thenReturn(
-                    ExamResponse.builder().examId(12L).recordId(3L).recordType("CAP").build());
+                    ExamResponse.builder().examId(12L).recordId(3L).recordType("CAP").status("draft").build());
 
             mockMvc.perform(post("/api/v1/exams")
                             .contentType(MediaType.APPLICATION_JSON)
                             .content("{\"record_id\":3}"))
                     .andExpect(status().isCreated())
                     .andExpect(jsonPath("$.data.exam_id").value(12))
-                    .andExpect(jsonPath("$.data.record_type").value("CAP"));
+                    .andExpect(jsonPath("$.data.record_type").value("CAP"))
+                    .andExpect(jsonPath("$.data.status").value("draft"));
         }
     }
 
@@ -75,6 +76,18 @@ class ExamControllerTest {
                     .andExpect(jsonPath("$.data[0].exam_id").value(12))
                     .andExpect(jsonPath("$.data[0].doctor.doctor_id").value(42))
                     .andExpect(jsonPath("$.data[0].doctor_id").doesNotExist());
+        }
+
+        @Test
+        @DisplayName("[Alternate Path] Lọc danh sách phiên khám theo query status")
+        void getListExams_statusFilter_returnsFilteredList() throws Exception {
+            when(examService.getListExams(3L, "completed")).thenReturn(List.of(
+                    ExamSummaryResponse.builder().examId(12L).recordId(3L).recordType("CAP").status("completed").build()));
+
+            mockMvc.perform(get("/api/v1/exams").param("record_id", "3").param("status", "completed"))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data[0].exam_id").value(12))
+                    .andExpect(jsonPath("$.data[0].status").value("completed"));
         }
 
         @Test
@@ -103,6 +116,7 @@ class ExamControllerTest {
                     .examId(12L)
                     .recordId(3L)
                     .recordType("CAP")
+                    .status("draft")
                     .doctor(ExamDoctorResponse.builder().doctorId(42L).doctorName("Doctor").build())
                     .clinicalFindings(AcuteExamFindingsResponse.builder().examId(12L).loaiBenhAn("CAP").build())
                     .build());
@@ -110,6 +124,7 @@ class ExamControllerTest {
             mockMvc.perform(get("/api/v1/exams/12"))
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.data.exam_id").value(12))
+                    .andExpect(jsonPath("$.data.status").value("draft"))
                     .andExpect(jsonPath("$.data.clinical_findings.record_type").value("CAP"));
         }
     }
@@ -121,14 +136,15 @@ class ExamControllerTest {
         @DisplayName("[Happy Path] Valid exam changes return the updated exam")
         void updateExam_validRequest_returnsUpdatedExam() throws Exception {
             when(examService.updateExam(any(Long.class), any(UpdateExamRequest.class))).thenReturn(
-                    ExamResponse.builder().examId(12L).recordId(3L).recordType("MAN").build());
+                    ExamResponse.builder().examId(12L).recordId(3L).recordType("MAN").status("completed").build());
 
             mockMvc.perform(put("/api/v1/exams/12")
                             .contentType(MediaType.APPLICATION_JSON)
-                            .content("{\"visit_summary\":\"Follow-up\"}"))
+                            .content("{\"visit_summary\":\"Follow-up\",\"status\":\"completed\"}"))
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.data.exam_id").value(12))
-                    .andExpect(jsonPath("$.data.record_type").value("MAN"));
+                    .andExpect(jsonPath("$.data.record_type").value("MAN"))
+                    .andExpect(jsonPath("$.data.status").value("completed"));
         }
     }
 }

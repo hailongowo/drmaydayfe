@@ -6,10 +6,12 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { colors, space } from '@/design/tokens';
 import { ActionButton } from '@/shared/ui/ActionButton';
 import { TextBlock } from '@/shared/ui/TextBlock';
+import { FieldLabel } from './FieldLabel';
 import { pickerDate, serializePicker, timeOfDay } from './values';
 
 export type DateFieldProps = {
   label: string;
+  required?: boolean;
   value: string | null;
   mode: 'date' | 'datetime';
   onChange: (value: string) => void;
@@ -19,7 +21,7 @@ export type DateFieldProps = {
   maximumDate?: Date;
 };
 
-export function DateField({ label, value, mode, onChange, error, disabled, minimumDate, maximumDate }: DateFieldProps) {
+export function DateField({ label, required, value, mode, onChange, error, disabled, minimumDate, maximumDate }: DateFieldProps) {
   const [draft, setDraft] = useState<Date>();
   const [outsideRange, setOutsideRange] = useState(false);
   const [time, setTime] = useState(false);
@@ -45,7 +47,7 @@ export function DateField({ label, value, mode, onChange, error, disabled, minim
     onChange(serializePicker(date, mode, current ? current.offset : undefined));
   }
   return <View style={{ gap: space.gap }}>
-    <TextBlock text={label} />
+    <FieldLabel text={label} required={required} />
     <ActionButton variant="secondary" icon="calendar" trailingIcon="chevron-down" label={display} disabled={disabled} onPress={open} />
     {problem && <TextBlock role="alert" tone="danger" text={problem} />}
     {draft && !disabled && (Platform.OS === 'ios' ?

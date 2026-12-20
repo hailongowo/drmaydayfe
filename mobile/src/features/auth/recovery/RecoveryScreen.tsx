@@ -201,6 +201,7 @@ export function RecoveryScreen({ client, onBack, onSuccess }: Props) {
           />
           <Field
             label="Số điện thoại"
+            required
             icon="phone"
             value={phone}
             error={phoneError || undefined}
@@ -228,6 +229,7 @@ export function RecoveryScreen({ client, onBack, onSuccess }: Props) {
           <Field
             ref={tokenRef}
             label="Mã khôi phục"
+            required
             icon="key"
             value={resetToken}
             error={errors.resetToken}
@@ -245,6 +247,7 @@ export function RecoveryScreen({ client, onBack, onSuccess }: Props) {
           <SecretField
             ref={passwordRef}
             label="Mật khẩu mới"
+            required
             value={newPassword}
             error={errors.newPassword}
             disabled={busy}
@@ -258,6 +261,7 @@ export function RecoveryScreen({ client, onBack, onSuccess }: Props) {
           <SecretField
             ref={confirmRef}
             label="Xác nhận mật khẩu mới"
+            required
             value={confirmPassword}
             error={errors.confirmPassword}
             disabled={busy}
@@ -305,8 +309,8 @@ const styles = StyleSheet.create({
     gap: space.gap,
   },
   stepPill: {
-    paddingHorizontal: 12,
-    paddingVertical: 6,
+    paddingHorizontal: space.md,
+    paddingVertical: space.xs,
     borderRadius: radius.pill,
     borderWidth: 1,
     borderColor: colors.primary,
@@ -331,8 +335,8 @@ const styles = StyleSheet.create({
   phoneBox: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 12,
-    padding: 12,
+    gap: space.md,
+    padding: space.md,
     borderRadius: radius.control,
     backgroundColor: colors.selected,
     borderLeftWidth: 4,

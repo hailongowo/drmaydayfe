@@ -25,6 +25,9 @@ public interface MedicalRecordService {
     /** MEDICAL_RECORDS_GET_PATIENT_RECORD_HISTORY - Returns the exam history associated with the specified patient. */
     List<ExamHistoryResponse> getPatientRecordHistory(String patientId);
 
+    /** MEDICAL_RECORDS_GET_PATIENT_RECORD_HISTORY - Returns the exam history filtered by exam status (draft/completed). */
+    List<ExamHistoryResponse> getPatientRecordHistory(String patientId, String status);
+
     /** MEDICAL_RECORDS_UPSERT_SELF_HISTORY - Creates or updates a patient's record-level history, including atopic, thyroid, autoimmune, allergy, anaphylaxis, chronic infection, and other disease history. */
     SelfHistoryResponse upsertSelfHistory(UpsertSelfHistoryRequest req);
 }

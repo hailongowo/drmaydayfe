@@ -14,6 +14,7 @@ import com.example.drmayday.repository.EmployeeRepository;
 import com.example.drmayday.repository.UserAccountRepository;
 import com.example.drmayday.repository.RoleRepository;
 import com.example.drmayday.repository.PermissionRepository;
+import com.example.drmayday.repository.NotificationRepository;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -41,6 +42,7 @@ public class DatabaseSeeder implements CommandLineRunner {
     private final UserAccountRepository userAccountRepository;
     private final PermissionRepository permissionRepository;
     private final PasswordEncoder passwordEncoder;
+    private final NotificationRepository notificationRepository;
 
     public DatabaseSeeder(JdbcTemplate jdbcTemplate,
                           BranchRepository branchRepository,
@@ -50,7 +52,8 @@ public class DatabaseSeeder implements CommandLineRunner {
                           EmployeeRepository employeeRepository,
                           UserAccountRepository userAccountRepository,
                           PermissionRepository permissionRepository,
-                          PasswordEncoder passwordEncoder) {
+                          PasswordEncoder passwordEncoder,
+                          NotificationRepository notificationRepository) {
         this.jdbcTemplate = jdbcTemplate;
         this.branchRepository = branchRepository;
         this.roleRepository = roleRepository;
@@ -60,6 +63,7 @@ public class DatabaseSeeder implements CommandLineRunner {
         this.userAccountRepository = userAccountRepository;
         this.permissionRepository = permissionRepository;
         this.passwordEncoder = passwordEncoder;
+        this.notificationRepository = notificationRepository;
     }
 
     @Override
@@ -72,6 +76,7 @@ public class DatabaseSeeder implements CommandLineRunner {
             ensureAdminAccount(defaultBranch);
             ensurePatientAccount();
             ensureSampleClinicalData();
+            ensureSampleNotifications();
             log.info("DatabaseSeeder completed sample data initialization successfully.");
         } catch (Exception ex) {
             log.warn("DatabaseSeeder failed during initialization: {}", ex.getMessage());
@@ -264,6 +269,36 @@ public class DatabaseSeeder implements CommandLineRunner {
             }
         } catch (Exception ex) {
             log.debug("Skipped sample clinical data initialization: {}", ex.getMessage());
+        }
+    }
+
+    /**
+     * Gives the two seeded accounts (admin and patient, found by username) 3 sample notifications each,
+     * only when the account has none. The rows are inserted by SQL because their creation times differ.
+     */
+    private void ensureSampleNotifications() {
+        for (String username : new String[]{"0900000001", "0912345678"}) {
+            userAccountRepository.findByUsername(username).ifPresent(account -> {
+                Long accountId = account.getAccountId();
+                if (notificationRepository.existsByUserId(accountId)) {
+                    return;
+                }
+                String sql = "INSERT INTO thongbao (ma_tai_khoan, tieu_de, noi_dung, loai, da_doc, thoi_diem_doc, "
+                        + "thoi_diem_tao, thoi_diem_cap_nhat) VALUES (?, ?, ?, ?, ?, ?, ?, ?)";
+                OffsetDateTime now = OffsetDateTime.now();
+                OffsetDateTime hourAgo = now.minusHours(1);
+                OffsetDateTime twoHoursAgo = now.minusHours(2);
+                jdbcTemplate.update(sql, accountId, "Nhắc lịch khám",
+                        "Bạn có lịch tái khám vào ngày mai. Vui lòng đến đúng giờ.", "appointment",
+                        false, null, now, now);
+                jdbcTemplate.update(sql, accountId, "Có kết quả xét nghiệm",
+                        "Kết quả xét nghiệm của bạn đã sẵn sàng. Vui lòng mở ứng dụng để xem.", "lab_result",
+                        false, null, hourAgo, hourAgo);
+                jdbcTemplate.update(sql, accountId, "Chào mừng đến với DrMayDay",
+                        "Cảm ơn bạn đã sử dụng ứng dụng DrMayDay.", "general",
+                        true, twoHoursAgo, twoHoursAgo, twoHoursAgo);
+                log.info("Initialized sample notifications for account {}", username);
+            });
         }
     }
 }

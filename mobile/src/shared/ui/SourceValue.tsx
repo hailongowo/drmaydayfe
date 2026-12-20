@@ -1,7 +1,7 @@
 import { StyleSheet, View } from 'react-native';
 
 import { Icon, type IconName } from '@/design/icons/Icon';
-import { colors, radius } from '@/design/tokens';
+import { colors, radius, space } from '@/design/tokens';
 import { TextBlock } from './TextBlock';
 
 export type SourceValueProps = {
@@ -49,21 +49,21 @@ export function SourceValue({ label, value, source, unit, icon, compact = false 
 }
 
 const styles = StyleSheet.create({
-  row: { gap: 4 },
-  labelRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  row: { gap: space.xs },
+  labelRow: { flexDirection: 'row', alignItems: 'center', gap: space.gap },
   tile: {
     flex: 1,
     minWidth: '46%',
-    padding: 12,
+    padding: space.md,
     borderRadius: radius.control,
     borderWidth: 1,
     borderColor: colors.divider,
     backgroundColor: colors.surface,
-    gap: 4,
+    gap: space.xs,
   },
   tileHeader: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
+    gap: space.gap,
   },
 });

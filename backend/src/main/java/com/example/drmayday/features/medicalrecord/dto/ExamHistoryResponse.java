@@ -13,6 +13,7 @@ public class ExamHistoryResponse {
     @JsonProperty("record_id") private Long recordId;
     @JsonProperty("record_type") private String loaiBenhAn;
     @JsonProperty("exam_id") private Long examId;
+    @JsonProperty("status") private String status;
     @JsonProperty("visit_number") private Integer lanKhamThu;
     @JsonProperty("exam_date") private String ngayKham;
     @JsonProperty("doctor_id") private Long maBacSi;
@@ -31,6 +32,7 @@ public class ExamHistoryResponse {
                 .recordId(v.getMedicalRecordId())
                 .loaiBenhAn(v.getMedicalRecordType())
                 .examId(v.getMedicalVisitId())
+                .status(v.getStatus())
                 .lanKhamThu(v.getVisitNumber())
                 .ngayKham(v.getVisitDate() != null ? v.getVisitDate().toString() : null)
                 .maBacSi(v.getPhysicianId())

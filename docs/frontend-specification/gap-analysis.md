@@ -78,7 +78,7 @@ Thiếu tiêu chí duyệt, không có kết quả phân luồng và quyền ghi
 
 [A77](api-capability-matrix.md#a77)
 
-Không có thao tác N gửi bộ câu hoặc trả tư vấn. 77 là khám bác sĩ. Ẩn bản đồ và phần tổng kết. Cần nhận trả lời từng nhóm và kết quả được duyệt.
+Không có thao tác N gửi bộ câu hoặc trả tư vấn trong `API_SPECIFICATION.md`. 77 là khám bác sĩ. Bản backend `7455608` đã seed mẫu biểu mẫu động `CAP_TU_KHAI` (10 phần A.0–A.9 qua `V7__seed_acute_self_report_template.sql`), nhưng các API biểu mẫu động (`/api/v1/templates`, `/api/v1/medical_records`) chưa được cập nhật vào `API_SPECIFICATION.md` và nằm ngoài phạm vi F01–39. Ẩn bản đồ và phần tổng kết. Cần đồng bộ spec và phê duyệt phạm vi trước khi mở.
 
 ## G43
 
@@ -86,7 +86,7 @@ Không có thao tác N gửi bộ câu hoặc trả tư vấn. 77 là khám bác
 
 [A81](api-capability-matrix.md#a81) → [A83](api-capability-matrix.md#a83)
 
-Không có hợp đồng khai cấp của N. Không ghi vào phiếu khám. Tách nguồn bệnh nhân và bác sĩ, hỗ trợ rà soát.
+Không có hợp đồng khai cấp của N trong `API_SPECIFICATION.md` (mẫu seed `CAP_TU_KHAI` trong `V7__seed_acute_self_report_template.sql` dùng hệ biểu mẫu động chưa đồng bộ vào spec, xem [KT11](#đối-chiếu-kỹ-thuật-bổ-sung)). Không ghi vào phiếu khám. Tách nguồn bệnh nhân và bác sĩ, đồng bộ spec và hỗ trợ rà soát.
 
 ## G44
 
@@ -110,15 +110,15 @@ Thiếu thao tác tự khai của bệnh nhân. Ẩn gửi và sửa bản khai.
 
 [A85](api-capability-matrix.md#a85) → [A105](api-capability-matrix.md#a105)
 
-Thiếu duyệt và khóa lượt trên ảnh, thiếu bảng đáp ứng. Không dùng điểm ngày làm phiếu tái khám. Chốt nội dung và liên kết lịch với từng bản ghi.
+Bản backend `7455608` đã bổ sung `PUT/GET /api/v1/exams/{exam_id}/pre-visit-report` (`V6__pre_visit_report.sql`, hỗ trợ trạng thái `locked` khi bác sĩ mở phiên tái khám tiếp theo) cho phần tuân thủ, tác dụng phụ và đáp ứng B.9, nhưng chưa cập nhật vào `API_SPECIFICATION.md` và vẫn thiếu gắn ảnh theo lượt khám (B.10). Không dùng điểm ngày làm phiếu tái khám. Cần đồng bộ spec, chốt B.10 và liên kết lịch với từng bản ghi.
 
 ## G47
 
 **AAS7** · [F47](api-mapping.md#f47) · P phụ lục B U M16 · N+B · Nhật ký phù · Cao · UNSUPPORTED
 
-—
+[A135](api-capability-matrix.md#a135) → [A136](api-capability-matrix.md#a136) → [A137](api-capability-matrix.md#a137)
 
-Chưa có hợp đồng và bộ câu duyệt. Ẩn toàn bộ. Duyệt phiên bản, nhận và trả điểm.
+Bản backend `7455608` đã đưa 3 API nhật ký phù mạch AAS7 (A135–137, phân hệ 15) vào `API_SPECIFICATION.md`. Tuy nhiên F47 vẫn nằm ngoài phạm vi F01–39 được duyệt; cần duyệt bộ câu hỏi tiếng Việt và mở phạm vi chính thức trước khi triển khai trên mobile. Ẩn toàn bộ trong phạm vi hiện tại.
 
 ## G48
 
@@ -126,7 +126,7 @@ Chưa có hợp đồng và bộ câu duyệt. Ẩn toàn bộ. Duyệt phiên b
 
 [A80](api-capability-matrix.md#a80)
 
-Chưa có bộ câu và giao dịch nộp câu trả lời. Không tính từ HSS hay nhập thay bệnh nhân. Chốt bản dịch và công thức theo phiên bản.
+Chưa có bộ câu và giao dịch nộp câu trả lời từ phía bệnh nhân. Bản backend `a469950` đã bổ sung `PUT/GET /api/v1/proms` (`uct_score`, `aect_score`, `act_legacy_score`, `dlqi_score`, `cu_q2ol_score`) và `PUT/GET /api/v1/activity-assessments`, nhưng chỉ cấp quyền ghi cho `DOCTOR`/`ADMIN` và chưa cập nhật `API_SPECIFICATION.md`. Không tính từ HSS hay nhập thay bệnh nhân. Chốt bản dịch, công thức theo phiên bản và hợp đồng chính thức.
 
 ## G49
 
@@ -134,7 +134,7 @@ Chưa có bộ câu và giao dịch nộp câu trả lời. Không tính từ HS
 
 —
 
-Thiếu đăng ký, gỡ thiết bị và nguồn sự kiện. Không xin quyền, tiêu chí 7 chưa đạt. Cần vòng đời thiết bị theo tài khoản và đích mở kín đáo.
+Bản backend `a469950` đã bổ sung hộp thư thông báo và đăng ký FCM token (`POST /api/v1/notifications/token`, `GET /api/v1/notifications`, `PUT /api/v1/notifications/{id}/read`, `DELETE /api/v1/notifications/{id}` qua migration `V4__notifications.sql`), nhưng chưa đồng bộ vào `API_SPECIFICATION.md`. Vẫn thiếu API gỡ token thiết bị khi đăng xuất, thiếu nguồn sự kiện tạo thông báo và Expo Go trên Android không hỗ trợ remote push. Không xin quyền, tiêu chí 7 chưa đạt. Cần vòng đời gỡ thiết bị theo tài khoản, đồng bộ spec và đích mở kín đáo.
 
 ## G50
 
@@ -142,7 +142,7 @@ Thiếu đăng ký, gỡ thiết bị và nguồn sự kiện. Không xin quyề
 
 [A20](api-capability-matrix.md#a20) → [A24](api-capability-matrix.md#a24) → [A61](api-capability-matrix.md#a61)
 
-Danh bạ quản trị chỉ ADMIN. 61 mô tả tự phân loại nhưng service lấy loai_benh_an. Không cho nhập mã tùy ý để tạo. Cần danh bạ cho B và chốt tác giả phân loại 6 tuần.
+Danh bạ quản trị chỉ ADMIN. Bản backend `a469950` đã bổ sung danh bạ cho bác sĩ/điều dưỡng (`GET /api/v1/doctor/patients/search` và `GET /api/v1/doctor/patients/{patient_id}` với quyền `DOCTOR`/`NURSE`), nhưng chưa đồng bộ vào `API_SPECIFICATION.md`. A61 vẫn nhận `loai_benh_an` thủ công (chưa tự phân loại 6 tuần). Không cho nhập mã tùy ý để tạo. Cần đồng bộ spec danh bạ bác sĩ và chốt tác giả phân loại 6 tuần.
 
 ## G51
 
@@ -150,7 +150,7 @@ Danh bạ quản trị chỉ ADMIN. 61 mô tả tự phân loại nhưng service
 
 [A20](api-capability-matrix.md#a20)
 
-Thiếu liên kết HIS và quyền đọc hành chính đầy đủ. Không lấy profile B thay bệnh nhân. Xác nhận trường cần thu, nguồn và quyền.
+Bản backend `a469950` bổ sung `GET /api/v1/doctor/patients/{patient_id}` trả đủ ngày sinh, `his_code`, `avatar_url`, địa chỉ, nghề nghiệp, dân tộc, BHYT, liên hệ khẩn cấp và `current_record` (chưa có trong `API_SPECIFICATION.md`), nhưng vẫn thiếu liên kết đồng bộ HIS và quyền ghi cập nhật hành chính BM-10 cho bác sĩ. Không lấy profile B thay bệnh nhân. Xác nhận trường cần thu, nguồn, quyền cập nhật và đồng bộ spec.
 
 ## G52
 
@@ -158,7 +158,7 @@ Thiếu liên kết HIS và quyền đọc hành chính đầy đủ. Không l�
 
 [A75](api-capability-matrix.md#a75)
 
-status draft không định nghĩa nháp toàn bộ hay đồ thị chuyển trạng thái. Chỉ lưu giao dịch riêng có thật. Cần quy tắc chuyển, so phiên bản và kiểm tra hoàn tất.
+Bản backend `a469950` đã bổ sung cột `trang_thai` (`draft` | `completed`, mặc định `draft`) trên phiên khám `phienkham` (`V5__add_exam_status.sql`) cho A60/A65/A66/A70/A72 (chưa có trong `API_SPECIFICATION.md`), nhưng ở mức bệnh án (A75) vẫn chưa định nghĩa nháp đa bước toàn bộ hay đồ thị chuyển trạng thái. Chỉ lưu giao dịch riêng có thật. Cần đồng bộ spec, quy tắc chuyển, so phiên bản và kiểm tra hoàn tất.
 
 ## G53
 
@@ -182,7 +182,7 @@ Service cần otherCause để ràng buộc other_trigger_name, danh mục khôn
 
 [A65](api-capability-matrix.md#a65) → [A77](api-capability-matrix.md#a77) → [A80](api-capability-matrix.md#a80)
 
-AcuteExamFindingsResponse và ChronicExamFindingsResponse bỏ một số trường cũ bằng @JsonIgnore. 65 trả Object, chưa rõ ánh xạ đọc sửa và trường thiếu khi thay thế. Giữ sinh hiệu riêng. Chốt schema CAP/MAN và kiểm thử khứ hồi.
+AcuteExamFindingsResponse và ChronicExamFindingsResponse bỏ một số trường cũ bằng @JsonIgnore. 65 trả Object, chưa rõ ánh xạ đọc sửa và trường thiếu khi thay thế. Bản backend `a469950` bổ sung `PUT/GET /api/v1/activity-assessments` và `PUT/GET /api/v1/proms` cho thang đo khám mạn, đồng thời A60 đã tự tạo dòng khám CAP/MAN kèm phiên khám, nhưng các endpoint mới chưa có trong `API_SPECIFICATION.md`. Giữ sinh hiệu riêng. Chốt schema CAP/MAN, đồng bộ spec và kiểm thử khứ hồi.
 
 ## G56
 
@@ -258,6 +258,7 @@ Mô tả public mâu thuẫn filter GET và guard phương thức. Không mở l
 - KT6 · N+B · F09/30 · Cao. Xác nhận gửi SMS thật, cấu hình lưu trữ và hạn URL ở môi trường đích. Không dùng mã thử nghiệm hay ảnh giả khi dịch vụ lỗi.
 
 - KT7 · B · F39 và G45 · Cao. B 3.2 và V cần bảng điều trị trước khám và lựa chọn Không rõ. A75 chỉ nhận da_dieu_tri_truoc_kham boolean. Không tự đổi Không rõ thành false, không dùng đơn đang kê thay thuốc đã dùng. Hoãn bảng và giá trị thứ ba tới khi có mô hình bệnh sử phù hợp.
-- KT8 · B · F35–37 · Cao. B 7 và V muốn phân tầng điều trị, giữ dữ liệu hai ô thuốc cũ. A129 có treatment_group, A94 có treatment_plan_id nhưng chưa xác nhận bảng quy đổi hay cách đọc dữ liệu cũ. Chỉ kê theo danh mục hoặc tên tùy chỉnh trong hợp đồng. Hoãn tự phân bậc và chuyển đổi dữ liệu cũ đến khi xác minh.
+- KT8 · B · F35–37 · Cao. B 7 và V muốn phân tầng điều trị, giữ dữ liệu hai ô thuốc cũ. A129 có `treatment_group` (bản `a469950` bổ sung 5 giá trị enum Swagger: `Khang histamine H1 TH2`, `Sinh hoc/dich`, `Uc che mien dich`, `Corticosteroid toan than`, `Khac`), A94 có `treatment_plan_id` nhưng chưa xác nhận bảng quy đổi hay cách đọc dữ liệu cũ. Chỉ kê theo danh mục hoặc tên tùy chỉnh trong hợp đồng. Hoãn tự phân bậc và chuyển đổi dữ liệu cũ đến khi xác minh.
 - KT9 · B · F52/58 · Cao. B 1, A0 và V còn trường lưu trữ, biến cũ cần xem lại và bảng chẩn đoán tái khám nhiều dòng. Không tự suy ra từ visit_summary. Cần chốt trường nào bắt buộc, quan hệ với exam_id và schema đọc/ghi trước khi nghiệm thu toàn bộ biểu mẫu.
 - KT10 · N+B · F26 · Vừa. ExamServiceImpl chỉ cập nhật trường khác null. Hoãn thao tác xóa ngày hẹn, nhiệt độ và lời dặn đã có. Không dùng chuỗi rỗng hay giá trị 0 thay xóa. Cần quy tắc xóa rõ ràng và kiểm thử đọc lại.
+- KT11 · N+B · F08/14/21/24–26/40–52/55 · Cao. Đồng bộ mã nguồn backend `anhhoangtrung05/DrMayDayBackend` nhánh `main` (`7455608`, ngày 20/12/2026): `backend/API_SPECIFICATION.md` đã tăng từ 134 lên **137 mục** (bổ sung 3 API AAS7 A135–137 cho G47), nhưng mã nguồn Java vẫn còn **32 endpoint mới** chưa cập nhật vào `API_SPECIFICATION.md` (hệ biểu mẫu động `/api/v1/templates`, `/api/v1/medical_records`, `/api/v1/answer-images`; danh bạ bác sĩ `/api/v1/doctor/patients/*`; thông báo & FCM `/api/v1/notifications*`; đánh giá hoạt động `/api/v1/activity-assessments`; PROMS `/api/v1/proms`; ảnh đại diện `/api/v1/profile/avatar` và `/api/v1/files/avatars/{file_name}`; báo cáo trước tái khám B.9 `/api/v1/exams/{exam_id}/pre-visit-report`), thêm trường trên DTO hiện có (`RegisterPatientRequest.his_code` placeholder chưa lưu DB, `PersonProfileResponse.avatar_url`, `MedicalRecordResponse.template_id`, `Exam*.status` = `draft` | `completed`, query `status` trên A66/A70), thêm 22 hằng `ErrorCode` mới (vẫn ánh xạ về bộ mã công khai 1001/1003/1004/1005), bật Flyway `V1`–`V7` (`V6__pre_visit_report.sql`, `V7__seed_acute_self_report_template.sql`, `ddl-auto: validate`) và CORS. Giữ nguyên phạm vi F01–39; chỉ mở hoặc tiêu thụ endpoint/trường mới sau khi `API_SPECIFICATION.md` được đồng bộ và phạm vi được phê duyệt.

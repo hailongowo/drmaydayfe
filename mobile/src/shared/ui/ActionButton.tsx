@@ -1,8 +1,9 @@
 import { useState, type Ref } from 'react';
-import { type HostInstance, Pressable, StyleSheet, View } from 'react-native';
+import { type HostInstance, StyleSheet, View } from 'react-native';
 
 import { Icon, type IconName } from '@/design/icons/Icon';
 import { colors, radius, sizes, space } from '@/design/tokens';
+import { PressableScale } from '@/shared/motion/PressableScale';
 import { TextBlock } from './TextBlock';
 
 export type ActionButtonProps = {
@@ -27,7 +28,7 @@ export function ActionButton({ label, icon, trailingIcon, variant = 'primary', o
   const tone = inactive ? 'ink' : strong ? 'onStrong' : 'primary';
   const caption = busy ? busyLabel : label;
   return <View>
-    <Pressable ref={ref} accessibilityRole="button" accessibilityLabel={caption}
+    <PressableScale ref={ref} scaleTo={0.965} accessibilityRole="button" accessibilityLabel={caption}
       accessibilityState={{ disabled: locked, busy }} disabled={locked}
       onFocus={() => setFocused(true)} onBlur={() => setFocused(false)}
       onPress={locked ? undefined : onPress}
@@ -39,7 +40,7 @@ export function ActionButton({ label, icon, trailingIcon, variant = 'primary', o
       {icon && <Icon name={icon} color={colors[tone]} />}
       <View style={{ flexShrink: 1 }}><TextBlock variant="action" tone={tone} text={caption} /></View>
       {trailingIcon && <Icon name={trailingIcon} color={colors[tone]} />}
-    </Pressable>
+    </PressableScale>
     {inactive && <TextBlock variant="caption" text={disabledReason ?? 'Tạm thời không khả dụng.'} />}
   </View>;
 }

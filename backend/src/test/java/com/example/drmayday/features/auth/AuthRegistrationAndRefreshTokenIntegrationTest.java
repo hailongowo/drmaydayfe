@@ -254,7 +254,7 @@ class AuthRegistrationAndRefreshTokenIntegrationTest {
                                      "password":"Secret123","confirm_password":"Secret999"}
                                     """.formatted(phone, username)))
                     .andExpect(status().isBadRequest())
-                    .andExpect(jsonPath("$.code").value("1004"));
+                    .andExpect(jsonPath("$.code").value("1001"));
 
             assertEquals(0, jdbcTemplate.queryForObject(
                     "SELECT COUNT(*) FROM taikhoan WHERE lower(ten_dang_nhap) = lower(?)", Integer.class, username));
@@ -379,7 +379,7 @@ class AuthRegistrationAndRefreshTokenIntegrationTest {
                             .contentType(MediaType.APPLICATION_JSON)
                             .content("{}"))
                     .andExpect(status().isBadRequest())
-                    .andExpect(jsonPath("$.code").value("1002"));
+                    .andExpect(jsonPath("$.code").value("1001"));
         }
     }
 }

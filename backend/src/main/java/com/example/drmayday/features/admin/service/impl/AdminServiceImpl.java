@@ -191,10 +191,13 @@ public class AdminServiceImpl implements AdminService {
     @Transactional(readOnly = true)
     public AdminPageResponse<AdminPatientSummaryResponse> listPatients(
             String keyword, String occupation, int page, int pageSize) {
-        if (occupation != null && !occupation.matches("^(Cong nhan|Nong dan|Hoc sinh - Sinh vien|Can bo cong chuc|Khac)$")) {
-            throw new AppException(ErrorCode.INVALID_PARAMETER_VALUE);
+        String normalizedOccupation = normalize(occupation);
+        if (normalizedOccupation != null
+                && !normalizedOccupation.matches("^(Cong nhan|Nong dan|Hoc sinh - Sinh vien|Can bo cong chuc|Khac)$")) {
+            throw new AppException(ErrorCode.INVALID_PARAMETER_VALUE,
+                    "Nghề nghiệp phải thuộc một trong các giá trị: Cong nhan, Nong dan, Hoc sinh - Sinh vien, Can bo cong chuc, Khac");
         }
-        var patients = patientRepository.searchAdminPatients(normalize(keyword), normalize(occupation),
+        var patients = patientRepository.searchAdminPatients(normalize(keyword), normalizedOccupation,
                 pageable(page, pageSize, "patientId"));
         return pageResponse(patients, page, pageSize, AdminPatientSummaryResponse::from);
     }

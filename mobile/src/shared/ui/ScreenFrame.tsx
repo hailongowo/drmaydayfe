@@ -66,7 +66,7 @@ export function ScreenFrame({
               style={{ flex: 1 }}
               keyboardShouldPersistTaps="handled"
               contentInsetAdjustmentBehavior="never"
-              contentContainerStyle={[styles.group, styles.body, centered && styles.center]}
+              contentContainerStyle={[styles.body, centered && styles.center]}
             >
               {children}
             </ScrollView>
@@ -94,7 +94,7 @@ const styles = StyleSheet.create({
   headerBar: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 12,
+    gap: space.md,
     paddingTop: space.gap,
     paddingBottom: space.gap,
   },
@@ -106,7 +106,6 @@ const styles = StyleSheet.create({
     paddingBottom: space.padding,
     gap: space.gap,
   },
-  group: { paddingVertical: space.gap, gap: space.padding },
-  body: { flexGrow: 1, paddingVertical: space.padding },
+  body: { flexGrow: 1, paddingVertical: space.padding, gap: space.padding },
   center: { justifyContent: 'center' },
 });

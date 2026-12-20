@@ -41,3 +41,9 @@ test('all seven wire fields are whitelisted, nullable information stays optional
   expect(Object.keys(result.body).sort()).toEqual(Object.keys(wire).filter(k => k !== 'person_id')
     .concat('province_city', 'ward_commune', 'street_address').sort());
 });
+
+test('accepts additive avatar_url from backend 7455608 without breaking person decode', () => {
+  const withAvatar = decode({ ...wire, avatar_url: 'http://10.0.2.2:8080/api/v1/files/avatars/3.jpg?expires=1&signature=x' });
+  expect(withAvatar).toEqual(person);
+  expect(decode({ ...wire, avatar_url: null })).toEqual(person);
+});

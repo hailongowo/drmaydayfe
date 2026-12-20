@@ -123,6 +123,7 @@ export function ChangePasswordSheet({ client, visible, onClose, onChanged, backg
       <SecretField
         ref={currentRef}
         label="Mật khẩu hiện tại"
+        required
         value={draft.currentPassword}
         error={errors.currentPassword}
         disabled={saving}
@@ -132,6 +133,7 @@ export function ChangePasswordSheet({ client, visible, onClose, onChanged, backg
       <SecretField
         ref={newRef}
         label="Mật khẩu mới"
+        required
         value={draft.newPassword}
         error={errors.newPassword}
         disabled={saving}
@@ -141,6 +143,7 @@ export function ChangePasswordSheet({ client, visible, onClose, onChanged, backg
       <SecretField
         ref={confirmRef}
         label="Xác nhận mật khẩu mới"
+        required
         value={draft.confirmPassword}
         error={errors.confirmPassword}
         disabled={saving}

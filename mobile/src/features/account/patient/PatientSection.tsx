@@ -65,7 +65,7 @@ function PatientSummary({ profile }: { profile: PatientProfile }) {
 export function PatientSection(
   props: PatientScope & {
     readOnly?: boolean;
-    children?: (editor: { sheet: ReactNode }) => ReactNode;
+    renderBackground?: (card: ReactNode) => ReactNode;
   },
 ) {
   const { profile, error, notice, refresh, blocked, offlineFallback } = usePatient(props);
@@ -119,7 +119,7 @@ export function PatientSection(
       onCancel={form.cancel}
       onSave={() => { void form.save(); }}
       disabledReason={disabledReason}
-      background={card}
+      background={props.renderBackground ? props.renderBackground(card) : card}
     >
       {form.draft && (
         <>
@@ -201,7 +201,7 @@ export function PatientSection(
 
 const styles = StyleSheet.create({
   section: {
-    gap: 12,
+    gap: space.md,
     padding: space.padding,
     borderRadius: radius.card,
     borderWidth: 1,
@@ -221,7 +221,7 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   body: {
-    gap: 12,
+    gap: space.md,
   },
   grid: {
     flexDirection: 'row',
@@ -231,13 +231,13 @@ const styles = StyleSheet.create({
   tile: {
     flex: 1,
     minWidth: '46%',
-    padding: 12,
+    padding: space.md,
     borderRadius: radius.control,
     backgroundColor: colors.selected,
-    gap: 2,
+    gap: space.xs,
   },
   contactCard: {
-    padding: 12,
+    padding: space.md,
     borderRadius: radius.control,
     borderWidth: 1,
     borderColor: colors.divider,
@@ -246,9 +246,9 @@ const styles = StyleSheet.create({
   contactRow: {
     flexDirection: 'row',
     alignItems: 'flex-start',
-    gap: 10,
+    gap: space.md,
   },
   row: {
-    gap: 4,
+    gap: space.xs,
   },
 });

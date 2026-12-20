@@ -312,7 +312,7 @@ class PrescriptionControllerTest {
             mockMvc.perform(get(STOP))
                     .andExpect(status().isBadRequest())
                     .andExpect(jsonPath("$.code").value("1001"))
-                    .andExpect(jsonPath("$.message").value("Request contains invalid fields"))
+                    .andExpect(jsonPath("$.message").value("Thiếu tham số bắt buộc: prescription_id"))
                     .andExpect(jsonPath("$.data").doesNotExist());
         }
 

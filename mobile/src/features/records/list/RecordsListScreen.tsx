@@ -9,6 +9,7 @@ import { colors, radius, shadows, sizes, space } from '@/design/tokens';
 import { recordStatusLabel, recordTypeLabel } from '@/shared/clinical/RecordHeader';
 import { ChoiceGroup } from '@/shared/forms/ChoiceGroup';
 import { Field } from '@/shared/forms/Field';
+import { PressableScale } from '@/shared/motion/PressableScale';
 import { ActionButton } from '@/shared/ui/ActionButton';
 import { IconButton } from '@/shared/ui/IconButton';
 import { ResourceList } from '@/shared/ui/ResourceList';
@@ -253,7 +254,8 @@ export function RecordsListScreen({ client, onSelect, refreshSignal = 0 }: Props
           loadingMore={loadingMore}
           moreError={moreError || undefined}
           renderRow={item => (
-            <Pressable
+            <PressableScale
+              scaleTo={0.985}
               accessibilityRole="button"
               onPress={() => onSelect(item)}
               style={({ pressed }) => [styles.rowCard, pressed && styles.rowPressed]}
@@ -283,7 +285,7 @@ export function RecordsListScreen({ client, onSelect, refreshSignal = 0 }: Props
                 </View>
               </View>
               <Icon name="chevron-right" color={colors.primary} size={20} />
-            </Pressable>
+            </PressableScale>
           )}
         />
       </View>
@@ -374,8 +376,8 @@ const styles = StyleSheet.create({
     paddingBottom: space.gap,
   },
   chip: {
-    paddingHorizontal: 10,
-    paddingVertical: 4,
+    paddingHorizontal: space.md,
+    paddingVertical: space.xs,
     borderRadius: radius.pill,
     backgroundColor: colors.selected,
     borderWidth: 1,
@@ -384,9 +386,9 @@ const styles = StyleSheet.create({
   clearChip: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 4,
-    paddingHorizontal: 10,
-    paddingVertical: 4,
+    gap: space.xs,
+    paddingHorizontal: space.md,
+    paddingVertical: space.xs,
     borderRadius: radius.pill,
     backgroundColor: colors.offlineSurface,
     borderWidth: 1,
@@ -400,7 +402,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: colors.divider,
     backgroundColor: colors.surface,
-    gap: 12,
+    gap: space.md,
   },
   rowPressed: {
     backgroundColor: colors.selected,
@@ -416,7 +418,7 @@ const styles = StyleSheet.create({
   },
   rowBody: {
     flex: 1,
-    gap: 4,
+    gap: space.xs,
   },
   rowTop: {
     flexDirection: 'row',
@@ -425,8 +427,8 @@ const styles = StyleSheet.create({
     gap: space.gap,
   },
   typeBadge: {
-    paddingHorizontal: 10,
-    paddingVertical: 2,
+    paddingHorizontal: space.md,
+    paddingVertical: space.xs,
     borderRadius: radius.pill,
     backgroundColor: colors.selected,
     borderWidth: 1,
@@ -435,7 +437,7 @@ const styles = StyleSheet.create({
   rowMeta: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
+    gap: space.gap,
   },
   scrim: {
     flex: 1,
@@ -458,8 +460,8 @@ const styles = StyleSheet.create({
     height: 4,
     borderRadius: radius.pill,
     backgroundColor: colors.divider,
-    marginTop: 10,
-    marginBottom: 4,
+    marginTop: space.gap,
+    marginBottom: space.xs,
   },
   sheetHeader: {
     flexDirection: 'row',

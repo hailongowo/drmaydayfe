@@ -1,5 +1,6 @@
 package com.example.drmayday.repository;
 
+import com.example.drmayday.common.util.LikePatternUtils;
 import com.example.drmayday.entity.Person;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -19,13 +20,20 @@ public interface PersonRepository extends JpaRepository<Person, Long> {
 
     boolean existsByPhoneNumber(String phoneNumber);
 
+    default Page<Person> searchAdminPersons(String keyword, Pageable pageable) {
+        String pattern = LikePatternUtils.toLowerContainsPattern(keyword);
+        if (pattern == null) {
+            return findAll(pageable);
+        }
+        return findAdminPersonsByKeyword(pattern, pageable);
+    }
+
     @Query("""
             SELECT p FROM Person p
-            WHERE (:keyword IS NULL
-                OR LOWER(p.fullName) LIKE LOWER(CONCAT('%', :keyword, '%'))
-                OR p.phoneNumber LIKE CONCAT('%', :keyword, '%'))
+            WHERE LOWER(p.fullName) LIKE :keywordPattern ESCAPE '\\'
+               OR LOWER(p.phoneNumber) LIKE :keywordPattern ESCAPE '\\'
             """)
-    Page<Person> searchAdminPersons(@Param("keyword") String keyword, Pageable pageable);
+    Page<Person> findAdminPersonsByKeyword(@Param("keywordPattern") String keywordPattern, Pageable pageable);
 
     /** Lightweight projection used to resolve display names for person/staff IDs. */
     interface PersonNameView {

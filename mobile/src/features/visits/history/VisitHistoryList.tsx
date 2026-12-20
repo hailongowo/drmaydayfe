@@ -83,7 +83,7 @@ export function VisitHistoryList({
   }
 
   if (items === undefined) {
-    return <StatusPanel state="loading" message="Đang tải lịch sử lần khám…" />;
+    return <StatusPanel state="loading" skeleton="list" message="Đang tải lịch sử lần khám…" />;
   }
 
   if (items.length === 0) {

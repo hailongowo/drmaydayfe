@@ -1,12 +1,15 @@
-import { Pressable, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 
-import { Icon } from '@/design/icons/Icon';
 import { colors, radius, sizes, space } from '@/design/tokens';
+import { CheckMorphIcon } from '@/shared/motion/MorphingIcons';
+import { PressableScale } from '@/shared/motion/PressableScale';
 import { TextBlock } from '@/shared/ui/TextBlock';
+import { FieldLabel } from './FieldLabel';
 
 type Item = { id: string; label: string; disabled?: boolean; exclusive?: boolean };
 export type ChoiceGroupProps = {
   label: string;
+  required?: boolean;
   items: readonly Item[];
   disabled?: boolean;
   error?: string;
@@ -29,7 +32,7 @@ export function ChoiceGroup(props: ChoiceGroupProps) {
 
   return (
     <View style={styles.group}>
-      <TextBlock variant="action" text={props.label} />
+      <FieldLabel variant="action" text={props.label} required={props.required} />
       <View
         style={[
           styles.options,
@@ -42,8 +45,13 @@ export function ChoiceGroup(props: ChoiceGroupProps) {
           const disabled = props.disabled || item.disabled;
           const isSingle = props.mode === 'single';
           return (
-            <Pressable
+            <PressableScale
               key={item.id}
+              scaleTo={0.98}
+              containerStyle={[
+                layout === 'row' && styles.rowFlex,
+                layout === 'grid' && styles.rowGrid,
+              ]}
               accessibilityRole={isSingle ? 'radio' : 'checkbox'}
               accessibilityLabel={item.label}
               accessibilityState={{ checked, disabled }}
@@ -51,8 +59,6 @@ export function ChoiceGroup(props: ChoiceGroupProps) {
               onPress={() => select(item)}
               style={({ pressed }) => [
                 styles.row,
-                layout === 'row' && styles.rowFlex,
-                layout === 'grid' && styles.rowGrid,
                 (checked || pressed) && styles.selected,
                 disabled && styles.disabled,
               ]}
@@ -65,17 +71,16 @@ export function ChoiceGroup(props: ChoiceGroupProps) {
                   disabled && styles.indicatorDisabled,
                 ]}
               >
-                {checked &&
-                  (isSingle ? (
-                    <View style={styles.radioDot} />
-                  ) : (
-                    <Icon name="check" color={colors.onStrong} size={14} />
-                  ))}
+                {isSingle ? (
+                  checked && <View style={styles.radioDot} />
+                ) : (
+                  <CheckMorphIcon checked={checked} color={colors.onStrong} size={14} />
+                )}
               </View>
               <View style={{ flex: 1 }}>
                 <TextBlock text={item.label} tone={checked ? 'primary' : 'ink'} />
               </View>
-            </Pressable>
+            </PressableScale>
           );
         })}
       </View>
@@ -92,9 +97,9 @@ const styles = StyleSheet.create({
   row: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 10,
+    gap: space.md,
     minHeight: sizes.target,
-    paddingHorizontal: 14,
+    paddingHorizontal: space.md,
     paddingVertical: space.gap,
     borderRadius: radius.control,
     borderWidth: 1.5,

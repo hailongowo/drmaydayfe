@@ -53,7 +53,7 @@ class PatientRegistrationServiceImplTest {
 
     private static RegisterPatientRequest request(String username, String password, String confirmPassword) {
         return new RegisterPatientRequest(" Nguyễn Văn A ", "0912345678", username, password, confirmPassword,
-                LocalDate.of(1990, 1, 2), "Nam", " Hà Nội ", " ", null);
+                LocalDate.of(1990, 1, 2), "Nam", " Hà Nội ", " ", null, "HIS-000123");
     }
 
     private static RegisterPatientRequest validRequest() {
@@ -114,6 +114,8 @@ class PatientRegistrationServiceImplTest {
             ArgumentCaptor<Patient> patient = ArgumentCaptor.forClass(Patient.class);
             verify(patientRepository).saveAndFlush(patient.capture());
             assertThat(patient.getValue().getPerson().getPersonId()).isEqualTo(PERSON_ID);
+            // his_code is accepted but not stored until the hospital lookup exists
+            assertThat(patient.getValue().getHisCode()).isNull();
 
             ArgumentCaptor<UserAccount> account = ArgumentCaptor.forClass(UserAccount.class);
             verify(userAccountRepository).saveAndFlush(account.capture());

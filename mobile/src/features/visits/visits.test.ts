@@ -101,4 +101,36 @@ describe('visits decoders & validation (P614-P617)', () => {
     expect(blockedClear.valid).toBe(false);
     expect(blockedClear.errors.hasFever).toMatch(/chưa hỗ trợ xóa/);
   });
+
+  test('accepts additive exam status and null doctor/clinic from backend 7455608', () => {
+    const history = decodeExamHistoryList()([
+      {
+        record_id: 10,
+        record_type: 'MAN',
+        exam_id: 103,
+        visit_number: 2,
+        exam_date: '2026-12-20',
+        doctor_id: null,
+        doctor: null,
+        clinic: null,
+        follow_up_date: null,
+        status: 'draft',
+      },
+    ]);
+    expect(history).toHaveLength(1);
+    expect(history[0]).toMatchObject({ examId: 103, doctorId: null, doctor: null, clinic: null });
+
+    const detail = decodeExamDetail(10)({
+      exam_id: 103,
+      record_id: 10,
+      record_type: 'MAN',
+      visit_number: 2,
+      exam_date: '2026-12-20',
+      doctor_id: null,
+      doctor: null,
+      clinic: null,
+      status: 'completed',
+    });
+    expect(detail).toMatchObject({ examId: 103, doctorId: null, doctor: null, clinic: null });
+  });
 });

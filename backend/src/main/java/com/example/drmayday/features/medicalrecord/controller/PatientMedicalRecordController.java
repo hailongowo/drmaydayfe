@@ -48,7 +48,11 @@ public class PatientMedicalRecordController {
     @GetMapping("/history")
     @PreAuthorize("hasAnyRole('PATIENT','DOCTOR','ADMIN')")
     public ResponseEntity<BaseResponse<List<ExamHistoryResponse>>> getPatientRecordHistory(
-            @PathVariable("patient_id") String patientId) {
-        return ResponseEntity.ok(BaseResponse.ok(medicalRecordService.getPatientRecordHistory(patientId)));
+            @PathVariable("patient_id") String patientId,
+            @RequestParam(name = "status", required = false) String status) {
+        List<ExamHistoryResponse> data = (status == null || status.isBlank())
+                ? medicalRecordService.getPatientRecordHistory(patientId)
+                : medicalRecordService.getPatientRecordHistory(patientId, status);
+        return ResponseEntity.ok(BaseResponse.ok(data));
     }
 }

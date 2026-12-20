@@ -1,11 +1,15 @@
-import { useMemo, useState } from 'react';
-import { Modal, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
+import { useCallback, useMemo, useState } from 'react';
+import { Animated, Easing, Modal, PanResponder, Pressable, ScrollView, StyleSheet, TextInput, useWindowDimensions, View } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 
 import { Icon, type IconName } from '@/design/icons/Icon';
 import { colors, radius, shadows, sizes, space, typography } from '@/design/tokens';
+import { CheckMorphIcon, ChevronMorphIcon } from '@/shared/motion/MorphingIcons';
+import { PressableScale } from '@/shared/motion/PressableScale';
+import { useReduceMotion } from '@/shared/motion/useReduceMotion';
 import { IconButton } from '@/shared/ui/IconButton';
 import { TextBlock } from '@/shared/ui/TextBlock';
+import { FieldLabel } from './FieldLabel';
 
 export type SelectOption = {
   id: string;
@@ -15,6 +19,7 @@ export type SelectOption = {
 
 export type SelectFieldProps = {
   label: string;
+  required?: boolean;
   value: string | null;
   items: readonly SelectOption[];
   onChange: (value: string) => void;
@@ -27,6 +32,7 @@ export type SelectFieldProps = {
 
 export function SelectField({
   label,
+  required,
   value,
   items,
   onChange,
@@ -37,7 +43,12 @@ export function SelectField({
   error,
 }: SelectFieldProps) {
   const [open, setOpen] = useState(false);
+  const [dismissing, setDismissing] = useState(false);
   const [query, setQuery] = useState('');
+  const reduced = useReduceMotion();
+  const { height: windowHeight } = useWindowDimensions();
+  const dismissDistance = Math.max(windowHeight, 720);
+  const [dragY] = useState(() => new Animated.Value(0));
 
   const selected = useMemo(() => items.find(i => i.id === value), [items, value]);
   const filtered = useMemo(() => {
@@ -50,20 +61,72 @@ export function SelectField({
     );
   }, [items, query]);
 
-  function close() {
+  const openModal = useCallback(() => {
+    setDismissing(false);
+    dragY.setValue(0);
+    setOpen(true);
+  }, [dragY]);
+
+  const close = useCallback(() => {
+    setDismissing(false);
     setOpen(false);
     setQuery('');
-  }
+  }, []);
+
+  const panResponder = useMemo(() => PanResponder.create({
+    onStartShouldSetPanResponder: () => false,
+    onMoveShouldSetPanResponder: (_, gesture) =>
+      !dismissing && gesture.dy > 6 && Math.abs(gesture.dy) > Math.abs(gesture.dx),
+    onPanResponderMove: (_, gesture) => {
+      if (dismissing) return;
+      dragY.setValue(Math.max(0, gesture.dy));
+    },
+    onPanResponderRelease: (_, gesture) => {
+      if (dismissing) return;
+      if (gesture.dy > 80 || gesture.vy > 0.55) {
+        setDismissing(true);
+        if (reduced) {
+          close();
+          return;
+        }
+        Animated.timing(dragY, {
+          toValue: dismissDistance,
+          duration: 200,
+          easing: Easing.in(Easing.cubic),
+          useNativeDriver: true,
+        }).start(({ finished }) => {
+          if (finished) close();
+        });
+      } else {
+        Animated.spring(dragY, {
+          toValue: 0,
+          speed: 32,
+          bounciness: 4,
+          useNativeDriver: true,
+        }).start();
+      }
+    },
+    onPanResponderTerminate: () => {
+      if (dismissing) return;
+      Animated.spring(dragY, {
+        toValue: 0,
+        speed: 32,
+        bounciness: 4,
+        useNativeDriver: true,
+      }).start();
+    },
+  }), [close, dismissDistance, dismissing, dragY, reduced]);
 
   return (
     <View style={styles.group}>
-      <TextBlock text={label} />
-      <Pressable
+      <FieldLabel text={label} required={required} />
+      <PressableScale
+        scaleTo={0.98}
         accessibilityRole="button"
         accessibilityLabel={`${label}: ${selected ? selected.label : placeholder}`}
         accessibilityState={{ disabled, expanded: open }}
         disabled={disabled}
-        onPress={() => setOpen(true)}
+        onPress={openModal}
         style={({ pressed }) => [
           styles.trigger,
           pressed && styles.triggerPressed,
@@ -78,20 +141,23 @@ export function SelectField({
             tone={selected ? 'ink' : 'primary'}
           />
         </View>
-        <Icon name="chevron-down" color={disabled ? colors.disabled : colors.primary} size={20} />
-      </Pressable>
+        <ChevronMorphIcon expanded={open} color={disabled ? colors.disabled : colors.primary} size={20} />
+      </PressableScale>
       {error && <TextBlock role="alert" tone="danger" text={error} />}
 
       <Modal visible={open} transparent animationType="fade" onRequestClose={close}>
         <SafeAreaProvider>
           <SafeAreaView style={styles.scrim} accessibilityViewIsModal onAccessibilityEscape={close}>
-            <View style={styles.sheet}>
-              <View style={styles.handle} />
-              <View style={styles.header}>
-                <View style={{ flex: 1 }}>
-                  <TextBlock role="header" variant="action" text={label} />
+            <Pressable style={StyleSheet.absoluteFill} accessible={false} onPress={close} />
+            <Animated.View style={[styles.sheet, { transform: [{ translateY: dragY }] }]}>
+              <View {...panResponder.panHandlers}>
+                <View style={styles.handle} />
+                <View style={styles.header}>
+                  <View style={{ flex: 1 }}>
+                    <TextBlock role="header" variant="action" text={label} />
+                  </View>
+                  <IconButton icon="close" label="Đóng" variant="tinted" onPress={close} />
                 </View>
-                <IconButton icon="close" label="Đóng" variant="tinted" onPress={close} />
               </View>
 
               {searchable && (
@@ -125,8 +191,9 @@ export function SelectField({
                   filtered.map(item => {
                     const active = item.id === value;
                     return (
-                      <Pressable
+                      <PressableScale
                         key={item.id}
+                        scaleTo={0.985}
                         accessibilityRole="radio"
                         accessibilityLabel={item.label}
                         accessibilityState={{ checked: active }}
@@ -139,17 +206,17 @@ export function SelectField({
                           (active || pressed) && styles.optionActive,
                         ]}
                       >
-                        <View style={{ flex: 1, gap: 2 }}>
+                        <View style={{ flex: 1, gap: space.xs }}>
                           <TextBlock text={item.label} tone={active ? 'primary' : 'ink'} />
                           {item.subtitle && <TextBlock variant="caption" text={item.subtitle} />}
                         </View>
-                        {active && <Icon name="check" color={colors.primary} size={20} />}
-                      </Pressable>
+                        {active && <CheckMorphIcon checked={active} color={colors.primary} size={20} />}
+                      </PressableScale>
                     );
                   })
                 )}
               </ScrollView>
-            </View>
+            </Animated.View>
           </SafeAreaView>
         </SafeAreaProvider>
       </Modal>
@@ -162,9 +229,9 @@ const styles = StyleSheet.create({
   trigger: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 10,
+    gap: space.md,
     minHeight: sizes.target,
-    paddingHorizontal: 14,
+    paddingHorizontal: space.md,
     paddingVertical: space.gap,
     borderRadius: radius.control,
     borderWidth: 1.5,
@@ -196,8 +263,8 @@ const styles = StyleSheet.create({
     height: 4,
     borderRadius: radius.pill,
     backgroundColor: colors.divider,
-    marginTop: 10,
-    marginBottom: 4,
+    marginTop: space.gap,
+    marginBottom: space.xs,
   },
   header: {
     flexDirection: 'row',
@@ -211,10 +278,10 @@ const styles = StyleSheet.create({
   searchRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
+    gap: space.gap,
     marginHorizontal: space.padding,
-    marginTop: 12,
-    paddingLeft: 12,
+    marginTop: space.md,
+    paddingLeft: space.md,
     borderRadius: radius.control,
     borderWidth: 1.5,
     borderColor: colors.divider,
@@ -231,10 +298,10 @@ const styles = StyleSheet.create({
   option: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 10,
+    gap: space.md,
     minHeight: sizes.target,
-    paddingHorizontal: 14,
-    paddingVertical: 10,
+    paddingHorizontal: space.md,
+    paddingVertical: space.gap,
     borderRadius: radius.control,
     borderWidth: 1.5,
     borderColor: colors.divider,
