@@ -7,7 +7,6 @@ import { Icon } from '@/design/icons/Icon';
 import { colors, space } from '@/design/tokens';
 import { GalleryScreen } from '@/features/gallery/GalleryScreen';
 import { IntakeFlowScreen } from '@/features/intake/IntakeFlowScreen';
-import { NotificationsScreen } from '@/features/notifications/NotificationsScreen';
 import { PrescriptionsScreen } from '@/features/prescriptions/list/PrescriptionsScreen';
 import { RedAlertHistoryScreen } from '@/features/triage/RedAlertHistoryScreen';
 import { VisitDetailScreen } from '@/features/visits/detail/VisitDetailScreen';
@@ -17,7 +16,6 @@ import { useActions, useSession } from '@/navigation/providers/SessionProvider';
 import { href } from '@/navigation/routes';
 import { computeFollowUpSlots, syncFollowUpReminders } from '@/platform/notifications/reminders';
 import { ActionButton } from '@/shared/ui/ActionButton';
-import { IconButton } from '@/shared/ui/IconButton';
 import { ScreenFrame } from '@/shared/ui/ScreenFrame';
 import { StatusPanel } from '@/shared/ui/StatusPanel';
 import { TextBlock } from '@/shared/ui/TextBlock';
@@ -27,7 +25,6 @@ type SubView =
   | { kind: 'visit'; item: ExamHistoryItem }
   | { kind: 'prescriptions'; recordId: number }
   | { kind: 'gallery'; recordId: number }
-  | { kind: 'notifications' }
   | { kind: 'intake' }
   | { kind: 'redAlertHistory' };
 
@@ -104,16 +101,6 @@ export default function History() {
     );
   }
 
-  if (subView.kind === 'notifications') {
-    return (
-      <NotificationsScreen
-        key={`notif-${generation}`}
-        client={client}
-        onBack={() => setSubView({ kind: 'list' })}
-      />
-    );
-  }
-
   if (subView.kind === 'intake') {
     return (
       <IntakeFlowScreen
@@ -136,17 +123,9 @@ export default function History() {
 
   return (
     <ScreenFrame overlay="calm" safeInsets={{ top: 0, bottom: 0 }}>
-      <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: space.gap }}>
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.gap }}>
-          <Icon name="clock" color={colors.primary} size={22} />
-          <TextBlock role="header" variant="action" tone="primary" text="Lịch sử lần khám" />
-        </View>
-        <IconButton
-          icon="info"
-          label="Hộp thư thông báo"
-          variant="tinted"
-          onPress={() => setSubView({ kind: 'notifications' })}
-        />
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.gap }}>
+        <Icon name="clock" color={colors.primary} size={22} />
+        <TextBlock role="header" variant="action" tone="primary" text="Lịch sử lần khám" />
       </View>
       <ActionButton
         variant="secondary"

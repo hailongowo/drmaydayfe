@@ -1,26 +1,29 @@
 import { Tabs, type BottomTabBarProps } from 'expo-router/js-tabs';
 import { useContext, useEffect, useRef, useState } from 'react';
-import { Animated, StyleSheet, View } from 'react-native';
+import { Animated, Easing, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 
 import { permits } from '@/core/policy/access';
+import { family, FontsReady } from '@/design/Fonts';
 import { Icon, type IconName } from '@/design/icons/Icon';
-import { colors, sizes, space } from '@/design/tokens';
+import { colors, sizes, space, typography } from '@/design/tokens';
 import { createSheetGuard, SheetGuard } from '@/shared/forms/FormSheet';
 import { PressableScale } from '@/shared/motion/PressableScale';
 import { useReduceMotion } from '@/shared/motion/useReduceMotion';
-import { TextBlock } from '@/shared/ui/TextBlock';
+import { useActions } from './providers/SessionProvider';
 import { useTree } from './RootStack';
 
 const TAB_ICONS: Record<string, IconName> = {
   records: 'clipboard',
   diary: 'journal',
   history: 'clock',
+  notifications: 'bell',
   account: 'person',
 };
 
 export function TabBar({ state, descriptors, emitter, navigateToTab, insets }: BottomTabBarProps) {
   const guard = useContext(SheetGuard);
   const reduced = useReduceMotion();
+  const fontsLoaded = useContext(FontsReady);
   const [rowWidth, setRowWidth] = useState(0);
   const tabCount = Math.max(1, state.routes.length);
   const slotWidth = rowWidth / tabCount;
@@ -93,7 +96,18 @@ export function TabBar({ state, descriptors, emitter, navigateToTab, insets }: B
               <View style={styles.iconBox}>
                 <Icon name={iconName} color={selected ? colors.primary : colors.ink} size={22} />
               </View>
-              <TextBlock text={title} variant="caption" tone={selected ? 'primary' : 'ink'} />
+              <Text
+                numberOfLines={1}
+                adjustsFontSizeToFit
+                minimumFontScale={0.82}
+                style={[
+                  styles.tabLabel,
+                  fontsLoaded && { fontFamily: selected ? family[600] : family[400] },
+                  { color: selected ? colors.primary : colors.ink },
+                ]}
+              >
+                {title}
+              </Text>
             </PressableScale>
           );
         })}
@@ -104,32 +118,60 @@ export function TabBar({ state, descriptors, emitter, navigateToTab, insets }: B
 
 export function RootTabs() {
   const tree = useTree();
+  const { consumeFreshLogin } = useActions();
+  const reduced = useReduceMotion();
+  const { width: windowWidth } = useWindowDimensions();
   const [guard] = useState(createSheetGuard);
+  const [animateEnter] = useState(() => process.env.NODE_ENV !== 'test' && consumeFreshLogin());
+  const [slideX] = useState(() => new Animated.Value(animateEnter && !reduced ? Math.max(windowWidth, 360) : 0));
+
+  useEffect(() => {
+    if (!animateEnter || reduced) {
+      slideX.setValue(0);
+      return;
+    }
+    Animated.timing(slideX, {
+      toValue: 0,
+      duration: 280,
+      easing: Easing.out(Easing.cubic),
+      useNativeDriver: true,
+    }).start();
+  }, [animateEnter, reduced, slideX]);
+
   if (tree === 'public') return null;
   return (
-    <SheetGuard.Provider value={guard}>
-      <Tabs
-        key={tree}
-        backBehavior="initialRoute"
-        tabBar={props => <TabBar {...props} />}
-        screenOptions={{ headerTintColor: colors.ink, sceneStyle: { backgroundColor: colors.surface } }}
-      >
-        <Tabs.Protected guard={permits(tree, 'D')}>
-          <Tabs.Screen name="records" options={{ title: 'Bệnh án' }} />
-        </Tabs.Protected>
-        <Tabs.Protected guard={permits(tree, 'J')}>
-          <Tabs.Screen name="diary" options={{ title: 'Nhật ký' }} />
-          <Tabs.Screen name="history" options={{ title: 'Lịch sử' }} />
-        </Tabs.Protected>
-        <Tabs.Protected guard={permits(tree, 'A')}>
-          <Tabs.Screen name="account" options={{ title: 'Tài khoản' }} />
-        </Tabs.Protected>
-      </Tabs>
-    </SheetGuard.Provider>
+    <Animated.View style={[styles.sceneHost, { transform: [{ translateX: slideX }] }]}>
+      <SheetGuard.Provider value={guard}>
+        <Tabs
+          key={tree}
+          backBehavior="initialRoute"
+          tabBar={props => <TabBar {...props} />}
+          screenOptions={{ headerTintColor: colors.ink, sceneStyle: { backgroundColor: colors.surface } }}
+        >
+          <Tabs.Protected guard={permits(tree, 'D')}>
+            <Tabs.Screen name="records" options={{ title: 'Bệnh án' }} />
+          </Tabs.Protected>
+          <Tabs.Protected guard={permits(tree, 'J')}>
+            <Tabs.Screen name="diary" options={{ title: 'Nhật ký' }} />
+            <Tabs.Screen name="history" options={{ title: 'Lịch sử' }} />
+          </Tabs.Protected>
+          <Tabs.Protected guard={permits(tree, 'N')}>
+            <Tabs.Screen name="notifications" options={{ title: 'Thông báo' }} />
+          </Tabs.Protected>
+          <Tabs.Protected guard={permits(tree, 'A')}>
+            <Tabs.Screen name="account" options={{ title: 'Tài khoản' }} />
+          </Tabs.Protected>
+        </Tabs>
+      </SheetGuard.Provider>
+    </Animated.View>
   );
 }
 
 const styles = StyleSheet.create({
+  sceneHost: {
+    flex: 1,
+    backgroundColor: colors.surface,
+  },
   bar: {
     backgroundColor: colors.surface,
     borderTopWidth: 1,
@@ -156,6 +198,7 @@ const styles = StyleSheet.create({
   },
   tabSlot: {
     flex: 1,
+    minWidth: 0,
   },
   tab: {
     width: '100%',
@@ -163,7 +206,14 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     minHeight: sizes.target,
     paddingTop: space.gap,
-    paddingHorizontal: space.gap,
+    paddingHorizontal: 4,
+    gap: 2,
+  },
+  tabLabel: {
+    ...typography.caption,
+    fontSize: 12,
+    lineHeight: 16,
+    textAlign: 'center',
   },
   tabSelectedFallback: {
     backgroundColor: colors.selected,

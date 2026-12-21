@@ -309,7 +309,7 @@ export function IntakeFlowScreen({ client, existingRecordId, templateId = 'CAP_T
     } catch (err) {
       if (!live.current) return;
       if (err instanceof RequestError && (err.status === 409 || err.code === '1005')) {
-        setError('Bạn đã có hồ sơ mày đay mạn tính đang hoạt động — hãy dùng tab Nhật ký để chấm UAS7/AAS7.');
+        setError('Bạn đã có hồ sơ theo dõi mạn tính — hãy mở tab Nhật ký để ghi triệu chứng hằng ngày.');
       } else {
         setError('Không tạo được hồ sơ mạn tính. Vui lòng thử lại.');
       }
@@ -582,6 +582,11 @@ export function IntakeFlowScreen({ client, existingRecordId, templateId = 'CAP_T
               </View>
             );
           }
+          const numericKeyboard = type.includes('int')
+            ? 'number-pad'
+            : type.includes('number') || type.includes('numeric') || type.includes('decimal') || type.includes('float')
+              ? 'decimal-pad'
+              : 'default';
           return (
             <View key={q.questionId} style={{ gap: space.gap }}>
               <Field
@@ -589,6 +594,7 @@ export function IntakeFlowScreen({ client, existingRecordId, templateId = 'CAP_T
                 required={q.isRequired}
                 value={val.text ?? ''}
                 disabled={saving}
+                keyboardType={numericKeyboard}
                 multiline={type.includes('long') || type.includes('textarea')}
                 onChange={v => setAnswers(cur => ({ ...cur, [q.questionId]: { ...cur[q.questionId], text: v } }))}
               />

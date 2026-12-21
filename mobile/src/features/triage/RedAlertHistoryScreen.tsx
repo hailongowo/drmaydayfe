@@ -11,6 +11,7 @@ import { ScreenFrame } from '@/shared/ui/ScreenFrame';
 import { SourceValue } from '@/shared/ui/SourceValue';
 import { TextBlock } from '@/shared/ui/TextBlock';
 import { formatDateTimeVn } from '@/shared/utils/dates';
+import { withMinDelay } from '@/shared/utils/reloadDelay';
 
 import { decodeRedAlertHistory, type RedAlertHistoryItem } from './redAlertHistory';
 
@@ -38,7 +39,7 @@ export function RedAlertHistoryScreen({ client, patientId, onBack }: Props) {
     let live = true;
     const query = patientId ? { patient_id: String(patientId) } : {};
     const q = client.get('A55', { query }, decodeRedAlertHistory);
-    void q.promise
+    void (tick > 0 ? withMinDelay(q.promise) : q.promise)
       .then(list => {
         if (!live) return;
         setRows(list);
@@ -85,10 +86,10 @@ export function RedAlertHistoryScreen({ client, patientId, onBack }: Props) {
     >
       <View style={{ flex: 1 }}>
         <ResourceList
-          rows={rows}
+          rows={loading ? [] : rows}
           keyOf={item => String(item.screeningId)}
           emptyMessage="Chưa có phiên sàng lọc báo động đỏ nào được ghi nhận."
-          loading={loading && rows.length === 0}
+          loading={loading}
           error={error || undefined}
           retry={() => {
             client.invalidate('A55');

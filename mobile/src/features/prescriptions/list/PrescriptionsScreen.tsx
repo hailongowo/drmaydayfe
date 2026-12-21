@@ -172,172 +172,171 @@ export function PrescriptionsScreen({ client, role, recordId, patientId, patient
     [expandedId, loadStopInstructions],
   );
 
-  if (formMode.kind !== 'none' && isDoctor) {
-    return (
-      <PrescriptionFormScreen
-        client={client}
-        recordId={recordId}
-        patientId={patientId}
-        patientName={patientName}
-        existing={formMode.kind === 'edit' ? formMode.item : undefined}
-        existingStop={formMode.kind === 'edit' ? formMode.stopData : undefined}
-        onBack={() => setFormMode({ kind: 'none' })}
-        onSaved={msg => {
-          setFormMode({ kind: 'none' });
-          setBanner(msg);
-          client.invalidate('A95');
-          client.invalidate('A96');
-          setStopMap({});
-          setRefreshTick(n => n + 1);
-        }}
-      />
-    );
-  }
-
   return (
-    <ScreenFrame
-      title={`Đơn thuốc · Hồ sơ #${recordId}`}
-      safeInsets={{ top: 0, bottom: 0 }}
-      onBack={onBack}
-      headerRight={
-        <IconButton
-          icon="refresh"
-          label="Tải lại đơn thuốc"
-          variant="tinted"
-          onPress={() => {
-            client.invalidate('A95');
-            setLoading(true);
-            setError('');
-            setRefreshTick(n => n + 1);
-          }}
-        />
-      }
-      scroll={false}
-      footer={
-        isDoctor ? (
-          <ActionButton icon="plus" label="Lập đơn thuốc mới" onPress={() => setFormMode({ kind: 'create' })} />
-        ) : undefined
-      }
-    >
-      {!!banner && <StatusPanel state="success" message={banner} />}
-      <View style={{ flex: 1 }}>
-        <ResourceList
-          rows={rows}
-          keyOf={item => item.prescriptionId}
-          emptyMessage="Hồ sơ này chưa có đơn thuốc nào."
-          loading={loading && rows.length === 0}
-          error={error || undefined}
-          retry={() => {
-            client.invalidate('A95');
-            setLoading(true);
-            setError('');
-            setRefreshTick(n => n + 1);
-          }}
-          loadMore={nextPage ? loadMore : undefined}
-          loadingMore={loadingMore}
-          moreError={moreError || undefined}
-          renderRow={item => {
-            const open = expandedId === item.prescriptionId;
-            const stopState = stopMap[item.prescriptionId];
-            return (
-              <ExpandableCard
-                expanded={open}
-                onToggle={() => toggleExpand(item.prescriptionId)}
-                accessibilityLabel={`Đơn số ${item.prescriptionId}`}
-                header={
-                  <>
-                    <View style={styles.pillIcon}>
-                      <Icon name="pill" color={colors.primary} size={20} />
-                    </View>
-                    <View style={{ flex: 1, gap: space.gap }}>
-                      <TextBlock
-                        variant="action"
-                        text={`Đơn #${item.prescriptionId} · ${formatDateVn(item.prescribedDate)}`}
-                      />
-                      <TextBlock
-                        variant="caption"
-                        tone="primary"
-                        text={`${item.prescriptionStatus} · ${item.items.length} thuốc`}
-                      />
-                    </View>
-                  </>
-                }
-              >
-                <View style={styles.cardBody}>
-                  <View style={styles.drugList}>
-                    {item.items.map((drug, idx) => (
-                      <View key={drug.prescriptionItemId ?? String(idx)} style={styles.drugRow}>
+    <View style={{ flex: 1 }}>
+      <ScreenFrame
+        title={`Đơn thuốc · Hồ sơ #${recordId}`}
+        safeInsets={{ top: 0, bottom: 0 }}
+        onBack={onBack}
+        headerRight={
+          <IconButton
+            icon="refresh"
+            label="Tải lại đơn thuốc"
+            variant="tinted"
+            onPress={() => {
+              client.invalidate('A95');
+              setLoading(true);
+              setError('');
+              setRefreshTick(n => n + 1);
+            }}
+          />
+        }
+        scroll={false}
+        footer={
+          isDoctor ? (
+            <ActionButton icon="plus" label="Lập đơn thuốc mới" onPress={() => setFormMode({ kind: 'create' })} />
+          ) : undefined
+        }
+      >
+        {!!banner && <StatusPanel state="success" message={banner} />}
+        <View style={{ flex: 1 }}>
+          <ResourceList
+            rows={rows}
+            keyOf={item => item.prescriptionId}
+            emptyMessage="Hồ sơ này chưa có đơn thuốc nào."
+            loading={loading && rows.length === 0}
+            error={error || undefined}
+            retry={() => {
+              client.invalidate('A95');
+              setLoading(true);
+              setError('');
+              setRefreshTick(n => n + 1);
+            }}
+            loadMore={nextPage ? loadMore : undefined}
+            loadingMore={loadingMore}
+            moreError={moreError || undefined}
+            renderRow={item => {
+              const open = expandedId === item.prescriptionId;
+              const stopState = stopMap[item.prescriptionId];
+              return (
+                <ExpandableCard
+                  expanded={open}
+                  onToggle={() => toggleExpand(item.prescriptionId)}
+                  accessibilityLabel={`Đơn số ${item.prescriptionId}`}
+                  header={
+                    <>
+                      <View style={styles.pillIcon}>
+                        <Icon name="pill" color={colors.primary} size={20} />
+                      </View>
+                      <View style={{ flex: 1, gap: space.gap }}>
                         <TextBlock
                           variant="action"
-                          text={drug.medicineName || drug.customMedicineName || `Thuốc #${drug.medicineId}`}
+                          text={`Đơn #${item.prescriptionId} · ${formatDateVn(item.prescribedDate)}`}
                         />
-                        <TextBlock variant="caption" text={`Liều dùng: ${drug.dosage || '—'}`} />
-                        <TextBlock variant="caption" text={`Thời gian: ${drug.duration || '—'}`} />
+                        <TextBlock
+                          variant="caption"
+                          tone="primary"
+                          text={`${item.prescriptionStatus} · ${item.items.length} thuốc`}
+                        />
                       </View>
-                    ))}
-                  </View>
-
-                  {!!item.treatmentNotes && (
-                    <TextBlock variant="caption" text={`Ghi chú điều trị: ${item.treatmentNotes}`} />
-                  )}
-                  {item.stopMedicationNextTime && !!item.medicationsToStopBeforeFollowUp && (
-                    <TextBlock
-                      variant="caption"
-                      tone="danger"
-                      text={`Thuốc cần ngừng trước tái khám: ${item.medicationsToStopBeforeFollowUp}`}
-                    />
-                  )}
-
-                  <View style={styles.stopBox}>
-                    <TextBlock variant="caption" tone="primary" text="Bảng chỉ dẫn ngừng thuốc" />
-                    {stopState?.loading ? (
-                      <StatusPanel state="loading" skeleton="inline" message="Đang tải chỉ dẫn ngừng thuốc…" />
-                    ) : stopState?.error ? (
-                      <StatusPanel
-                        state="error"
-                        message={stopState.error}
-                        retry={() => loadStopInstructions(item.prescriptionId)}
-                      />
-                    ) : stopState?.data && stopState.data.instructions.length > 0 ? (
-                      stopState.data.instructions.map((s, idx) => (
-                        <View key={s.stopInstructionId ?? String(idx)} style={styles.stopRow}>
-                          <TextBlock variant="action" text={s.medicationToStop} />
+                    </>
+                  }
+                >
+                  <View style={styles.cardBody}>
+                    <View style={styles.drugList}>
+                      {item.items.map((drug, idx) => (
+                        <View key={drug.prescriptionItemId ?? String(idx)} style={styles.drugRow}>
                           <TextBlock
-                            variant="caption"
-                            text={`Mục đích: ${s.purpose}${s.otherPurposeDetails ? ` (${s.otherPurposeDetails})` : ''}`}
+                            variant="action"
+                            text={drug.medicineName || drug.customMedicineName || `Thuốc #${drug.medicineId}`}
                           />
-                          <TextBlock
-                            variant="caption"
-                            text={`Từ ngày: ${formatDateVn(s.stopFromDate)} · Số ngày ngừng: ${s.durationOffDays ?? '—'}`}
-                          />
+                          <TextBlock variant="caption" text={`Liều dùng: ${drug.dosage || '—'}`} />
+                          <TextBlock variant="caption" text={`Thời gian: ${drug.duration || '—'}`} />
                         </View>
-                      ))
-                    ) : (
-                      <TextBlock variant="caption" text="Chưa có bảng chỉ dẫn ngừng thuốc riêng." />
+                      ))}
+                    </View>
+
+                    {!!item.treatmentNotes && (
+                      <TextBlock variant="caption" text={`Ghi chú điều trị: ${item.treatmentNotes}`} />
+                    )}
+                    {item.stopMedicationNextTime && !!item.medicationsToStopBeforeFollowUp && (
+                      <TextBlock
+                        variant="caption"
+                        tone="danger"
+                        text={`Thuốc cần ngừng trước tái khám: ${item.medicationsToStopBeforeFollowUp}`}
+                      />
+                    )}
+
+                    <View style={styles.stopBox}>
+                      <TextBlock variant="caption" tone="primary" text="Bảng chỉ dẫn ngừng thuốc" />
+                      {stopState?.loading ? (
+                        <StatusPanel state="loading" skeleton="inline" message="Đang tải chỉ dẫn ngừng thuốc…" />
+                      ) : stopState?.error ? (
+                        <StatusPanel
+                          state="error"
+                          message={stopState.error}
+                          retry={() => loadStopInstructions(item.prescriptionId)}
+                        />
+                      ) : stopState?.data && stopState.data.instructions.length > 0 ? (
+                        stopState.data.instructions.map((s, idx) => (
+                          <View key={s.stopInstructionId ?? String(idx)} style={styles.stopRow}>
+                            <TextBlock variant="action" text={s.medicationToStop} />
+                            <TextBlock
+                              variant="caption"
+                              text={`Mục đích: ${s.purpose}${s.otherPurposeDetails ? ` (${s.otherPurposeDetails})` : ''}`}
+                            />
+                            <TextBlock
+                              variant="caption"
+                              text={`Từ ngày: ${formatDateVn(s.stopFromDate)} · Số ngày ngừng: ${s.durationOffDays ?? '—'}`}
+                            />
+                          </View>
+                        ))
+                      ) : (
+                        <TextBlock variant="caption" text="Chưa có bảng chỉ dẫn ngừng thuốc riêng." />
+                      )}
+                    </View>
+
+                    {isDoctor && (
+                      <ActionButton
+                        variant="secondary"
+                        icon="edit"
+                        label="Sửa đơn & chỉ dẫn ngừng thuốc"
+                        onPress={() =>
+                          setFormMode({
+                            kind: 'edit',
+                            item,
+                            stopData: stopState?.data,
+                          })
+                        }
+                      />
                     )}
                   </View>
-
-                  {isDoctor && (
-                    <ActionButton
-                      variant="secondary"
-                      icon="edit"
-                      label="Sửa đơn & chỉ dẫn ngừng thuốc"
-                      onPress={() =>
-                        setFormMode({
-                          kind: 'edit',
-                          item,
-                          stopData: stopState?.data,
-                        })
-                      }
-                    />
-                  )}
-                </View>
-              </ExpandableCard>
-            );
+                </ExpandableCard>
+              );
+            }}
+          />
+        </View>
+      </ScreenFrame>
+      {formMode.kind !== 'none' && isDoctor && (
+        <PrescriptionFormScreen
+          client={client}
+          recordId={recordId}
+          patientId={patientId}
+          patientName={patientName}
+          existing={formMode.kind === 'edit' ? formMode.item : undefined}
+          existingStop={formMode.kind === 'edit' ? formMode.stopData : undefined}
+          onBack={() => setFormMode({ kind: 'none' })}
+          onSaved={msg => {
+            setFormMode({ kind: 'none' });
+            setBanner(msg);
+            client.invalidate('A95');
+            client.invalidate('A96');
+            setStopMap({});
+            setRefreshTick(n => n + 1);
           }}
         />
-      </View>
-    </ScreenFrame>
+      )}
+    </View>
   );
 }
 

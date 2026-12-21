@@ -16,6 +16,7 @@ import { ExpandableCard } from '@/shared/motion/ExpandableCard';
 import { StatusPanel } from '@/shared/ui/StatusPanel';
 import { TextBlock } from '@/shared/ui/TextBlock';
 import { formatDateVn } from '@/shared/utils/dates';
+import { withMinDelay } from '@/shared/utils/reloadDelay';
 
 type Props = {
   client: ReturnType<typeof createClient>;
@@ -28,10 +29,10 @@ function readError(error: unknown) {
     if (error.status === 403) return 'Bạn không có quyền xem lịch sử chu kỳ này.';
     if (error.kind === 'network' || error.kind === 'timeout') return 'Không thể kết nối. Hãy kiểm tra mạng.';
   }
-  return 'Không tải được lịch sử chu kỳ UAS7.';
+  return 'Không tải được lịch sử theo dõi.';
 }
 
-export function CycleHistorySection({ client, patientId, title = 'Lịch sử chu kỳ UAS7' }: Props) {
+export function CycleHistorySection({ client, patientId, title = 'Lịch sử theo dõi 7 ngày' }: Props) {
   const [cycles, setCycles] = useState<Uas7CycleSummary[] | undefined>(undefined);
   const [error, setError] = useState('');
   const [expandedId, setExpandedId] = useState<string | null>(null);
@@ -46,7 +47,7 @@ export function CycleHistorySection({ client, patientId, title = 'Lịch sử ch
       try {
         const q = client.get('A88', { path: { patient_id: String(patientId) } }, decodeCycleList(patientId));
         release = q.release;
-        const list = await q.promise;
+        const list = await (tick > 0 ? withMinDelay(q.promise) : q.promise);
         if (live) {
           setCycles(list);
           setError('');
@@ -109,7 +110,7 @@ export function CycleHistorySection({ client, patientId, title = 'Lịch sử ch
       ) : cycles === undefined ? (
         <StatusPanel state="loading" skeleton="list" message="Đang tải lịch sử chu kỳ…" />
       ) : cycles.length === 0 ? (
-        <StatusPanel state="empty" message="Chưa có chu kỳ UAS7 nào được ghi nhận." />
+        <StatusPanel state="empty" message="Chưa có chu kỳ theo dõi nào được ghi nhận." />
       ) : (
         <View style={styles.list}>
           {cycles.map(item => {

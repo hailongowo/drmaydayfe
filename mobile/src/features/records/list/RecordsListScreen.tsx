@@ -79,6 +79,7 @@ export function RecordsListScreen({ client, onSelect, onOpenPatients, onOpenNoti
         setLoadingMore(true);
         setMoreError('');
       } else {
+        if (minDelay) setRows([]);
         setLoading(true);
         setError('');
         setMoreError('');
@@ -263,10 +264,10 @@ export function RecordsListScreen({ client, onSelect, onOpenPatients, onOpenNoti
           emptyMessage="Không tìm thấy hồ sơ bệnh án phù hợp với bộ lọc."
           loading={loading && rows.length === 0}
           error={error || undefined}
-          retry={() => fetchPage(appliedFilter, 1, false)}
+          retry={() => fetchPage(appliedFilter, 1, false, true)}
           refresh={() => {
             client.invalidate('A71');
-            fetchPage(appliedFilter, 1, false);
+            fetchPage(appliedFilter, 1, false, true);
           }}
           refreshing={loading && rows.length > 0}
           loadMore={nextPage ? () => fetchPage(appliedFilter, nextPage, true) : undefined}

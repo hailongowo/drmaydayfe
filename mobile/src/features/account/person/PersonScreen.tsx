@@ -140,7 +140,7 @@ function Editor({ form, year }: { form: ReturnType<typeof useUpdatePerson>; year
     <Field ref={name} label="Họ và tên" required icon="person" value={draft.fullName} error={errors.fullName} disabled={saving}
       autoCapitalize="words" onChange={v => edit('fullName', v)} returnKeyType="next" onSubmitEditing={() => phone.current?.focus()} />
     <Field ref={phone} label="Số điện thoại" required icon="phone" value={draft.phoneNumber} error={errors.phoneNumber} disabled={saving}
-      keyboardType="phone-pad" onChange={v => edit('phoneNumber', v)} />
+      keyboardType="number-pad" onChange={v => edit('phoneNumber', v)} />
     <ChoiceGroup label="Giới tính" mode="single" layout="row" items={genders} disabled={saving}
       value={draft.gender} error={errors.gender} onChange={v => edit('gender', v)} />
     <View style={styles.detail}>

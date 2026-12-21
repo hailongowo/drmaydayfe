@@ -187,7 +187,7 @@ export function PatientSection(
             value={form.draft.emergencyContactPhoneNumber}
             error={form.errors.emergencyContactPhoneNumber}
             disabled={form.saving}
-            keyboardType="phone-pad"
+            keyboardType="number-pad"
             onChange={v => form.edit('emergencyContactPhoneNumber', v)}
           />
           {!!form.message && <TextBlock role="alert" tone="danger" text={form.message} />}

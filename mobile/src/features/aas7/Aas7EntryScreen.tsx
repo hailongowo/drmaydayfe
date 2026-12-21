@@ -1,6 +1,6 @@
 import { useNetworkState } from 'expo-network';
 import { useEffect, useRef, useState } from 'react';
-import { BackHandler, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 
 import type { createClient } from '@/core/http/client';
 import { RequestError } from '@/core/http/contracts/decode';
@@ -8,10 +8,9 @@ import { Icon } from '@/design/icons/Icon';
 import { colors, radius, space } from '@/design/tokens';
 import { ChoiceGroup } from '@/shared/forms/ChoiceGroup';
 import { DateField } from '@/shared/forms/DateField';
+import { FormSheet } from '@/shared/forms/FormSheet';
 import { ScoreSlider } from '@/shared/forms/ScoreSlider';
 import { calendarDay } from '@/shared/forms/values';
-import { ActionButton } from '@/shared/ui/ActionButton';
-import { ScreenFrame } from '@/shared/ui/ScreenFrame';
 import { TextBlock } from '@/shared/ui/TextBlock';
 
 import {
@@ -88,14 +87,6 @@ export function Aas7EntryScreen({
     return () => { live.current = false; };
   }, []);
 
-  useEffect(() => {
-    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
-      if (!saving) onBack();
-      return true;
-    });
-    return () => sub.remove();
-  }, [saving, onBack]);
-
   const check = mode === 'edit'
     ? validateAas7Update(draft)
     : validateAas7Create(draft, today, recordId);
@@ -152,7 +143,7 @@ export function Aas7EntryScreen({
     } catch (err) {
       if (!live.current) return;
       if (err instanceof RequestError && (err.code === '1005' || err.status === 409)) {
-        setError('Ngày này đã có bản ghi AAS7. Hãy quay lại để chọn sửa bản ghi cũ.');
+        setError('Ngày này đã có bản ghi. Hãy quay lại để chọn sửa bản ghi cũ.');
       } else if (err instanceof RequestError && (err.kind === 'network' || err.kind === 'timeout')) {
         setError('Lỗi kết nối. Hãy kiểm tra lại danh sách trước khi gửi lại.');
       } else if (err instanceof RequestError && err.status === 403) {
@@ -167,22 +158,15 @@ export function Aas7EntryScreen({
   }
 
   return (
-    <ScreenFrame
-      title={mode === 'create' ? 'Ghi nhật ký phù mạch (AAS7)' : `Sửa AAS7 · ${existing?.trackingDate ?? ''}`}
-      overlay="calm"
-      safeInsets={{ top: 0, bottom: 0 }}
-      onBack={saving ? undefined : onBack}
-      footer={
-        <ActionButton
-          icon="save"
-          label={mode === 'create' ? 'Lưu nhật ký AAS7' : 'Cập nhật AAS7'}
-          busyLabel="Đang lưu…"
-          busy={saving}
-          disabled={offline}
-          disabledReason={offline ? 'Kết nối mạng để lưu.' : undefined}
-          onPress={() => { void save(); }}
-        />
-      }
+    <FormSheet
+      visible
+      heading={mode === 'create' ? 'Ghi nhật ký sưng phù' : `Sửa ghi nhận sưng phù · ${existing?.trackingDate ?? ''}`}
+      dirty={Boolean(draft.hasSwellingEpisode)}
+      submitting={saving}
+      saveLabel={mode === 'create' ? 'Lưu ghi nhận' : 'Cập nhật ghi nhận'}
+      disabledReason={offline ? 'Kết nối mạng để lưu.' : undefined}
+      onSave={() => { void save(); }}
+      onCancel={onBack}
     >
       {mode === 'create' && (
         <DateField
@@ -269,7 +253,7 @@ export function Aas7EntryScreen({
           <View style={styles.summaryRow}>
             <Icon name="activity" color={colors.primary} size={22} />
             <View style={{ flex: 1, gap: space.gap }}>
-              <TextBlock variant="caption" tone="primary" text="Điểm AAS ngày dự kiến" />
+              <TextBlock variant="caption" tone="primary" text="Tổng điểm trong ngày" />
               <TextBlock
                 variant="action"
                 text={draft.hasSwellingEpisode === 'false' ? 'Không có đợt sưng phù' : 'Tổng 4 tiêu chí đánh giá'}
@@ -283,7 +267,7 @@ export function Aas7EntryScreen({
       )}
 
       {!!error && <TextBlock role="alert" tone="danger" text={error} />}
-    </ScreenFrame>
+    </FormSheet>
   );
 }
 

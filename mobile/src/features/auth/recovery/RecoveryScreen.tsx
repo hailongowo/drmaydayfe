@@ -206,7 +206,7 @@ export function RecoveryScreen({ client, onBack, onSuccess }: Props) {
             value={phone}
             error={phoneError || undefined}
             disabled={busy}
-            keyboardType="phone-pad"
+            keyboardType="number-pad"
             returnKeyType="done"
             onChange={v => {
               setPhone(v);
@@ -235,7 +235,7 @@ export function RecoveryScreen({ client, onBack, onSuccess }: Props) {
             error={errors.resetToken}
             disabled={busy}
             autoCapitalize="none"
-            keyboardType="default"
+            keyboardType="number-pad"
             returnKeyType="next"
             onChange={v => {
               setResetToken(v);

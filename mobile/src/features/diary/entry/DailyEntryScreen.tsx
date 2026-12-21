@@ -1,15 +1,14 @@
 import { useNetworkState } from 'expo-network';
 import { useEffect, useRef, useState } from 'react';
-import { AppState, BackHandler, StyleSheet, View } from 'react-native';
+import { AppState, StyleSheet, View } from 'react-native';
 
 import type { createClient } from '@/core/http/client';
 import { RequestError } from '@/core/http/contracts/decode';
 import { Icon } from '@/design/icons/Icon';
 import { colors, radius, space } from '@/design/tokens';
+import { FormSheet } from '@/shared/forms/FormSheet';
 import { ScoreSlider } from '@/shared/forms/ScoreSlider';
 import { calendarDay } from '@/shared/forms/values';
-import { ActionButton } from '@/shared/ui/ActionButton';
-import { ScreenFrame } from '@/shared/ui/ScreenFrame';
 import { StatusPanel } from '@/shared/ui/StatusPanel';
 import { TextBlock } from '@/shared/ui/TextBlock';
 
@@ -74,17 +73,14 @@ export function DailyEntryScreen({
     return () => sub.remove();
   }, [openedDay]);
 
-  useEffect(() => {
-    const listener = BackHandler.addEventListener('hardwareBackPress', () => {
-      if (!saving) onBack();
-      return true;
-    });
-    return () => listener.remove();
-  }, [saving, onBack]);
-
   const hssNum = parseScoreChoice(hss);
   const issNum = parseScoreChoice(iss);
   const ready = hssNum !== undefined && issNum !== undefined && !dayChanged && !offline;
+  const initialHssStr = initialHss === undefined ? '' : String(initialHss);
+  const initialIssStr = initialIss === undefined ? '' : String(initialIss);
+  const dirty = mode === 'create'
+    ? Boolean(hss || iss)
+    : hss !== initialHssStr || iss !== initialIssStr;
 
   async function save() {
     if (locked.current || saving || !ready) return;
@@ -160,26 +156,19 @@ export function DailyEntryScreen({
     : offline
       ? 'Kết nối mạng để lưu điểm.'
       : hssNum === undefined || issNum === undefined
-        ? 'Chọn đủ cả hai nhóm điểm HSS và ISS.'
+        ? 'Chọn đủ cả mức độ sẩn phù và mức độ ngứa.'
         : undefined;
 
   return (
-    <ScreenFrame
-      title={mode === 'create' ? 'Ghi điểm hôm nay' : 'Sửa điểm hôm nay'}
-      overlay="calm"
-      safeInsets={{ top: 0, bottom: 0 }}
-      onBack={saving ? undefined : onBack}
-      footer={
-        <ActionButton
-          icon="save"
-          label={mode === 'create' ? 'Lưu điểm hôm nay' : 'Cập nhật điểm'}
-          busyLabel="Đang lưu…"
-          busy={saving}
-          disabled={!ready}
-          disabledReason={disabledReason}
-          onPress={() => { void save(); }}
-        />
-      }
+    <FormSheet
+      visible
+      heading={mode === 'create' ? 'Ghi điểm hôm nay' : 'Sửa điểm hôm nay'}
+      dirty={dirty}
+      submitting={saving}
+      saveLabel={mode === 'create' ? 'Lưu điểm hôm nay' : 'Cập nhật điểm'}
+      disabledReason={disabledReason}
+      onSave={() => { void save(); }}
+      onCancel={onBack}
     >
       {dayChanged && (
         <StatusPanel
@@ -190,7 +179,7 @@ export function DailyEntryScreen({
       )}
 
       <ScoreSlider
-        label="Điểm sẩn phù (HSS)"
+        label="Mức độ sẩn phù"
         required
         options={HSS_OPTIONS.map(o => ({ id: o.id, label: o.label }))}
         value={hss}
@@ -202,7 +191,7 @@ export function DailyEntryScreen({
       />
 
       <ScoreSlider
-        label="Điểm ngứa (ISS)"
+        label="Mức độ ngứa"
         required
         options={ISS_OPTIONS.map(o => ({ id: o.id, label: o.label }))}
         value={iss}
@@ -221,7 +210,7 @@ export function DailyEntryScreen({
               <TextBlock variant="caption" tone="primary" text="Xem lại cặp điểm trước khi lưu" />
               <TextBlock
                 variant="action"
-                text={`HSS: ${hssNum} · ISS: ${issNum} (Tổng dự kiến: ${hssNum + issNum})`}
+                text={`Sẩn phù: ${hssNum} · Ngứa: ${issNum} (Tổng dự kiến: ${hssNum + issNum})`}
               />
             </View>
             <View style={styles.totalBadge}>
@@ -232,7 +221,7 @@ export function DailyEntryScreen({
       )}
 
       {!!error && <TextBlock role="alert" tone="danger" text={error} />}
-    </ScreenFrame>
+    </FormSheet>
   );
 }
 

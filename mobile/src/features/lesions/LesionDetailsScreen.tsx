@@ -14,6 +14,7 @@ import { ScreenFrame } from '@/shared/ui/ScreenFrame';
 import { SourceValue } from '@/shared/ui/SourceValue';
 import { StatusPanel } from '@/shared/ui/StatusPanel';
 import { TextBlock } from '@/shared/ui/TextBlock';
+import { withMinDelay } from '@/shared/utils/reloadDelay';
 
 import {
   decodeLesionDetail,
@@ -89,7 +90,8 @@ export function LesionDetailsScreen({ client, examId, recordType, onBack }: Prop
     const listQ = client.get('A67', { query: { exam_id: String(examId) } }, decodeLesionDetailList);
     const catQ = !isCap ? client.get('A133', {}, decodeWhealCharacteristics) : null;
 
-    void Promise.allSettled([listQ.promise, catQ ? catQ.promise : Promise.resolve([])]).then(([listRes, catRes]) => {
+    const task = Promise.allSettled([listQ.promise, catQ ? catQ.promise : Promise.resolve([])]);
+    void (tick > 0 ? withMinDelay(task) : task).then(([listRes, catRes]) => {
       if (!live) return;
       if (listRes.status === 'fulfilled') {
         setRows(listRes.value);

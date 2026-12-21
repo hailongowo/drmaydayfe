@@ -1,14 +1,17 @@
 import { useEffect, useRef, useState } from 'react';
-import { AccessibilityInfo, Animated, BackHandler, Keyboard, ScrollView, StyleSheet, TextInput, View } from 'react-native';
+import { AccessibilityInfo, ActivityIndicator, Animated, BackHandler, Keyboard, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { RequestError } from '@/core/http/contracts/decode';
 import { colors, space } from '@/design/tokens';
+import { Icon } from '@/design/icons/Icon';
 import { BrandMark, LoginIcon, LoginOverlay } from '@/design/icons/LoginIcons';
 
 import { Field } from '@/shared/forms/Field';
 import { SecretField } from '@/shared/forms/SecretField';
 import { ActionButton } from '@/shared/ui/ActionButton';
 import { TextBlock } from '@/shared/ui/TextBlock';
+
+export const LOGIN_SUCCESS_HOLD_MS = 450;
 
 function safeError(error: unknown) {
   if (error instanceof RequestError) {
@@ -19,29 +22,52 @@ function safeError(error: unknown) {
   return 'Không thể đăng nhập. Vui lòng kiểm tra tài khoản.';
 }
 type Props = {
-  submit: (id: string, password: string) => Promise<void>;
+  submit: (id: string, password: string, onAuthenticated?: () => Promise<void>) => Promise<void>;
   back: () => void;
   expired: boolean;
   notice?: string;
   onRegister?: () => void;
   onRecovery?: () => void;
+  successHoldMs?: number;
 };
-export function LoginScreen({ submit, back, expired, notice, onRegister, onRecovery }: Props) {
+export function LoginScreen({ submit, back, expired, notice, onRegister, onRecovery, successHoldMs }: Props) {
   const [id, setId] = useState('');
   const [password, secret] = useState('');
-  const [loading, busy] = useState(false);
+  const [status, setStatus] = useState<'idle' | 'loading' | 'success'>('idle');
   const [error, report] = useState(expired ? 'Phiên đã hết hạn. Vui lòng đăng nhập lại.' : '');
   const locked = useRef(false);
+  const mounted = useRef(true);
   const field = useRef<React.ComponentRef<typeof TextInput>>(null);
   const [flash, setFlash] = useState<{ id: boolean; password: boolean }>();
   const [showMissing, setShowMissing] = useState(false);
   const [offset] = useState(() => new Animated.Value(0));
+  const [checkScale] = useState(() => new Animated.Value(0.6));
+  const loading = status !== 'idle';
   const needsId = !id.trim();
   const needsPassword = !password.trim();
   const message = showMissing && (needsId || needsPassword)
     ? needsId && needsPassword ? 'Vui lòng nhập tên đăng nhập và mật khẩu.'
       : needsId ? 'Vui lòng nhập tên đăng nhập hoặc số điện thoại.' : 'Vui lòng nhập mật khẩu.'
     : error;
+
+  useEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; };
+  }, []);
+
+  useEffect(() => {
+    if (status !== 'success') {
+      checkScale.setValue(0.6);
+      return;
+    }
+    Animated.spring(checkScale, {
+      toValue: 1,
+      speed: 22,
+      bounciness: 8,
+      useNativeDriver: true,
+    }).start();
+  }, [checkScale, status]);
+
   useEffect(() => {
     if (!flash) return;
     let active = true;
@@ -59,7 +85,11 @@ export function LoginScreen({ submit, back, expired, notice, onRegister, onRecov
     };
   }, [flash, offset]);
   useEffect(() => {
-    const listener = BackHandler.addEventListener('hardwareBackPress', () => { back(); return true; });
+    const listener = BackHandler.addEventListener('hardwareBackPress', () => {
+      if (locked.current) return true;
+      back();
+      return true;
+    });
     return () => listener.remove();
   }, [back]);
   async function send() {
@@ -74,11 +104,33 @@ export function LoginScreen({ submit, back, expired, notice, onRegister, onRecov
     setFlash(undefined);
     locked.current = true;
     Keyboard.dismiss();
-    busy(true); report(''); secret('');
-    try { await submit(id.trim(), password); }
-    catch (e) { report(safeError(e)); }
-    finally { locked.current = false; busy(false); }
+    setStatus('loading'); report(''); secret('');
+    const holdMs = successHoldMs ?? (process.env.NODE_ENV === 'test' ? 0 : LOGIN_SUCCESS_HOLD_MS);
+    try {
+      await submit(id.trim(), password, async () => {
+        if (!mounted.current) return;
+        setStatus('success');
+        if (holdMs > 0) {
+          await new Promise<void>(resolve => setTimeout(resolve, holdMs));
+        }
+      });
+    }
+    catch (e) {
+      if (mounted.current) report(safeError(e));
+    }
+    finally {
+      locked.current = false;
+      if (mounted.current) setStatus('idle');
+    }
   }
+  const loginButtonContent = status === 'loading'
+    ? <ActivityIndicator testID="login-loading-spinner" size="small" color={colors.onStrong} />
+    : status === 'success'
+      ? <Animated.View testID="login-success-check" style={{ transform: [{ scale: checkScale }] }}>
+        <Icon name="check" color={colors.onStrong} size={24} />
+      </Animated.View>
+      : undefined;
+
   return <View style={{ flex: 1, backgroundColor: colors.surface }}>
     <View pointerEvents="none" importantForAccessibility="no-hide-descendants" accessibilityElementsHidden style={StyleSheet.absoluteFill}>
       <LoginOverlay />
@@ -109,15 +161,20 @@ export function LoginScreen({ submit, back, expired, notice, onRegister, onRecov
           <LoginIcon name="alert-circle" color={colors.danger} />
           <View style={{ flex: 1 }}><TextBlock role="alert" tone="danger" text={message} /></View>
         </View>}
-        <ActionButton label="Đăng nhập" trailingIcon="arrow-right" busyLabel="Đang đăng nhập…" busy={loading}
+        <ActionButton label="Đăng nhập" trailingIcon="arrow-right"
+          busyLabel={status === 'success' ? 'Đăng nhập thành công' : 'Đang đăng nhập…'}
+          busy={loading} content={loginButtonContent}
           onPress={() => { void send(); }} />
         {onRegister && (
-          <ActionButton variant="secondary" icon="user-plus" label="Đăng ký bệnh nhân" disabled={loading} onPress={onRegister} />
+          <ActionButton variant="secondary" icon="user-plus" label="Đăng ký bệnh nhân"
+            disabled={loading} hideDisabledReason onPress={onRegister} />
         )}
         {onRecovery && (
-          <ActionButton variant="text" icon="key" label="Quên mật khẩu" disabled={loading} onPress={onRecovery} />
+          <ActionButton variant="text" icon="key" label="Quên mật khẩu"
+            disabled={loading} hideDisabledReason onPress={onRecovery} />
         )}
-        <ActionButton variant="text" icon="arrow-left" label="Về sàng lọc" onPress={back} />
+        <ActionButton variant="text" icon="arrow-left" label="Về sàng lọc"
+          disabled={loading} hideDisabledReason onPress={back} />
       </ScrollView>
     </SafeAreaView>
   </View>;

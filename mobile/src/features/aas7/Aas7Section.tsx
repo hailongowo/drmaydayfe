@@ -30,14 +30,14 @@ function readError(err: unknown) {
     if (err.status === 403) return 'Bạn không có quyền xem nhật ký phù mạch của bệnh nhân này.';
     if (err.kind === 'network' || err.kind === 'timeout') return 'Không thể kết nối. Hãy kiểm tra mạng.';
   }
-  return 'Không tải được nhật ký phù mạch (AAS7).';
+  return 'Không tải được nhật ký sưng phù.';
 }
 
 export function Aas7Section({
   client,
   patientId,
   readOnly = false,
-  title = 'Nhật ký phù mạch 7 ngày (AAS7)',
+  title = 'Nhật ký sưng phù (7 ngày)',
   onCreateNew,
   onEditLog,
   refreshSignal = 0,
@@ -94,7 +94,7 @@ export function Aas7Section({
           <Icon name="journal" color={colors.primary} size={20} />
           <TextBlock role="header" variant="action" tone="primary" text={title} />
         </View>
-        <IconButton icon="refresh" label="Tải lại AAS7" variant="tinted" onPress={refresh} />
+        <IconButton icon="refresh" label="Tải lại" variant="tinted" onPress={refresh} />
       </View>
 
       {error ? (
@@ -115,13 +115,13 @@ export function Aas7Section({
                     <ActionButton
                       variant="secondary"
                       icon="edit"
-                      label="Sửa AAS7 hôm nay"
+                      label="Sửa ghi nhận hôm nay"
                       onPress={() => onEditLog?.(todayLog)}
                     />
                   ) : (
                     <ActionButton
                       icon="plus"
-                      label="Ghi AAS7 hôm nay"
+                      label="Ghi nhận sưng phù hôm nay"
                       onPress={() => onCreateNew?.(today)}
                     />
                   )}
@@ -165,7 +165,7 @@ export function Aas7Section({
                     {!readOnly && onEditLog && (
                       <IconButton
                         icon="edit"
-                        label={`Sửa AAS7 ngày ${item.trackingDate}`}
+                        label={`Sửa ghi nhận ngày ${item.trackingDate}`}
                         variant="tinted"
                         onPress={() => onEditLog(item)}
                       />

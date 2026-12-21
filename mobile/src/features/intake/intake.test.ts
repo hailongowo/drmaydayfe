@@ -49,9 +49,9 @@ describe('patient self-intake flow (F40–F43)', () => {
   });
 
   test('provides subgroup guidance for chronic urticaria', () => {
-    expect(chronicSubgroupGuidance('angioedema').scales).toContain('AAS7');
-    expect(chronicSubgroupGuidance('both').scales).toContain('UAS7');
-    expect(chronicSubgroupGuidance('both').scales).toContain('AAS7');
+    expect(chronicSubgroupGuidance('angioedema').scales).toContain('sưng phù');
+    expect(chronicSubgroupGuidance('both').scales).toContain('sẩn phù');
+    expect(chronicSubgroupGuidance('both').scales).toContain('sưng phù');
   });
 
   test('decodes CAP_TU_KHAI template tree and builds answer payload', () => {

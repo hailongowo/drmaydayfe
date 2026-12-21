@@ -1,6 +1,6 @@
 import { useNetworkState } from 'expo-network';
 import { useEffect, useRef, useState } from 'react';
-import { BackHandler, Keyboard, StyleSheet, View } from 'react-native';
+import { Keyboard, StyleSheet, View } from 'react-native';
 
 import type { createClient } from '@/core/http/client';
 import { RequestError } from '@/core/http/contracts/decode';
@@ -8,9 +8,9 @@ import { space } from '@/design/tokens';
 import { ChoiceGroup } from '@/shared/forms/ChoiceGroup';
 import { DateField } from '@/shared/forms/DateField';
 import { Field } from '@/shared/forms/Field';
+import { FormSheet } from '@/shared/forms/FormSheet';
 import { calendarDay } from '@/shared/forms/values';
 import { ActionButton } from '@/shared/ui/ActionButton';
-import { ScreenFrame } from '@/shared/ui/ScreenFrame';
 import { TextBlock } from '@/shared/ui/TextBlock';
 
 import {
@@ -72,14 +72,6 @@ export function VisitFormScreen({ client, recordId, existing, onBack, onSaved }:
     return () => { live.current = false; };
   }, []);
 
-  useEffect(() => {
-    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
-      if (!saving) onBack();
-      return true;
-    });
-    return () => sub.remove();
-  }, [saving, onBack]);
-
   const check = existing ? validateVisitUpdate(existing, draft) : validateVisitCreate(recordId, draft);
   const errors = submitted ? check.errors : {};
 
@@ -130,21 +122,15 @@ export function VisitFormScreen({ client, recordId, existing, onBack, onSaved }:
   }
 
   return (
-    <ScreenFrame
-      title={mode === 'create' ? 'Tạo lượt khám mới' : `Sửa lần khám #${existing?.visitNumber}`}
-      safeInsets={{ top: 0, bottom: 0 }}
-      onBack={saving ? undefined : onBack}
-      footer={
-        <ActionButton
-          icon="save"
-          label={mode === 'create' ? 'Lưu lượt khám' : 'Cập nhật lần khám'}
-          busyLabel="Đang lưu…"
-          busy={saving}
-          disabled={offline}
-          disabledReason={offline ? 'Kết nối mạng để lưu.' : undefined}
-          onPress={() => { void save(); }}
-        />
-      }
+    <FormSheet
+      visible
+      heading={mode === 'create' ? 'Tạo lượt khám mới' : `Sửa lần khám #${existing?.visitNumber}`}
+      dirty
+      submitting={saving}
+      saveLabel={mode === 'create' ? 'Lưu lượt khám' : 'Cập nhật lần khám'}
+      disabledReason={offline ? 'Kết nối mạng để lưu.' : undefined}
+      onSave={() => { void save(); }}
+      onCancel={onBack}
     >
       {mode === 'create' && (
         <DateField
@@ -229,7 +215,7 @@ export function VisitFormScreen({ client, recordId, existing, onBack, onSaved }:
       />
 
       {!!message && <TextBlock role="alert" tone="danger" text={message} />}
-    </ScreenFrame>
+    </FormSheet>
   );
 }
 

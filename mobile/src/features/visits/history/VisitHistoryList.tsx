@@ -9,6 +9,7 @@ import { VisitRow } from '@/shared/clinical/VisitRow';
 import { ActionButton } from '@/shared/ui/ActionButton';
 import { StatusPanel } from '@/shared/ui/StatusPanel';
 import { TextBlock } from '@/shared/ui/TextBlock';
+import { withMinDelay } from '@/shared/utils/reloadDelay';
 
 import { decodeExamHistoryList, type ExamHistoryItem } from '../visits';
 
@@ -53,7 +54,7 @@ export function VisitHistoryList({
     let live = true;
     const q = client.get('A70', { path: { patient_id: String(patientId) } }, decodeExamHistoryList(filterRecordId));
 
-    void q.promise
+    void (tick > 0 ? withMinDelay(q.promise) : q.promise)
       .then(list => {
         if (live) {
           setItems(list);

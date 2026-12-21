@@ -431,7 +431,12 @@ export function ClinicalDataScreen({ client, role, recordId, recordType, examId,
           {isMan && (
             <>
               <View style={styles.card}>
-                <TextBlock role="header" variant="action" tone="primary" text="Mức độ hoạt động bệnh (UAS7 tuần)" />
+                <TextBlock
+                  role="header"
+                  variant="action"
+                  tone="primary"
+                  text={isDoctor ? 'Mức độ hoạt động bệnh (UAS7 tuần)' : 'Mức độ hoạt động bệnh trong tuần'}
+                />
                 {isDoctor ? (
                   <View style={styles.form}>
                     <ChoiceGroup
@@ -469,9 +474,9 @@ export function ClinicalDataScreen({ client, role, recordId, recordType, examId,
                 ) : activity ? (
                   <View style={styles.grid}>
                     <SourceValue compact label="Đủ 7 ngày" value={activity.hasSevenDaysData ?? undefined} />
-                    <SourceValue compact label="UAS7 không thuốc" value={activity.uas7WithoutMed} />
-                    <SourceValue compact label="UAS7 dùng đều" value={activity.uas7RegularMed} />
-                    <SourceValue compact label="UAS7 không đều" value={activity.uas7IrregularMed} />
+                    <SourceValue compact label="Điểm 7 ngày (không thuốc)" value={activity.uas7WithoutMed} />
+                    <SourceValue compact label="Điểm 7 ngày (dùng thuốc đều)" value={activity.uas7RegularMed} />
+                    <SourceValue compact label="Điểm 7 ngày (dùng không đều)" value={activity.uas7IrregularMed} />
                     {!!activity.notes && <SourceValue label="Ghi chú" value={activity.notes} />}
                   </View>
                 ) : (
@@ -480,7 +485,12 @@ export function ClinicalDataScreen({ client, role, recordId, recordType, examId,
               </View>
 
               <View style={styles.card}>
-                <TextBlock role="header" variant="action" tone="primary" text="Điểm thang đo PROMs" />
+                <TextBlock
+                  role="header"
+                  variant="action"
+                  tone="primary"
+                  text={isDoctor ? 'Điểm thang đo PROMs' : 'Đánh giá mức độ kiểm soát & chất lượng sống'}
+                />
                 {isDoctor ? (
                   <View style={styles.form}>
                     <View style={styles.twoCol}>
@@ -510,13 +520,13 @@ export function ClinicalDataScreen({ client, role, recordId, recordType, examId,
                   </View>
                 ) : proms ? (
                   <View style={styles.grid}>
-                    <SourceValue compact label="UCT" value={proms.uctScore} />
-                    <SourceValue compact label="AECT" value={proms.aectScore} />
-                    <SourceValue compact label="DLQI" value={proms.dlqiScore} />
-                    <SourceValue compact label="CU-Q2oL" value={proms.cuQ2olScore} />
+                    <SourceValue compact label="Kiểm soát mày đay" value={proms.uctScore} />
+                    <SourceValue compact label="Kiểm soát sưng phù" value={proms.aectScore} />
+                    <SourceValue compact label="Ảnh hưởng cuộc sống (da liễu)" value={proms.dlqiScore} />
+                    <SourceValue compact label="Chất lượng cuộc sống" value={proms.cuQ2olScore} />
                   </View>
                 ) : (
-                  <StatusPanel state="empty" message="Chưa có điểm PROMs cho phiên khám này." />
+                  <StatusPanel state="empty" message="Chưa có đánh giá chất lượng sống cho lần khám này." />
                 )}
               </View>
             </>

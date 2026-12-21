@@ -69,7 +69,7 @@ test.each(['network', '1007', '1001'])('locks repeats, preserves identifier and 
   expect(password.props.secureTextEntry).toBe(true);
   await fireEvent.press(button);
   expect(submit).toHaveBeenCalledTimes(1);
-  expect(submit).toHaveBeenCalledWith('qa', ' x ');
+  expect(submit).toHaveBeenCalledWith('qa', ' x ', expect.any(Function));
   await act(async () => { reject(reason === 'network' ? new RequestError('network') : new RequestError('api', 400, reason)); });
   expect(id.props.value).toBe('  qa  ');
   expect(password.props.value).toBe('');
@@ -77,4 +77,49 @@ test.each(['network', '1007', '1001'])('locks repeats, preserves identifier and 
   expect(screen.getByText(reason === '1007' ? /không đúng/ : reason === '1001' ? /kiểm tra thông tin/ : /kiểm tra mạng/)).toBeVisible();
   await fireEvent.press(screen.getByText('Về sàng lọc'));
   expect(back).toHaveBeenCalled();
+});
+
+test('shows spinner then checkmark and grays out secondary buttons without unavailable notice while logging in', async () => {
+  jest.useFakeTimers();
+  try {
+    let finishLogin!: () => void;
+    const onRegister = jest.fn();
+    const onRecovery = jest.fn();
+    const back = jest.fn();
+    const submit = jest.fn(async (_id: string, _password: string, onAuthenticated?: () => Promise<void>) => {
+      await new Promise<void>(resolve => { finishLogin = resolve; });
+      if (onAuthenticated) await onAuthenticated();
+    });
+    await render(
+      <LoginScreen
+        expired={false}
+        submit={submit}
+        back={back}
+        onRegister={onRegister}
+        onRecovery={onRecovery}
+        successHoldMs={400}
+      />,
+    );
+    await fireEvent.changeText(screen.getByLabelText('Tên đăng nhập hoặc số điện thoại'), 'qa');
+    await fireEvent.changeText(screen.getByLabelText('Mật khẩu'), 'secret');
+    await fireEvent.press(screen.getByRole('button', { name: 'Đăng nhập' }));
+
+    expect(screen.getByTestId('login-loading-spinner')).toBeTruthy();
+    expect(screen.queryByText(/không khả dụng/i)).toBeNull();
+
+    const registerBtn = screen.getByRole('button', { name: 'Đăng ký bệnh nhân' });
+    const recoveryBtn = screen.getByRole('button', { name: 'Quên mật khẩu' });
+    expect(registerBtn).toBeDisabled();
+    expect(recoveryBtn).toBeDisabled();
+    await fireEvent.press(registerBtn);
+    await fireEvent.press(recoveryBtn);
+    expect(onRegister).not.toHaveBeenCalled();
+    expect(onRecovery).not.toHaveBeenCalled();
+
+    await act(async () => { finishLogin(); });
+    expect(screen.getByTestId('login-success-check')).toBeTruthy();
+    await act(async () => { jest.advanceTimersByTime(450); });
+  } finally {
+    jest.useRealTimers();
+  }
 });

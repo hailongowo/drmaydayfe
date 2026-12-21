@@ -281,9 +281,9 @@ export function validatePhotoUpdate(draft: {
   };
 
   const err =
-    checkNrs(draft.itchNrs, 'Điểm ngứa NRS', 'diem_ngua_nrs') ??
-    checkNrs(draft.painNrs, 'Điểm đau NRS', 'diem_dau_nrs') ??
-    checkNrs(draft.burningNrs, 'Điểm bỏng rát NRS', 'diem_bong_rat_nrs');
+    checkNrs(draft.itchNrs, 'Mức độ ngứa', 'diem_ngua_nrs') ??
+    checkNrs(draft.painNrs, 'Mức độ đau', 'diem_dau_nrs') ??
+    checkNrs(draft.burningNrs, 'Mức độ bỏng rát', 'diem_bong_rat_nrs');
   if (err) return { valid: false as const, error: err };
   if (Object.keys(body).length === 0) {
     return { valid: false as const, error: 'Nhập ít nhất một thông tin cần cập nhật.' };

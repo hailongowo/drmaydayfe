@@ -850,21 +850,21 @@ export function GalleryScreen({ client, role, recordId, onBack }: Props) {
               onChange={v => { setStageDraft(v); if (sheetError) setSheetError(''); }}
             />
             <Field
-              label="Điểm ngứa NRS (0–10)"
+              label="Mức độ ngứa (0–10)"
               keyboardType="number-pad"
               value={itchDraft}
               disabled={sheetSaving}
               onChange={v => { setItchDraft(v); if (sheetError) setSheetError(''); }}
             />
             <Field
-              label="Điểm đau NRS (0–10)"
+              label="Mức độ đau (0–10)"
               keyboardType="number-pad"
               value={painDraft}
               disabled={sheetSaving}
               onChange={v => { setPainDraft(v); if (sheetError) setSheetError(''); }}
             />
             <Field
-              label="Điểm bỏng rát NRS (0–10)"
+              label="Mức độ bỏng rát (0–10)"
               keyboardType="number-pad"
               value={burningDraft}
               disabled={sheetSaving}

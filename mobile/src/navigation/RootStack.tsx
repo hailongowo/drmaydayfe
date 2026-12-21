@@ -13,7 +13,7 @@ export function RootStack() {
   return <Access.Provider value={tree}>
     <Stack key={generation} screenOptions={{ headerShown: false, animation: 'none' }}>
       <Stack.Protected guard={tree === 'public' && !showLogin} redirectTo={href(showLogin ? 'L' : tree === 'doctor' ? 'D' : 'J')}><Stack.Screen name="index" /></Stack.Protected>
-      <Stack.Protected guard={tree !== 'public'} redirectTo={href('T')}><Stack.Screen name="(home)" /></Stack.Protected>
+      <Stack.Protected guard={tree !== 'public'} redirectTo={href('T')}><Stack.Screen name="(home)" options={{ animation: 'slide_from_right' }} /></Stack.Protected>
       <Stack.Protected guard={tree === 'public' && showLogin} redirectTo={href(tree === 'doctor' ? 'D' : tree === 'patient' ? 'J' : 'T')}><Stack.Screen name="login" /></Stack.Protected>
       <Stack.Protected guard={tree === 'public' && showLogin} redirectTo={href(tree === 'doctor' ? 'D' : tree === 'patient' ? 'J' : 'T')}><Stack.Screen name="register" /></Stack.Protected>
       <Stack.Protected guard={tree === 'public' && showLogin} redirectTo={href(tree === 'doctor' ? 'D' : tree === 'patient' ? 'J' : 'T')}><Stack.Screen name="recovery" /></Stack.Protected>

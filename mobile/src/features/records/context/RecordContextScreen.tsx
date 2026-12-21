@@ -18,6 +18,7 @@ import { IconButton } from '@/shared/ui/IconButton';
 import { ScreenFrame } from '@/shared/ui/ScreenFrame';
 import { StatusPanel } from '@/shared/ui/StatusPanel';
 import { TextBlock } from '@/shared/ui/TextBlock';
+import { withMinDelay } from '@/shared/utils/reloadDelay';
 
 import {
   boolChoice,
@@ -149,7 +150,8 @@ export function RecordContextScreen({ client, recordId, recordType, onBack, onDi
     const recQ = client.get('A69', { path: { id: String(recordId) } }, decodeMedicalRecordDetail);
     const ansQ = client.get('FB03', { path: { id: String(recordId) } }, decodeStoredAnswers);
 
-    void Promise.allSettled([recQ.promise, ansQ.promise]).then(([recRes, ansRes]) => {
+    const task = Promise.allSettled([recQ.promise, ansQ.promise]);
+    void (tick > 0 ? withMinDelay(task) : task).then(([recRes, ansRes]) => {
       if (!live) return;
       if (recRes.status === 'fulfilled') {
         setDetail(recRes.value);

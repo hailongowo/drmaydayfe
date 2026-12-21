@@ -1,6 +1,6 @@
 import { useNetworkState } from 'expo-network';
 import { useEffect, useRef, useState } from 'react';
-import { BackHandler, type HostInstance, Keyboard, StyleSheet, View } from 'react-native';
+import { type HostInstance, Keyboard, StyleSheet, View } from 'react-native';
 
 import type { createClient } from '@/core/http/client';
 import { RequestError } from '@/core/http/contracts/decode';
@@ -9,12 +9,12 @@ import { colors, radius, space } from '@/design/tokens';
 import { ChoiceGroup } from '@/shared/forms/ChoiceGroup';
 import { DateField } from '@/shared/forms/DateField';
 import { Field } from '@/shared/forms/Field';
+import { FormSheet } from '@/shared/forms/FormSheet';
 import { SelectField } from '@/shared/forms/SelectField';
 import { calendarDay } from '@/shared/forms/values';
 import { ActionButton } from '@/shared/ui/ActionButton';
 import { ConfirmDialog } from '@/shared/ui/ConfirmDialog';
 import { IconButton } from '@/shared/ui/IconButton';
-import { ScreenFrame } from '@/shared/ui/ScreenFrame';
 import { StatusPanel } from '@/shared/ui/StatusPanel';
 import { TextBlock } from '@/shared/ui/TextBlock';
 
@@ -144,14 +144,6 @@ export function PrescriptionFormScreen({
   }, []);
 
   useEffect(() => {
-    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
-      if (!saving && !savingStop) onBack();
-      return true;
-    });
-    return () => sub.remove();
-  }, [saving, savingStop, onBack]);
-
-  useEffect(() => {
     let active = true;
     const q = client.get('A129', {}, decodeMedicineList);
     void q.promise
@@ -277,21 +269,15 @@ export function PrescriptionFormScreen({
   }
 
   return (
-    <ScreenFrame
-      title={mode === 'create' ? 'Lập đơn thuốc' : `Sửa đơn #${existing?.prescriptionId}`}
-      safeInsets={{ top: 0, bottom: 0 }}
-      onBack={saving || savingStop ? undefined : onBack}
-      footer={
-        <ActionButton
-          icon="save"
-          label={savedPrescriptionId ? 'Lưu cập nhật đơn thuốc' : 'Lưu đơn thuốc mới'}
-          busyLabel="Đang lưu đơn…"
-          busy={saving}
-          disabled={offline}
-          disabledReason={offline ? 'Kết nối mạng để lưu.' : undefined}
-          onPress={() => { void savePrescription(); }}
-        />
-      }
+    <FormSheet
+      visible
+      heading={mode === 'create' ? 'Lập đơn thuốc' : `Sửa đơn #${existing?.prescriptionId}`}
+      dirty
+      submitting={saving || savingStop}
+      saveLabel={savedPrescriptionId ? 'Lưu cập nhật đơn thuốc' : 'Lưu đơn thuốc mới'}
+      disabledReason={offline ? 'Kết nối mạng để lưu.' : undefined}
+      onSave={() => { void savePrescription(); }}
+      onCancel={onBack}
     >
       <View style={styles.recordBanner}>
         <Icon name="folder" color={colors.primary} size={18} />
@@ -403,6 +389,7 @@ export function PrescriptionFormScreen({
                   label="Mã thuốc trong danh mục"
                   required
                   icon="pill"
+                  keyboardType="number-pad"
                   value={row.medicineId}
                   disabled={saving}
                   onChange={v => updateRow(row.key, { medicineId: v })}
@@ -591,7 +578,7 @@ export function PrescriptionFormScreen({
         cancel={() => setConfirmStopOpen(false)}
         confirm={() => { void confirmReplaceStopInstructions(); }}
       />
-    </ScreenFrame>
+    </FormSheet>
   );
 }
 

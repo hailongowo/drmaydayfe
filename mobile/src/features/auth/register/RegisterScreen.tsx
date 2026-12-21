@@ -184,7 +184,7 @@ export function RegisterScreen({ client, onBack, onSuccess }: Props) {
           value={draft.phoneNumber}
           error={errors.phoneNumber}
           disabled={busy}
-          keyboardType="phone-pad"
+          keyboardType="number-pad"
           returnKeyType="next"
           onChange={v => edit('phoneNumber', v)}
           onSubmitEditing={() => usernameRef.current?.focus()}

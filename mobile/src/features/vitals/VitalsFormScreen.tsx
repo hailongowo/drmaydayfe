@@ -1,14 +1,13 @@
 import { useNetworkState } from 'expo-network';
 import { type ComponentRef, useEffect, useRef, useState } from 'react';
-import { BackHandler, Keyboard, StyleSheet, type TextInput, View } from 'react-native';
+import { Keyboard, StyleSheet, type TextInput, View } from 'react-native';
 
 import type { createClient } from '@/core/http/client';
 import { RequestError } from '@/core/http/contracts/decode';
 import { space } from '@/design/tokens';
 import { DateField } from '@/shared/forms/DateField';
 import { Field } from '@/shared/forms/Field';
-import { ActionButton } from '@/shared/ui/ActionButton';
-import { ScreenFrame } from '@/shared/ui/ScreenFrame';
+import { FormSheet } from '@/shared/forms/FormSheet';
 import { TextBlock } from '@/shared/ui/TextBlock';
 
 import { decodeVitalSign, emptyVitalsDraft, validateVitalsDraft, type VitalsDraft } from './vitals';
@@ -41,14 +40,6 @@ export function VitalsFormScreen({ client, examId, onBack, onSaved }: Props) {
     live.current = true;
     return () => { live.current = false; };
   }, []);
-
-  useEffect(() => {
-    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
-      if (!saving) onBack();
-      return true;
-    });
-    return () => sub.remove();
-  }, [saving, onBack]);
 
   const check = validateVitalsDraft(examId, draft);
   const errors = submitted ? check.errors : {};
@@ -96,22 +87,18 @@ export function VitalsFormScreen({ client, examId, onBack, onSaved }: Props) {
     }
   }
 
+  const dirty = Object.values(draft).some(v => Boolean(v.trim()));
+
   return (
-    <ScreenFrame
-      title="Thêm lần đo sinh hiệu"
-      safeInsets={{ top: 0, bottom: 0 }}
-      onBack={saving ? undefined : onBack}
-      footer={
-        <ActionButton
-          icon="save"
-          label="Lưu lần đo"
-          busyLabel="Đang lưu…"
-          busy={saving}
-          disabled={offline}
-          disabledReason={offline ? 'Kết nối mạng để lưu.' : undefined}
-          onPress={() => { void save(); }}
-        />
-      }
+    <FormSheet
+      visible
+      heading="Thêm lần đo sinh hiệu"
+      dirty={dirty}
+      submitting={saving}
+      saveLabel="Lưu lần đo"
+      disabledReason={offline ? 'Kết nối mạng để lưu.' : undefined}
+      onSave={() => { void save(); }}
+      onCancel={onBack}
     >
       <DateField
         label="Thời điểm đo"
@@ -220,7 +207,7 @@ export function VitalsFormScreen({ client, examId, onBack, onSaved }: Props) {
         onChange={v => edit('consciousnessLevel', v)}
       />
       {!!message && <TextBlock role="alert" tone="danger" text={message} />}
-    </ScreenFrame>
+    </FormSheet>
   );
 }
 

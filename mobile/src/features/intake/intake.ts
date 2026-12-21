@@ -97,22 +97,22 @@ export function evaluateStep3Risk(step2: Step2Answers, step3: Step3Answers): Ris
 export function chronicSubgroupGuidance(manifestation: LesionManifestation | '') {
   if (manifestation === 'angioedema') {
     return {
-      title: 'Phù mạch đơn thuần (≥ 6 tuần)',
+      title: 'Sưng phù đơn thuần (từ 6 tuần trở lên)',
       advice: 'NÊN ĐẾN CƠ SỞ Y TẾ ĐỂ ĐÁNH GIÁ VÀ TÌM NGUYÊN NHÂN.',
-      scales: 'Khuyến nghị theo dõi nhật ký phù mạch AAS7 hằng ngày.',
+      scales: 'Khuyến nghị theo dõi nhật ký sưng phù hằng ngày.',
     };
   }
   if (manifestation === 'both') {
     return {
-      title: 'Mày đay mạn tính có kèm phù mạch (CSU / CIndU)',
-      advice: 'NÊN ĐẾN CƠ SỞ Y TẾ ĐỂ LÀM TEST CHUYÊN SÂU, QUẢN LÝ VÀ ĐIỀU TRỊ LÂU DÀI.',
-      scales: 'Khuyến nghị theo dõi đồng thời UAS7 (sẩn phù & ngứa) và AAS7 (phù mạch).',
+      title: 'Mày đay mạn tính có kèm sưng phù',
+      advice: 'NÊN ĐẾN CƠ SỞ Y TẾ ĐỂ ĐÁNH GIÁ CHUYÊN SÂU, QUẢN LÝ VÀ ĐIỀU TRỊ LÂU DÀI.',
+      scales: 'Khuyến nghị theo dõi đồng thời nhật ký sẩn phù, ngứa và sưng phù hằng ngày.',
     };
   }
   return {
-    title: 'Mày đay mạn tính (CSU / CIndU, ≥ 6 tuần)',
-    advice: 'NÊN ĐẾN CƠ SỞ Y TẾ ĐỂ QUẢN LÝ, LÀM TEST KÍCH THÍCH KHI CẦN VÀ ĐIỀU TRỊ LÂU DÀI.',
-    scales: 'Khuyến nghị theo dõi nhật ký UAS7 liên tục 7 ngày.',
+    title: 'Mày đay mạn tính (từ 6 tuần trở lên)',
+    advice: 'NÊN ĐẾN CƠ SỞ Y TẾ ĐỂ QUẢN LÝ, LÀM XÉT NGHIỆM KHI CẦN VÀ ĐIỀU TRỊ LÂU DÀI.',
+    scales: 'Khuyến nghị theo dõi nhật ký sẩn phù & ngứa liên tục 7 ngày.',
   };
 }
 

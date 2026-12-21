@@ -27,7 +27,7 @@ import {
 
 type Props = {
   client: ReturnType<typeof createClient>;
-  onBack: () => void;
+  onBack?: () => void;
 };
 
 export function NotificationsScreen({ client, onBack }: Props) {
@@ -64,6 +64,7 @@ export function NotificationsScreen({ client, onBack }: Props) {
   }, [client]);
 
   useEffect(() => {
+    if (!onBack) return;
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
       onBack();
       return true;
@@ -174,10 +175,10 @@ export function NotificationsScreen({ client, onBack }: Props) {
     >
       <View style={{ flex: 1 }}>
         <ResourceList
-          rows={rows}
+          rows={loading ? [] : rows}
           keyOf={item => String(item.id)}
           emptyMessage="Bạn chưa có thông báo nào."
-          loading={loading && rows.length === 0}
+          loading={loading}
           error={error || undefined}
           retry={() => {
             client.invalidate('N01');

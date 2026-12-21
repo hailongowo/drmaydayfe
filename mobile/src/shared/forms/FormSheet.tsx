@@ -29,16 +29,20 @@ export type FormSheetProps = {
   visible: boolean;
   heading: string;
   children: ReactNode;
-  /** Screen content remains mounted behind the sheet, inside the tab scene. */
-  background: ReactNode;
+  /** Screen content remains mounted behind the sheet, inside the tab scene. Optional when rendered as a standalone overlay. */
+  background?: ReactNode;
   dirty: boolean;
   submitting: boolean;
   onSave: () => void | Promise<void>;
   onCancel: () => void;
+  saveLabel?: string;
   disabledReason?: string;
 };
 
 export function FormSheet(props: FormSheetProps) {
+  if (props.background === undefined) {
+    return props.visible ? <OpenSheet {...props} /> : null;
+  }
   return <View style={styles.screen}>
     <View
       style={styles.screen}
@@ -52,7 +56,7 @@ export function FormSheet(props: FormSheetProps) {
   </View>;
 }
 
-function OpenSheet({ heading, children, dirty, submitting, onSave, onCancel, disabledReason }: FormSheetProps) {
+function OpenSheet({ heading, children, dirty, submitting, onSave, onCancel, saveLabel = 'Lưu', disabledReason }: FormSheetProps) {
   const guard = useContext(SheetGuard);
   const reduced = useReduceMotion();
   const { height: windowHeight } = useWindowDimensions();
@@ -212,7 +216,7 @@ function OpenSheet({ heading, children, dirty, submitting, onSave, onCancel, dis
         <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.content}>
           {children}
           <View style={styles.footerActions}>
-            <ActionButton icon="save" label="Lưu" busyLabel="Đang lưu…" busy={submitting}
+            <ActionButton icon="save" label={saveLabel} busyLabel="Đang lưu…" busy={submitting}
               disabled={!!disabledReason || !dirty} disabledReason={disabledReason ?? 'Chưa có thay đổi.'} onPress={() => { void save(); }} />
             <ActionButton ref={cancelButton} label="Hủy" variant="secondary" disabled={submitting}
               disabledReason="Vui lòng chờ lưu xong." onPress={() => leave()} />

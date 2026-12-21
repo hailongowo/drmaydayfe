@@ -1,4 +1,4 @@
-import { createContext, ReactNode, useContext, useEffect, useState, useSyncExternalStore } from 'react';
+import { createContext, ReactNode, useContext, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { AppState, Platform, StyleSheet, Text, View } from 'react-native';
 import { enableAppSwitcherProtectionAsync, preventScreenCaptureAsync } from 'expo-screen-capture';
 
@@ -32,7 +32,7 @@ function runtime() {
   };
 }
 type Runtime = ReturnType<typeof runtime>;
-type Actions = { client: Runtime['client']; snapshots: SnapshotVault; gate: Gate; retry: () => void; enter: () => void; leave: () => void; signIn: (id: string, password: string) => Promise<void>; signOut: () => void; passwordChanged: () => void; announce: (text: string) => void; notice: string; showLogin: boolean };
+type Actions = { client: Runtime['client']; snapshots: SnapshotVault; gate: Gate; retry: () => void; enter: () => void; leave: () => void; signIn: (id: string, password: string, onAuthenticated?: () => Promise<void>) => Promise<void>; signOut: () => void; passwordChanged: () => void; announce: (text: string) => void; consumeFreshLogin: () => boolean; notice: string; showLogin: boolean };
 const ActionsContext = createContext<Actions | null>(null);
 export function useActions() {
   const actions = useContext(ActionsContext);
@@ -99,10 +99,16 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     }
   }, [active, boundGeneration, covered, gate, passed, screening.none, screening.warning, screening.binding, session, stale, state.generation, state.role, state.screeningAttached]);
   const [notice, message] = useState('');
+  const freshLogin = useRef(false);
   const patient = state.screeningAttached === true && !screening.warning;
   const tree = treeFor(state.phase, state.role, patient ? 'attached' : state.role === 'DOCTOR' && !screening.warning ? 'staff' : 'triage');
   const actions: Actions = {
     client: session.client, snapshots: session.snapshots, notice, gate, retry, announce: message,
+    consumeFreshLogin() {
+      const value = freshLogin.current;
+      freshLogin.current = false;
+      return value;
+    },
     showLogin: !stale && (staff || passed) && (state.phase === 'guest' || state.phase === 'expired' ||
       (passed && active && state.role === 'PATIENT' && !patient)),
     enter() {
@@ -116,12 +122,13 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       setStaff(true);
     },
     leave() {
+      freshLogin.current = false;
       gate.reset();
       setStaff(false);
       if (active) void session.logout();
       else void session.reset();
     },
-    async signIn(id, password) {
+    async signIn(id, password, onAuthenticated) {
       const g = session.snapshot().generation;
       const c = await login(session.client, id, password);
       if (session.snapshot().generation !== g) return;
@@ -130,9 +137,13 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         message('Vui lòng thực hiện sàng lọc trước khi đăng nhập.');
         return;
       }
+      if (onAuthenticated) await onAuthenticated();
+      if (session.snapshot().generation !== g) return;
+      freshLogin.current = true;
       await session.start(c, g);
     },
     signOut() {
+      freshLogin.current = false;
       gate.reset();
       setStaff(false);
       message('Đã đăng xuất trên thiết bị.');
@@ -141,6 +152,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       void done.then(ok => { if (ok && session.snapshot().generation === g) message('Đã đăng xuất.'); });
     },
     passwordChanged() {
+      freshLogin.current = false;
       const wasDoctor = state.role === 'DOCTOR';
       gate.reset();
       setStaff(wasDoctor);
