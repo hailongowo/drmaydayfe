@@ -1,9 +1,10 @@
-import { ReactNode, useCallback, useEffect, useRef, useSyncExternalStore } from 'react';
+import { ReactNode, useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { AccessibilityInfo, HostInstance, Modal, Platform, Pressable, StyleSheet, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { Icon } from '@/design/icons/Icon';
 import { colors, radius, sizes, space } from '@/design/tokens';
+import { openNearestHospital, shareEmergencyLocation } from '@/platform/location/location';
 import { ActionButton } from '@/shared/ui/ActionButton';
 import { ScreenFrame } from '@/shared/ui/ScreenFrame';
 import { TextBlock } from '@/shared/ui/TextBlock';
@@ -89,16 +90,59 @@ export function Questionnaire({ gate, pack, online, message, children }: Props) 
 function EmergencyPanel({ gate, pack, online, restore, children }: Omit<Props, 'message'> & { restore: () => void }) {
   const heading = useRef<HostInstance>(null);
   const state = useSyncExternalStore(gate.subscribe, gate.snapshot);
+  const [locBusy, setLocBusy] = useState<'none' | 'map' | 'share'>('none');
+  const [locNote, setLocNote] = useState('');
   const { consent, overlay } = state;
-  const close = () => gate.show(false);
+  const close = () => {
+    setLocNote('');
+    gate.show(false);
+  };
   const phone = pack.default_emergency_phone;
+
+  async function findHospital() {
+    if (locBusy !== 'none') return;
+    setLocBusy('map');
+    setLocNote('');
+    const res = await openNearestHospital();
+    setLocBusy('none');
+    if (!res.opened) {
+      setLocNote('Không mở được ứng dụng bản đồ trên thiết bị này.');
+    } else if (res.usedFallback) {
+      setLocNote('Đã mở bản đồ tìm cơ sở y tế (chưa lấy được tọa độ GPS chính xác).');
+    }
+  }
+
+  async function shareLocation() {
+    if (locBusy !== 'none') return;
+    setLocBusy('share');
+    setLocNote('');
+    const res = await shareEmergencyLocation();
+    setLocBusy('none');
+    if (!res.shared) {
+      setLocNote(
+        res.reason === 'denied'
+          ? 'Chưa có quyền truy cập vị trí. Hãy bật quyền vị trí trong cài đặt thiết bị.'
+          : 'Chưa lấy được tọa độ GPS lúc này.',
+      );
+    }
+  }
+
   const emergency = <>
     {consent !== true && <TextBlock variant="action" text={stepZero.confirmation} />}
     <TextBlock tone="danger" variant="question" text={phone} />
+    <TextBlock
+      variant="caption"
+      text="Trong lúc chờ hỗ trợ: nằm đầu thấp, kê cao chân, không đứng dậy đột ngột. Nếu có bút Adrenalin, tiêm mặt ngoài giữa đùi."
+    />
     <ActionButton icon="phone" variant="danger" label={consent === true ? 'Gọi ' + phone : 'Đồng ý gọi'}
       busy={state.dialing} onPress={() => void gate.dial(online)} />
+    <ActionButton variant="secondary" icon="map-pin" label="Xem cơ sở y tế gần nhất"
+      busy={locBusy === 'map'} busyLabel="Đang mở bản đồ…" onPress={() => void findHospital()} />
+    <ActionButton variant="secondary" icon="info" label="Chia sẻ vị trí khẩn cấp"
+      busy={locBusy === 'share'} busyLabel="Đang lấy vị trí…" onPress={() => void shareLocation()} />
     <ActionButton variant="secondary" label={consent === true ? 'Quay lại' : 'Từ chối gọi'}
       onPress={() => { if (consent === undefined) gate.decide(false, online); close(); }} />
+    {!!locNote && <TextBlock role="alert" variant="caption" text={locNote} />}
     {state.unavailable && <TextBlock role="alert" text="Không mở được trình gọi trên thiết bị này." />}
   </>;
 

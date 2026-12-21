@@ -19,7 +19,7 @@ type Props<T extends string> = {
   onChange: (id: T) => void;
 };
 
-const BAR_PADDING = 4;
+const BAR_PADDING = space.gap;
 const PILL_HEIGHT = 44;
 const PILL_RADIUS = PILL_HEIGHT / 2;
 const ACTIVE_WEIGHT = 2.4;
@@ -30,12 +30,12 @@ export function SectionTabs<T extends string>({ tabs, active, onChange }: Props<
   const activeIndex = Math.max(0, tabs.findIndex(t => t.id === active));
 
   const count = Math.max(1, tabs.length);
-  const gapTotal = space.xs * (count - 1);
+  const gapTotal = space.gap * (count - 1);
   const avail = Math.max(0, trackWidth - gapTotal);
   const totalWeight = ACTIVE_WEIGHT + Math.max(0, count - 1);
   const activeWidth = trackWidth > 0 ? (avail * ACTIVE_WEIGHT) / totalWeight : 0;
   const inactiveWidth = trackWidth > 0 ? avail / totalWeight : 0;
-  const targetX = activeIndex * (inactiveWidth + space.xs);
+  const targetX = activeIndex * (inactiveWidth + space.gap);
 
   const [indicatorX] = useState(() => new Animated.Value(0));
   const [labelOpacity] = useState(() => new Animated.Value(1));
@@ -157,7 +157,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     position: 'relative',
     alignItems: 'center',
-    gap: space.xs,
+    gap: space.gap,
   },
   slidingIndicator: {
     position: 'absolute',
@@ -181,7 +181,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center',
     paddingHorizontal: space.gap,
-    gap: 6,
+    gap: space.gap,
   },
   tabSelectedFallback: {
     backgroundColor: colors.primary,

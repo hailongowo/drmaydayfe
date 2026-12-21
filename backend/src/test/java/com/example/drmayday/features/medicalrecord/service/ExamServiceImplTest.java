@@ -38,6 +38,7 @@ class ExamServiceImplTest {
     @Mock private ExamFindingsService examFindingsService;
     @Mock private AcuteVisitRepository acuteVisitRepository;
     @Mock private ChronicVisitRepository chronicVisitRepository;
+    @Mock private org.springframework.context.ApplicationEventPublisher eventPublisher;
     @InjectMocks private ExamServiceImpl examService;
 
     @AfterEach
@@ -75,6 +76,36 @@ class ExamServiceImplTest {
             assertEquals("draft", response.getStatus());
             verify(acuteVisitRepository).saveAndFlush(argThat((AcuteVisit subtype) -> subtype.getMedicalVisitId().equals(12L)));
             verifyNoInteractions(chronicVisitRepository);
+            verifyNoInteractions(eventPublisher);
+        }
+
+        @Test
+        @DisplayName("[Happy Path] Có ngày hẹn tái khám thì phát thông báo lịch hẹn cho bệnh nhân")
+        void createExam_withFollowUpDate_notifiesPatient() {
+            UserPrincipal principal = UserPrincipal.create(5L, 42L, "doctor", "DOCTOR");
+            SecurityContextHolder.getContext().setAuthentication(
+                    new UsernamePasswordAuthenticationToken(principal, null, principal.getAuthorities()));
+            when(recordRepository.findById(3L)).thenReturn(Optional.of(
+                    MedicalRecord.builder().medicalRecordId(3L).patientId(9L).medicalRecordType("MAN").build()));
+            when(employeeRepository.existsById(42L)).thenReturn(true);
+            when(visitRepository.saveAndFlush(any(MedicalVisit.class))).thenAnswer(invocation -> {
+                MedicalVisit visit = invocation.getArgument(0);
+                visit.setMedicalVisitId(15L);
+                return visit;
+            });
+
+            CreateExamRequest request = new CreateExamRequest();
+            request.setRecordId(3L);
+            request.setExamDate(java.time.LocalDate.of(2026, 12, 1));
+            request.setFollowUpDate(java.time.LocalDate.of(2026, 12, 29));
+            examService.createExam(request);
+
+            verify(eventPublisher).publishEvent(argThat((Object event) -> event instanceof com.example.drmayday.features.notification.event.PatientNotificationEvent e
+                    && e.patientId().equals(9L)
+                    && "appointment".equals(e.type())
+                    && "Lịch hẹn tái khám".equals(e.title())
+                    && "15".equals(e.referenceId())
+                    && e.body().contains("29/12/2026")));
         }
 
         @Test
@@ -190,6 +221,40 @@ class ExamServiceImplTest {
             UpdateExamRequest backToDraft = new UpdateExamRequest();
             backToDraft.setStatus("draft");
             assertEquals("draft", examService.updateExam(12L, backToDraft).getStatus());
+            verifyNoInteractions(eventPublisher);
+        }
+
+        @Test
+        @DisplayName("[Happy Path] Đặt rồi đổi ngày tái khám phát thông báo; gửi lại cùng ngày thì không")
+        void updateExam_followUpDateChanges_notifiesPatient() {
+            MedicalVisit visit = MedicalVisit.builder()
+                    .medicalVisitId(12L)
+                    .medicalRecordId(3L)
+                    .medicalRecordType("MAN")
+                    .visitDate(java.time.LocalDate.of(2026, 12, 1))
+                    .status("draft")
+                    .build();
+            when(visitRepository.findById(12L)).thenReturn(Optional.of(visit));
+            when(visitRepository.saveAndFlush(any(MedicalVisit.class))).thenAnswer(inv -> inv.getArgument(0));
+            when(recordRepository.findById(3L)).thenReturn(Optional.of(
+                    MedicalRecord.builder().medicalRecordId(3L).patientId(9L).medicalRecordType("MAN").build()));
+
+            UpdateExamRequest first = new UpdateExamRequest();
+            first.setFollowUpDate(java.time.LocalDate.of(2026, 12, 29));
+            examService.updateExam(12L, first);
+            examService.updateExam(12L, first);
+            UpdateExamRequest moved = new UpdateExamRequest();
+            moved.setFollowUpDate(java.time.LocalDate.of(2027, 1, 5));
+            examService.updateExam(12L, moved);
+
+            var captor = org.mockito.ArgumentCaptor.forClass(Object.class);
+            verify(eventPublisher, times(2)).publishEvent(captor.capture());
+            var scheduled = (com.example.drmayday.features.notification.event.PatientNotificationEvent) captor.getAllValues().get(0);
+            var changed = (com.example.drmayday.features.notification.event.PatientNotificationEvent) captor.getAllValues().get(1);
+            assertEquals("Lịch hẹn tái khám", scheduled.title());
+            assertEquals("Lịch tái khám đã thay đổi", changed.title());
+            assertTrue(changed.body().contains("05/01/2027"));
+            assertEquals("12", changed.referenceId());
         }
 
         @Test

@@ -93,6 +93,24 @@ class MedicalRecordControllerTest {
     }
 
     @Nested
+    @DisplayName("MEDICAL_RECORDS_LIST_MEDICAL_RECORDS (bệnh nhân)")
+    class ListOwnMedicalRecordsTests {
+
+        @Test
+        @DisplayName("[Alternate Path] Bệnh nhân được gọi danh sách hồ sơ, trả 200")
+        void listMedicalRecords_patientAllowed() throws Exception {
+            MedicalRecordResponse own = MedicalRecordResponse.builder()
+                    .recordId(3L).patientId(9L).loaiBenhAn("MAN").trangThai("pending").build();
+            when(medicalRecordService.listMedicalRecords(null, null, null, 1, 20))
+                    .thenReturn(new PageImpl<>(List.of(own)));
+
+            mockMvc.perform(get("/api/v1/medical-records").with(user(UserPrincipal.create(5L, 9L, "0900000009", "benh_nhan"))))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.content[0].patient_id").value(9));
+        }
+    }
+
+    @Nested
     @DisplayName("MEDICAL_RECORDS_GET_MEDICAL_RECORD")
     class GetMedicalRecordTests {
 

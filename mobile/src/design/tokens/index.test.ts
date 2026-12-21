@@ -1,4 +1,4 @@
-import { colors, sizes, typography } from './index';
+import { colors, sizes, space, typography } from './index';
 
 function luminance(hex: string) {
   const [red, green, blue] = [1, 3, 5].map(index => {
@@ -25,4 +25,11 @@ test('logical targets and spacing leave room for Vietnamese marks', () => {
 test('inactive actions retain legible labels and visible outlines', () => {
   expect((luminance(colors.disabledSurface) + 0.05) / (luminance(colors.ink) + 0.05)).toBeGreaterThan(4.5);
   expect((luminance(colors.disabledSurface) + 0.05) / (luminance(colors.disabled) + 0.05)).toBeGreaterThan(3);
+});
+
+test('spacing tokens strictly follow an 8px grid', () => {
+  for (const value of Object.values(space)) {
+    expect(value).toBeGreaterThan(0);
+    expect(value % 8).toBe(0);
+  }
 });

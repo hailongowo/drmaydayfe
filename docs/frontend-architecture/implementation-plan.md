@@ -420,3 +420,79 @@ Kiểm UI, hiệu năng, bảo mật, vòng đời, tổng hợp kết quả. Ch
 - Màn tất cả · F01–39 · API toàn bảng
 - Module dự kiến `test/evidence, test/regression` · Rủi ro G04 T7
 - Kiểm tay và điều kiện đạt — Chạy M01–07 và toàn bộ AC trên hai máy, kiểm log và file, ghi rõ giới hạn chưa đạt. Trong M07, xoay dọc và ngang khi đang sửa biểu mẫu, kiểm tra dữ liệu nhập, lỗi và các nút thao tác.
+
+## Phase 8 · Mở rộng luồng Bệnh nhân & Bác sĩ (API mới sau `69d5562`)
+
+Triển khai các API nghiệp vụ Bệnh nhân (N) và Bác sĩ (B) đã sẵn sàng ở backend nhưng chưa nối đủ trên frontend (không mở các API Admin/RBAC/Chi nhánh/Danh mục ghi và không mở phần nộp server `F44–45`, `F59–62`).
+
+### P801 · Hoàn tất 3 API đã đăng ký trong `registry.ts` nhưng chưa có caller
+
+Nối form ghi kết quả CLS (`A93`), form ghi bảng hoạt động bệnh (`CL02`) cho bác sĩ trên màn `K` ([ClinicalDataScreen.tsx](../../mobile/src/features/clinical/ClinicalDataScreen.tsx)), và nạp lại câu trả lời đã lưu (`FB03`) trên màn `I` (bệnh nhân mở lại hồ sơ) và màn `B` (bác sĩ xem bản tự khai).
+
+- Phụ thuộc P71 · TODO · Q + G · Go 58 AVD
+- Màn [K](../frontend-specification/screen-inventory.md#k) [I](../frontend-specification/screen-inventory.md#i) [B](../frontend-specification/screen-inventory.md#b) · [F42](../frontend-specification/api-mapping.md#f42) [F43](../frontend-specification/api-mapping.md#f43) [F48](../frontend-specification/api-mapping.md#f48) [F53](../frontend-specification/api-mapping.md#f53) [F57](../frontend-specification/api-mapping.md#f57) · API A93, CL02, FB03
+- Module dự kiến `features/clinical, features/intake, features/records` · Rủi ro Sai quyền N/B
+- Kiểm tay và điều kiện đạt — B ghi CLS (`A93`) và bảng hoạt động bệnh (`CL02`) đọc lại khớp trên N; N đóng/mở lại tự khai thấy lại đáp án từ `FB03`; N không thấy nút ghi.
+
+### P802 · Ảnh đại diện hồ sơ cá nhân
+
+Thêm tải lên (`AV01`), xóa (`AV02`) và hiển thị ảnh đại diện (`AV03` qua `avatar_url`) trên màn `A` cho cả N và B.
+
+- Phụ thuộc P51 · TODO · Q + G · Go 58 AVD
+- Màn [A](../frontend-specification/screen-inventory.md#a) · [F14](../frontend-specification/api-mapping.md#f14) · API AV01, AV02, AV03
+- Module dự kiến `features/account/person, platform/media` · Rủi ro URL ký hết hạn, quá cỡ tệp
+- Kiểm tay và điều kiện đạt — Tải ảnh hợp lệ, đọc lại `A12` hiện `avatar_url`, xóa ảnh về mặc định, không gửi Bearer vào URL ký.
+
+### P803 · Sửa, xóa đợt, vị trí, ảnh tổn thương & tệp đính kèm
+
+Bổ sung thao tác đổi tên/xóa đợt (`A109`, `A106`, `A112`), đổi tên/xóa vị trí (`A110`, `A107`), sửa/xóa ảnh tổn thương (`A111`, `A108`) và xóa tệp không còn tham chiếu (`A100`) cho N trên màn `G`/`C`.
+
+- Phụ thuộc P629 · TODO · Q + G · Go 58 AVD
+- Màn [G](../frontend-specification/screen-inventory.md#g) [C](../frontend-specification/screen-inventory.md#c) · [F31](../frontend-specification/api-mapping.md#f31) [F32](../frontend-specification/api-mapping.md#f32) · API A100, A106–112
+- Module dự kiến `features/gallery` · Rủi ro Xóa đợt còn con (1005)
+- Kiểm tay và điều kiện đạt — Xóa yêu cầu `ConfirmDialog`; xóa đợt còn vị trí hiển thị lỗi 1005 rõ ràng; B không thấy nút sửa/xóa.
+
+### P804 · Đăng ký token thông báo & Lịch sử sàng lọc cờ đỏ
+
+Bổ sung đăng ký device token (`N04`) trong luồng `N` (khi có token hợp lệ) và xem lịch sử các phiên báo động đỏ ở chế độ chỉ đọc (`A55`) từ `H` (cho N) và `W` (cho B).
+
+- Phụ thuộc P71 · TODO · Q + G · Go 58 AVD
+- Màn [N](../frontend-specification/screen-inventory.md#n) [H](../frontend-specification/screen-inventory.md#h) [W](../frontend-specification/screen-inventory.md#w) · [F49](../frontend-specification/api-mapping.md#f49) [F63](../frontend-specification/api-mapping.md#f63) · API N04, A55
+- Module dự kiến `features/notifications, features/triage` · Rủi ro Lộ phiên người khác (403)
+- Kiểm tay và điều kiện đạt — N chỉ thấy phiên đỏ của mình; B xem được theo bệnh nhân hợp lệ; không có nút sửa phiên cũ.
+
+### P805 · Ảnh đính kèm câu trả lời & danh sách template tự khai
+
+Bổ sung nạp danh sách mẫu đang hoạt động (`FB05`) và tải/xem/xóa ảnh đính kèm theo câu trả lời form động (`AI01`, `AI02`, `AI03`) trong luồng tự khai `I` và màn xem của bác sĩ `B`.
+
+- Phụ thuộc P801 · TODO · Q + G · Go 58 AVD
+- Màn [I](../frontend-specification/screen-inventory.md#i) [B](../frontend-specification/screen-inventory.md#b) · [F40](../frontend-specification/api-mapping.md#f40) [F41](../frontend-specification/api-mapping.md#f41) [F42](../frontend-specification/api-mapping.md#f42) · API FB05, AI01, AI02, AI03
+- Module dự kiến `features/intake, features/records` · Rủi ro Tệp ảnh lớn, mất liên kết answer_id
+- Kiểm tay và điều kiện đạt — N đính ảnh vào câu hỏi có hỗ trợ ảnh, xem lại và xóa được; B xem ảnh ở chế độ chỉ đọc.
+
+### P806 · Tạo hồ sơ từ danh bạ, chi tiết bệnh án, bối cảnh/tiền sử & chẩn đoán
+
+Cho phép B tạo hồ sơ đầu tiên từ danh bạ bệnh nhân đã đối chiếu (`A61` từ màn `S`), nạp chi tiết bệnh án (`A69`) trên màn `B`, và cập nhật độc lập bối cảnh dị ứng (`A78`), nhiễm trùng CAP (`A81`), đợt cũ MAN (`A82`), tiền sử bản thân (`A83`) và chẩn đoán xác định CAP/MAN (`A76`/`A79`).
+
+- Phụ thuộc P801 · TODO · Q + G · Go 58 AVD
+- Màn [S](../frontend-specification/screen-inventory.md#s) [W](../frontend-specification/screen-inventory.md#w) [B](../frontend-specification/screen-inventory.md#b) · [F50](../frontend-specification/api-mapping.md#f50) [F53](../frontend-specification/api-mapping.md#f53) [F58](../frontend-specification/api-mapping.md#f58) · API A61, A69, A76, A78, A79, A81, A82, A83
+- Module dự kiến `features/patients, features/records` · Rủi ro Ghi đè trường không đổi
+- Kiểm tay và điều kiện đạt — Lưu từng khối độc lập rồi tải lại `A69`; tạo hồ sơ từ `S` chuyển sang `W` đúng mã mới.
+
+### P807 · Khám lâm sàng CAP/MAN & Bảng tổn thương lặp
+
+Bổ sung form cập nhật khám lâm sàng theo thể CAP (`A77`) / MAN (`A80`) trên màn `K` và màn bảng tổn thương lặp `M` (`A133` danh mục đặc điểm sẩn, `A67` danh sách, `A58` thêm, `A74` sửa, `A63` xóa).
+
+- Phụ thuộc P801 · TODO · Q + G · Go 58 AVD
+- Màn [K](../frontend-specification/screen-inventory.md#k) [M](../frontend-specification/screen-inventory.md#m) [V](../frontend-specification/screen-inventory.md#v) · [F55](../frontend-specification/api-mapping.md#f55) [F56](../frontend-specification/api-mapping.md#f56) · API A77, A80, A133, A67, A58, A74, A63
+- Module dự kiến `features/clinical, features/lesions` · Rủi ro Lệch payload CAP vs MAN
+- Kiểm tay và điều kiện đạt — Thêm/sửa/xóa dòng tổn thương theo đúng `record_type`; lưu khám CAP/MAN rồi đọc lại `A65`.
+
+### P808 · Kết quả chi tiết nghiệm pháp kích thích CIndU
+
+Mở rộng màn `O` để bác sĩ phụ trách lượt MAN nạp danh mục loại nghiệm pháp (`A119`), thêm hàng loạt (`A121`), sửa (`A123`) và xóa (`A122`) từng dòng kết quả nghiệm pháp.
+
+- Phụ thuộc P620 · TODO · Q + G · Go 58 AVD
+- Màn [O](../frontend-specification/screen-inventory.md#o) [V](../frontend-specification/screen-inventory.md#v) · [F54](../frontend-specification/api-mapping.md#f54) · API A119, A121, A122, A123
+- Module dự kiến `features/stimulation` · Rủi ro Vi phạm XOR ngưỡng, NRS ngoài 0–10
+- Kiểm tay và điều kiện đạt — Thêm, sửa, xóa dòng kết quả trên phiên test đã tồn tại, nạp lại `A124` khớp dữ liệu; chặn gửi đồng thời cả `numeric_threshold` và `text_threshold`.

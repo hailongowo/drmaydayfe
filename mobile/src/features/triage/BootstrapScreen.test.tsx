@@ -100,7 +100,7 @@ test('an unapproved A54 phone keeps approved Step 0 local and stops at confirmat
   try {
     const gate = createGate(createClient(env));
     await render(<BootstrapScreen gate={gate} />);
-    expect(await screen.findByText(/Chưa thể gửi kết quả/)).toBeVisible();
+    expect(await screen.findByText(/Vui lòng tải lại trước khi gửi kết quả/)).toBeVisible();
     expect(screen.getByText(stepZero.prompt)).toBeVisible();
     for (const item of stepZero.questions) expect(screen.getByText(item.description)).toBeVisible();
     await fireEvent.press(screen.getByText('Không có dấu hiệu nào'));
@@ -140,7 +140,7 @@ test('renders the local entry screen without API configuration', async () => {
   try {
     await render(<BootstrapScreen />);
     expect(screen.getByRole('header', { name: 'DrMayDay' })).toBeVisible();
-    expect(screen.getByText('Cần cấu hình địa chỉ API.')).toBeVisible();
+    expect(screen.getByText('Ứng dụng chưa được kết nối hệ thống.')).toBeVisible();
   } finally {
     jest.restoreAllMocks();
   }

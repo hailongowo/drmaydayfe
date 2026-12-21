@@ -278,10 +278,30 @@ class FormRecordApiIntegrationTest {
         }
 
         @Test
-        @DisplayName("[Unhappy Path] Thiếu template_id hoặc loai_benh_an, hoặc loai_benh_an sai giá trị, bị 400")
-        void badFields() throws Exception {
-            send(post(BASE), doctor, "{\"loai_benh_an\":\"CAP\",\"patient_id\":" + patient.personId() + "}")
+        @DisplayName("[Alternate Path] Bệnh nhân tạo hồ sơ MẠN không có mẫu: 201, hồ sơ trơn kèm dòng subtype mạn tính")
+        void patientCreatesChronicWithoutTemplate() throws Exception {
+            long id = body(send(post(BASE), patient, "{\"loai_benh_an\":\"MAN\"}")
+                    .andExpect(status().isCreated())
+                    .andExpect(jsonPath("$.data.patient_id").value(patient.personId()))
+                    .andExpect(jsonPath("$.data.record_type").value("MAN"))
+                    .andExpect(jsonPath("$.data.template_id").doesNotExist()))
+                    .path("data").path("medical_record_id").asLong();
+            assertEquals(1, count("hosobenhan", "ma_ho_so = ? AND ma_mau_phieu IS NULL", id));
+            assertEquals(1, count("benhanmaydayman", "ma_ho_so = ?", id));
+        }
+
+        @Test
+        @DisplayName("[Unhappy Path] Không có mẫu mà gửi kèm câu trả lời bị 400 và không tạo hồ sơ")
+        void answersWithoutTemplate() throws Exception {
+            send(post(BASE), patient, "{\"loai_benh_an\":\"MAN\",\"answers\":"
+                    + list(item("q", null, "\"x\"", null)) + "}")
                     .andExpect(status().isBadRequest());
+            assertEquals(0, count("hosobenhan", "ma_benh_nhan = ?", patient.personId()));
+        }
+
+        @Test
+        @DisplayName("[Unhappy Path] Thiếu loai_benh_an, hoặc loai_benh_an sai giá trị, bị 400")
+        void badFields() throws Exception {
             send(post(BASE), doctor, "{\"template_id\":\"" + tid + "\",\"patient_id\":" + patient.personId() + "}")
                     .andExpect(status().isBadRequest());
             send(post(BASE), doctor, createBody(tid, "XYZ", patient.personId(), null))

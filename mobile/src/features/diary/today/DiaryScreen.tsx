@@ -1,8 +1,13 @@
-import { type ReactNode, useState } from 'react';
+import { type ReactNode, useEffect, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
 import { Icon } from '@/design/icons/Icon';
 import { colors, radius, space } from '@/design/tokens';
+import {
+  cancelDailyDiaryReminder,
+  isDailyDiaryReminderActive,
+  scheduleDailyDiaryReminder,
+} from '@/platform/notifications/reminders';
 import { WeekStrip } from '@/shared/clinical/WeekStrip';
 import { ActionButton } from '@/shared/ui/ActionButton';
 import { IconButton } from '@/shared/ui/IconButton';
@@ -19,14 +24,49 @@ type EntryMode =
 
 type Props = DiaryScope & {
   historySection?: ReactNode;
+  aas7Section?: ReactNode;
   onOpenGallery?: (recordId: string) => void;
 };
 
-export function DiaryScreen({ client, owner, historySection, onOpenGallery }: Props) {
+export function DiaryScreen({ client, owner, historySection, aas7Section, onOpenGallery }: Props) {
   const { loading, eligibility, cycle, error, cycleError, blocked, todayLog, editIntegrityError, dayStamp, refresh } =
     useDiaryToday({ client, owner });
   const [entry, setEntry] = useState<EntryMode | null>(null);
   const [banner, setBanner] = useState('');
+  const [reminderOn, setReminderOn] = useState(false);
+  const [reminderBusy, setReminderBusy] = useState(false);
+  const [reminderNote, setReminderNote] = useState('');
+
+  useEffect(() => {
+    let live = true;
+    void isDailyDiaryReminderActive()
+      .then(active => { if (live) setReminderOn(active); })
+      .catch(() => { });
+    return () => { live = false; };
+  }, []);
+
+  async function toggleReminder() {
+    if (reminderBusy) return;
+    setReminderBusy(true);
+    setReminderNote('');
+    try {
+      if (reminderOn) {
+        await cancelDailyDiaryReminder();
+        setReminderOn(false);
+        setReminderNote('Đã tắt nhắc ghi nhật ký mỗi tối.');
+      } else {
+        const res = await scheduleDailyDiaryReminder(20, 0);
+        if (res.ok) {
+          setReminderOn(true);
+          setReminderNote('Đã bật nhắc ghi nhật ký lúc 20:00 mỗi tối.');
+        } else {
+          setReminderNote('Chưa được cấp quyền thông báo. Vui lòng bật trong cài đặt thiết bị.');
+        }
+      }
+    } finally {
+      setReminderBusy(false);
+    }
+  }
 
   if (entry) {
     return (
@@ -179,12 +219,43 @@ export function DiaryScreen({ client, owner, historySection, onOpenGallery }: Pr
         </View>
       ) : null}
 
+      <View style={styles.reminderCard}>
+        <View style={styles.statusHeader}>
+          <Icon name="clock" color={colors.primary} size={20} />
+          <View style={{ flex: 1 }}>
+            <TextBlock variant="action" text="Nhắc ghi nhật ký mỗi tối (20:00)" />
+            <TextBlock
+              variant="caption"
+              text={reminderOn ? 'Đang bật nhắc cục bộ lúc 20:00 hằng ngày.' : 'Bật để nhận nhắc ghi UAS7/AAS7 mỗi tối.'}
+            />
+          </View>
+        </View>
+        <ActionButton
+          variant={reminderOn ? 'secondary' : 'primary'}
+          icon={reminderOn ? 'close' : 'check'}
+          label={reminderOn ? 'Tắt nhắc mỗi tối' : 'Bật nhắc lúc 20:00'}
+          busy={reminderBusy}
+          onPress={() => { void toggleReminder(); }}
+        />
+        {!!reminderNote && <TextBlock variant="caption" tone="primary" text={reminderNote} />}
+      </View>
+
+      {aas7Section}
+
       {historySection}
     </ScreenFrame>
   );
 }
 
 const styles = StyleSheet.create({
+  reminderCard: {
+    gap: space.gap,
+    padding: space.padding,
+    borderRadius: radius.card,
+    borderWidth: 1,
+    borderColor: colors.divider,
+    backgroundColor: colors.surface,
+  },
   headerRow: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -201,7 +272,7 @@ const styles = StyleSheet.create({
     gap: space.padding,
   },
   statusCard: {
-    gap: 12,
+    gap: space.padding,
     padding: space.padding,
     borderRadius: radius.card,
     backgroundColor: colors.selected,
@@ -211,6 +282,6 @@ const styles = StyleSheet.create({
   statusHeader: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 10,
+    gap: space.gap,
   },
 });

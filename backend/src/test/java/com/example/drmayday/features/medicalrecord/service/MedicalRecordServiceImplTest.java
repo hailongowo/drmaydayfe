@@ -2,6 +2,7 @@ package com.example.drmayday.features.medicalrecord.service;
 
 import com.example.drmayday.common.exception.AppException;
 import com.example.drmayday.common.exception.ErrorCode;
+import com.example.drmayday.common.security.UserPrincipal;
 import com.example.drmayday.entity.AcuteUrticariaRecord;
 import com.example.drmayday.entity.MedicalRecord;
 import com.example.drmayday.entity.Patient;
@@ -34,6 +35,7 @@ import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Pageable;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.context.SecurityContextHolder;
 
 import java.util.List;
@@ -45,6 +47,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -105,6 +108,35 @@ class MedicalRecordServiceImplTest {
             assertThat(result.getContent()).hasSize(2);
             assertThat(result.getContent().get(0).getTemplateId()).isNull();
             assertThat(result.getContent().get(1).getTemplateId()).isEqualTo("TMPL_URT");
+        }
+
+        private void loginAsPatient() {
+            UserPrincipal principal = UserPrincipal.create(50L, PATIENT_ID, "0900000009", "benh_nhan");
+            SecurityContextHolder.getContext().setAuthentication(
+                    new UsernamePasswordAuthenticationToken(principal, null, principal.getAuthorities()));
+        }
+
+        @Test
+        @DisplayName("[Alternate Path] Bệnh nhân không truyền patient_id hoặc truyền id của mình: chỉ nhận hồ sơ của chính mình")
+        void listMedicalRecords_patientSeesOnlyOwnRecords() {
+            loginAsPatient();
+            when(medicalRecordRepo.findFiltered(eq(PATIENT_ID), eq("MAN"), eq(null), any(Pageable.class)))
+                    .thenReturn(new PageImpl<>(List.of(record(null))));
+
+            assertThat(service.listMedicalRecords(null, "MAN", null, 1, 20).getContent()).hasSize(1);
+            assertThat(service.listMedicalRecords("9", "MAN", null, 1, 20).getContent()).hasSize(1);
+        }
+
+        @Test
+        @DisplayName("[Unhappy Path] Bệnh nhân truyền patient_id của người khác bị CANNOT_ACCESS_ANOTHER_USER_DATA")
+        void listMedicalRecords_patientAskingForAnotherPatient_isRefused() {
+            loginAsPatient();
+
+            assertThatThrownBy(() -> service.listMedicalRecords("10", null, null, 1, 20))
+                    .isInstanceOf(AppException.class)
+                    .extracting(ex -> ((AppException) ex).getErrorCode())
+                    .isEqualTo(ErrorCode.CANNOT_ACCESS_ANOTHER_USER_DATA);
+            verify(medicalRecordRepo, never()).findFiltered(any(), any(), any(), any());
         }
     }
 

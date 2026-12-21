@@ -110,11 +110,11 @@ Hủy tác vụ và xóa khóa, bản lưu, token, lịch sử điều hướng.
 
 ## F14
 
-**Xem và sửa cá nhân** · N+B · A · P1 H A1 U · SUPPORTED
+**Xem và sửa cá nhân (gồm ảnh đại diện)** · N+B · A · P1 H A1 U · SUPPORTED
 
-[A12](api-capability-matrix.md#a12) → [A13](api-capability-matrix.md#a13)
+[A12](api-capability-matrix.md#a12) → [A13](api-capability-matrix.md#a13) · `AV01` (`PUT /api/v1/profile/avatar`) · `AV02` (`DELETE /api/v1/profile/avatar`) · `AV03` (`GET /api/v1/files/avatars/{file_name}`)
 
-GET bản thân. PUT chỉ trường thay đổi như R, không username hay mật khẩu. date_of_birth đọc năm, chỉ gửi khi người dùng nhập lại ngày đủ. Hiện full_name, năm, gender, phone_number và địa chỉ. Không tạo ngày 01/01. PUT thành công thay bản lưu.
+GET bản thân (kèm `avatar_url`). PUT chỉ trường thay đổi như R, không username hay mật khẩu. date_of_birth đọc năm, chỉ gửi khi người dùng nhập lại ngày đủ. Hiện full_name, năm, gender, phone_number, địa chỉ và ảnh đại diện (URL ký từ `avatar_url`, không gắn Bearer). Không tạo ngày 01/01. Đổi ảnh dùng multipart `file` qua `AV01`, xóa ảnh qua `AV02`; thành công tải lại A12 và cập nhật bản lưu.
 
 ## F15
 
@@ -246,19 +246,19 @@ MAN từ H, J có active_record_id hợp lệ hoặc W. chronic_record_id → ep
 
 ## F31
 
-**Tạo đợt và vị trí** · N · G · U Ảnh · SUPPORTED
+**Tạo, sửa, xóa đợt và vị trí** · N · G · U Ảnh · SUPPORTED
 
-[A103](api-capability-matrix.md#a103) → [A104](api-capability-matrix.md#a104)
+[A103](api-capability-matrix.md#a103) → [A104](api-capability-matrix.md#a104) · [A109](api-capability-matrix.md#a109) · [A106](api-capability-matrix.md#a106) · [A110](api-capability-matrix.md#a110) · [A107](api-capability-matrix.md#a107) · [A112](api-capability-matrix.md#a112)
 
-chronic_record_id và lesion_episode_name, sau đó episode_id và body_location. Hai nhãn trim 1–255. Cho dùng đợt hiện có. Giữ episode_id nếu bước hai lỗi. Có location_id mới mở C.
+chronic_record_id và lesion_episode_name, sau đó episode_id và body_location. Hai nhãn trim 1–255. Cho dùng đợt hiện có. Giữ episode_id nếu bước hai lỗi. Có location_id mới mở C. N có thể đổi tên đợt (`A109`), đổi tên vị trí (`A110`), xem chi tiết đợt (`A112`), và xóa đợt/vị trí rỗng sau xác nhận (`A106`, `A107`; 1005 nếu còn dữ liệu con).
 
 ## F32
 
-**Tải và gắn ảnh** · N · C · U Ảnh I IV · SUPPORTED
+**Tải, gắn, sửa và xóa ảnh** · N · C · U Ảnh I IV · SUPPORTED
 
-[A99](api-capability-matrix.md#a99) → [A105](api-capability-matrix.md#a105)
+[A99](api-capability-matrix.md#a99) → [A105](api-capability-matrix.md#a105) · [A111](api-capability-matrix.md#a111) · [A108](api-capability-matrix.md#a108) · [A100](api-capability-matrix.md#a100)
 
-Ảnh không rỗng ≤5 MiB, multipart file và record_id. Gửi attachment_id, episode_id, location_id dạng chuỗi và captured_at có offset cho 105. photo_id hợp lệ về G. Sau 99 lỗi liên kết báo “Ảnh đã tải lên, chưa gắn vào đợt”. Đọc 114 trước khi thử riêng 105.
+Ảnh không rỗng ≤5 MiB, multipart file và record_id. Gửi attachment_id, episode_id, location_id dạng chuỗi và captured_at có offset cho 105. photo_id hợp lệ về G. Sau 99 lỗi liên kết báo “Ảnh đã tải lên, chưa gắn vào đợt”. Đọc 114 trước khi thử riêng 105. N có thể cập nhật giai đoạn/ghi chú ảnh (`A111`), gỡ liên kết ảnh (`A108`) rồi xóa tệp đính kèm không còn tham chiếu (`A100`) sau xác nhận; không xóa `A100` khi ảnh vẫn còn liên kết.
 
 ## F33
 
@@ -280,9 +280,9 @@ Chọn prescription_id thuộc đơn đang xem. Hiện instructions theo medicat
 
 **Lập đơn** · B · Z · B B7 V · SUPPORTED
 
-[A129](api-capability-matrix.md#a129) → [A94](api-capability-matrix.md#a94)
+[A129](api-capability-matrix.md#a129) → [A70](api-capability-matrix.md#a70) → [A94](api-capability-matrix.md#a94)
 
-record_id, prescribed_date, prescription_status, treatment_notes, items theo Z. Danh mục 129 lấy medicine_id và medicine_name theo treatment_group nếu lọc. 201 giữ prescription_id, tải lại Q. Phần chỉ dẫn chi tiết lưu riêng sau khi có mã.
+record_id, `exam_id` (bắt buộc từ backend `4a211f6`, chọn từ lượt thuộc `record_id`), prescribed_date, prescription_status, treatment_notes, items theo Z. Danh mục 129 lấy medicine_id và medicine_name theo treatment_group nếu lọc. 201 giữ prescription_id, tải lại Q (lọc theo `record_id` hoặc `exam_id` qua A95). Phần chỉ dẫn chi tiết lưu riêng sau khi có mã.
 
 ## F36
 
@@ -318,155 +318,155 @@ Hiện family_history, family_history_details và treated_before_first_visit. G�
 
 ## F40
 
-**Phân nhóm dự kiến** · N · Bước 2–3 · P2 M5 U · BLOCKED
+**Phân nhóm dự kiến (<6w / ≥6w, tạo hồ sơ CAP/MAN)** · N · Bước 2–3 · P2 M5 U · PARTIALLY_SUPPORTED
 
-[A61](api-capability-matrix.md#a61)
+`FB05` (`GET /api/v1/templates/all`) · `FB02` (`POST /api/v1/medical_records`) · [A71](api-capability-matrix.md#a71)
 
-Loại biểu hiện và thời gian dưới, bằng hoặc trên 6 tuần. Không mở bước độc lập vì không có đích khai tiếp. [Giới hạn G40](gap-analysis.md#g40)
+Thu 4 câu Bước 2 tại thiết bị (loại tổn thương, ảnh, ngưỡng `< 6 tuần` / `≥ 6 tuần`, thời gian tồn tại nốt) để định tuyến Nhánh A (`CAP`) hoặc Nhánh B (`MAN`). Khi xác nhận tạo hồ sơ, gọi `FB02` với `record_type` (`CAP` kèm `template_id = "CAP_TU_KHAI"` hoặc `MAN` không cần template). Đọc lại danh sách hồ sơ của chính bệnh nhân qua `A71`. [Giới hạn G40](gap-analysis.md#g40)
 
 ## F41
 
-**Đánh giá nguy cơ và dị nguyên** · N · Bước 3 · P3 I§V M6 · BLOCKED
+**Đánh giá nguy cơ, 4 dị nguyên, cảnh báo sơ bộ & CSYT gần nhất** · N · Bước 3 · P3 I§V M6 · PARTIALLY_SUPPORTED
 
-[A78](api-capability-matrix.md#a78) → [A99](api-capability-matrix.md#a99)
+[A99](api-capability-matrix.md#a99) · `AI01` (`POST /api/v1/answer-images`) · `AI02` (`GET /api/v1/answer-images/{answer_id}`) · `AI03` (`DELETE /api/v1/answer-images/{id}`)
 
-Ảnh, yếu tố, tiền sử phản vệ và thay đổi triệu chứng. Hoãn cả bước và hai nhánh phụ thuộc. [Giới hạn G41](gap-analysis.md#g41)
+Thu 7 câu Bước 3 tại thiết bị (ảnh tổn thương qua `F30–32` hoặc gắn vào câu trả lời qua `AI01–03`, 4 nhóm dị nguyên, tiền sử phản ứng/phản vệ, bệnh nền nguy cơ), hiển thị cảnh báo sơ bộ và mở tìm CSYT gần nhất bằng GPS/Maps. Không gọi `A78` từ vai trò N vì `A78` chỉ cấp quyền `DOCTOR`/`ADMIN`. [Giới hạn G41](gap-analysis.md#g41)
 
 ## F42
 
-**Tư vấn và khai diễn biến cấp** · N · A0–5 · P A M7–8 · UNSUPPORTED
+**Tư vấn mức độ & khai diễn biến cấp (`CAP_TU_KHAI`)** · N · A0–5 · P A M7–8 · PARTIALLY_SUPPORTED
 
-[A77](api-capability-matrix.md#a77)
+`FB01` (`GET /api/v1/templates/CAP_TU_KHAI`) → `FB02` (`POST /api/v1/medical_records`) → `FB03` (`GET /api/v1/medical_records/{id}/answers`) → `FB04` (`PUT /api/v1/medical_records/{id}/answers`) · `AI01–03`
 
-Thời gian, da, hô hấp, tuần hoàn, tiêu hóa. Ẩn bản đồ và phần tổng kết. [Giới hạn G42](gap-analysis.md#g42)
+Tải cây section/question qua `FB01`. Khi mở lại hồ sơ đã tạo, đọc lại câu trả lời đã lưu qua `FB03` trước khi chỉnh sửa. Tự lưu từng phần qua `FB04` (kèm ảnh câu trả lời qua `AI01–03` nếu câu hỏi có ảnh). Đọc lại trạng thái hồ sơ qua `A71`. [Giới hạn G42](gap-analysis.md#g42)
 
 ## F43
 
-**Nhiễm trùng, điều trị, tiền sử bản thân và gia đình** · N · A6–9 · P A M8 · UNSUPPORTED
+**Nhiễm trùng, điều trị, tiền sử bản thân và gia đình (`CAP_TU_KHAI`)** · N · A6–9 · P A M8 · SUPPORTED
 
-[A81](api-capability-matrix.md#a81) → [A83](api-capability-matrix.md#a83)
+`FB01` (`GET /api/v1/templates/CAP_TU_KHAI`) → `FB03` (`GET /api/v1/medical_records/{id}/answers`) → `FB04` (`PUT /api/v1/medical_records/{id}/answers`)
 
-Câu trả lời theo thời điểm và điều kiện. Không ghi vào phiếu khám. [Giới hạn G43](gap-analysis.md#g43)
+Dùng chung cơ chế đọc/lưu theo section của `CAP_TU_KHAI` (các phần A.6–A.9). Không ghi đè phiếu khám bác sĩ (`A81`/`A83`). [Giới hạn G43](gap-analysis.md#g43)
 
 ## F44
 
-**Khai chẩn đoán cũ, biểu hiện, sẩn và phù** · N · B1–4 · P B H M10–12 · UNSUPPORTED
+**Khai chẩn đoán cũ, biểu hiện, sẩn và phù** · N · B1–4 · P B H M10–12 · BLOCKED
 
-[A58](api-capability-matrix.md#a58) → [A80](api-capability-matrix.md#a80)
+[A58](api-capability-matrix.md#a58) → [A80](api-capability-matrix.md#a80) (hoãn nộp server; chờ template `MAN`)
 
-B2 quyết định hiện B3, B4 hay cả hai. Hoãn toàn bộ biểu mẫu 56 câu. Ảnh độc lập tại G. [Giới hạn G44](gap-analysis.md#g44)
+B2 quyết định hiện B3, B4 hay cả hai. Chỉ lưu nháp cục bộ khi cần; khóa nộp server đến khi backend seed template `MAN`. Ảnh theo dõi độc lập tại G (`F30–32`). [Giới hạn G44](gap-analysis.md#g44)
 
 ## F45
 
-**Đợt trước, thuốc, tiền sử** · N · B5–8 · P B H · UNSUPPORTED
+**Đợt trước, thuốc, tiền sử** · N · B5–8 · P B H · BLOCKED
 
-[A82](api-capability-matrix.md#a82) → [A83](api-capability-matrix.md#a83) → [A75](api-capability-matrix.md#a75)
+[A82](api-capability-matrix.md#a82) → [A83](api-capability-matrix.md#a83) → [A75](api-capability-matrix.md#a75) (hoãn nộp server; chờ template `MAN` và `KT7`)
 
-Bảng lặp và dữ liệu dùng chung bước 3. Ẩn gửi và sửa bản khai. [Giới hạn G45](gap-analysis.md#g45)
+Bảng lặp thuốc và tiền sử dùng chung bước 3. Khóa gửi server cho đến khi có template `MAN` và FK bảng thuốc điều trị trước đó. [Giới hạn G45](gap-analysis.md#g45)
 
 ## F46
 
-**Tuân thủ, đáp ứng và ảnh trước tái khám** · N · B9–10 · P B U M15 · BLOCKED
+**Tuân thủ, đáp ứng B.9 & ảnh trước tái khám B.10** · N+B · B9–10 · P B U M15 · PARTIALLY_SUPPORTED
 
-[A85](api-capability-matrix.md#a85) → [A105](api-capability-matrix.md#a105)
+[A70](api-capability-matrix.md#a70) → `B01` (`GET /api/v1/exams/{exam_id}/pre-visit-report`) → `B02` (`PUT /api/v1/exams/{exam_id}/pre-visit-report`)
 
-Cần lịch và liên kết từng lần. Không dùng điểm ngày làm phiếu tái khám. [Giới hạn G46](gap-analysis.md#g46)
+Chọn `exam_id` từ lịch sử `A70`. Đọc báo cáo B.9 qua `B01` (cả N và B đọc được). N nộp/sửa 6 trường tuân thủ, tác dụng phụ, đáp ứng và câu hỏi cho bác sĩ qua `B02` khi `locked = false`; tự khóa chỉnh sửa khi `locked = true`. Phần B.10 tạm dùng album MAN (`F30–32`). [Giới hạn G46](gap-analysis.md#g46)
 
 ## F47
 
-**AAS7** · N+B · Nhật ký phù · P phụ lục B U M16 · UNSUPPORTED
+**Nhật ký phù mạch AAS7** · N+B · Nhật ký phù · P phụ lục B U M16 · SUPPORTED
 
-—
+[A136](api-capability-matrix.md#a136) → [A135](api-capability-matrix.md#a135) · [A137](api-capability-matrix.md#a137)
 
-Bảng theo dõi bảy ngày. Ẩn toàn bộ. [Giới hạn G47](gap-analysis.md#g47)
+Đọc danh sách điểm AAS7 theo `patient_id` (lọc `from_date`, `to_date`) qua `A136` (N xem của mình, B xem bệnh nhân được phép). N ghi mới qua `A135` (`has_swelling_episode`, 4 thang 0–3, tổng 0–12) hoặc sửa qua `A137` theo `aas7_score_id`. B chỉ đọc. [Giới hạn G47](gap-analysis.md#g47)
 
 ## F48
 
-**UCT, AECT, DLQI, CU-Q2oL tự điền** · N+B · Thang đo · P phụ lục H B · UNSUPPORTED
+**Điểm tổng UCT, AECT, DLQI, CU-Q2oL & hoạt động bệnh** · N+B · Thang đo · P phụ lục H B · PARTIALLY_SUPPORTED
 
-[A80](api-capability-matrix.md#a80)
+`CL01` (`GET /api/v1/activity-assessments`) → `CL02` (`PUT /api/v1/activity-assessments`) · `CL03` (`GET /api/v1/proms`) → `CL04` (`PUT /api/v1/proms`)
 
-Câu hỏi chuẩn hóa và tổng. Không tính từ HSS hay nhập thay bệnh nhân. [Giới hạn G48](gap-analysis.md#g48)
+Gắn theo `exam_id` của hồ sơ MAN. N và B đọc bảng hoạt động bệnh (`CL01`) và điểm tổng PROMs (`CL03`). Chỉ B (`DOCTOR`/`ADMIN`) ghi/cập nhật bảng hoạt động bệnh (`CL02`, 9 điểm HSS7/ISS7/UAS7 theo 3 trạng thái dùng thuốc) và điểm tổng PROMs (`CL04`). Chưa có màn BN tự điền từng câu hỏi thang đo. [Giới hạn G48](gap-analysis.md#g48)
 
 ## F49
 
-**Thông báo đẩy** · N+B · Nhắc lịch · T7 U M9 · UNSUPPORTED
+**Hộp thư thông báo & nhắc lịch cục bộ** · N+B · Nhắc lịch · T7 U M9 · PARTIALLY_SUPPORTED
 
-—
+`N01` (`GET /api/v1/notifications`) → `N02` (`PUT /api/v1/notifications/{id}/read`) · `N03` (`DELETE /api/v1/notifications/{id}`) · `N04` (`POST /api/v1/notifications/token`)
 
-Đăng ký thiết bị, nhận và mở thông báo. Không xin quyền, tiêu chí 7 chưa đạt. [Giới hạn G49](gap-analysis.md#g49)
+Đọc danh sách thông báo phân trang (`page`, `page_size`) qua `N01` (gồm `appointment`, `lab_result`, `general` và nhắc tái khám 07:00). Đánh dấu đã đọc qua `N02`, xóa qua `N03`. Khi có token thiết bị hợp lệ, đăng ký qua `N04` (`fcm_token`, `device_type`); đồng thời duy trì lịch nhắc cục bộ qua `expo-notifications`. [Giới hạn G49](gap-analysis.md#g49)
 
 ## F50
 
-**Tra cứu và tạo hồ sơ đầu tiên** · B · Tiếp nhận · B A1 V · BLOCKED
+**Tra cứu bệnh nhân & tạo hồ sơ đầu tiên** · B · Tiếp nhận · B A1 V · PARTIALLY_SUPPORTED
 
-[A20](api-capability-matrix.md#a20) → [A24](api-capability-matrix.md#a24) → [A61](api-capability-matrix.md#a61)
+`DP01` (`GET /api/v1/doctor/patients/search`) → `DP02` (`GET /api/v1/doctor/patients/{patient_id}`) → [A61](api-capability-matrix.md#a61)
 
-Chọn bệnh nhân đã đối chiếu. Không cho nhập mã tùy ý để tạo. [Giới hạn G50](gap-analysis.md#g50)
+B tìm bệnh nhân theo tên/SĐT/CCCD/mã (`q`, `page`, `page_size`) qua `DP01`, mở chi tiết xác minh đúng chủ qua `DP02` trước khi tạo hồ sơ CAP/MAN đầu tiên qua `A61` (hoặc `FB02`). Không cho nhập `patient_id` tùy ý để tạo hồ sơ. [Giới hạn G50](gap-analysis.md#g50)
 
 ## F51
 
-**Đồng bộ HIS và BM-10** · B · Hành chính · B A1 V I · UNSUPPORTED
+**Hành chính bệnh nhân & chỉ số tóm tắt ở bác sĩ** · B · Hành chính · B A1 V I · PARTIALLY_SUPPORTED
 
-[A20](api-capability-matrix.md#a20)
+`DP02` (`GET /api/v1/doctor/patients/{patient_id}`)
 
-CCCD, hành chính, bảo hiểm, nguồn trường. Không lấy profile B thay bệnh nhân. [Giới hạn G51](gap-analysis.md#g51)
+B đọc đầy đủ thông tin hành chính, `avatar_url`, nghề nghiệp, dân tộc, BHYT, liên hệ khẩn cấp và `current_record` (`latest_exam`, `latest_uas7`, `latest_uct`). Chỉ đọc; chưa đồng bộ HIS và chưa mở sửa hành chính thay bệnh nhân. [Giới hạn G51](gap-analysis.md#g51)
 
 ## F52
 
-**Lưu nháp đa bước và hoàn tất bệnh án** · B · B1–9 · B U · UNSUPPORTED
+**Trạng thái phiên khám & hồ sơ** · B · B1–9 · B U · PARTIALLY_SUPPORTED
 
-[A75](api-capability-matrix.md#a75)
+[A60](api-capability-matrix.md#a60) · [A72](api-capability-matrix.md#a72) · [A75](api-capability-matrix.md#a75)
 
-Tiến độ từng mục, kiểm tra thiếu, ký hoàn tất. Chỉ lưu giao dịch riêng có thật. [Giới hạn G52](gap-analysis.md#g52)
+Gửi `status: "draft" | "completed"` khi tạo/sửa phiên khám (`A60`/`A72`) và cập nhật trạng thái hồ sơ qua `A75` theo miền hợp lệ. Không dựng lưu nháp đa bước toàn bệnh án khi chưa có đồ thị trạng thái chuẩn. [Giới hạn G52](gap-analysis.md#g52)
 
 ## F53
 
-**Sửa dị nguyên, nhiễm trùng CAP, đợt cũ MAN và tiền sử** · B · B2–3 · B V · UNVERIFIED
+**Đọc chi tiết bệnh án, bản tự khai & sửa bối cảnh/tiền sử** · B · B2–3 · B V · PARTIALLY_SUPPORTED
 
-[A69](api-capability-matrix.md#a69) → [A78](api-capability-matrix.md#a78) → [A81](api-capability-matrix.md#a81) → [A82](api-capability-matrix.md#a82) → [A83](api-capability-matrix.md#a83)
+[A69](api-capability-matrix.md#a69) · `FB03` (`GET /api/v1/medical_records/{id}/answers`) · `AI02` (`GET /api/v1/answer-images/{answer_id}`) → [A78](api-capability-matrix.md#a78) · [A81](api-capability-matrix.md#a81) · [A82](api-capability-matrix.md#a82) · [A83](api-capability-matrix.md#a83)
 
-Cần đọc lại giá trị trước upsert. Chưa mở form thay thế. [Giới hạn G53](gap-analysis.md#g53)
+Nạp chi tiết hồ sơ qua `A69` và xem câu trả lời tự khai của bệnh nhân (nếu có `template_id`) qua `FB03`/`AI02`. B cập nhật từng khối độc lập: bối cảnh dị ứng (`A78`), tình trạng nhiễm trùng CAP (`A81`), các đợt bệnh trước đây MAN (`A82`) và tiền sử bản thân (`A83`). Đọc lại `A69` sau khi ghi. [Giới hạn G53](gap-analysis.md#g53)
 
 ## F54
 
-**Thêm, sửa, xóa dòng test** · B · B2.4 · B V · UNVERIFIED
+**Thêm, sửa, xóa dòng kết quả test CIndU** · B · B2.4 · B V · SUPPORTED
 
-[A119](api-capability-matrix.md#a119) → [A121](api-capability-matrix.md#a121) → [A123](api-capability-matrix.md#a123) → [A122](api-capability-matrix.md#a122)
+[A119](api-capability-matrix.md#a119) → [A124](api-capability-matrix.md#a124) → [A121](api-capability-matrix.md#a121) · [A123](api-capability-matrix.md#a123) · [A122](api-capability-matrix.md#a122)
 
-Cần phiên và danh mục cho bác sĩ phụ trách. Chỉ dùng O và đọc 124. [Giới hạn G54](gap-analysis.md#g54)
+Chỉ MAN, sau khi đã có phiên test (`A125`). Nạp danh mục loại nghiệm pháp qua `A119` và kết quả hiện có qua `A124`. Thêm dòng kết quả qua `A121`, sửa qua `A123`, xóa sau xác nhận qua `A122`; kiểm ngưỡng XOR (`numeric_threshold`/`text_threshold`) và NRS 0–10, rồi nạp lại `A124`. [Giới hạn G54](gap-analysis.md#g54)
 
 ## F55
 
-**Khám theo thể và tổng thang đo** · B · B3–4 · B V · UNVERIFIED
+**Khám lâm sàng theo thể CAP/MAN & tổng thang đo** · B · B3–4 · B V · SUPPORTED
 
-[A65](api-capability-matrix.md#a65) → [A77](api-capability-matrix.md#a77) → [A80](api-capability-matrix.md#a80)
+[A65](api-capability-matrix.md#a65) → [A77](api-capability-matrix.md#a77) (CAP) / [A80](api-capability-matrix.md#a80) (MAN) · `CL01–04`
 
-Cần đọc lại clinical_findings theo loại. Giữ sinh hiệu riêng. [Giới hạn G55](gap-analysis.md#g55)
+Nạp `A65` đúng `record_id` và `record_type`. Với CAP cập nhật khám lâm sàng qua `A77`; với MAN cập nhật khám lâm sàng qua `A80` cùng bảng hoạt động bệnh (`CL01–02`) và tổng PROMs (`CL03–04`). Tải lại `A65` (và `CL01`/`CL03`) sau ghi. [Giới hạn G55](gap-analysis.md#g55)
 
 ## F56
 
-**Bảng tổn thương lặp** · B · B3 · B V · UNVERIFIED
+**Bảng tổn thương lặp** · B · B3 · B V · SUPPORTED
 
-[A58](api-capability-matrix.md#a58) → [A67](api-capability-matrix.md#a67) → [A73](api-capability-matrix.md#a73) → [A74](api-capability-matrix.md#a74) → [A62](api-capability-matrix.md#a62) → [A63](api-capability-matrix.md#a63) → [A133](api-capability-matrix.md#a133)
+[A133](api-capability-matrix.md#a133) → [A67](api-capability-matrix.md#a67) → [A58](api-capability-matrix.md#a58) · [A74](api-capability-matrix.md#a74) · [A63](api-capability-matrix.md#a63)
 
-Cần định danh từng dòng và từ điển. Không sửa hàng khi chưa xác minh. [Giới hạn G56](gap-analysis.md#g56)
+Nạp danh mục đặc điểm sẩn phù qua `A133` và danh sách tổn thương của hồ sơ/lượt qua `A67`. B thêm dòng qua `A58`, sửa theo `record_type` (`CAP`/`MAN`) qua `A74` (hoặc `A73`), xóa sau xác nhận qua `A63` (hoặc `A62`), rồi nạp lại `A67`. [Giới hạn G56](gap-analysis.md#g56)
 
 ## F57
 
-**Xem và ghi xét nghiệm** · N+B · B5 · B U · UNVERIFIED
+**Xem và ghi xét nghiệm cận lâm sàng** · N+B · B5 · B U · SUPPORTED
 
 [A92](api-capability-matrix.md#a92) → [A93](api-capability-matrix.md#a93)
 
-Cần exam_id, kết quả theo thể. Ẩn cả đọc và ghi. [Giới hạn G57](gap-analysis.md#g57)
+Đọc kết quả CLS theo `exam_id` qua `A92` (N xem của mình, B xem bệnh nhân được phép). B (`BAC_SI`/`ADMIN`) tạo hoặc cập nhật kết quả CLS theo thể CAP/MAN qua `A93` (tự sinh thông báo `lab_result` cho bệnh nhân), rồi tải lại `A92`. [Giới hạn G57](gap-analysis.md#g57)
 
 ## F58
 
-**Chẩn đoán và cập nhật đầu bệnh án** · B · B6 A0 · B V U · UNVERIFIED
+**Chẩn đoán xác định CAP/MAN** · B · B6 A0 · B V U · PARTIALLY_SUPPORTED
 
-[A69](api-capability-matrix.md#a69) → [A76](api-capability-matrix.md#a76) → [A79](api-capability-matrix.md#a79)
+[A69](api-capability-matrix.md#a69) → [A76](api-capability-matrix.md#a76) (CAP) / [A79](api-capability-matrix.md#a79) (MAN)
 
-Đọc lại loại và phân nhóm đã kết luận. Chỉ hiện loại hồ sơ, không gọi là kết luận. [Giới hạn G58](gap-analysis.md#g58)
+Nạp chi tiết bệnh án `A69`. B ghi chẩn đoán xác định mày đay cấp qua `A76` hoặc mày đay mạn qua `A79`, rồi nạp lại `A69` và làm mới `A71`. Chưa có bảng chẩn đoán tái khám nhiều dòng (`KT9`). [Giới hạn G58](gap-analysis.md#g58)
 
 ## F59
 
@@ -502,8 +502,8 @@ Muốn đọc theo record_id. Dùng 70 rồi lọc đúng hồ sơ. [Giới hạ
 
 ## F63
 
-**Đọc lại các phiên đỏ** · N+B · Lịch sử đỏ · U P0 · UNVERIFIED
+**Đọc lại lịch sử các phiên báo động đỏ** · N+B · Lịch sử đỏ · U P0 · SUPPORTED
 
 [A55](api-capability-matrix.md#a55)
 
-Cần xác thực quyền. Không mở lịch sử đỏ. [Giới hạn G63](gap-analysis.md#g63)
+Đọc danh sách phiên sàng lọc cờ đỏ đã ghi qua `A55` (bệnh nhân chỉ xem phiên của mình; bác sĩ xem theo bệnh nhân/hồ sơ được phép). Chỉ hiển thị ở chế độ đọc, không cho sửa lại câu trả lời cũ. [Giới hạn G63](gap-analysis.md#g63)

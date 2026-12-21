@@ -97,9 +97,9 @@ const styles = StyleSheet.create({
   row: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: space.md,
+    gap: space.gap,
     minHeight: sizes.target,
-    paddingHorizontal: space.md,
+    paddingHorizontal: space.padding,
     paddingVertical: space.gap,
     borderRadius: radius.control,
     borderWidth: 1.5,

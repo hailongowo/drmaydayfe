@@ -49,6 +49,7 @@ import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -158,6 +159,35 @@ class FormRecordServiceImplTest {
             order.verify(answerWriter).validate(any(), any(), anyBoolean());
             order.verify(creationService).create(any());
             order.verify(answerWriter).write(any(MedicalRecord.class), eq(resolved), eq(ACCOUNT));
+        }
+
+        @Test
+        @DisplayName("[Alternate Path] Bệnh nhân tạo hồ sơ MẠN không có mẫu: hồ sơ trơn, không tra mẫu, không kiểm tra câu trả lời")
+        void patientWithoutTemplate() {
+            loginAs("benh_nhan");
+            for (String blank : new String[] {null, " "}) {
+                service.createFormRecord(new CreateFormRecordRequest(blank, "MAN", null, null));
+            }
+
+            ArgumentCaptor<NewMedicalRecord> command = ArgumentCaptor.forClass(NewMedicalRecord.class);
+            verify(creationService, times(2)).create(command.capture());
+            command.getAllValues().forEach(c -> {
+                assertEquals(PERSON, c.patientId());
+                assertEquals("MAN", c.type());
+                assertNull(c.templateId());
+            });
+            verify(templateRepository, never()).findById(any());
+            verify(answerWriter, never()).validate(any(), any(), anyBoolean());
+        }
+
+        @Test
+        @DisplayName("[Unhappy Path] Không có mẫu mà gửi kèm câu trả lời bị ANSWER_INVALID, không tạo hồ sơ")
+        void answersWithoutTemplate() {
+            loginAs("benh_nhan");
+            AppException ex = assertThrows(AppException.class,
+                    () -> service.createFormRecord(new CreateFormRecordRequest(null, "MAN", null, List.of(item("q")))));
+            assertEquals(ErrorCode.ANSWER_INVALID, ex.getErrorCode());
+            verify(creationService, never()).create(any());
         }
 
         @Test

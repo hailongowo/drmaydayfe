@@ -39,4 +39,17 @@ public interface MedicalVisitRepository extends JpaRepository<MedicalVisit, Long
     @Query("SELECT v FROM MedicalVisit v JOIN v.medicalRecord r " +
            "WHERE r.patientId = :patientId ORDER BY v.visitDate DESC")
     List<MedicalVisit> findByPatientIdOrderByVisitDateDesc(@Param("patientId") Long patientId);
+
+    /** Exams whose follow-up falls on {@code date} and that are still the latest exam of their record. */
+    @Query("SELECT v.medicalVisitId AS examId, v.followUpDate AS followUpDate, r.patientId AS patientId "
+            + "FROM MedicalVisit v JOIN v.medicalRecord r "
+            + "WHERE v.followUpDate = :date AND NOT EXISTS (SELECT 1 FROM MedicalVisit n "
+            + "WHERE n.medicalRecordId = v.medicalRecordId AND n.visitNumber > v.visitNumber)")
+    List<FollowUpView> findPendingFollowUpsOn(@Param("date") java.time.LocalDate date);
+
+    interface FollowUpView {
+        Long getExamId();
+        java.time.LocalDate getFollowUpDate();
+        Long getPatientId();
+    }
 }

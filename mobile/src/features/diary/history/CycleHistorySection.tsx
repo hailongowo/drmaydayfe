@@ -124,7 +124,7 @@ export function CycleHistorySection({ client, patientId, title = 'Lịch sử ch
                 header={
                   <>
                     <Icon name="calendar" color={colors.primary} size={20} />
-                    <View style={{ flex: 1, gap: space.xs }}>
+                    <View style={{ flex: 1, gap: space.gap }}>
                       <TextBlock
                         variant="action"
                         text={`${formatDateVn(item.startDate)} – ${formatDateVn(item.endDate)}`}
@@ -175,7 +175,7 @@ export function CycleHistorySection({ client, patientId, title = 'Lịch sử ch
 
 const styles = StyleSheet.create({
   section: {
-    gap: space.md,
+    gap: space.padding,
     marginTop: space.gap,
     paddingTop: space.padding,
     borderTopWidth: 1,

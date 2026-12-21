@@ -100,16 +100,14 @@ const styles = StyleSheet.create({
     padding: space.padding,
     borderRadius: radius.control,
     borderWidth: 1,
-    gap: space.md,
+    gap: space.padding,
   },
   row: {
     flexDirection: 'row',
     alignItems: 'flex-start',
-    gap: space.md,
+    gap: space.gap,
   },
-  iconWrap: {
-    paddingTop: 1,
-  },
+  iconWrap: {},
   errorCard: {
     backgroundColor: colors.offlineSurface,
     borderColor: colors.danger,
@@ -128,9 +126,9 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: colors.divider,
     backgroundColor: colors.surface,
-    gap: space.md,
+    gap: space.padding,
   },
   loadingStack: {
-    gap: space.md,
+    gap: space.padding,
   },
 });

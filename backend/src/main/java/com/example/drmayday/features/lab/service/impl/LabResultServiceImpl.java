@@ -11,11 +11,13 @@ import com.example.drmayday.entity.MedicalVisit;
 import com.example.drmayday.features.lab.dto.LabResultResponse;
 import com.example.drmayday.features.lab.dto.UpsertLabResultsRequest;
 import com.example.drmayday.features.lab.service.LabResultService;
+import com.example.drmayday.features.notification.event.PatientNotificationMessages;
 import com.example.drmayday.repository.AcuteClinicalTestResultRepository;
 import com.example.drmayday.repository.ChronicClinicalTestResultRepository;
 import com.example.drmayday.repository.ClinicalTestResultRepository;
 import com.example.drmayday.repository.MedicalRecordRepository;
 import com.example.drmayday.repository.MedicalVisitRepository;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -45,17 +47,20 @@ public class LabResultServiceImpl implements LabResultService {
     private final ClinicalTestResultRepository clinicalTestResultRepository;
     private final AcuteClinicalTestResultRepository acuteRepository;
     private final ChronicClinicalTestResultRepository chronicRepository;
+    private final ApplicationEventPublisher eventPublisher;
 
     public LabResultServiceImpl(MedicalRecordRepository medicalRecordRepository,
                                 MedicalVisitRepository medicalVisitRepository,
                                 ClinicalTestResultRepository clinicalTestResultRepository,
                                 AcuteClinicalTestResultRepository acuteRepository,
-                                ChronicClinicalTestResultRepository chronicRepository) {
+                                ChronicClinicalTestResultRepository chronicRepository,
+                                ApplicationEventPublisher eventPublisher) {
         this.medicalRecordRepository = medicalRecordRepository;
         this.medicalVisitRepository = medicalVisitRepository;
         this.clinicalTestResultRepository = clinicalTestResultRepository;
         this.acuteRepository = acuteRepository;
         this.chronicRepository = chronicRepository;
+        this.eventPublisher = eventPublisher;
     }
 
     /** LAB_UPSERT_LAB_RESULTS - Saves common and CAP/MAN-specific laboratory results in one transaction. */
@@ -69,7 +74,7 @@ public class LabResultServiceImpl implements LabResultService {
             throw new AppException(ErrorCode.MISSING_REQUIRED_PARAMETER, "Thiếu tham số bắt buộc: exam_id");
         }
 
-        medicalRecordRepository.findById(req.getRecordId())
+        MedicalRecord record = medicalRecordRepository.findById(req.getRecordId())
                 .orElseThrow(() -> new AppException(ErrorCode.MEDICAL_RECORD_NOT_FOUND,
                         "Không tìm thấy hồ sơ bệnh án " + req.getRecordId()));
         MedicalVisit visit = medicalVisitRepository.findById(req.getPhienKhamId())
@@ -136,6 +141,8 @@ public class LabResultServiceImpl implements LabResultService {
             response = LabResultResponse.fromChronic(visit.getMedicalRecordId(), parent, man);
         }
         response.setCreated(created);
+        eventPublisher.publishEvent(PatientNotificationMessages.labResults(
+                record.getPatientId(), visit.getMedicalVisitId(), created));
         return response;
     }
 
@@ -247,15 +254,17 @@ public class LabResultServiceImpl implements LabResultService {
         }
     }
 
-    /** Patients may only read lab results of their own medical records. */
+    /**
+     * Patients may only read lab results of their own medical records. The record's owner is a
+     * person id (benhnhan.ma_benh_nhan), so it is compared with the caller's person id, not the account id.
+     */
     private void checkPatientAccessToRecord(Long recordId) {
-        if (!SecurityUtils.hasRole("BENH_NHAN") || recordId == null) {
+        if (!SecurityUtils.hasRole("PATIENT") && !SecurityUtils.hasRole("BENH_NHAN")) {
             return;
         }
-        Long currentUserId = SecurityUtils.getCurrentUserId();
-        MedicalRecord record = medicalRecordRepository.findById(recordId).orElse(null);
-        Long ownerId = record == null ? null : record.getPatientId();
-        if (ownerId != null && !Objects.equals(ownerId, currentUserId)) {
+        Long ownerId = recordId == null ? null
+                : medicalRecordRepository.findById(recordId).map(MedicalRecord::getPatientId).orElse(null);
+        if (ownerId == null || !Objects.equals(ownerId, SecurityUtils.getCurrentPersonId())) {
             throw new AppException(ErrorCode.CANNOT_ACCESS_ANOTHER_USER_DATA);
         }
     }

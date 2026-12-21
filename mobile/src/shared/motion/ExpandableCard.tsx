@@ -147,13 +147,13 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    gap: space.md,
+    gap: space.padding,
   },
   headerContent: {
     flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: space.md,
+    gap: space.gap,
   },
   cardPressed: {
     backgroundColor: colors.selected,

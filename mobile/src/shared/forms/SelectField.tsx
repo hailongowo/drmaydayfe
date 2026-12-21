@@ -206,7 +206,7 @@ export function SelectField({
                           (active || pressed) && styles.optionActive,
                         ]}
                       >
-                        <View style={{ flex: 1, gap: space.xs }}>
+                        <View style={{ flex: 1, gap: space.gap }}>
                           <TextBlock text={item.label} tone={active ? 'primary' : 'ink'} />
                           {item.subtitle && <TextBlock variant="caption" text={item.subtitle} />}
                         </View>
@@ -229,9 +229,9 @@ const styles = StyleSheet.create({
   trigger: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: space.md,
+    gap: space.gap,
     minHeight: sizes.target,
-    paddingHorizontal: space.md,
+    paddingHorizontal: space.padding,
     paddingVertical: space.gap,
     borderRadius: radius.control,
     borderWidth: 1.5,
@@ -264,7 +264,7 @@ const styles = StyleSheet.create({
     borderRadius: radius.pill,
     backgroundColor: colors.divider,
     marginTop: space.gap,
-    marginBottom: space.xs,
+    marginBottom: space.gap,
   },
   header: {
     flexDirection: 'row',
@@ -280,8 +280,8 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: space.gap,
     marginHorizontal: space.padding,
-    marginTop: space.md,
-    paddingLeft: space.md,
+    marginTop: space.padding,
+    paddingLeft: space.padding,
     borderRadius: radius.control,
     borderWidth: 1.5,
     borderColor: colors.divider,
@@ -298,9 +298,9 @@ const styles = StyleSheet.create({
   option: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: space.md,
+    gap: space.gap,
     minHeight: sizes.target,
-    paddingHorizontal: space.md,
+    paddingHorizontal: space.padding,
     paddingVertical: space.gap,
     borderRadius: radius.control,
     borderWidth: 1.5,

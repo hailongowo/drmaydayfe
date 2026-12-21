@@ -33,6 +33,7 @@ export type PrescriptionDrugItem = {
 export type PrescriptionItem = {
   prescriptionId: string;
   recordId: string;
+  examId: string | null;
   prescribedDate: string;
   prescriptionStatus: string;
   treatmentNotes: string | null;
@@ -132,9 +133,11 @@ export function decodePrescription(expectedRecordId?: number) {
       throw new RequestError('malformed');
     }
     const items = Array.isArray(data.items) ? data.items.map(decodeDrugItem) : [];
+    const examIdNum = data.exam_id != null ? positiveInt(data.exam_id) : undefined;
     return {
       prescriptionId,
       recordId,
+      examId: examIdNum ? String(examIdNum) : null,
       prescribedDate: data.prescribed_date,
       prescriptionStatus: data.prescription_status,
       treatmentNotes: optStr(data.treatment_notes),
@@ -187,6 +190,7 @@ export function decodeStopMedication(expectedPrescriptionId: string) {
 export function validatePrescriptionForm(params: {
   mode: 'create' | 'edit';
   recordId: number;
+  examId?: number;
   prescribedDate: string;
   status: string;
   treatmentNotes: string;
@@ -196,6 +200,9 @@ export function validatePrescriptionForm(params: {
 }) {
   const errors: string[] = [];
 
+  if (params.mode === 'create' && (!params.examId || !Number.isSafeInteger(params.examId) || params.examId <= 0)) {
+    errors.push('Chọn phiên khám gắn với đơn thuốc.');
+  }
   if (params.mode === 'create' && (!params.prescribedDate.trim() || !pickerDate(params.prescribedDate.trim(), 'date'))) {
     errors.push('Chọn ngày kê đơn hợp lệ.');
   }
@@ -237,7 +244,7 @@ export function validatePrescriptionForm(params: {
   const body: Record<string, unknown> | undefined = valid
     ? {
       ...(params.mode === 'create'
-        ? { record_id: params.recordId, prescribed_date: params.prescribedDate.trim() }
+        ? { record_id: params.recordId, exam_id: params.examId, prescribed_date: params.prescribedDate.trim() }
         : {}),
       prescription_status: params.status.trim(),
       ...(params.treatmentNotes.trim() ? { treatment_notes: params.treatmentNotes.trim() } : {}),

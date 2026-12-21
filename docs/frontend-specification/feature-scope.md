@@ -4,14 +4,14 @@
 
 | Phân loại | Số | Quyết định |
 | --- | --- | --- |
-| SUPPORTED | 28 | Triển khai |
-| PARTIALLY_SUPPORTED | 7 | Chỉ phần độc lập ghi ở mapping |
-| UNSUPPORTED | 11 | Hoãn vì thiếu khả năng |
+| SUPPORTED | 35 | Triển khai (28 trong F01–39; 7 trong F40–63 sẵn sàng từ backend `69d5562`) |
+| PARTIALLY_SUPPORTED | 18 | Triển khai phần độc lập (7 trong F01–39; 11 trong F40–63 sẵn sàng từ backend `69d5562` / FE cục bộ) |
 | CLIENT_ONLY | 4 | Xử lý tại thiết bị |
-| UNVERIFIED | 8 | Chờ xác minh |
-| BLOCKED | 5 | Hoãn vì thiếu điều kiện |
+| BLOCKED | 3 | Hoãn phần nộp server vì thiếu điều kiện (F44–45 chờ seed template MAN; F60 chờ quyền BS) |
+| UNSUPPORTED | 2 | Hoãn vì thiếu khả năng (F59 lịch hẹn/trạng thái đến; F61 AI ảnh) |
+| UNVERIFIED | 1 | Chờ xác minh (F62 wildcard A66) |
 
-39 mục có phần triển khai. 24 mục không được tạo route hay nút. Một mục P có thể có phần hoãn trong [sổ chênh lệch](gap-analysis.md). K là trạng thái trước định danh. N và B dùng chung A, V, Q, G theo quyền. H và W dùng chung dữ liệu lịch sử. J và W dùng chung chi tiết chu kỳ.
+39 mục nền (F01–39) thuộc phạm vi P1–P72. Ngoài ra, sau khi đồng bộ backend `69d5562` và đối chiếu bộ câu hỏi đã có trong 2 tài liệu DOCX, **18 mục trong F40–63** (7 SUPPORTED + 11 PARTIALLY_SUPPORTED) đã có thể mở rộng triển khai theo đợt tiếp theo (xem chi tiết phần làm được và phần còn thiếu trong [sổ chênh lệch](gap-analysis.md)). Không tự bật 6 mục còn `BLOCKED`/`UNSUPPORTED`/`UNVERIFIED` trước khi đủ điều kiện. K là trạng thái trước định danh. N và B dùng chung A, V, Q, G theo quyền. H và W dùng chung dữ liệu lịch sử. J và W dùng chung chi tiết chu kỳ.
 
 | Mã | Nguồn | Vai trò | Màn hoặc bước nguồn | Mục tiêu | Trạng thái |
 | --- | --- | --- | --- | --- | --- |
@@ -54,30 +54,30 @@
 | [F37](api-mapping.md#f37) | B B7 V | B | Z | Thay bảng ngừng thuốc | SUPPORTED |
 | [F38](api-mapping.md#f38) | B B2.4 | B | O | Ghi thông tin phiên test | SUPPORTED |
 | [F39](api-mapping.md#f39) | B B3 V | B | W | Cập nhật tiền sử gia đình | PARTIALLY_SUPPORTED |
-| [F40](api-mapping.md#f40) | P2 M5 U | N | Bước 2–3 | Phân nhóm dự kiến | BLOCKED |
-| [F41](api-mapping.md#f41) | P3 I§V M6 | N | Bước 3 | Đánh giá nguy cơ và dị nguyên | BLOCKED |
-| [F42](api-mapping.md#f42) | P A M7–8 | N | A0–5 | Tư vấn và khai diễn biến cấp | UNSUPPORTED |
-| [F43](api-mapping.md#f43) | P A M8 | N | A6–9 | Nhiễm trùng, điều trị, tiền sử bản thân và gia đình | UNSUPPORTED |
-| [F44](api-mapping.md#f44) | P B H M10–12 | N | B1–4 | Khai chẩn đoán cũ, biểu hiện, sẩn và phù | UNSUPPORTED |
-| [F45](api-mapping.md#f45) | P B H | N | B5–8 | Đợt trước, thuốc, tiền sử | UNSUPPORTED |
-| [F46](api-mapping.md#f46) | P B U M15 | N | B9–10 | Tuân thủ, đáp ứng và ảnh trước tái khám | BLOCKED |
-| [F47](api-mapping.md#f47) | P phụ lục B U M16 | N+B | Nhật ký phù | AAS7 | UNSUPPORTED |
-| [F48](api-mapping.md#f48) | P phụ lục H B | N+B | Thang đo | UCT, AECT, DLQI, CU-Q2oL tự điền | UNSUPPORTED |
-| [F49](api-mapping.md#f49) | T7 U M9 | N+B | Nhắc lịch | Thông báo đẩy | UNSUPPORTED |
-| [F50](api-mapping.md#f50) | B A1 V | B | Tiếp nhận | Tra cứu và tạo hồ sơ đầu tiên | BLOCKED |
-| [F51](api-mapping.md#f51) | B A1 V I | B | Hành chính | Đồng bộ HIS và BM-10 | UNSUPPORTED |
-| [F52](api-mapping.md#f52) | B U | B | B1–9 | Lưu nháp đa bước và hoàn tất bệnh án | UNSUPPORTED |
-| [F53](api-mapping.md#f53) | B V | B | B2–3 | Sửa dị nguyên, nhiễm trùng CAP, đợt cũ MAN và tiền sử | UNVERIFIED |
-| [F54](api-mapping.md#f54) | B V | B | B2.4 | Thêm, sửa, xóa dòng test | UNVERIFIED |
-| [F55](api-mapping.md#f55) | B V | B | B3–4 | Khám theo thể và tổng thang đo | UNVERIFIED |
-| [F56](api-mapping.md#f56) | B V | B | B3 | Bảng tổn thương lặp | UNVERIFIED |
-| [F57](api-mapping.md#f57) | B U | N+B | B5 | Xem và ghi xét nghiệm | UNVERIFIED |
-| [F58](api-mapping.md#f58) | B V U | B | B6 A0 | Chẩn đoán và cập nhật đầu bệnh án | UNVERIFIED |
+| [F40](api-mapping.md#f40) | P2 M5 U | N | Bước 2–3 | Phân nhóm dự kiến (<6w / ≥6w, tạo hồ sơ CAP/MAN) | PARTIALLY_SUPPORTED |
+| [F41](api-mapping.md#f41) | P3 I§V M6 | N | Bước 3 | Đánh giá nguy cơ, 4 dị nguyên, cảnh báo sơ bộ & CSYT gần nhất | PARTIALLY_SUPPORTED |
+| [F42](api-mapping.md#f42) | P A M7–8 | N | A0–5 | Tư vấn mức độ & khai diễn biến cấp (`CAP_TU_KHAI`) | PARTIALLY_SUPPORTED |
+| [F43](api-mapping.md#f43) | P A M8 | N | A6–9 | Nhiễm trùng, điều trị, tiền sử bản thân và gia đình (`CAP_TU_KHAI`) | SUPPORTED |
+| [F44](api-mapping.md#f44) | P B H M10–12 | N | B1–4 | Khai chẩn đoán cũ, biểu hiện, sẩn và phù (FE dựng được UI, thiếu template MAN) | BLOCKED |
+| [F45](api-mapping.md#f45) | P B H | N | B5–8 | Đợt trước, thuốc, tiền sử (FE dựng được UI, thiếu template MAN & FK thuốc cũ) | BLOCKED |
+| [F46](api-mapping.md#f46) | P B U M15 | N | B9–10 | Tuân thủ, đáp ứng B.9 (đủ API) & ảnh trước tái khám B.10 (thiếu khóa `exam_id`) | PARTIALLY_SUPPORTED |
+| [F47](api-mapping.md#f47) | P phụ lục B U M16 | N+B | Nhật ký phù | AAS7 (`A135–137`, chờ đối chiếu bản dịch trước phát hành) | SUPPORTED |
+| [F48](api-mapping.md#f48) | P phụ lục H B | N+B | Thang đo | Điểm tổng UCT/AECT/DLQI/CU-Q2oL & hoạt động bệnh (BS đủ API; BN chưa có bộ câu) | PARTIALLY_SUPPORTED |
+| [F49](api-mapping.md#f49) | T7 U M9 | N+B | Nhắc lịch | Hộp thư thông báo + sự kiện lâm sàng + nhắc cục bộ FE (chưa có remote push FCM) | PARTIALLY_SUPPORTED |
+| [F50](api-mapping.md#f50) | B A1 V | B | Tiếp nhận | Tra cứu BN (`doctor/patients`) & tạo hồ sơ đầu tiên (chưa có filter Khám mới/Tái khám) | PARTIALLY_SUPPORTED |
+| [F51](api-mapping.md#f51) | B A1 V I | B | Hành chính | Xem đủ hành chính & BHYT ở BS (chưa đồng bộ HIS & chưa sửa BM-10) | PARTIALLY_SUPPORTED |
+| [F52](api-mapping.md#f52) | B U | B | B1–9 | Trạng thái nháp/hoàn tất phiên khám (`V5`) (chưa có lưu nháp đa bước toàn bệnh án) | PARTIALLY_SUPPORTED |
+| [F53](api-mapping.md#f53) | B V | B | B2–3 | Sửa dị nguyên, nhiễm trùng CAP, đợt cũ MAN và tiền sử (thiếu bảng thuốc cũ `KT7`) | PARTIALLY_SUPPORTED |
+| [F54](api-mapping.md#f54) | B V | B | B2.4 | Thêm, sửa, xóa dòng test CIndU (`A119/121–123`) | SUPPORTED |
+| [F55](api-mapping.md#f55) | B V | B | B3–4 | Khám theo thể CAP/MAN (`A65/77/80`) & tổng thang đo (`/activity-assessments`, `/proms`) | SUPPORTED |
+| [F56](api-mapping.md#f56) | B V | B | B3 | Bảng tổn thương lặp (`A58/62–63/67/73–74/133`) | SUPPORTED |
+| [F57](api-mapping.md#f57) | B U | N+B | B5 | Xem và ghi xét nghiệm CLS (`A92–93`, đã sửa ownership BN `bf14389`) | SUPPORTED |
+| [F58](api-mapping.md#f58) | B V U | B | B6 A0 | Chẩn đoán xác định (`A69/76/79`, thiếu bảng chẩn đoán tái khám nhiều dòng `KT9`) | PARTIALLY_SUPPORTED |
 | [F59](api-mapping.md#f59) | B C | B | C | Quản lý lịch hẹn và trạng thái đến khám | UNSUPPORTED |
 | [F60](api-mapping.md#f60) | B D U | B | D | Chụp, gắn và xóa ảnh trong đợt thay bệnh nhân | BLOCKED |
 | [F61](api-mapping.md#f61) | B D U I IV | N+B | G | Phân loại ảnh tự động và tách sẩn/phù | UNSUPPORTED |
 | [F62](api-mapping.md#f62) | B C | B | C | Tải trực tiếp danh sách lượt theo hồ sơ | UNVERIFIED |
-| [F63](api-mapping.md#f63) | U P0 | N+B | Lịch sử đỏ | Đọc lại các phiên đỏ | UNVERIFIED |
+| [F63](api-mapping.md#f63) | U P0 | N+B | Lịch sử đỏ | Đọc lại các phiên báo động đỏ (`A55`, đã xác minh guard & lọc chủ sở hữu) | SUPPORTED |
 
 ### Giới hạn sản phẩm
 

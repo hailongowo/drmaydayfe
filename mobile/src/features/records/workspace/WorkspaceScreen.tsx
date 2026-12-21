@@ -6,6 +6,7 @@ import type { createClient } from '@/core/http/client';
 import { RequestError } from '@/core/http/contracts/decode';
 import { Icon } from '@/design/icons/Icon';
 import { colors, radius, space } from '@/design/tokens';
+import { Aas7Section } from '@/features/aas7/Aas7Section';
 import { CycleHistorySection } from '@/features/diary/history/CycleHistorySection';
 import { RecordHeader } from '@/shared/clinical/RecordHeader';
 import { SectionTabs, type SectionTabItem } from '@/shared/clinical/SectionTabs';
@@ -38,6 +39,8 @@ type Props = {
   onCreateVisit?: () => void;
   onOpenPrescriptions?: () => void;
   onOpenGallery?: () => void;
+  onOpenContext?: () => void;
+  onOpenRedAlertHistory?: () => void;
 };
 
 const missing = 'Chưa cập nhật';
@@ -55,6 +58,8 @@ export function WorkspaceScreen({
   onCreateVisit,
   onOpenPrescriptions,
   onOpenGallery,
+  onOpenContext,
+  onOpenRedAlertHistory,
 }: Props) {
   const isMan = record.recordType === 'MAN';
   const tabs: SectionTabItem<WorkspaceTab>[] = isMan
@@ -126,7 +131,7 @@ export function WorkspaceScreen({
       setSheetError(
         sheetMode === 'referral'
           ? refCheck.clearingBlocked
-            ? 'Không thể xóa trống chẩn đoán đã lưu vì API chưa hỗ trợ xóa bằng null.'
+            ? 'Không thể xóa trống chẩn đoán đã lưu.'
             : 'Nhập nội dung cần cập nhật.'
           : famCheck.error ?? 'Kiểm tra lại thông tin tiền sử gia đình.',
       );
@@ -233,6 +238,24 @@ export function WorkspaceScreen({
           </View>
 
           <View style={styles.actions}>
+            {onOpenContext && (
+              <ActionButton
+                variant="secondary"
+                icon="clipboard"
+                trailingIcon="chevron-right"
+                label="Chi tiết, tự khai, bối cảnh & chẩn đoán"
+                onPress={onOpenContext}
+              />
+            )}
+            {onOpenRedAlertHistory && (
+              <ActionButton
+                variant="secondary"
+                icon="alert-circle"
+                trailingIcon="chevron-right"
+                label="Lịch sử báo động đỏ của bệnh nhân"
+                onPress={onOpenRedAlertHistory}
+              />
+            )}
             {onCreateVisit && <ActionButton icon="plus" label="Tạo lượt khám mới" onPress={onCreateVisit} />}
             {onOpenPrescriptions && (
               <ActionButton variant="secondary" icon="pill" trailingIcon="chevron-right" label="Xem đơn thuốc của hồ sơ" onPress={onOpenPrescriptions} />
@@ -240,11 +263,19 @@ export function WorkspaceScreen({
           </View>
 
           {isMan && (
-            <CycleHistorySection
-              client={client}
-              patientId={record.patientId}
-              title="Lịch sử chu kỳ UAS7 (chỉ đọc)"
-            />
+            <>
+              <CycleHistorySection
+                client={client}
+                patientId={record.patientId}
+                title="Lịch sử chu kỳ UAS7 (chỉ đọc)"
+              />
+              <Aas7Section
+                client={client}
+                patientId={record.patientId}
+                readOnly
+                title="Nhật ký phù mạch AAS7 (chỉ đọc)"
+              />
+            </>
           )}
         </View>
       )}
@@ -262,7 +293,7 @@ export function WorkspaceScreen({
           {onOpenGallery ? (
             <ActionButton icon="image" trailingIcon="chevron-right" label="Mở album ảnh tổn thương" onPress={onOpenGallery} />
           ) : (
-            <StatusPanel state="empty" message="Chức năng album ảnh sẽ mở ở P626." />
+            <StatusPanel state="empty" message="Chức năng album ảnh hiện chưa khả dụng." />
           )}
         </View>
       )}
@@ -270,7 +301,7 @@ export function WorkspaceScreen({
       {activeTab === 'C' && (
         <View style={styles.section}>
           {onCreateVisit && <ActionButton icon="plus" label="Tạo lượt khám mới" onPress={onCreateVisit} />}
-          {visitsSection ?? <StatusPanel state="empty" message="Lịch sử lượt khám sẽ mở ở P614." />}
+          {visitsSection ?? <StatusPanel state="empty" message="Chưa có lịch sử lượt khám." />}
         </View>
       )}
     </ScreenFrame>
@@ -356,7 +387,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: colors.divider,
     backgroundColor: colors.surface,
-    gap: space.md,
+    gap: space.padding,
   },
   cardHeader: {
     flexDirection: 'row',
@@ -371,13 +402,13 @@ const styles = StyleSheet.create({
     flexShrink: 1,
   },
   row: {
-    gap: space.xs,
-    paddingBottom: space.md,
+    gap: space.gap,
+    paddingBottom: space.padding,
     borderBottomWidth: 1,
     borderBottomColor: colors.divider,
   },
   rowLast: {
-    gap: space.xs,
+    gap: space.gap,
   },
   dateGrid: {
     flexDirection: 'row',
@@ -385,12 +416,12 @@ const styles = StyleSheet.create({
   },
   dateTile: {
     flex: 1,
-    padding: space.md,
+    padding: space.padding,
     borderRadius: radius.control,
     backgroundColor: colors.selected,
-    gap: space.xs,
+    gap: space.gap,
   },
   actions: {
-    gap: space.md,
+    gap: space.padding,
   },
 });

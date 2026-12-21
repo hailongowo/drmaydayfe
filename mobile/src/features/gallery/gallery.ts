@@ -36,6 +36,9 @@ export type LesionPhoto = {
   locationId: number;
   capturedAt: string | null;
   progressionStage: string | null;
+  itchNrs?: number | null;
+  painNrs?: number | null;
+  burningNrs?: number | null;
   fileUrl?: string;
 };
 
@@ -164,6 +167,9 @@ export function decodeLesionPhoto(expectedLocationId?: number) {
       locationId,
       capturedAt: optStr(data.captured_at),
       progressionStage: optStr(data.progression_stage),
+      itchNrs: typeof data.diem_ngua_nrs === 'number' ? data.diem_ngua_nrs : null,
+      painNrs: typeof data.diem_dau_nrs === 'number' ? data.diem_dau_nrs : null,
+      burningNrs: typeof data.diem_bong_rat_nrs === 'number' ? data.diem_bong_rat_nrs : null,
     };
   };
 }
@@ -238,13 +244,60 @@ export function validateLocationName(bodyLocation: string, episodeId: number) {
   };
 }
 
+export function validateEpisodeRename(name: string) {
+  const trimmed = name.trim();
+  if (!trimmed || trimmed.length > 150) {
+    return { valid: false as const, error: 'Nhập tên đợt tổn thương (1–150 ký tự).' };
+  }
+  return { valid: true as const, body: { lesion_episode_name: trimmed } };
+}
+
+export function validateLocationRename(bodyLocation: string) {
+  const trimmed = bodyLocation.trim();
+  if (!trimmed || trimmed.length > 150) {
+    return { valid: false as const, error: 'Nhập tên vị trí tổn thương (1–150 ký tự).' };
+  }
+  return { valid: true as const, body: { body_location: trimmed } };
+}
+
+export function validatePhotoUpdate(draft: {
+  progressionStage: string;
+  itchNrs: string;
+  painNrs: string;
+  burningNrs: string;
+}) {
+  const body: Record<string, unknown> = {};
+  const stage = draft.progressionStage.trim();
+  if (stage) body.progression_stage = stage;
+
+  const checkNrs = (raw: string, label: string, key: string): string | null => {
+    const s = raw.trim();
+    if (!s) return null;
+    if (!/^\d+$/.test(s)) return `${label} phải là số nguyên 0–10.`;
+    const n = Number(s);
+    if (n < 0 || n > 10) return `${label} phải nằm trong khoảng 0–10.`;
+    body[key] = n;
+    return null;
+  };
+
+  const err =
+    checkNrs(draft.itchNrs, 'Điểm ngứa NRS', 'diem_ngua_nrs') ??
+    checkNrs(draft.painNrs, 'Điểm đau NRS', 'diem_dau_nrs') ??
+    checkNrs(draft.burningNrs, 'Điểm bỏng rát NRS', 'diem_bong_rat_nrs');
+  if (err) return { valid: false as const, error: err };
+  if (Object.keys(body).length === 0) {
+    return { valid: false as const, error: 'Nhập ít nhất một thông tin cần cập nhật.' };
+  }
+  return { valid: true as const, body };
+}
+
 export function validateImageAsset(asset: { mimeType?: string | null; fileSize?: number | null }) {
   const mime = (asset.mimeType ?? '').toLowerCase();
   if (mime && !ALLOWED_IMAGE_MIME.has(mime)) {
-    return { valid: false as const, error: 'Định dạng ảnh chưa được hỗ trợ. Vui lòng chọn ảnh JPEG, PNG hoặc WebP.' };
+    return { valid: false as const, error: 'Định dạng ảnh chưa được hỗ trợ. Vui lòng chọn ảnh thông thường (JPG, PNG).' };
   }
   if (asset.fileSize != null && (asset.fileSize <= 0 || asset.fileSize > MAX_IMAGE_BYTES)) {
-    return { valid: false as const, error: 'Kích thước ảnh phải lớn hơn 0 và không vượt quá 5 MiB.' };
+    return { valid: false as const, error: 'Dung lượng ảnh không hợp lệ (tối đa 5 MB).' };
   }
   return { valid: true as const };
 }

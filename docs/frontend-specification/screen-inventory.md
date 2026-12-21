@@ -21,7 +21,15 @@
 | [G](#g) | Gallery | Theo dõi ảnh | N+B | recordId | U Ảnh, P B3–4, B D, I IV |
 | [C](#c) | Capture | Thêm ảnh | N | recordId, episodeId, locationId | U Hình ảnh, P B3–4, I IV |
 | [Z](#z) | PrescriptionForm | Soạn đơn theo hồ sơ | B | recordId, prescriptionId? | B B7 V 7 |
-| [O](#o) | TestSession | Phiên nghiệm pháp | B | recordId, examId | B B2.4 V |
+| [O](#o) | TestSession | Phiên và kết quả nghiệm pháp CIndU | B | recordId, examId | B B2.4 V |
+| [I](#i) | Intake | Tự khai Bước 2–3 & `CAP_TU_KHAI` | N | recordId? | P2–3, P A, M5–8 |
+| [U](#u) | Aas7Entry | Ghi/sửa nhật ký phù mạch AAS7 | N | scoreId? | P phụ lục B, M16 |
+| [P](#p) | PreVisitReport | Báo cáo trước tái khám B.9 | N+B | recordId, examId | P B9, M15 |
+| [N](#n) | Notifications | Hộp thư thông báo & nhắc lịch | N+B | — | T7, U, M9 |
+| [S](#s) | PatientSearch | Danh bạ & chi tiết hành chính BN | B | patientId? | B A1, V |
+| [K](#k) | ClinicalData | CLS, khám CAP/MAN, hoạt động bệnh & PROMs | N+B | recordId, examId | B B3–5, H, V |
+| [M](#m) | LesionDetails | Bảng tổn thương lặp CAP/MAN | B | recordId, examId? | B B3, V |
+| [B](#b) | RecordContext | Chi tiết bệnh án, tự khai, bối cảnh & chẩn đoán | B | recordId | B B2–3, B6, V |
 
 ## Mẫu tương tác và nghiệm thu chung
 
@@ -246,12 +254,92 @@ Từ Q, ngày kê chỉ khi tạo. Ít nhất một dòng, mỗi dòng đúng m�
 
 ## O
 
-**Phiên nghiệm pháp** · TestSession · B · B B2.4 V
+**Phiên và kết quả nghiệm pháp CIndU** · TestSession · B · B B2.4 V
 
-Hai nhóm ngừng thuốc với ô số ngày có điều kiện. Bảng kết quả đọc từ V. Chỉ lưu thông tin phiên.
+Hai nhóm ngừng thuốc với ô số ngày có điều kiện (`A125`), kèm danh sách kết quả nghiệm pháp theo danh mục `A119` cho phép thêm (`A121`), sửa (`A123`) và xóa (`A122`).
 
-Từ V sau khi so doctor.doctor_id với user.person_id. Không xác định được phiên do lỗi mạng hoặc 403 thì khóa ghi. Hai nhóm ứng với kháng histamine và corticosteroid. A125 thành công quay V, lỗi tải lại kết quả chỉ thử GET.
+Từ V sau khi so doctor.doctor_id với user.person_id. Không xác định được phiên do lỗi mạng hoặc 403 thì khóa ghi. Hai nhóm ứng với kháng histamine và corticosteroid. Chỉ mở thêm/sửa/xóa dòng kết quả sau khi đã có phiên test; kiểm ngưỡng XOR (`numeric_threshold`/`text_threshold`) và NRS 0–10. Lưu xong tải lại `A124`.
 
-[F38](api-mapping.md#f38) Ghi thông tin phiên test
+[F38](api-mapping.md#f38) Ghi thông tin phiên test · [F54](api-mapping.md#f54) Thêm, sửa, xóa dòng kết quả test CIndU
 
-**AC-O** Khi đổi Có thành Không, không gửi số ngày cũ. Sai bác sĩ ẩn lưu.
+**AC-O** Khi đổi Có thành Không, không gửi số ngày cũ. Sai bác sĩ ẩn lưu. Không gửi đồng thời hai loại ngưỡng.
+
+## I
+
+**Tự khai Bước 2–3 & `CAP_TU_KHAI`** · Intake · N · P2–3, P A, M5–8
+
+Thu 4 câu Bước 2 rẽ nhánh `< 6 tuần` / `≥ 6 tuần`, 7 câu Bước 3 kèm cảnh báo sơ bộ và tìm CSYT gần nhất, rồi nạp mẫu `FB01` (`CAP_TU_KHAI`). Khi mở lại hồ sơ đã tạo, đọc đáp án cũ qua `FB03`; tự lưu từng phần qua `FB04`, đính/xóa ảnh câu trả lời qua `AI01–03`.
+
+[F40](api-mapping.md#f40) · [F41](api-mapping.md#f41) · [F42](api-mapping.md#f42) · [F43](api-mapping.md#f43)
+
+**AC-I** Tạo mới gọi `FB02` một lần; mở lại hồ sơ phải nạp `FB03` trước khi ghi `FB04`. Không mở nộp server cho nhánh MAN khi chưa có template.
+
+## U
+
+**Ghi/sửa nhật ký phù mạch AAS7** · Aas7Entry · N · P phụ lục B, M16
+
+Công tắc có/không đợt phù mạch, giờ khởi phát và 4 thang điểm 0–3 (tổng 0–12). Tạo mới qua `A135`, sửa qua `A137`, đọc lịch sử qua `A136`.
+
+[F47](api-mapping.md#f47) Nhật ký phù mạch AAS7
+
+**AC-U** Chọn không phù mạch ghi điểm 0 hợp lệ; sau lưu tải lại `A136`.
+
+## P
+
+**Báo cáo trước tái khám B.9** · PreVisitReport · N+B · P B9, M15
+
+Đọc qua `B01` theo `exam_id`. N nộp/sửa 6 trường tuân thủ, tác dụng phụ, đáp ứng và câu hỏi cho bác sĩ qua `B02` khi `locked = false`. B chỉ đọc.
+
+[F46](api-mapping.md#f46) Báo cáo B.9 trước tái khám
+
+**AC-P** Khi `locked = true` hoặc vai trò B phải khóa toàn bộ trường nhập và ẩn nút lưu.
+
+## N
+
+**Hộp thư thông báo & nhắc lịch** · Notifications · N+B · T7, U, M9
+
+Danh sách thông báo phân trang (`N01`), đánh dấu đã đọc (`N02`), xóa sau xác nhận (`N03`), đăng ký device token (`N04`) khi khả dụng và cấu hình lịch nhắc cục bộ.
+
+[F49](api-mapping.md#f49) Hộp thư thông báo & nhắc lịch cục bộ
+
+**AC-N** Đánh dấu đã đọc hoặc xóa không làm mất vị trí trang đang xem; lỗi mạng giữ danh sách hiện có.
+
+## S
+
+**Danh bạ & chi tiết hành chính bệnh nhân** · PatientSearch · B · B A1, V
+
+Tìm kiếm phân trang theo tên/SĐT/CCCD/mã (`DP01`), mở chi tiết hành chính + BHYT + `current_record` (`DP02`) và tạo hồ sơ đầu tiên qua `A61` (hoặc `FB02`).
+
+[F50](api-mapping.md#f50) · [F51](api-mapping.md#f51)
+
+**AC-S** Không cho nhập `patient_id` tự do để tạo hồ sơ; phải chọn từ kết quả `DP01` và đối chiếu qua `DP02`.
+
+## K
+
+**Dữ liệu lâm sàng theo lượt** · ClinicalData · N+B · B B3–5, H, V
+
+Gồm 4 khối theo `exam_id`: kết quả CLS (`A92` đọc / `A93` ghi), khám lâm sàng theo thể CAP/MAN (`A65` đọc / `A77` hoặc `A80` ghi), bảng hoạt động bệnh (`CL01` đọc / `CL02` ghi) và PROMs (`CL03` đọc / `CL04` ghi). N chỉ đọc `A92`, `CL01`, `CL03`.
+
+[F48](api-mapping.md#f48) · [F55](api-mapping.md#f55) · [F57](api-mapping.md#f57)
+
+**AC-K** Lỗi từng khối không ẩn khối khác; N không thấy nút ghi trên `A93`, `CL02`, `CL04`, `A77`, `A80`.
+
+## M
+
+**Bảng tổn thương lặp CAP/MAN** · LesionDetails · B · B B3, V
+
+Danh mục đặc điểm sẩn (`A133`), danh sách tổn thương (`A67`), thêm (`A58`), sửa theo `record_type` (`A74`) và xóa sau xác nhận (`A63`).
+
+[F56](api-mapping.md#f56) Bảng tổn thương lặp
+
+**AC-M** Phân nhánh đúng trường CAP và MAN; xóa yêu cầu `ConfirmDialog` rồi tải lại `A67`.
+
+## B
+
+**Chi tiết bệnh án, tự khai, bối cảnh & chẩn đoán** · RecordContext · B · B B2–3, B6, V
+
+Nạp `A69` cùng câu trả lời tự khai của BN (`FB03`, `AI02` nếu có `template_id`). Cho phép B lưu độc lập bối cảnh dị ứng (`A78`), nhiễm trùng CAP (`A81`), đợt cũ MAN (`A82`), tiền sử bản thân (`A83`) và chẩn đoán xác định CAP/MAN (`A76`/`A79`).
+
+[F53](api-mapping.md#f53) · [F58](api-mapping.md#f58)
+
+**AC-B** Lưu từng khối riêng biệt, không ghi đè khối khác; sau khi ghi chẩn đoán tải lại `A69` và làm mới `A71`.

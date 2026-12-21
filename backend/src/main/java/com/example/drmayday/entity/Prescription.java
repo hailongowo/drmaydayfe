@@ -19,6 +19,8 @@ public class Prescription {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     @Column(name = "ma_don_thuoc", nullable = false) private Long prescriptionId;
     @Column(name = "ma_ho_so", nullable = false) private Long medicalRecordId;
+    /** The exam the prescription was written in; (ma_phien_kham, ma_ho_so) must match phienkham (fk_donthuoc_phien_hoso). */
+    @Column(name = "ma_phien_kham", nullable = false, updatable = false) private Long medicalVisitId;
     @Column(name = "ngay_ke_don", nullable = false) private LocalDate prescriptionDate;
     @Column(name = "trang_thai_don", length = 50) private String prescriptionStatus;
     @Column(name = "ghi_chu_dieu_tri") private String treatmentNotes;

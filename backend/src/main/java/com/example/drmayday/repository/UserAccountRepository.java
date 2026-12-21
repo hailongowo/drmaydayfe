@@ -32,6 +32,9 @@ public interface UserAccountRepository extends JpaRepository<UserAccount, Long> 
 
     boolean existsByPerson_PersonId(Long personId);
 
+    @Query("SELECT u.accountId FROM UserAccount u WHERE u.person.personId = :personId")
+    Optional<Long> findAccountIdByPersonId(@Param("personId") Long personId);
+
     boolean existsByPerson_PhoneNumber(String phoneNumber);
 
     @Override

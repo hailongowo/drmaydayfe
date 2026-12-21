@@ -39,7 +39,8 @@ export function decodeResponse<T>(id: Operation, status: number, value: unknown,
   }
   if (!envelope(value)) throw malformed;
   const { code, data } = value;
-  if (status !== contract.status || code !== '1000') {
+  const statusOk = status === contract.status || (contract.altStatus !== undefined && status === contract.altStatus);
+  if (!statusOk || code !== '1000') {
     const detail = object(data) ? data : {};
     const fields = Array.isArray(detail.field_errors) ? detail.field_errors.flatMap(item =>
       object(item) && typeof item.field === 'string' && typeof item.reason === 'string'

@@ -134,3 +134,92 @@ export function validateStimulationDraft(draft: StimulationDraft) {
   const valid = Object.keys(errors).length === 0;
   return { valid, errors, body };
 }
+
+// P808 · CIndU Test Types (A119) & Result CRUD (A121–A123)
+export type TestTypeItem = {
+  testTypeId: number;
+  testTypeName: string;
+  procedureMethod: string | null;
+  standardDuration: number | null;
+};
+
+export function decodeTestTypes(data: unknown): TestTypeItem[] {
+  if (!Array.isArray(data)) throw new RequestError('malformed');
+  return data.map(row => {
+    if (!object(row)) throw new RequestError('malformed');
+    const testTypeId = positiveInt(row.test_type_id);
+    if (!testTypeId || typeof row.test_type_name !== 'string') throw new RequestError('malformed');
+    return {
+      testTypeId,
+      testTypeName: row.test_type_name,
+      procedureMethod: optStr(row.procedure_method),
+      standardDuration: optNum(row.standard_duration),
+    };
+  });
+}
+
+export function decodeStimulationResultList(data: unknown): StimulationResultItem[] {
+  if (!Array.isArray(data)) throw new RequestError('malformed');
+  return data.map(decodeResultItem);
+}
+
+export function decodeStimulationResult(data: unknown): StimulationResultItem {
+  return decodeResultItem(data);
+}
+
+export type StimulationResultDraft = {
+  testTypeId: string;
+  result: string;
+  otherTriggerName: string;
+  numericThreshold: string;
+  textThreshold: string;
+  unit: string;
+  itchNrs: string;
+  painNrs: string;
+  burningNrs: string;
+};
+
+export function validateStimulationResultDraft(draft: StimulationResultDraft) {
+  const errors: string[] = [];
+  const body: Record<string, unknown> = {};
+
+  const typeId = positiveInt(Number(draft.testTypeId));
+  if (!typeId) errors.push('Chọn loại nghiệm pháp kích thích.');
+  else body.test_type_id = typeId;
+
+  if (draft.result.trim()) body.result = draft.result.trim();
+  if (draft.otherTriggerName.trim()) body.other_trigger_name = draft.otherTriggerName.trim();
+  if (draft.unit.trim()) body.unit = draft.unit.trim();
+
+  const numRaw = draft.numericThreshold.trim();
+  const txtRaw = draft.textThreshold.trim();
+  // AC-O: XOR threshold check — never send both numeric_threshold and text_threshold
+  if (numRaw && txtRaw) {
+    errors.push('Chỉ nhập ngưỡng số HOẶC ngưỡng chữ, không gửi đồng thời cả hai.');
+  } else if (numRaw) {
+    const n = Number(numRaw);
+    if (!Number.isFinite(n)) errors.push('Ngưỡng số không hợp lệ.');
+    else body.numeric_threshold = n;
+  } else if (txtRaw) {
+    body.text_threshold = txtRaw;
+  }
+
+  const checkNrs = (raw: string, label: string, key: string) => {
+    const s = raw.trim();
+    if (!s) return;
+    if (!/^\d+$/.test(s)) {
+      errors.push(`${label} phải là số nguyên 0–10.`);
+      return;
+    }
+    const n = Number(s);
+    if (n < 0 || n > 10) errors.push(`${label} phải nằm trong khoảng 0–10.`);
+    else body[key] = n;
+  };
+
+  checkNrs(draft.itchNrs, 'Ngứa NRS', 'itch_nrs_score');
+  checkNrs(draft.painNrs, 'Đau NRS', 'pain_nrs_score');
+  checkNrs(draft.burningNrs, 'Bỏng rát NRS', 'burning_nrs_score');
+
+  const valid = errors.length === 0;
+  return { valid, errors, body: valid ? body : undefined };
+}

@@ -16,6 +16,7 @@ import { ResourceList } from '@/shared/ui/ResourceList';
 import { ScreenFrame } from '@/shared/ui/ScreenFrame';
 import { TextBlock } from '@/shared/ui/TextBlock';
 import { formatDateVn } from '@/shared/utils/dates';
+import { withMinDelay } from '@/shared/utils/reloadDelay';
 
 import {
   buildRecordQuery,
@@ -50,10 +51,12 @@ function readError(error: unknown) {
 type Props = {
   client: ReturnType<typeof createClient>;
   onSelect: (record: MedicalRecordItem) => void;
+  onOpenPatients?: () => void;
+  onOpenNotifications?: () => void;
   refreshSignal?: number;
 };
 
-export function RecordsListScreen({ client, onSelect, refreshSignal = 0 }: Props) {
+export function RecordsListScreen({ client, onSelect, onOpenPatients, onOpenNotifications, refreshSignal = 0 }: Props) {
   const [draftFilter, setDraftFilter] = useState<RecordFilter>(emptyFilter);
   const [appliedFilter, setAppliedFilter] = useState<RecordFilter>(emptyFilter);
   const [filterOpen, setFilterOpen] = useState(false);
@@ -69,7 +72,7 @@ export function RecordsListScreen({ client, onSelect, refreshSignal = 0 }: Props
   const activeRelease = useRef<(() => void) | undefined>(undefined);
 
   const fetchPage = useCallback(
-    (filter: RecordFilter, page: number, append: boolean) => {
+    (filter: RecordFilter, page: number, append: boolean, minDelay = false) => {
       activeRelease.current?.();
       const seq = ++seqRef.current;
       if (append) {
@@ -84,7 +87,7 @@ export function RecordsListScreen({ client, onSelect, refreshSignal = 0 }: Props
       const query = client.get('A71', { query: buildRecordQuery(filter, page) }, decodeMedicalRecordPage);
       activeRelease.current = query.release;
 
-      void query.promise
+      void (minDelay ? withMinDelay(query.promise) : query.promise)
         .then(result => {
           if (seq !== seqRef.current) return;
           setRows(current => {
@@ -189,6 +192,22 @@ export function RecordsListScreen({ client, onSelect, refreshSignal = 0 }: Props
           <TextBlock role="header" variant="action" tone="primary" text="Hồ sơ bệnh án" />
         </View>
         <View style={styles.toolbarActions}>
+          {onOpenPatients && (
+            <IconButton
+              icon="search"
+              label="Tra cứu bệnh nhân"
+              variant="tinted"
+              onPress={onOpenPatients}
+            />
+          )}
+          {onOpenNotifications && (
+            <IconButton
+              icon="info"
+              label="Hộp thư thông báo"
+              variant="tinted"
+              onPress={onOpenNotifications}
+            />
+          )}
           <IconButton
             icon="filter"
             label="Lọc hồ sơ bệnh án"
@@ -202,7 +221,7 @@ export function RecordsListScreen({ client, onSelect, refreshSignal = 0 }: Props
             variant="tinted"
             onPress={() => {
               client.invalidate('A71');
-              fetchPage(appliedFilter, 1, false);
+              fetchPage(appliedFilter, 1, false, true);
             }}
           />
         </View>
@@ -304,7 +323,7 @@ export function RecordsListScreen({ client, onSelect, refreshSignal = 0 }: Props
               </View>
               <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.sheetBody}>
                 <Field
-                  label="Mã bệnh nhân (ID số)"
+                  label="Mã bệnh nhân"
                   icon="search"
                   value={draftFilter.patientId}
                   error={patientIdError || undefined}
@@ -376,8 +395,8 @@ const styles = StyleSheet.create({
     paddingBottom: space.gap,
   },
   chip: {
-    paddingHorizontal: space.md,
-    paddingVertical: space.xs,
+    paddingHorizontal: space.padding,
+    paddingVertical: space.gap,
     borderRadius: radius.pill,
     backgroundColor: colors.selected,
     borderWidth: 1,
@@ -386,9 +405,9 @@ const styles = StyleSheet.create({
   clearChip: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: space.xs,
-    paddingHorizontal: space.md,
-    paddingVertical: space.xs,
+    gap: space.gap,
+    paddingHorizontal: space.padding,
+    paddingVertical: space.gap,
     borderRadius: radius.pill,
     backgroundColor: colors.offlineSurface,
     borderWidth: 1,
@@ -402,7 +421,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: colors.divider,
     backgroundColor: colors.surface,
-    gap: space.md,
+    gap: space.padding,
   },
   rowPressed: {
     backgroundColor: colors.selected,
@@ -418,7 +437,7 @@ const styles = StyleSheet.create({
   },
   rowBody: {
     flex: 1,
-    gap: space.xs,
+    gap: space.gap,
   },
   rowTop: {
     flexDirection: 'row',
@@ -427,8 +446,8 @@ const styles = StyleSheet.create({
     gap: space.gap,
   },
   typeBadge: {
-    paddingHorizontal: space.md,
-    paddingVertical: space.xs,
+    paddingHorizontal: space.padding,
+    paddingVertical: space.gap,
     borderRadius: radius.pill,
     backgroundColor: colors.selected,
     borderWidth: 1,
@@ -461,7 +480,7 @@ const styles = StyleSheet.create({
     borderRadius: radius.pill,
     backgroundColor: colors.divider,
     marginTop: space.gap,
-    marginBottom: space.xs,
+    marginBottom: space.gap,
   },
   sheetHeader: {
     flexDirection: 'row',

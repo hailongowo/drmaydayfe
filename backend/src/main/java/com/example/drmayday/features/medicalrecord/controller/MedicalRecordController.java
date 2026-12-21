@@ -23,6 +23,7 @@ public class MedicalRecordController {
 
     /**
      * MEDICAL_RECORDS_LIST_MEDICAL_RECORDS - Returns a paginated medical-record list with optional patient, record-type, and status filters.
+     * A patient always gets only their own records; sending another patient's id is refused.
      *
      * @param patientId Optional patient identifier
      * @param loaiBenhAn Optional CAP or MAN record type
@@ -32,7 +33,7 @@ public class MedicalRecordController {
      * @return The filtered page of medical records
      */
     @GetMapping("/medical-records")
-    @PreAuthorize("hasAnyRole('ADMIN','DOCTOR')")
+    @PreAuthorize("hasAnyRole('ADMIN','DOCTOR','PATIENT')")
     public ResponseEntity<BaseResponse<MedicalRecordPageResponse>> listMedicalRecords(
             @RequestParam(name = "patient_id", required = false) String patientId,
             @RequestParam(name = "record_type", required = false) String loaiBenhAn,

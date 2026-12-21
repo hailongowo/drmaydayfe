@@ -95,10 +95,18 @@ public class FormRecordServiceImpl implements FormRecordService {
             }
         }
 
-        FormTemplate template = templateRepository.findById(request.templateId())
-                .orElseThrow(() -> new AppException(ErrorCode.TEMPLATE_NOT_FOUND));
-        if (!Boolean.TRUE.equals(template.getActive())) {
-            throw new AppException(ErrorCode.TEMPLATE_INACTIVE);
+        // No template: a plain record (chronic records have no template yet), which takes no answers.
+        String templateId = request.templateId() == null || request.templateId().isBlank()
+                ? null : request.templateId().trim();
+        if (templateId == null && request.answers() != null && !request.answers().isEmpty()) {
+            throw new AppException(ErrorCode.ANSWER_INVALID, "Hồ sơ không theo mẫu phiếu nên không gửi kèm câu trả lời");
+        }
+        if (templateId != null) {
+            FormTemplate template = templateRepository.findById(templateId)
+                    .orElseThrow(() -> new AppException(ErrorCode.TEMPLATE_NOT_FOUND));
+            if (!Boolean.TRUE.equals(template.getActive())) {
+                throw new AppException(ErrorCode.TEMPLATE_INACTIVE);
+            }
         }
 
         Long assignedDoctorId = null;
@@ -110,20 +118,22 @@ public class FormRecordServiceImpl implements FormRecordService {
         }
 
         // Validate before inserting: a bad answer is a 400 even when the patient also has an open record.
-        List<ResolvedAnswer> answers = answerWriter.validate(template.getTemplateId(), request.answers(), callerIsPatient);
+        List<ResolvedAnswer> answers = templateId == null
+                ? List.of()
+                : answerWriter.validate(templateId, request.answers(), callerIsPatient);
 
         MedicalRecord record = creationService.create(NewMedicalRecord.builder()
                 .patientId(patientId)
                 .type(request.recordType())
                 .status(INITIAL_STATUS)
-                .templateId(template.getTemplateId())
+                .templateId(templateId)
                 .assignedDoctorId(assignedDoctorId)
                 .createdByAccountId(accountId)
                 .build());
         answerWriter.write(record, answers, accountId);
 
-        log.info("Created form record recordId={} byAccount={} answerCount={}",
-                record.getMedicalRecordId(), accountId, answers.size());
+        log.info("Created form record recordId={} byAccount={} template={} answerCount={}",
+                record.getMedicalRecordId(), accountId, templateId, answers.size());
         return FormRecordResponse.from(record);
     }
 

@@ -18,6 +18,9 @@ import { ScreenFrame } from '@/shared/ui/ScreenFrame';
 import { StatusPanel } from '@/shared/ui/StatusPanel';
 import { TextBlock } from '@/shared/ui/TextBlock';
 
+import { decodeExamHistoryList, type ExamHistoryItem } from '@/features/visits/visits';
+import { formatDateVn } from '@/shared/utils/dates';
+
 import {
   decodeMedicineList,
   decodePrescription,
@@ -36,6 +39,8 @@ import {
 type Props = {
   client: ReturnType<typeof createClient>;
   recordId: number;
+  patientId?: number;
+  initialExamId?: number;
   patientName?: string;
   existing?: PrescriptionItem;
   existingStop?: StopMedicationData;
@@ -72,6 +77,8 @@ function emptyStopRow(): StopDraftRow {
 export function PrescriptionFormScreen({
   client,
   recordId,
+  patientId,
+  initialExamId,
   patientName,
   existing,
   existingStop,
@@ -80,6 +87,10 @@ export function PrescriptionFormScreen({
 }: Props) {
   const mode = existing ? 'edit' : 'create';
   const [medicines, setMedicines] = useState<MedicineItem[]>([]);
+  const [visits, setVisits] = useState<ExamHistoryItem[]>([]);
+  const [selectedExamId, setSelectedExamId] = useState(
+    existing?.examId ?? (initialExamId ? String(initialExamId) : ''),
+  );
   const [prescribedDate, setPrescribedDate] = useState(
     existing ? existing.prescribedDate.slice(0, 10) : calendarDay(new Date()),
   );
@@ -152,6 +163,25 @@ export function PrescriptionFormScreen({
     };
   }, [client]);
 
+  useEffect(() => {
+    if (mode !== 'create' || !patientId) return;
+    let active = true;
+    const q = client.get('A70', { path: { patient_id: String(patientId) } }, decodeExamHistoryList(recordId));
+    void q.promise
+      .then(forRecord => {
+        if (!active) return;
+        setVisits(forRecord);
+        if (!selectedExamId && forRecord.length > 0) {
+          setSelectedExamId(String(forRecord[0].examId));
+        }
+      })
+      .catch(() => { });
+    return () => {
+      active = false;
+      q.release();
+    };
+  }, [client, mode, patientId, recordId, selectedExamId]);
+
   function updateRow(key: string, patch: Partial<DrugDraftRow>) {
     setRows(cur => cur.map(r => (r.key === key ? { ...r, ...patch } : r)));
     if (error) setError('');
@@ -164,9 +194,11 @@ export function PrescriptionFormScreen({
 
   async function savePrescription() {
     if (locked.current || saving || offline) return;
+    const parsedExamId = /^\d+$/.test(selectedExamId.trim()) ? Number(selectedExamId.trim()) : undefined;
     const check = validatePrescriptionForm({
       mode: savedPrescriptionId ? 'edit' : 'create',
       recordId,
+      examId: parsedExamId,
       prescribedDate,
       status,
       treatmentNotes,
@@ -199,7 +231,7 @@ export function PrescriptionFormScreen({
     } catch (err) {
       if (!live.current) return;
       if (err instanceof RequestError && (err.status === 409 || err.code === '1005')) {
-        setError('Đơn thuốc có xung đột dữ liệu trên máy chủ. Vui lòng quay lại tải mới.');
+        setError('Đơn thuốc vừa được cập nhật ở nơi khác. Vui lòng quay lại và tải mới.');
       } else if (err instanceof RequestError && (err.kind === 'network' || err.kind === 'timeout')) {
         setError('Lỗi kết nối. Chưa xác nhận lưu đơn thuốc.');
       } else {
@@ -229,7 +261,7 @@ export function PrescriptionFormScreen({
       if (!live.current) return;
       setConfirmStopOpen(false);
       client.invalidate('A96');
-      setStopBanner('Đã thay toàn bộ bảng chỉ dẫn ngừng thuốc trên máy chủ.');
+      setStopBanner('Đã cập nhật bảng chỉ dẫn ngừng thuốc.');
     } catch (err) {
       if (!live.current) return;
       setConfirmStopOpen(false);
@@ -271,14 +303,39 @@ export function PrescriptionFormScreen({
       </View>
 
       {mode === 'create' && (
-        <DateField
-          label="Ngày kê đơn"
-          required
-          mode="date"
-          value={prescribedDate || null}
-          disabled={saving}
-          onChange={setPrescribedDate}
-        />
+        <>
+          {visits.length > 0 ? (
+            <SelectField
+              label="Phiên khám gắn đơn thuốc"
+              required
+              placeholder="Chọn phiên khám"
+              items={visits.map(v => ({
+                id: String(v.examId),
+                label: `Lần khám #${v.visitNumber} · ${formatDateVn(v.examDate)}`,
+              }))}
+              value={selectedExamId}
+              disabled={saving}
+              onChange={setSelectedExamId}
+            />
+          ) : (
+            <Field
+              label="Mã phiên khám (exam_id)"
+              required
+              keyboardType="number-pad"
+              value={selectedExamId}
+              disabled={saving}
+              onChange={setSelectedExamId}
+            />
+          )}
+          <DateField
+            label="Ngày kê đơn"
+            required
+            mode="date"
+            value={prescribedDate || null}
+            disabled={saving}
+            onChange={setPrescribedDate}
+          />
+        </>
       )}
 
       <SelectField
@@ -525,7 +582,7 @@ export function PrescriptionFormScreen({
       <ConfirmDialog
         visible={confirmStopOpen}
         summary="Xác nhận thay bảng chỉ dẫn ngừng thuốc"
-        detail="Thao tác này sẽ thay thế toàn bộ bảng chỉ dẫn ngừng thuốc hiện tại của đơn thuốc trên máy chủ."
+        detail="Thao tác này sẽ cập nhật lại toàn bộ bảng chỉ dẫn ngừng thuốc hiện tại của đơn thuốc."
         confirmLabel="Xác nhận thay"
         cancelLabel="Hủy"
         danger
@@ -543,7 +600,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: space.gap,
-    padding: 12,
+    padding: space.padding,
     borderRadius: radius.control,
     backgroundColor: colors.selected,
   },
@@ -564,7 +621,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: colors.divider,
     backgroundColor: colors.surface,
-    gap: 12,
+    gap: space.padding,
   },
   rowHeader: {
     flexDirection: 'row',

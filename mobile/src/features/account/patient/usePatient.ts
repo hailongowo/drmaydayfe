@@ -2,6 +2,7 @@ import { useCallback, useEffect, useReducer, useRef, useState } from 'react';
 
 import type { createClient } from '@/core/http/client';
 import { RequestError } from '@/core/http/contracts/decode';
+import { withMinDelay } from '@/shared/utils/reloadDelay';
 
 import {
   decodePatientProfile,
@@ -37,7 +38,10 @@ function readError(error: unknown) {
 
 export function usePatient({ client, owner, onSynced, fallback }: PatientScope) {
   const [result, set] = useState<Result>({});
-  const [request, reload] = useReducer((_: { notice?: Notice }, notice?: Notice) => ({ notice }), {});
+  const [request, reload] = useReducer(
+    (previous: { notice?: Notice; tick: number }, notice?: Notice) => ({ notice, tick: previous.tick + 1 }),
+    { tick: 0 },
+  );
   const onSyncedRef = useRef(onSynced);
   const fallbackRef = useRef(fallback);
   useEffect(() => {
@@ -52,7 +56,7 @@ export function usePatient({ client, owner, onSynced, fallback }: PatientScope) 
       try {
         const query = client.get('A10', {}, decodePatientProfile(owner));
         release = query.release;
-        const profile = await query.promise;
+        const profile = await (request.tick > 0 ? withMinDelay(query.promise) : query.promise);
         if (live) {
           onSyncedRef.current?.(profile);
           set({ profile, notice: request.notice });

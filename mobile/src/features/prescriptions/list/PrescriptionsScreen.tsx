@@ -13,6 +13,7 @@ import { ScreenFrame } from '@/shared/ui/ScreenFrame';
 import { StatusPanel } from '@/shared/ui/StatusPanel';
 import { TextBlock } from '@/shared/ui/TextBlock';
 import { formatDateVn } from '@/shared/utils/dates';
+import { withMinDelay } from '@/shared/utils/reloadDelay';
 
 import { PrescriptionFormScreen } from '../form/PrescriptionFormScreen';
 import {
@@ -26,6 +27,7 @@ type Props = {
   client: ReturnType<typeof createClient>;
   role: 'PATIENT' | 'DOCTOR';
   recordId: number;
+  patientId?: number;
   patientName?: string;
   onBack: () => void;
 };
@@ -40,7 +42,7 @@ function readError(error: unknown) {
   return 'Không tải được danh sách đơn thuốc.';
 }
 
-export function PrescriptionsScreen({ client, role, recordId, patientName, onBack }: Props) {
+export function PrescriptionsScreen({ client, role, recordId, patientId, patientName, onBack }: Props) {
   const isDoctor = role === 'DOCTOR';
   const [rows, setRows] = useState<PrescriptionItem[]>([]);
   const [loading, setLoading] = useState(true);
@@ -75,7 +77,7 @@ export function PrescriptionsScreen({ client, role, recordId, patientName, onBac
       decodePrescriptionList(recordId),
     );
 
-    void q.promise
+    void (refreshTick > 0 ? withMinDelay(q.promise) : q.promise)
       .then(list => {
         if (!live || seq !== seqRef.current) return;
         setRows(list);
@@ -175,6 +177,7 @@ export function PrescriptionsScreen({ client, role, recordId, patientName, onBac
       <PrescriptionFormScreen
         client={client}
         recordId={recordId}
+        patientId={patientId}
         patientName={patientName}
         existing={formMode.kind === 'edit' ? formMode.item : undefined}
         existingStop={formMode.kind === 'edit' ? formMode.stopData : undefined}
@@ -246,7 +249,7 @@ export function PrescriptionsScreen({ client, role, recordId, patientName, onBac
                     <View style={styles.pillIcon}>
                       <Icon name="pill" color={colors.primary} size={20} />
                     </View>
-                    <View style={{ flex: 1, gap: space.xs }}>
+                    <View style={{ flex: 1, gap: space.gap }}>
                       <TextBlock
                         variant="action"
                         text={`Đơn #${item.prescriptionId} · ${formatDateVn(item.prescribedDate)}`}
@@ -354,10 +357,10 @@ const styles = StyleSheet.create({
     gap: space.gap,
   },
   drugRow: {
-    padding: space.md,
+    padding: space.padding,
     borderRadius: radius.control,
     backgroundColor: colors.selected,
-    gap: space.xs,
+    gap: space.gap,
   },
   stopBox: {
     gap: space.gap,
@@ -366,10 +369,10 @@ const styles = StyleSheet.create({
     borderTopColor: colors.divider,
   },
   stopRow: {
-    padding: space.md,
+    padding: space.padding,
     borderRadius: radius.control,
     borderWidth: 1,
     borderColor: colors.divider,
-    gap: space.xs,
+    gap: space.gap,
   },
 });

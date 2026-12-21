@@ -134,10 +134,10 @@ export function WeekStrip({ days, startDate, endDate, cycleStatus, eligibleDayCo
 
 const styles = StyleSheet.create({
   container: {
-    gap: space.md,
+    gap: space.padding,
   },
   metaCard: {
-    padding: space.md,
+    padding: space.padding,
     borderRadius: radius.control,
     borderWidth: 1,
     borderColor: colors.divider,
@@ -157,8 +157,8 @@ const styles = StyleSheet.create({
     flexShrink: 1,
   },
   countBadge: {
-    paddingHorizontal: space.md,
-    paddingVertical: space.xs,
+    paddingHorizontal: space.padding,
+    paddingVertical: space.gap,
     borderRadius: radius.pill,
     backgroundColor: colors.selected,
   },
@@ -181,12 +181,12 @@ const styles = StyleSheet.create({
   cell: {
     minWidth: 82,
     flexGrow: 1,
-    padding: space.md,
+    padding: space.padding,
     borderRadius: radius.control,
     borderWidth: 1,
     borderColor: colors.divider,
     backgroundColor: colors.surface,
-    gap: space.xs,
+    gap: space.gap,
   },
   cellTop: {
     flexDirection: 'row',

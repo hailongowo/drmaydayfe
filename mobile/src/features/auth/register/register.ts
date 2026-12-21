@@ -197,7 +197,7 @@ export function registerErrorMessage(error: unknown): string {
       return 'Không thể kết nối. Vui lòng kiểm tra mạng và thử lại.';
     }
     if (error.kind === 'malformed') {
-      return 'Không thể xác minh kết quả đăng ký từ máy chủ.';
+      return 'Không thể xác nhận kết quả đăng ký. Vui lòng thử lại.';
     }
   }
   return 'Không thể tạo tài khoản lúc này. Vui lòng thử lại.';

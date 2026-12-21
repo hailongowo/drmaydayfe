@@ -37,7 +37,7 @@ export function DoctorSection(props: DoctorScope) {
 
 const styles = StyleSheet.create({
   section: {
-    gap: space.md,
+    gap: space.padding,
     padding: space.padding,
     borderRadius: radius.card,
     borderWidth: 1,
@@ -50,9 +50,9 @@ const styles = StyleSheet.create({
     gap: space.gap,
   },
   tile: {
-    padding: space.md,
+    padding: space.padding,
     borderRadius: radius.control,
     backgroundColor: colors.selected,
-    gap: space.xs,
+    gap: space.gap,
   },
 });

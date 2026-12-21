@@ -221,7 +221,7 @@ export function RecoveryScreen({ client, onBack, onSuccess }: Props) {
           {!!statusMessage && <StatusPanel state="success" message={statusMessage} />}
           <View style={styles.phoneBox}>
             <Icon name="phone" color={colors.primary} size={20} />
-            <View style={{ flex: 1, gap: 2 }}>
+            <View style={{ flex: 1, gap: space.gap }}>
               <TextBlock variant="caption" tone="primary" text="Số điện thoại khôi phục" />
               <TextBlock variant="action" text={phone} />
             </View>
@@ -309,8 +309,8 @@ const styles = StyleSheet.create({
     gap: space.gap,
   },
   stepPill: {
-    paddingHorizontal: space.md,
-    paddingVertical: space.xs,
+    paddingHorizontal: space.padding,
+    paddingVertical: space.gap,
     borderRadius: radius.pill,
     borderWidth: 1,
     borderColor: colors.primary,
@@ -335,8 +335,8 @@ const styles = StyleSheet.create({
   phoneBox: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: space.md,
-    padding: space.md,
+    gap: space.padding,
+    padding: space.padding,
     borderRadius: radius.control,
     backgroundColor: colors.selected,
     borderLeftWidth: 4,

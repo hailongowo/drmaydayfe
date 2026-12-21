@@ -147,7 +147,7 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(255, 255, 255, 0.55)',
   },
   stack: {
-    gap: space.md,
+    gap: space.padding,
   },
   itemCard: {
     padding: space.padding,
@@ -160,21 +160,21 @@ const styles = StyleSheet.create({
   itemHeader: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: space.md,
+    gap: space.padding,
   },
   itemHeaderLines: {
     flex: 1,
-    gap: space.xs + 2,
+    gap: space.gap,
   },
   chipRow: {
     flexDirection: 'row',
     gap: space.gap,
-    paddingTop: space.xs,
+    paddingTop: space.gap,
   },
   cardBody: {
     gap: space.gap,
   },
   inlineBody: {
-    gap: space.xs + 2,
+    gap: space.gap,
   },
 });

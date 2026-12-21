@@ -14,9 +14,9 @@
     2. `src/features/diary/today/useDiaryToday.ts`: Xử lý `A87` KT4 (409/1005 khi thiếu MAN).
     3. `src/features/prescriptions/prescriptions.ts` & `PrescriptionFormScreen.tsx`: Căn chỉnh enum `prescription_status` khớp backend (`DANG_DIEU_TRI`, `HOAN_THANH`, `HUY`).
     4. `src/features/gallery/CaptureScreen.tsx`: Căn chỉnh `progression_stage` khớp backend (`start`, `peak`, `normal`).
-  - **2 lỗi backend thật đang chặn 2 task (không sửa backend theo quy tắc `AGENTS.md`)**:
-    1. **P616 (`POST /api/v1/exams` — A60)**: `ExamServiceImpl.createExam()` chỉ lưu `phienkham` mà không tạo bản ghi subtype `phienkhamman`/`phienkhamcap` trước commit → PostgreSQL báo `ERROR: insert or update on table "phienkham" violates foreign key constraint "fk_phien_bat_buoc_man"` → HTTP 400 / mã `1001`.
-    2. **P623 (`POST /api/v1/prescriptions` — A94)**: `CreatePrescriptionRequest` không có `exam_id` (đúng G29), nhưng bảng `donthuoc` trên PostgreSQL đặt `ma_phien_kham NOT NULL` → `ERROR: null value in column "ma_phien_kham" of relation "donthuoc" violates not-null constraint` → HTTP 400 / mã `1001`.
+  - **2 lỗi backend thật từng chặn 2 task (không sửa backend theo quy tắc `AGENTS.md` — cập nhật 21/12/2026: cả hai đã được sửa ở upstream `anhhoangtrung05/DrMayDayBackend` @ `69d5562`, chờ kiểm chứng lại trên mobile)**:
+    1. **P616 (`POST /api/v1/exams` — A60)**: Trước đây `ExamServiceImpl.createExam()` chỉ lưu `phienkham` mà không tạo bản ghi subtype `phienkhamman`/`phienkhamcap` → HTTP 400 / mã `1001`. Upstream đã tự tạo dòng khám CAP/MAN kèm phiên khám.
+    2. **P623 (`POST /api/v1/prescriptions` — A94)**: Trước đây `CreatePrescriptionRequest` không có `exam_id` → vi phạm `NOT NULL` trên `donthuoc.ma_phien_kham` (HTTP 400 / mã `1001`). Upstream commit `4a211f6` đã khôi phục `exam_id` bắt buộc trên A94 và `2a7111e` khôi phục lọc `exam_id` trên A95 (cần cập nhật client F35 gửi `exam_id` khi kiểm lại).
 
 ## Bảng kết quả 29 task (P601–P629)
 

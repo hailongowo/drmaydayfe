@@ -8,6 +8,7 @@ import { treeFor, Tree } from '@/core/policy/access';
 import { login, revoke } from '@/features/auth/api/session';
 import { refresh } from '@/features/auth/api/refresh';
 import { createGate, Gate } from '@/features/triage/gate';
+import { cancelAllReminders } from '@/platform/notifications/reminders';
 import { createVault } from '@/platform/vault';
 import { createSnapshotVault, type SnapshotVault } from '@/platform/vault/snapshot';
 
@@ -20,10 +21,12 @@ function runtime() {
     snapshots,
     logout: () => {
       void snapshots.clear().catch(() => { });
+      void cancelAllReminders().catch(() => { });
       return session.logout(value => revoke(env, value));
     },
     reset: () => {
       void snapshots.clear().catch(() => { });
+      void cancelAllReminders().catch(() => { });
       return session.reset();
     },
   };
@@ -132,7 +135,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     signOut() {
       gate.reset();
       setStaff(false);
-      message('Đã thoát trên thiết bị. Chưa xác nhận thu hồi trên máy chủ.');
+      message('Đã đăng xuất trên thiết bị.');
       const done = session.logout();
       const g = session.snapshot().generation;
       void done.then(ok => { if (ok && session.snapshot().generation === g) message('Đã đăng xuất.'); });

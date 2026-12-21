@@ -2,7 +2,7 @@
 
 ## Tra cứu API
 
-Mở [Swagger UI của backend](http://160.191.46.107:8090/swagger-ui/index.html#/) và tìm theo method/path của mã A trong [bảng endpoint](#endpoint). Đối chiếu tham số, schema request/response và mã trạng thái với [hợp đồng API chính thức](../../backend/API_SPECIFICATION.md). Nếu có sai khác, ghi rõ mã A và điểm lệch, khóa phần phụ thuộc cho đến khi xác minh. Lưu ý bản đồng bộ backend ngày 20/12/2026 (`7455608`) đã bổ sung A135–137 (AAS7, ngoài phạm vi F01–39) vào `API_SPECIFICATION.md`, và còn 32 endpoint mới cùng các trường bổ sung (`avatar_url`, `template_id`, `exam.status`, `his_code` placeholder) chưa có trong `backend/API_SPECIFICATION.md` (xem [KT11](../frontend-specification/gap-analysis.md#đối-chiếu-kỹ-thuật-bổ-sung)); chỉ sử dụng khi hợp đồng chính thức và phạm vi mobile được cập nhật. Giữ nguyên phạm vi và [quyền mobile](../frontend-specification/permission-matrix.md).
+Mở [Swagger UI của backend](http://160.191.46.107:8090/swagger-ui/index.html#/) và tìm theo method/path của mã A trong [bảng endpoint](#endpoint). Đối chiếu tham số, schema request/response và mã trạng thái với [hợp đồng API chính thức](../../backend/API_SPECIFICATION.md). Nếu có sai khác, ghi rõ mã A và điểm lệch, khóa phần phụ thuộc cho đến khi xác minh. Lưu ý bản đồng bộ backend ngày 21/12/2026 (`69d5562`, đã đối chiếu với `docs/API Design - IT4788 - IT1 CT3.xlsx`) đã bổ sung A135–137 (AAS7, ngoài phạm vi F01–39) vào `API_SPECIFICATION.md`, và còn 32 endpoint mới cùng các thay đổi trên A71 (thêm quyền `PATIENT`), A92 (sửa kiểm tra `person_id`), A94/A95 (khôi phục `exam_id`) và các trường bổ sung (`avatar_url`, `template_id`, `exam.status`, `his_code` placeholder) chưa có trong `backend/API_SPECIFICATION.md` (xem [KT11](../frontend-specification/gap-analysis.md#đối-chiếu-kỹ-thuật-bổ-sung)); chỉ sử dụng khi hợp đồng chính thức và phạm vi mobile được cập nhật. Giữ nguyên phạm vi và [quyền mobile](../frontend-specification/permission-matrix.md).
 
 Liên kết Swagger UI dùng HTTP. Chỉ dùng để tra cứu, không nhập thông tin đăng nhập, token hoặc dữ liệu bệnh nhân.
 
@@ -20,7 +20,7 @@ T dùng A54 APP_GD1_V1 khi đủ bốn khóa duy nhất, nhãn, mô tả, cảnh
 
 ## Môi trường
 
-Agent tự chạy [Compose](../../backend/docker-compose.yml) trên Docker Desktop cục bộ theo [quy trình PowerShell](../../mobile/README.md#cài-và-chạy). Java 25 nằm trong container app. Không cần JVM trên host. Dùng DB thử biệt lập, kiểm DB_URL trỏ postgres:5432, Redis dùng redis:6379. Từ bản đồng bộ `7455608`, `sql/init.sql` đã được thay bằng **Flyway migrations** (`backend/src/main/resources/db/migration/V1__init.sql` đến `V7__seed_acute_self_report_template.sql`) chạy tự động khi Spring khởi động với `baseline-on-migrate: true` (`baseline-version: 1`) và [Spring](../../backend/src/main/resources/application.yml) dùng `ddl-auto: validate`. Nếu schema cũ lệch với `validate`, báo chặn và giữ volume. Backend cũng đã bổ sung cấu hình CORS (`app.cors.allowed-origin-patterns`) và liên kết tải ký cho ảnh đại diện (`/api/v1/files/avatars/{file_name}`).
+Agent tự chạy [Compose](../../backend/docker-compose.yml) trên Docker Desktop cục bộ theo [quy trình PowerShell](../../mobile/README.md#cài-và-chạy). Java 25 nằm trong container app. Không cần JVM trên host. Dùng DB thử biệt lập, kiểm DB_URL trỏ postgres:5432, Redis dùng redis:6379. Từ bản đồng bộ `69d5562`, `sql/init.sql` đã được thay bằng **Flyway migrations** (`backend/src/main/resources/db/migration/V1__init.sql` đến `V7__seed_acute_self_report_template.sql`) chạy tự động khi Spring khởi động với `baseline-on-migrate: true` (`baseline-version: 1`) và [Spring](../../backend/src/main/resources/application.yml) dùng `ddl-auto: validate`. Nếu schema cũ lệch với `validate`, báo chặn và giữ volume. Backend cũng đã bổ sung cấu hình CORS (`app.cors.allowed-origin-patterns`), lịch nhắc tái khám tự động (`FollowUpReminderScheduler`, 07:00 `Asia/Ho_Chi_Minh`) và liên kết tải ký cho ảnh đại diện (`/api/v1/files/avatars/{file_name}`).
 
 MinIO nội bộ dùng minio:9000. Khi ký, MINIO_PUBLIC_ENDPOINT và MINIO_PUBLIC_URL_PREFIX phải truy cập được từ AVD, ở P72 đổi sang địa chỉ QA cho hai máy thật. Kiểm cấu hình SMS thực sự được chuyển vào container trước khi thử, không mặc định rằng Compose truyền mọi biến trong .env. Không mở DB, Redis hoặc console ra LAN.
 
@@ -50,14 +50,21 @@ Key là tuple môi trường, generation, user_id, person_id, role, A, path para
 
 |Ghi|Đọc lại hoặc loại bỏ cùng chủ và đúng cha|
 |---|---|
-|A13, A11|A12, A10 tương ứng và snapshot A. Bỏ bản cũ nếu chưa đối soát được|
-|A75|A71 mọi bộ lọc liên quan và dòng W|
+|A13, A11, AV01, AV02|A12, A10 tương ứng và snapshot A. Bỏ bản cũ nếu chưa đối soát được|
+|A75, A61, FB02|A71 mọi bộ lọc liên quan, A69 và dòng W|
 |A60, A72|A70 và A65 theo exam_id, kiểm record_id|
-|A59, A125|A68 theo lượt, A124 theo hồ sơ và lượt tương ứng|
+|A59, A125, A121, A122, A123|A68 theo lượt, A124 theo hồ sơ và lượt tương ứng|
 |A85, A91|A87, A86, A88. Phân biệt uas7_id và uas7_score_id|
-|A94, A97, A98|A95 mọi trang của record, A96 của đơn nếu có|
-|A103, A104, A99, A105|A115, A113, A101, A114 theo từng bước tương ứng|
-|A53, A56, A57|Cập nhật trạng thái T trong RAM theo UUID, không tải lịch sử|
+|A135, A137|A136 theo patient_id và khoảng ngày đang xem|
+|A94, A97, A98|A95 mọi trang của record/exam, A96 của đơn nếu có|
+|A103, A104, A99, A105, A100, A106–111|A115, A113, A101, A114 theo từng bước tương ứng|
+|A53, A56, A57|Cập nhật trạng thái T trong RAM theo UUID, làm mới A55 nếu đang mở lịch sử đỏ|
+|B02|B01 theo exam_id tương ứng|
+|N02, N03|N01 danh sách thông báo đang mở|
+|FB04, AI01, AI03|FB03 theo record_id và AI02 theo answer_id|
+|A93, A77, A80, CL02, CL04|A92, A65, CL01, CL03 theo exam_id tương ứng|
+|A58, A62, A63, A73, A74|A67 danh sách tổn thương của hồ sơ/lượt|
+|A76, A78, A79, A81, A82, A83|A69 chi tiết bệnh án và A71 nếu thay đổi chẩn đoán|
 
 A71 gửi page từ 1, không gửi size/page_size do G22. number trả về từ 0. Dừng theo totalPages hoặc rỗng. A95 page từ 1, page_size 20, dừng trang ngắn. Khóa tải trùng, đổi lọc reset trang, bỏ bản cũ, khử trùng theo ID, lỗi trang sau giữ trước. Không phân trang giả endpoint khác.
 
@@ -119,3 +126,47 @@ A99 FormData với file thật và record_id dương, để runtime đặt bound
 |[A124](../frontend-specification/api-capability-matrix.md#a124)|`GET /api/v1/medical-records/{record_id}/exams/{exam_id}/stimulation-test-session`|200|
 |[A125](../frontend-specification/api-capability-matrix.md#a125)|`PUT /api/v1/medical-records/{record_id}/exams/{exam_id}/stimulation-test-session`|200|
 |[A129](../frontend-specification/api-capability-matrix.md#a129)|`GET /api/v1/medicines`|200|
+
+### Endpoint mở rộng luồng Bệnh nhân & Bác sĩ (sau đồng bộ `69d5562`)
+
+Các endpoint bổ sung cho Phase 8 (trong đó 20 endpoint đánh dấu `✓` đã có trong `registry.ts`; các endpoint còn lại bổ sung theo từng task Phase 8):
+
+|Mã|Method và path|HTTP|Trạng thái `registry.ts`|
+|---|---|---|---|
+|[A92](../frontend-specification/api-capability-matrix.md#a92)|`GET /api/v1/lab-results`|200|✓ Đang dùng|
+|[A93](../frontend-specification/api-capability-matrix.md#a93)|`PUT /api/v1/lab-results`|201/200|✓ Đã đăng ký, cần nối UI BS (P801)|
+|[A135](../frontend-specification/api-capability-matrix.md#a135)|`POST /api/v1/aas7-scores`|201|✓ Đang dùng|
+|[A136](../frontend-specification/api-capability-matrix.md#a136)|`GET /api/v1/aas7-scores/patient/{patient_id}`|200|✓ Đang dùng|
+|[A137](../frontend-specification/api-capability-matrix.md#a137)|`PUT /api/v1/aas7-scores/{aas7_score_id}`|200|✓ Đang dùng|
+|B01|`GET /api/v1/exams/{exam_id}/pre-visit-report`|200|✓ Đang dùng|
+|B02|`PUT /api/v1/exams/{exam_id}/pre-visit-report`|200|✓ Đang dùng|
+|N01|`GET /api/v1/notifications`|200|✓ Đang dùng|
+|N02|`PUT /api/v1/notifications/{id}/read`|200|✓ Đang dùng|
+|N03|`DELETE /api/v1/notifications/{id}`|200|✓ Đang dùng|
+|N04|`POST /api/v1/notifications/token`|200|Chờ thêm (P804)|
+|FB01|`GET /api/v1/templates/{template_id}`|200|✓ Đang dùng|
+|FB02|`POST /api/v1/medical_records`|201|✓ Đang dùng|
+|FB03|`GET /api/v1/medical_records/{id}/answers`|200|✓ Đã đăng ký, cần nối UI đọc lại (P801)|
+|FB04|`PUT /api/v1/medical_records/{id}/answers`|200|✓ Đang dùng|
+|FB05|`GET /api/v1/templates/all`|200|Chờ thêm (P805)|
+|AI01|`POST /api/v1/answer-images`|201|Chờ thêm (P805)|
+|AI02|`GET /api/v1/answer-images/{answer_id}`|200|Chờ thêm (P805)|
+|AI03|`DELETE /api/v1/answer-images/{id}`|200|Chờ thêm (P805)|
+|DP01|`GET /api/v1/doctor/patients/search`|200|✓ Đang dùng|
+|DP02|`GET /api/v1/doctor/patients/{patient_id}`|200|✓ Đang dùng|
+|CL01|`GET /api/v1/activity-assessments`|200|✓ Đang dùng|
+|CL02|`PUT /api/v1/activity-assessments`|200/201|✓ Đã đăng ký, cần nối UI BS (P801)|
+|CL03|`GET /api/v1/proms`|200|✓ Đang dùng|
+|CL04|`PUT /api/v1/proms`|200/201|✓ Đang dùng|
+|AV01|`PUT /api/v1/profile/avatar`|200|Chờ thêm (P802)|
+|AV02|`DELETE /api/v1/profile/avatar`|200|Chờ thêm (P802)|
+|AV03|`GET /api/v1/files/avatars/{file_name}`|200|Chờ thêm (P802, URL ký)|
+|[A55](../frontend-specification/api-capability-matrix.md#a55)|`GET /api/v1/triage/red-alert`|200|Chờ thêm (P804)|
+|[A61](../frontend-specification/api-capability-matrix.md#a61)|`POST /api/v1/patients/{patient_id}/medical-records`|201|Chờ thêm (P806)|
+|[A69](../frontend-specification/api-capability-matrix.md#a69)|`GET /api/v1/medical-records/{id}`|200|Chờ thêm (P806)|
+|[A76](../frontend-specification/api-capability-matrix.md#a76), [A79](../frontend-specification/api-capability-matrix.md#a79)|`PUT /api/v1/acute-diagnosis`, `PUT /api/v1/chronic-diagnosis`|200|Chờ thêm (P806)|
+|[A78](../frontend-specification/api-capability-matrix.md#a78), [A81](../frontend-specification/api-capability-matrix.md#a81), [A82](../frontend-specification/api-capability-matrix.md#a82), [A83](../frontend-specification/api-capability-matrix.md#a83)|`PUT /api/v1/allergy-context`, `/infection-status`, `/previous-episodes`, `/self-history`|200|Chờ thêm (P806)|
+|[A77](../frontend-specification/api-capability-matrix.md#a77), [A80](../frontend-specification/api-capability-matrix.md#a80)|`PUT /api/v1/acute-exam-findings`, `PUT /api/v1/chronic-exam-findings`|200|Chờ thêm (P807)|
+|[A133](../frontend-specification/api-capability-matrix.md#a133), [A67](../frontend-specification/api-capability-matrix.md#a67), [A58](../frontend-specification/api-capability-matrix.md#a58), [A74](../frontend-specification/api-capability-matrix.md#a74), [A63](../frontend-specification/api-capability-matrix.md#a63)|Danh mục đặc điểm sẩn & CRUD bảng tổn thương lặp|200/201|Chờ thêm (P807)|
+|[A119](../frontend-specification/api-capability-matrix.md#a119), [A121](../frontend-specification/api-capability-matrix.md#a121), [A122](../frontend-specification/api-capability-matrix.md#a122), [A123](../frontend-specification/api-capability-matrix.md#a123)|Danh mục loại nghiệm pháp & CRUD dòng kết quả CIndU|200/201|Chờ thêm (P808)|
+|[A100](../frontend-specification/api-capability-matrix.md#a100), [A106–112](../frontend-specification/api-capability-matrix.md#a106)|Sửa/xóa đợt, vị trí, ảnh tổn thương và tệp đính kèm|200|Chờ thêm (P803)|

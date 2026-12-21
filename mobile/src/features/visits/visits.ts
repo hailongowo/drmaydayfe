@@ -233,7 +233,7 @@ export function validateVisitUpdate(current: ExamDetail, draft: VisitFormDraft) 
 
   // KT10: cannot clear fever_temperature_c with null once saved
   if (draft.hasFever === 'false' && current.feverTemperatureC !== null) {
-    errors.hasFever = 'Lượt khám đã lưu nhiệt độ sốt. Không thể tắt sốt vì API chưa hỗ trợ xóa nhiệt độ cũ.';
+    errors.hasFever = 'Lượt khám đã lưu nhiệt độ sốt nên hiện chưa thể tắt mục sốt.';
   } else if (draft.hasFever) {
     const nextFever = draft.hasFever === 'true';
     if (nextFever !== current.hasFever) body.has_fever = nextFever;

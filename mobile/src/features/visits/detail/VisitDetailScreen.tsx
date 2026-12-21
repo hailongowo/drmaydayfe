@@ -5,6 +5,9 @@ import type { createClient } from '@/core/http/client';
 import { RequestError } from '@/core/http/contracts/decode';
 import { Icon } from '@/design/icons/Icon';
 import { colors, radius, space } from '@/design/tokens';
+import { ClinicalDataScreen } from '@/features/clinical/ClinicalDataScreen';
+import { LesionDetailsScreen } from '@/features/lesions/LesionDetailsScreen';
+import { PreVisitReportScreen } from '@/features/previsit/PreVisitReportScreen';
 import {
   decodeStimulationSession,
   type StimulationSession,
@@ -12,6 +15,7 @@ import {
 import { TestSessionScreen } from '@/features/stimulation/TestSessionScreen';
 import { decodeVitalSignsList, type VitalSignItem } from '@/features/vitals/vitals';
 import { VitalsFormScreen } from '@/features/vitals/VitalsFormScreen';
+import { ActionButton } from '@/shared/ui/ActionButton';
 import { IconButton } from '@/shared/ui/IconButton';
 import { ScreenFrame } from '@/shared/ui/ScreenFrame';
 import { SourceValue } from '@/shared/ui/SourceValue';
@@ -32,7 +36,7 @@ type Props = {
   onChanged?: () => void;
 };
 
-type SubScreen = 'none' | 'editVisit' | 'addVitals' | 'editTestSession';
+type SubScreen = 'none' | 'editVisit' | 'addVitals' | 'editTestSession' | 'preVisit' | 'clinicalData' | 'lesionDetails';
 
 function readError(error: unknown, label: string) {
   if (error instanceof RequestError) {
@@ -220,6 +224,42 @@ export function VisitDetailScreen({
     );
   }
 
+  if (subScreen === 'preVisit' && detail && detail.recordType === 'MAN') {
+    return (
+      <PreVisitReportScreen
+        client={client}
+        role={role}
+        examId={detail.examId}
+        followUpDate={detail.followUpDate}
+        onBack={() => setSubScreen('none')}
+      />
+    );
+  }
+
+  if (subScreen === 'clinicalData' && detail) {
+    return (
+      <ClinicalDataScreen
+        client={client}
+        role={role}
+        recordId={recordId}
+        recordType={detail.recordType === 'MAN' ? 'MAN' : 'CAP'}
+        examId={detail.examId}
+        onBack={() => setSubScreen('none')}
+      />
+    );
+  }
+
+  if (subScreen === 'lesionDetails' && isDoctor && detail) {
+    return (
+      <LesionDetailsScreen
+        client={client}
+        examId={detail.examId}
+        recordType={detail.recordType === 'MAN' ? 'MAN' : 'CAP'}
+        onBack={() => setSubScreen('none')}
+      />
+    );
+  }
+
   return (
     <ScreenFrame
       title={`Lần khám #${examId}`}
@@ -259,6 +299,33 @@ export function VisitDetailScreen({
               <SourceValue compact icon="building" label="Phòng khám" value={detail.clinic?.clinicName ?? undefined} />
             </View>
             <SourceValue icon="info" label="Lời dặn bệnh nhân" value={detail.instructions ?? undefined} />
+            <View style={{ gap: space.gap }}>
+              <ActionButton
+                variant="secondary"
+                icon="flask"
+                trailingIcon="chevron-right"
+                label="Cận lâm sàng & Thang đo"
+                onPress={() => setSubScreen('clinicalData')}
+              />
+              {isDoctor && (
+                <ActionButton
+                  variant="secondary"
+                  icon="clipboard"
+                  trailingIcon="chevron-right"
+                  label="Bảng tổn thương chi tiết"
+                  onPress={() => setSubScreen('lesionDetails')}
+                />
+              )}
+              {detail.recordType === 'MAN' && (isDoctor || !!detail.followUpDate) && (
+                <ActionButton
+                  variant="secondary"
+                  icon="clipboard"
+                  trailingIcon="chevron-right"
+                  label={isDoctor ? 'Xem tự đánh giá trước tái khám' : 'Tự đánh giá trước tái khám'}
+                  onPress={() => setSubScreen('preVisit')}
+                />
+              )}
+            </View>
           </View>
 
           {isDoctor && (
@@ -432,7 +499,7 @@ export function VisitDetailScreen({
 const styles = StyleSheet.create({
   container: { gap: space.padding },
   section: {
-    gap: space.md,
+    gap: space.padding,
     padding: space.padding,
     borderRadius: radius.card,
     borderWidth: 1,
@@ -456,9 +523,9 @@ const styles = StyleSheet.create({
     flexWrap: 'wrap',
     gap: space.gap,
   },
-  list: { gap: space.md },
+  list: { gap: space.padding },
   card: {
-    padding: space.md,
+    padding: space.padding,
     borderRadius: radius.control,
     borderWidth: 1,
     borderColor: colors.divider,
@@ -477,6 +544,6 @@ const styles = StyleSheet.create({
     backgroundColor: colors.surface,
     borderWidth: 1,
     borderColor: colors.divider,
-    gap: space.xs,
+    gap: space.gap,
   },
 });

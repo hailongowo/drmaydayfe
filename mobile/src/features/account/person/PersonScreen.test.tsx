@@ -172,7 +172,7 @@ test('a timed out write can commit after the first GET, require a new read befor
   await open();
   await press('Lưu');
   await act(async () => { jest.advanceTimersByTime(15001); });
-  expect(screen.getByText(/Máy chủ có thể vẫn đang lưu/)).toBeVisible();
+  expect(screen.getByText(/Hệ thống có thể vẫn đang lưu/)).toBeVisible();
   expect(screen.queryByText(edit)).toBeNull();
   await press('Tải lại hồ sơ');
   expect(screen.getByText('QA address')).toBeVisible();

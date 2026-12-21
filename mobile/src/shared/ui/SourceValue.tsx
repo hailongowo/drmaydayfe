@@ -49,17 +49,17 @@ export function SourceValue({ label, value, source, unit, icon, compact = false 
 }
 
 const styles = StyleSheet.create({
-  row: { gap: space.xs },
+  row: { gap: space.gap },
   labelRow: { flexDirection: 'row', alignItems: 'center', gap: space.gap },
   tile: {
     flex: 1,
     minWidth: '46%',
-    padding: space.md,
+    padding: space.padding,
     borderRadius: radius.control,
     borderWidth: 1,
     borderColor: colors.divider,
     backgroundColor: colors.surface,
-    gap: space.xs,
+    gap: space.gap,
   },
   tileHeader: {
     flexDirection: 'row',

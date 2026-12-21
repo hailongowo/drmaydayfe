@@ -89,13 +89,22 @@ class FormRecordControllerTest {
         }
 
         @Test
-        @DisplayName("[Unhappy Path] Thiếu template_id hoặc loai_benh_an bị 400 và không gọi service")
+        @DisplayName("[Unhappy Path] Thiếu loai_benh_an bị 400 và không gọi service")
         void missingFields() throws Exception {
-            mockMvc.perform(post(BASE).contentType(MediaType.APPLICATION_JSON).content("{\"loai_benh_an\":\"CAP\"}"))
-                    .andExpect(status().isBadRequest());
             mockMvc.perform(post(BASE).contentType(MediaType.APPLICATION_JSON).content("{\"template_id\":\"T1\"}"))
                     .andExpect(status().isBadRequest());
             verify(service, never()).createFormRecord(any());
+        }
+
+        @Test
+        @DisplayName("[Alternate Path] Không gửi template_id (hồ sơ mạn chưa có mẫu) vẫn được chuyển cho service và trả 201")
+        void withoutTemplate() throws Exception {
+            when(service.createFormRecord(any(CreateFormRecordRequest.class))).thenReturn(
+                    new FormRecordResponse(6L, 9L, "MAN", null, null, 100L, "pending", null, null));
+
+            mockMvc.perform(post(BASE).contentType(MediaType.APPLICATION_JSON).content("{\"loai_benh_an\":\"MAN\"}"))
+                    .andExpect(status().isCreated())
+                    .andExpect(jsonPath("$.data.template_id").value((Object) null));
         }
 
         @Test

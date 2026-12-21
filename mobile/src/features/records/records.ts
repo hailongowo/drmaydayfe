@@ -183,7 +183,7 @@ export function validateFamilyHistoryUpdate(
     return {
       dirty,
       valid: false,
-      error: 'Hồ sơ đã có mô tả tiền sử gia đình. Không thể chuyển sang "Không" hoặc "Không rõ" vì API chưa hỗ trợ xóa mô tả cũ.',
+      error: 'Hồ sơ đã có mô tả tiền sử gia đình nên hiện chưa thể xóa trống mô tả cũ.',
     };
   }
 

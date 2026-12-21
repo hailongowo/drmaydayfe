@@ -10,11 +10,11 @@ type Wire = typeof fields[Field];
 export type UpdatePerson = Partial<Record<Wire, string>>;
 export type Draft = Record<Field, string>;
 export type Problems = Partial<Draft>;
-export type Person = Omit<Draft, 'birthDate'> & { birthYear: number | null };
+export type Person = Omit<Draft, 'birthDate'> & { birthYear: number | null; avatarUrl?: string | null };
 type PersonResponse = {
   person_id: number; full_name: string; phone_number: string; date_of_birth: number | null;
   gender: 'Nam' | 'Nu' | null; province_city: string | null; ward_commune: string | null;
-  street_address: string | null;
+  street_address: string | null; avatar_url: string | null;
 };
 
 function address(value: unknown, max: number) {
@@ -31,11 +31,21 @@ function response(data: unknown, owner: number): PersonResponse {
   const gender = data.gender ?? null;
   if (year !== null && (typeof year !== 'number' || !Number.isInteger(year) || year < 1 || year > new Date().getFullYear()) ||
     gender !== null && gender !== 'Nam' && gender !== 'Nu') throw new RequestError('malformed');
+  const rawAvatar = data.avatar_url ?? null;
+  const avatarUrl = typeof rawAvatar === 'string' && /^https?:\/\//i.test(rawAvatar.trim()) ? rawAvatar.trim() : null;
   return {
     person_id: owner, full_name: data.full_name, phone_number: data.phone_number,
     date_of_birth: year, gender, province_city: address(data.province_city, 100),
     ward_commune: address(data.ward_commune, 100), street_address: address(data.street_address, 255),
+    avatar_url: avatarUrl,
   };
+}
+
+export function decodeAvatarResponse(data: unknown): string {
+  if (!object(data) || typeof data.avatar_url !== 'string' || !/^https?:\/\//i.test(data.avatar_url.trim())) {
+    throw new RequestError('malformed');
+  }
+  return data.avatar_url.trim();
 }
 
 export function decodePerson(owner: number) {
@@ -45,6 +55,7 @@ export function decodePerson(owner: number) {
       fullName: dto.full_name.trim(), phoneNumber: dto.phone_number, birthYear: dto.date_of_birth,
       gender: dto.gender ?? '', provinceCity: dto.province_city?.trim() ?? '',
       wardCommune: dto.ward_commune?.trim() ?? '', streetAddress: dto.street_address?.trim() ?? '',
+      avatarUrl: dto.avatar_url,
     };
   };
 }

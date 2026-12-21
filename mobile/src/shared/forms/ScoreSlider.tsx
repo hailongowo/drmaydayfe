@@ -152,7 +152,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: colors.divider,
     backgroundColor: colors.surface,
-    gap: space.md,
+    gap: space.padding,
   },
   header: {
     flexDirection: 'row',
@@ -161,8 +161,8 @@ const styles = StyleSheet.create({
     gap: space.gap,
   },
   pill: {
-    paddingHorizontal: space.md,
-    paddingVertical: space.xs,
+    paddingHorizontal: space.padding,
+    paddingVertical: space.gap,
     borderRadius: radius.pill,
     backgroundColor: colors.selected,
     borderWidth: 1,
@@ -217,9 +217,9 @@ const styles = StyleSheet.create({
   row: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: space.md,
+    gap: space.gap,
     minHeight: sizes.target,
-    paddingHorizontal: space.md,
+    paddingHorizontal: space.padding,
     paddingVertical: space.gap,
     borderRadius: radius.control,
     borderWidth: 1.5,

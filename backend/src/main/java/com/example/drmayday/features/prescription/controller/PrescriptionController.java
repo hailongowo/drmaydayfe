@@ -47,11 +47,12 @@ public class PrescriptionController {
                 .body(BaseResponse.created("Kê đơn thuốc thành công", data));
     }
 
-    /** PRESCRIPTIONS_GET_PRESCRIPTIONS - Lists prescriptions filtered by record, status, date range, and page. */
+    /** PRESCRIPTIONS_GET_PRESCRIPTIONS - Lists prescriptions filtered by record, exam, status, date range, and page. */
     @GetMapping("/prescriptions")
     @PreAuthorize("isAuthenticated()")
     public ResponseEntity<BaseResponse<List<PrescriptionResponse>>> getPrescriptions(
             @RequestParam(name = "record_id", required = false) Long recordId,
+            @RequestParam(name = "exam_id", required = false) Long examId,
             @RequestParam(name = "prescription_status", required = false) String status,
             @RequestParam(name = "prescribed_from", required = false)
             @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate prescribedFrom,
@@ -60,7 +61,7 @@ public class PrescriptionController {
             @RequestParam(name = "page", required = false) Integer page,
             @RequestParam(name = "page_size", required = false) Integer pageSize) {
         List<PrescriptionResponse> items = prescriptionService.getPrescriptions(
-                recordId, status, prescribedFrom, prescribedTo, page, pageSize);
+                recordId, examId, status, prescribedFrom, prescribedTo, page, pageSize);
         int resolvedPage = page != null ? page : 1;
         return ResponseEntity.ok(BaseResponse.paged(items, resolvedPage, items == null || items.isEmpty()));
     }

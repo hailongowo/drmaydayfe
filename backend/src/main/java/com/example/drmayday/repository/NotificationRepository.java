@@ -19,6 +19,8 @@ public interface NotificationRepository extends JpaRepository<Notification, Long
 
     boolean existsByUserId(Long userId);
 
+    boolean existsByUserIdAndTypeAndReferenceIdAndTitle(Long userId, String type, String referenceId, String title);
+
     /** Marks one unread row of the owner as read. Returns 0 when it is missing, not theirs, or already read. */
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query("UPDATE Notification n SET n.read = true, n.readAt = :now, n.updatedAt = :now "

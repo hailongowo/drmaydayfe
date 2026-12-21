@@ -99,7 +99,7 @@ describe('visits decoders & validation (P614-P617)', () => {
       instructions: '',
     });
     expect(blockedClear.valid).toBe(false);
-    expect(blockedClear.errors.hasFever).toMatch(/chưa hỗ trợ xóa/);
+    expect(blockedClear.errors.hasFever).toMatch(/chưa thể tắt mục sốt/);
   });
 
   test('accepts additive exam status and null doctor/clinic from backend 7455608', () => {

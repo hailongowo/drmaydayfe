@@ -2,6 +2,7 @@ import { useCallback, useEffect, useReducer, useRef, useState } from 'react';
 
 import type { createClient } from '@/core/http/client';
 import { RequestError } from '@/core/http/contracts/decode';
+import { withMinDelay } from '@/shared/utils/reloadDelay';
 
 import { decodeEmployeeProfile, type EmployeeProfile } from './doctor';
 
@@ -42,7 +43,7 @@ export function useDoctor({ client, owner, onSynced, fallback }: DoctorScope) {
       try {
         const query = client.get('A08', {}, decodeEmployeeProfile(owner));
         release = query.release;
-        const profile = await query.promise;
+        const profile = await (tick > 0 ? withMinDelay(query.promise) : query.promise);
         if (live) {
           onSyncedRef.current?.(profile);
           set({ profile, empty: profile.branchId === null });

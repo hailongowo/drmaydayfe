@@ -49,7 +49,7 @@ function PatientSummary({ profile }: { profile: PatientProfile }) {
       <View style={styles.contactCard}>
         <View style={styles.contactRow}>
           <Icon name="phone" color={colors.primary} size={18} />
-          <View style={{ flex: 1, gap: 2 }}>
+          <View style={{ flex: 1, gap: space.gap }}>
             <TextBlock variant="caption" tone="primary" text="Liên hệ khẩn cấp" />
             <TextBlock text={profile.emergencyContactNameAndAddress || missing} />
             {!!profile.emergencyContactPhoneNumber && (
@@ -201,7 +201,7 @@ export function PatientSection(
 
 const styles = StyleSheet.create({
   section: {
-    gap: space.md,
+    gap: space.padding,
     padding: space.padding,
     borderRadius: radius.card,
     borderWidth: 1,
@@ -221,7 +221,7 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   body: {
-    gap: space.md,
+    gap: space.padding,
   },
   grid: {
     flexDirection: 'row',
@@ -231,13 +231,13 @@ const styles = StyleSheet.create({
   tile: {
     flex: 1,
     minWidth: '46%',
-    padding: space.md,
+    padding: space.padding,
     borderRadius: radius.control,
     backgroundColor: colors.selected,
-    gap: space.xs,
+    gap: space.gap,
   },
   contactCard: {
-    padding: space.md,
+    padding: space.padding,
     borderRadius: radius.control,
     borderWidth: 1,
     borderColor: colors.divider,
@@ -246,9 +246,9 @@ const styles = StyleSheet.create({
   contactRow: {
     flexDirection: 'row',
     alignItems: 'flex-start',
-    gap: space.md,
+    gap: space.padding,
   },
   row: {
-    gap: space.xs,
+    gap: space.gap,
   },
 });

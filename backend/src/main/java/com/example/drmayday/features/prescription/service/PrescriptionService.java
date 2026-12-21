@@ -14,8 +14,8 @@ public interface PrescriptionService {
     /** PRESCRIPTIONS_CREATE_PRESCRIPTIONS - Creates a record-level prescription and its required item list. */
     PrescriptionResponse createPrescription(CreatePrescriptionRequest req);
 
-    /** PRESCRIPTIONS_GET_PRESCRIPTIONS - Returns prescriptions matching the supported record/date/status filters. */
-    List<PrescriptionResponse> getPrescriptions(Long recordId, String status, LocalDate prescribedFrom,
+    /** PRESCRIPTIONS_GET_PRESCRIPTIONS - Returns prescriptions matching the supported record/exam/date/status filters. */
+    List<PrescriptionResponse> getPrescriptions(Long recordId, Long examId, String status, LocalDate prescribedFrom,
                                                 LocalDate prescribedTo, Integer page, Integer pageSize);
 
     /** PRESCRIPTIONS_UPDATE_PRESCRIPTION - Applies a partial update and optionally replaces prescription items. */

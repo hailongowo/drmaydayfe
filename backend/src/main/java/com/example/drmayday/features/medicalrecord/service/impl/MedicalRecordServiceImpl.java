@@ -138,6 +138,13 @@ public class MedicalRecordServiceImpl implements MedicalRecordService {
             throw new AppException(ErrorCode.INVALID_PARAMETER_VALUE, "page must be >= 1 and size must be between 1 and 100");
         }
         Long patientId = patientIdStr != null ? parseLong(patientIdStr, ErrorCode.INVALID_PARAMETER_VALUE) : null;
+        if (isPatientCaller()) {
+            // A patient lists only their own records: no patient_id means "mine", another patient's id is refused.
+            if (patientId != null) {
+                checkPatientAccess(patientId);
+            }
+            patientId = SecurityUtils.getCurrentPersonId();
+        }
 
         if (loaiBenhAn != null && !VALID_TYPES.contains(loaiBenhAn)) {
             throw new AppException(ErrorCode.INVALID_PARAMETER_VALUE, "Loại bệnh án phải là cấp tính hoặc mạn tính");
@@ -365,8 +372,12 @@ public class MedicalRecordServiceImpl implements MedicalRecordService {
 
     // ── Helper methods ──
 
+    private static boolean isPatientCaller() {
+        return SecurityUtils.hasRole("PATIENT") || SecurityUtils.hasRole("BENH_NHAN");
+    }
+
     private void checkPatientAccess(Long patientId) {
-        if (SecurityUtils.hasRole("PATIENT") || SecurityUtils.hasRole("BENH_NHAN")) {
+        if (isPatientCaller()) {
             Long currentPersonId = SecurityUtils.getCurrentPersonId();
             if (!patientId.equals(currentPersonId)) {
                 throw new AppException(ErrorCode.CANNOT_ACCESS_ANOTHER_USER_DATA);

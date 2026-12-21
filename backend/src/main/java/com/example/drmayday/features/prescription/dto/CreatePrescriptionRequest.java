@@ -20,6 +20,11 @@ public class CreatePrescriptionRequest {
     @JsonProperty("record_id")
     private Long recordId;
 
+    /** The exam (phien kham) of this record in which the prescription is written. */
+    @JsonProperty("exam_id")
+    @JsonAlias("phien_kham_id")
+    private Long examId;
+
     /** Defaults to today when omitted. */
     @JsonProperty("prescribed_date")
     @JsonAlias("ngay_ke_don")

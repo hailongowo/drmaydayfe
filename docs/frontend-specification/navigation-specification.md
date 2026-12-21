@@ -16,15 +16,24 @@ flowchart TD
   PatientTabs --> H
   PatientTabs --> A
   J --> E
+  J --> U
+  J --> I
   J --> G
+  J --> N
   H --> V
+  H --> P
   H --> Q
   H --> G
+  V --> K
   G -->|N| C
   Root --> DoctorTabs
   DoctorTabs --> D
   DoctorTabs --> A
+  D --> S
   D --> W
+  D --> N
+  S --> W
+  W --> B
   W --> G
   W --> V
   W --> X
@@ -32,6 +41,9 @@ flowchart TD
   Q -->|B| Z
   V -->|B| X
   V -->|B| Y
+  V -->|B| K
+  V -->|B| M
+  V -->|B| P
   V -->|B phụ trách MAN| O
 ```
 

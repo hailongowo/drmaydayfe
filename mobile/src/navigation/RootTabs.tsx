@@ -4,7 +4,7 @@ import { Animated, StyleSheet, View } from 'react-native';
 
 import { permits } from '@/core/policy/access';
 import { Icon, type IconName } from '@/design/icons/Icon';
-import { colors, radius, sizes, space } from '@/design/tokens';
+import { colors, sizes, space } from '@/design/tokens';
 import { createSheetGuard, SheetGuard } from '@/shared/forms/FormSheet';
 import { PressableScale } from '@/shared/motion/PressableScale';
 import { useReduceMotion } from '@/shared/motion/useReduceMotion';
@@ -17,9 +17,6 @@ const TAB_ICONS: Record<string, IconName> = {
   history: 'clock',
   account: 'person',
 };
-
-const PILL_WIDTH = 56;
-const BAR_INDICATOR_WIDTH = 36;
 
 export function TabBar({ state, descriptors, emitter, navigateToTab, insets }: BottomTabBarProps) {
   const guard = useContext(SheetGuard);
@@ -46,10 +43,12 @@ export function TabBar({ state, descriptors, emitter, navigateToTab, insets }: B
     }).start();
   }, [indicatorX, reduced, slotWidth, state.index]);
 
+  const bottomPad = insets.bottom > 0 ? space.padding : space.gap;
+
   return (
-    <View style={[styles.bar, { paddingBottom: insets.bottom, paddingLeft: insets.left, paddingRight: insets.right }]}>
+    <View style={[styles.bar, { paddingLeft: insets.left, paddingRight: insets.right }]}>
       <View
-        style={styles.row}
+        style={[styles.row, { paddingBottom: bottomPad }]}
         onLayout={event => {
           const next = event.nativeEvent.layout.width;
           if (next > 0 && Math.abs(next - rowWidth) > 1) setRowWidth(next);
@@ -64,7 +63,6 @@ export function TabBar({ state, descriptors, emitter, navigateToTab, insets }: B
             ]}
           >
             <View style={styles.topAccent} />
-            <View style={styles.slidingPill} />
           </Animated.View>
         )}
         {state.routes.map((route, index) => {
@@ -85,9 +83,14 @@ export function TabBar({ state, descriptors, emitter, navigateToTab, insets }: B
               accessibilityState={{ selected }}
               onPress={() => (guard ? guard.request(activate) : activate())}
               onLongPress={() => emitter.emit({ type: 'tabLongPress', target: route.key })}
-              style={({ pressed }) => [styles.tab, pressed && styles.pressed]}
+              style={({ pressed }) => [
+                styles.tab,
+                selected && slotWidth <= 0 && styles.tabSelectedFallback,
+                pressed && styles.pressed,
+              ]}
             >
-              <View style={[styles.pill, selected && slotWidth <= 0 && styles.pillFallback]}>
+              {selected && slotWidth <= 0 && <View pointerEvents="none" style={styles.topAccent} />}
+              <View style={styles.iconBox}>
                 <Icon name={iconName} color={selected ? colors.primary : colors.ink} size={22} />
               </View>
               <TextBlock text={title} variant="caption" tone={selected ? 'primary' : 'ink'} />
@@ -135,50 +138,40 @@ const styles = StyleSheet.create({
   row: {
     flexDirection: 'row',
     position: 'relative',
-    paddingTop: space.xs,
   },
   sliderTrack: {
     position: 'absolute',
     top: 0,
     bottom: 0,
     left: 0,
-    alignItems: 'center',
+    backgroundColor: colors.selected,
   },
   topAccent: {
-    width: BAR_INDICATOR_WIDTH,
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
     height: 3,
-    borderBottomLeftRadius: radius.pill,
-    borderBottomRightRadius: radius.pill,
     backgroundColor: colors.primary,
-  },
-  slidingPill: {
-    marginTop: 5,
-    width: PILL_WIDTH,
-    height: 30,
-    borderRadius: radius.pill,
-    backgroundColor: colors.selected,
   },
   tabSlot: {
     flex: 1,
   },
   tab: {
-    flex: 1,
+    width: '100%',
     justifyContent: 'center',
     alignItems: 'center',
     minHeight: sizes.target,
-    paddingVertical: space.xs,
+    paddingTop: space.gap,
     paddingHorizontal: space.gap,
-    gap: 2,
+  },
+  tabSelectedFallback: {
+    backgroundColor: colors.selected,
   },
   pressed: { opacity: 0.85 },
-  pill: {
-    width: PILL_WIDTH,
-    height: 30,
+  iconBox: {
+    height: 24,
     alignItems: 'center',
     justifyContent: 'center',
-    borderRadius: radius.pill,
-  },
-  pillFallback: {
-    backgroundColor: colors.selected,
   },
 });

@@ -1,35 +1,63 @@
+import * as ImagePicker from 'expo-image-picker';
 import { useNetworkState } from 'expo-network';
-import { type ComponentRef, type ReactNode, useEffect, useRef } from 'react';
-import { AccessibilityInfo, type HostInstance, StyleSheet, type TextInput, View } from 'react-native';
+import { type ComponentRef, type ReactNode, useEffect, useRef, useState } from 'react';
+import { AccessibilityInfo, type HostInstance, Image, StyleSheet, type TextInput, View } from 'react-native';
 
+import { RequestError } from '@/core/http/contracts/decode';
 import { Icon } from '@/design/icons/Icon';
 import { colors, radius, space } from '@/design/tokens';
+import { validateImageAsset } from '@/features/gallery/gallery';
 import { ChoiceGroup } from '@/shared/forms/ChoiceGroup';
 import { DateField } from '@/shared/forms/DateField';
 import { Field } from '@/shared/forms/Field';
 import { FormSheet } from '@/shared/forms/FormSheet';
 import { ActionButton } from '@/shared/ui/ActionButton';
+import { ConfirmDialog } from '@/shared/ui/ConfirmDialog';
 import { IconButton } from '@/shared/ui/IconButton';
 import { ScreenFrame } from '@/shared/ui/ScreenFrame';
 import { StatusPanel } from '@/shared/ui/StatusPanel';
 import { TextBlock } from '@/shared/ui/TextBlock';
 
-import type { Person } from './person';
+import { decodeAvatarResponse, type Person } from './person';
 import { type Scope, usePerson, useUpdatePerson } from './usePerson';
 
 const genders = [{ id: 'Nam', label: 'Nam' }, { id: 'Nu', label: 'Nữ' }];
 const missing = 'Chưa cập nhật';
 
-function Profile({ person, open, reload }: { person: Person; open: () => void; reload?: () => void }) {
+function Profile({
+  person,
+  open,
+  reload,
+  avatarBusy,
+  offline,
+  onPickAvatar,
+  onDeleteAvatar,
+}: {
+  person: Person;
+  open: () => void;
+  reload?: () => void;
+  avatarBusy: boolean;
+  offline: boolean;
+  onPickAvatar: () => void;
+  onDeleteAvatar: () => void;
+}) {
   const gender = genders.find(item => item.id === person.gender)?.label;
   const address = [person.streetAddress, person.wardCommune, person.provinceCity].filter(Boolean).join(', ');
   return <View style={styles.profile}>
     <View style={styles.heroCard}>
       <View style={styles.heroTop}>
         <View style={styles.avatar}>
-          <Icon name="person" color={colors.primary} size={26} />
+          {person.avatarUrl ? (
+            <Image
+              source={{ uri: person.avatarUrl, cache: 'reload' }}
+              style={styles.avatarImg}
+              resizeMode="cover"
+            />
+          ) : (
+            <Icon name="person" color={colors.primary} size={26} />
+          )}
         </View>
-        <View style={{ flex: 1, gap: 2 }}>
+        <View style={{ flex: 1 }}>
           <TextBlock role="header" variant="question" text={person.fullName} />
         </View>
         {reload ? (
@@ -38,6 +66,27 @@ function Profile({ person, open, reload }: { person: Person; open: () => void; r
           <IconButton icon="edit" label="Sửa thông tin cá nhân" variant="outlined" onPress={open} />
         )}
       </View>
+      {!reload && (
+        <View style={styles.avatarActions}>
+          <ActionButton
+            variant="secondary"
+            icon="camera"
+            label={person.avatarUrl ? 'Đổi ảnh đại diện' : 'Tải ảnh đại diện'}
+            busy={avatarBusy}
+            disabled={offline || avatarBusy}
+            onPress={onPickAvatar}
+          />
+          {!!person.avatarUrl && (
+            <IconButton
+              icon="trash"
+              label="Xóa ảnh đại diện"
+              variant="danger"
+              disabled={offline || avatarBusy}
+              onPress={onDeleteAvatar}
+            />
+          )}
+        </View>
+      )}
       <View style={styles.metaGrid}>
         <View style={styles.metaChip}>
           <Icon name="calendar" color={colors.primary} size={16} />
@@ -52,7 +101,7 @@ function Profile({ person, open, reload }: { person: Person; open: () => void; r
     <View style={styles.infoCard}>
       <View style={styles.infoRow}>
         <Icon name="phone" color={colors.primary} size={20} />
-        <View style={{ flex: 1, gap: 2 }}>
+        <View style={{ flex: 1, gap: space.gap }}>
           <TextBlock variant="caption" tone="primary" text="Số điện thoại" />
           <TextBlock variant="action" text={person.phoneNumber} />
         </View>
@@ -60,7 +109,7 @@ function Profile({ person, open, reload }: { person: Person; open: () => void; r
       <View style={styles.infoDivider} />
       <View style={styles.infoRow}>
         <Icon name="map-pin" color={colors.primary} size={20} />
-        <View style={{ flex: 1, gap: 2 }}>
+        <View style={{ flex: 1, gap: space.gap }}>
           <TextBlock variant="caption" tone="primary" text="Địa chỉ" />
           <TextBlock text={address || missing} />
         </View>
@@ -124,33 +173,128 @@ export function PersonScreen({ logout, extraSections, onOpenPassword, savedAt, .
 }) {
   const { person, error, notice, refresh, blocked, offlineFallback } = usePerson(scope);
   const form = useUpdatePerson(scope, person, refresh);
+  const [avatarBusy, setAvatarBusy] = useState(false);
+  const [avatarNotice, setAvatarNotice] = useState<{ state: 'success' | 'error'; message: string } | null>(null);
+  const [confirmDeleteAvatar, setConfirmDeleteAvatar] = useState(false);
+  const deleteTriggerRef = useRef<HostInstance>(null);
+
   const network = useNetworkState();
   const offline = network.isConnected === false || network.isInternetReachable === false;
   const disabledReason = offline ? 'Kết nối mạng để lưu.' : form.dirty && !form.valid ?
     'Kiểm tra các trường đã sửa.' : undefined;
 
-  return <FormSheet heading="Sửa thông tin cá nhân" visible={!!form.draft} dirty={form.dirty}
-    onCancel={form.cancel} submitting={!!form.saving} onSave={form.save} disabledReason={disabledReason}
-    background={<ScreenFrame overlay="calm" safeInsets={{ top: 0, bottom: 0 }}>
-      <View style={styles.pageHeader}>
-        <Icon name="person" color={colors.primary} size={22} />
-        <TextBlock role="header" variant="action" tone="primary" text="Hồ sơ của tôi" />
-      </View>
-      {offlineFallback && savedAt && (
-        <StatusPanel state="saved" updatedAt={savedAt} message="Đang xem bản lưu ngoại tuyến (chỉ đọc)." />
-      )}
-      {notice && <StatusPanel state={notice.state} message={notice.message} />}
-      {person ? <Profile person={person} open={form.open} reload={offlineFallback || notice?.state === 'error' ? () => refresh() : undefined} /> : error ?
-        <StatusPanel state="error" message={error} retry={blocked ? undefined : () => refresh()} /> :
-        <StatusPanel state="loading" message="Đang tải hồ sơ…" />}
-      {extraSections}
-      <View style={styles.logout}>
-        {onOpenPassword && <ActionButton variant="secondary" icon="key" label="Đổi mật khẩu" onPress={onOpenPassword} />}
-        {logout}
-      </View>
-    </ScreenFrame>}>
-    <Editor form={form} year={person?.birthYear} />
-  </FormSheet>;
+  async function pickAndUploadAvatar() {
+    if (avatarBusy || offline) return;
+    setAvatarNotice(null);
+    const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
+    if (!perm.granted) {
+      setAvatarNotice({ state: 'error', message: 'Cần cấp quyền thư viện ảnh để đổi ảnh đại diện.' });
+      return;
+    }
+    const result = await ImagePicker.launchImageLibraryAsync({
+      mediaTypes: ['images'],
+      allowsEditing: true,
+      aspect: [1, 1],
+      quality: 0.85,
+    });
+    if (result.canceled || !result.assets[0]) return;
+    const asset = result.assets[0];
+    const check = validateImageAsset({ mimeType: asset.mimeType, fileSize: asset.fileSize });
+    if (!check.valid) {
+      setAvatarNotice({ state: 'error', message: check.error });
+      return;
+    }
+
+    setAvatarBusy(true);
+    try {
+      const formData = new FormData();
+      formData.append('file', {
+        uri: asset.uri,
+        name: asset.fileName ?? `avatar_${Date.now()}.jpg`,
+        type: asset.mimeType ?? 'image/jpeg',
+      } as unknown as Blob);
+      await scope.client.write('AV01', { body: formData }, decodeAvatarResponse);
+      scope.client.invalidate('A12');
+      setAvatarNotice({ state: 'success', message: 'Đã cập nhật ảnh đại diện.' });
+      refresh();
+    } catch (err) {
+      const msg =
+        err instanceof RequestError && (err.status === 413 || err.code === '1009')
+          ? 'Ảnh quá lớn (tối đa 5 MB).'
+          : err instanceof RequestError && (err.status === 415 || err.code === '1010')
+            ? 'Định dạng ảnh chưa được hỗ trợ.'
+            : 'Không tải lên được ảnh đại diện.';
+      setAvatarNotice({ state: 'error', message: msg });
+    } finally {
+      setAvatarBusy(false);
+    }
+  }
+
+  async function removeAvatar() {
+    if (avatarBusy || offline) return;
+    setConfirmDeleteAvatar(false);
+    setAvatarBusy(true);
+    setAvatarNotice(null);
+    try {
+      await scope.client.write('AV02', {}, () => undefined);
+      scope.client.invalidate('A12');
+      setAvatarNotice({ state: 'success', message: 'Đã xóa ảnh đại diện.' });
+      refresh();
+    } catch {
+      setAvatarNotice({ state: 'error', message: 'Không xóa được ảnh đại diện.' });
+    } finally {
+      setAvatarBusy(false);
+    }
+  }
+
+  return <>
+    <FormSheet heading="Sửa thông tin cá nhân" visible={!!form.draft} dirty={form.dirty}
+      onCancel={form.cancel} submitting={!!form.saving} onSave={form.save} disabledReason={disabledReason}
+      background={<ScreenFrame overlay="calm" safeInsets={{ top: 0, bottom: 0 }}>
+        <View style={styles.pageHeader}>
+          <Icon name="person" color={colors.primary} size={22} />
+          <TextBlock role="header" variant="action" tone="primary" text="Hồ sơ của tôi" />
+        </View>
+        {offlineFallback && savedAt && (
+          <StatusPanel state="saved" updatedAt={savedAt} message="Đang xem bản lưu ngoại tuyến (chỉ đọc)." />
+        )}
+        {avatarNotice && <StatusPanel state={avatarNotice.state} message={avatarNotice.message} />}
+        {notice && <StatusPanel state={notice.state} message={notice.message} />}
+        {person ? (
+          <Profile
+            person={person}
+            open={form.open}
+            reload={offlineFallback || notice?.state === 'error' ? () => refresh() : undefined}
+            avatarBusy={avatarBusy}
+            offline={offline}
+            onPickAvatar={() => { void pickAndUploadAvatar(); }}
+            onDeleteAvatar={() => setConfirmDeleteAvatar(true)}
+          />
+        ) : error ? (
+          <StatusPanel state="error" message={error} retry={blocked ? undefined : () => refresh()} />
+        ) : (
+          <StatusPanel state="loading" message="Đang tải hồ sơ…" />
+        )}
+        {extraSections}
+        <View style={styles.logout}>
+          {onOpenPassword && <ActionButton variant="secondary" icon="key" label="Đổi mật khẩu" onPress={onOpenPassword} />}
+          {logout}
+        </View>
+      </ScreenFrame>}>
+      <Editor form={form} year={person?.birthYear} />
+    </FormSheet>
+    <ConfirmDialog
+      visible={confirmDeleteAvatar}
+      summary="Xóa ảnh đại diện?"
+      detail="Ảnh đại diện sẽ trở về biểu tượng mặc định."
+      confirmLabel="Xóa ảnh"
+      danger
+      busy={avatarBusy}
+      trigger={deleteTriggerRef}
+      confirm={() => { void removeAvatar(); }}
+      cancel={() => setConfirmDeleteAvatar(false)}
+    />
+  </>;
 }
 
 const styles = StyleSheet.create({
@@ -158,27 +302,34 @@ const styles = StyleSheet.create({
   profile: { gap: space.padding },
   heroCard: {
     padding: space.padding, borderRadius: radius.card, backgroundColor: colors.selected,
-    borderLeftWidth: 4, borderLeftColor: colors.primary, gap: space.md,
+    borderLeftWidth: 4, borderLeftColor: colors.primary, gap: space.padding,
   },
-  heroTop: { flexDirection: 'row', alignItems: 'center', gap: space.md },
+  heroTop: { flexDirection: 'row', alignItems: 'center', gap: space.padding },
   avatar: {
     width: 48, height: 48, borderRadius: radius.pill, backgroundColor: colors.surface,
     borderWidth: 1.5, borderColor: colors.primary, alignItems: 'center', justifyContent: 'center',
+    overflow: 'hidden',
+  },
+  avatarImg: {
+    width: 48, height: 48, borderRadius: radius.pill,
+  },
+  avatarActions: {
+    flexDirection: 'row', alignItems: 'center', gap: space.gap,
   },
   metaGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: space.gap },
   metaChip: {
-    flexDirection: 'row', alignItems: 'center', gap: space.xs,
-    paddingHorizontal: space.md, paddingVertical: space.xs, borderRadius: radius.pill,
+    flexDirection: 'row', alignItems: 'center', gap: space.gap,
+    paddingHorizontal: space.padding, paddingVertical: space.gap, borderRadius: radius.pill,
     backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.divider,
   },
   infoCard: {
     padding: space.padding, borderRadius: radius.card, borderWidth: 1,
-    borderColor: colors.divider, backgroundColor: colors.surface, gap: space.md,
+    borderColor: colors.divider, backgroundColor: colors.surface, gap: space.padding,
   },
-  infoRow: { flexDirection: 'row', alignItems: 'flex-start', gap: space.md },
+  infoRow: { flexDirection: 'row', alignItems: 'flex-start', gap: space.padding },
   infoDivider: { height: 1, backgroundColor: colors.divider },
   twoCol: { flexDirection: 'row', gap: space.gap },
   col: { flex: 1 },
   detail: { gap: space.gap },
-  logout: { marginTop: space.gap, paddingTop: space.padding, borderTopWidth: 1, borderColor: colors.divider, gap: space.md },
+  logout: { marginTop: space.gap, paddingTop: space.padding, borderTopWidth: 1, borderColor: colors.divider, gap: space.padding },
 });

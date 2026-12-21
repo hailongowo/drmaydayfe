@@ -94,7 +94,7 @@ const styles = StyleSheet.create({
   headerBar: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: space.md,
+    gap: space.padding,
     paddingTop: space.gap,
     paddingBottom: space.gap,
   },

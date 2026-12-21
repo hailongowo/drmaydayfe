@@ -24,6 +24,9 @@ public class PrescriptionResponse {
     @JsonProperty("record_id")
     private String recordId;
 
+    @JsonProperty("exam_id")
+    private String examId;
+
     @JsonProperty("prescribed_date")
     private LocalDate ngayKeDon;
 
@@ -58,6 +61,7 @@ public class PrescriptionResponse {
         return PrescriptionResponse.builder()
                 .prescriptionId(String.valueOf(prescription.getPrescriptionId()))
                 .recordId(String.valueOf(prescription.getMedicalRecordId()))
+                .examId(prescription.getMedicalVisitId() == null ? null : String.valueOf(prescription.getMedicalVisitId()))
                 .ngayKeDon(prescription.getPrescriptionDate())
                 .trangThaiDon(prescription.getPrescriptionStatus())
                 .ghiChuDieuTri(prescription.getTreatmentNotes())

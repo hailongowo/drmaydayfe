@@ -1,6 +1,6 @@
 import { useNetworkState } from 'expo-network';
 import { useCallback, useEffect, useReducer, useRef, useState } from 'react';
-import { BackHandler, Image, Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { BackHandler, type HostInstance, Image, Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 
 import type { createClient } from '@/core/http/client';
@@ -10,11 +10,13 @@ import { colors, radius, space } from '@/design/tokens';
 import { Field } from '@/shared/forms/Field';
 import { FormSheet } from '@/shared/forms/FormSheet';
 import { ActionButton } from '@/shared/ui/ActionButton';
+import { ConfirmDialog } from '@/shared/ui/ConfirmDialog';
 import { IconButton } from '@/shared/ui/IconButton';
 import { ScreenFrame } from '@/shared/ui/ScreenFrame';
 import { StatusPanel } from '@/shared/ui/StatusPanel';
 import { TextBlock } from '@/shared/ui/TextBlock';
 import { formatDateTimeVn } from '@/shared/utils/dates';
+import { withMinDelay } from '@/shared/utils/reloadDelay';
 
 import { CaptureScreen } from './CaptureScreen';
 import {
@@ -23,6 +25,7 @@ import {
   decodeAttachmentList,
   decodeEpisode,
   decodeEpisodeList,
+  decodeLesionPhoto,
   decodeLesionPhotoList,
   decodeLocation,
   decodeLocationList,
@@ -31,7 +34,10 @@ import {
   type LesionPhoto,
   validateComparisonPair,
   validateEpisodeName,
+  validateEpisodeRename,
   validateLocationName,
+  validateLocationRename,
+  validatePhotoUpdate,
 } from './gallery';
 
 type Props = {
@@ -68,11 +74,24 @@ export function GalleryScreen({ client, role, recordId, onBack }: Props) {
   const [dateFilter, setDateFilter] = useState('');
   const refreshedOnce = useRef(new Set<number>());
 
-  // Create Episode / Location sheets (P628) & Capture (P629)
-  const [sheet, setSheet] = useState<'none' | 'episode' | 'location'>('none');
+  // Create / Edit Episode, Location, Photo sheets (P628 & P803) & Capture (P629)
+  const [sheet, setSheet] = useState<'none' | 'episode' | 'location' | 'editEpisode' | 'editLocation' | 'editPhoto'>('none');
   const [nameDraft, setNameDraft] = useState('');
+  const [editingPhoto, setEditingPhoto] = useState<LesionPhoto | null>(null);
+  const [stageDraft, setStageDraft] = useState('');
+  const [itchDraft, setItchDraft] = useState('');
+  const [painDraft, setPainDraft] = useState('');
+  const [burningDraft, setBurningDraft] = useState('');
   const [sheetSaving, setSheetSaving] = useState(false);
   const [sheetError, setSheetError] = useState('');
+  const [confirmDelete, setConfirmDelete] = useState<
+    | null
+    | { kind: 'episode'; item: LesionEpisode }
+    | { kind: 'location'; item: LesionLocation }
+    | { kind: 'photo'; item: LesionPhoto }
+  >(null);
+  const [deleting, setDeleting] = useState(false);
+  const deleteTriggerRef = useRef<HostInstance>(null);
   const [captureOpen, setCaptureOpen] = useState(false);
   const [banner, setBanner] = useState('');
   const [tick, reload] = useReducer((n: number) => n + 1, 0);
@@ -97,7 +116,8 @@ export function GalleryScreen({ client, role, recordId, onBack }: Props) {
     const qEp = client.get('A115', { query: { chronic_record_id: String(recordId) } }, decodeEpisodeList(recordId));
     const qAtt = client.get('A101', { query: { record_id: String(recordId) } }, decodeAttachmentList(recordId));
 
-    void Promise.all([qEp.promise, qAtt.promise])
+    const request = Promise.all([qEp.promise, qAtt.promise]);
+    void (tick > 0 ? withMinDelay(request) : request)
       .then(([epList, attList]) => {
         if (!live) return;
         setEpisodes(epList);
@@ -233,6 +253,127 @@ export function GalleryScreen({ client, role, recordId, onBack }: Props) {
       } finally {
         setSheetSaving(false);
       }
+    } else if (sheet === 'editEpisode' && selectedEpisode) {
+      const check = validateEpisodeRename(nameDraft);
+      if (!check.valid) { setSheetError(check.error); return; }
+      setSheetSaving(true);
+      setSheetError('');
+      try {
+        const updated = await client.write(
+          'A109',
+          { path: { lesion_episode_id: String(selectedEpisode.episodeId) }, body: check.body },
+          decodeEpisode(recordId),
+        );
+        client.invalidate('A115');
+        setSelectedEpisode(updated);
+        setSheet('none');
+        setBanner(`Đã đổi tên đợt thành "${updated.name}".`);
+        reload();
+      } catch (err) {
+        setSheetError(readError(err, 'cập nhật đợt tổn thương'));
+      } finally {
+        setSheetSaving(false);
+      }
+    } else if (sheet === 'editLocation' && selectedEpisode && selectedLocation) {
+      const check = validateLocationRename(nameDraft);
+      if (!check.valid) { setSheetError(check.error); return; }
+      setSheetSaving(true);
+      setSheetError('');
+      try {
+        const updated = await client.write(
+          'A110',
+          { path: { lesion_location_id: String(selectedLocation.locationId) }, body: check.body },
+          decodeLocation(selectedEpisode.episodeId),
+        );
+        client.invalidate('A113');
+        setSelectedLocation(updated);
+        setSheet('none');
+        setBanner(`Đã đổi tên vị trí thành "${updated.bodyLocation}".`);
+        reload();
+      } catch (err) {
+        setSheetError(readError(err, 'cập nhật vị trí tổn thương'));
+      } finally {
+        setSheetSaving(false);
+      }
+    } else if (sheet === 'editPhoto' && editingPhoto) {
+      const check = validatePhotoUpdate({
+        progressionStage: stageDraft,
+        itchNrs: itchDraft,
+        painNrs: painDraft,
+        burningNrs: burningDraft,
+      });
+      if (!check.valid) { setSheetError(check.error); return; }
+      setSheetSaving(true);
+      setSheetError('');
+      try {
+        await client.write(
+          'A111',
+          { path: { photo_id: String(editingPhoto.photoId) }, body: check.body },
+          decodeLesionPhoto(editingPhoto.locationId),
+        );
+        client.invalidate('A114');
+        setSheet('none');
+        setEditingPhoto(null);
+        setBanner('Đã cập nhật thông tin ảnh tổn thương.');
+        reload();
+      } catch (err) {
+        setSheetError(readError(err, 'cập nhật ảnh tổn thương'));
+      } finally {
+        setSheetSaving(false);
+      }
+    }
+  }
+
+  async function executeDelete() {
+    if (!confirmDelete || deleting || offline) return;
+    const target = confirmDelete;
+    setDeleting(true);
+    setError('');
+    try {
+      if (target.kind === 'episode') {
+        await client.write('A106', { path: { lesion_episode_id: String(target.item.episodeId) } }, () => undefined);
+        client.invalidate('A115');
+        setSelectedEpisode(null);
+        setLocations(undefined);
+        setSelectedLocation(null);
+        setPhotos(undefined);
+        setBanner(`Đã xóa đợt "${target.item.name}".`);
+      } else if (target.kind === 'location') {
+        await client.write('A107', { path: { lesion_location_id: String(target.item.locationId) } }, () => undefined);
+        client.invalidate('A113');
+        setSelectedLocation(null);
+        setPhotos(undefined);
+        setBanner(`Đã xóa vị trí "${target.item.bodyLocation}".`);
+      } else if (target.kind === 'photo') {
+        await client.write('A108', { path: { photo_id: String(target.item.photoId) } }, () => undefined);
+        // Clean up unreferenced attachment file if possible; ignore 409/1005 if still referenced elsewhere.
+        try {
+          await client.write('A100', { path: { attachment_id: String(target.item.attachmentId) } }, () => undefined);
+          client.invalidate('A101');
+        } catch {
+          // Ignore if attachment is still referenced.
+        }
+        client.invalidate('A114');
+        setViewerPhoto(null);
+        setBanner('Đã xóa ảnh tổn thương.');
+      }
+      setConfirmDelete(null);
+      reload();
+    } catch (err) {
+      setConfirmDelete(null);
+      if (err instanceof RequestError && (err.status === 409 || err.code === '1005')) {
+        setError(
+          target.kind === 'episode'
+            ? 'Không thể xóa đợt đang còn vị trí hoặc ảnh tổn thương. Hãy xóa các mục bên trong trước.'
+            : target.kind === 'location'
+              ? 'Không thể xóa vị trí đang còn ảnh tổn thương. Hãy xóa ảnh trước.'
+              : 'Không thể xóa ảnh vì đang được sử dụng trong hồ sơ.',
+        );
+      } else {
+        setError(readError(err, 'xóa dữ liệu'));
+      }
+    } finally {
+      setDeleting(false);
     }
   }
 
@@ -296,11 +437,34 @@ export function GalleryScreen({ client, role, recordId, onBack }: Props) {
       title={`Album ảnh · #${recordId}`}
       safeInsets={{ top: 0, bottom: 0 }}
       onBack={onBack}
-      headerRight={<IconButton icon="refresh" label="Tải lại album" variant="tinted" onPress={() => reload()} />}
+      headerRight={
+        <IconButton
+          icon="refresh"
+          label="Tải lại album"
+          variant="tinted"
+          onPress={() => {
+            client.invalidate('A115');
+            client.invalidate('A101');
+            setEpisodes(undefined);
+            setError('');
+            reload();
+          }}
+        />
+      }
     >
       {!!banner && <StatusPanel state="success" message={banner} />}
       {error ? (
-        <StatusPanel state="error" message={error} retry={() => reload()} />
+        <StatusPanel
+          state="error"
+          message={error}
+          retry={() => {
+            client.invalidate('A115');
+            client.invalidate('A101');
+            setEpisodes(undefined);
+            setError('');
+            reload();
+          }}
+        />
       ) : episodes === undefined ? (
         <StatusPanel state="loading" skeleton="list" message="Đang tải album ảnh tổn thương…" />
       ) : (
@@ -312,16 +476,38 @@ export function GalleryScreen({ client, role, recordId, onBack }: Props) {
                 <TextBlock role="header" variant="action" tone="primary" text="1. Đợt tổn thương" />
               </View>
               {isPatient && (
-                <IconButton
-                  icon="plus"
-                  label="Tạo đợt tổn thương"
-                  variant="tinted"
-                  onPress={() => {
-                    setNameDraft('');
-                    setSheetError('');
-                    setSheet('episode');
-                  }}
-                />
+                <View style={styles.actionRow}>
+                  {selectedEpisode && (
+                    <>
+                      <IconButton
+                        icon="edit"
+                        label="Đổi tên đợt"
+                        variant="tinted"
+                        onPress={() => {
+                          setNameDraft(selectedEpisode.name);
+                          setSheetError('');
+                          setSheet('editEpisode');
+                        }}
+                      />
+                      <IconButton
+                        icon="trash"
+                        label="Xóa đợt"
+                        variant="danger"
+                        onPress={() => setConfirmDelete({ kind: 'episode', item: selectedEpisode })}
+                      />
+                    </>
+                  )}
+                  <IconButton
+                    icon="plus"
+                    label="Tạo đợt tổn thương"
+                    variant="tinted"
+                    onPress={() => {
+                      setNameDraft('');
+                      setSheetError('');
+                      setSheet('episode');
+                    }}
+                  />
+                </View>
               )}
             </View>
             {episodes.length === 0 ? (
@@ -360,16 +546,38 @@ export function GalleryScreen({ client, role, recordId, onBack }: Props) {
                   <TextBlock role="header" variant="action" tone="primary" text="2. Vị trí tổn thương" />
                 </View>
                 {isPatient && (
-                  <IconButton
-                    icon="plus"
-                    label="Tạo vị trí tổn thương"
-                    variant="tinted"
-                    onPress={() => {
-                      setNameDraft('');
-                      setSheetError('');
-                      setSheet('location');
-                    }}
-                  />
+                  <View style={styles.actionRow}>
+                    {selectedLocation && (
+                      <>
+                        <IconButton
+                          icon="edit"
+                          label="Đổi tên vị trí"
+                          variant="tinted"
+                          onPress={() => {
+                            setNameDraft(selectedLocation.bodyLocation);
+                            setSheetError('');
+                            setSheet('editLocation');
+                          }}
+                        />
+                        <IconButton
+                          icon="trash"
+                          label="Xóa vị trí"
+                          variant="danger"
+                          onPress={() => setConfirmDelete({ kind: 'location', item: selectedLocation })}
+                        />
+                      </>
+                    )}
+                    <IconButton
+                      icon="plus"
+                      label="Tạo vị trí tổn thương"
+                      variant="tinted"
+                      onPress={() => {
+                        setNameDraft('');
+                        setSheetError('');
+                        setSheet('location');
+                      }}
+                    />
+                  </View>
                 )}
               </View>
               {locations === undefined ? (
@@ -414,7 +622,7 @@ export function GalleryScreen({ client, role, recordId, onBack }: Props) {
               </View>
 
               <Field
-                label="Lọc theo ngày chụp (YYYY-MM-DD)"
+                label="Lọc theo ngày chụp (vd: 2026-12-21)"
                 icon="calendar"
                 value={dateFilter}
                 onChange={setDateFilter}
@@ -479,6 +687,32 @@ export function GalleryScreen({ client, role, recordId, onBack }: Props) {
                         {!!photo.progressionStage && (
                           <View style={styles.stagePill}>
                             <TextBlock variant="caption" tone="primary" text={photo.progressionStage} />
+                          </View>
+                        )}
+                        {isPatient && (
+                          <View style={styles.actionRow}>
+                            <IconButton
+                              icon="edit"
+                              label="Sửa thông tin ảnh"
+                              variant="tinted"
+                              size={16}
+                              onPress={() => {
+                                setEditingPhoto(photo);
+                                setStageDraft(photo.progressionStage ?? '');
+                                setItchDraft(photo.itchNrs != null ? String(photo.itchNrs) : '');
+                                setPainDraft(photo.painNrs != null ? String(photo.painNrs) : '');
+                                setBurningDraft(photo.burningNrs != null ? String(photo.burningNrs) : '');
+                                setSheetError('');
+                                setSheet('editPhoto');
+                              }}
+                            />
+                            <IconButton
+                              icon="trash"
+                              label="Xóa ảnh"
+                              variant="danger"
+                              size={16}
+                              onPress={() => setConfirmDelete({ kind: 'photo', item: photo })}
+                            />
                           </View>
                         )}
                       </View>
@@ -579,36 +813,104 @@ export function GalleryScreen({ client, role, recordId, onBack }: Props) {
     </ScreenFrame>
   );
 
+  const sheetHeading =
+    sheet === 'episode'
+      ? 'Tạo đợt tổn thương'
+      : sheet === 'location'
+        ? 'Tạo vị trí tổn thương'
+        : sheet === 'editEpisode'
+          ? 'Đổi tên đợt tổn thương'
+          : sheet === 'editLocation'
+            ? 'Đổi tên vị trí tổn thương'
+            : 'Cập nhật thông tin ảnh';
+
+  const sheetDirty =
+    sheet === 'editPhoto'
+      ? Boolean(stageDraft.trim() || itchDraft.trim() || painDraft.trim() || burningDraft.trim())
+      : nameDraft.trim().length > 0;
+
   return (
-    <FormSheet
-      heading={sheet === 'episode' ? 'Tạo đợt tổn thương' : 'Tạo vị trí tổn thương'}
-      visible={sheet !== 'none'}
-      dirty={nameDraft.trim().length > 0}
-      submitting={sheetSaving}
-      onCancel={() => setSheet('none')}
-      onSave={() => { void saveSheet(); }}
-      disabledReason={offline ? 'Kết nối mạng để tạo.' : !nameDraft.trim() ? 'Nhập tên không để trống.' : undefined}
-      background={main}
-    >
-      <Field
-        label={sheet === 'episode' ? 'Tên đợt tổn thương' : 'Vị trí trên cơ thể'}
-        required
-        value={nameDraft}
-        disabled={sheetSaving}
-        onChange={v => {
-          setNameDraft(v);
-          if (sheetError) setSheetError('');
-        }}
+    <>
+      <FormSheet
+        heading={sheetHeading}
+        visible={sheet !== 'none'}
+        dirty={sheetDirty}
+        submitting={sheetSaving}
+        onCancel={() => setSheet('none')}
+        onSave={() => { void saveSheet(); }}
+        disabledReason={offline ? 'Kết nối mạng để lưu.' : !sheetDirty ? 'Nhập thông tin không để trống.' : undefined}
+        background={main}
+      >
+        {sheet === 'editPhoto' ? (
+          <>
+            <Field
+              label="Giai đoạn tiến triển"
+              value={stageDraft}
+              disabled={sheetSaving}
+              onChange={v => { setStageDraft(v); if (sheetError) setSheetError(''); }}
+            />
+            <Field
+              label="Điểm ngứa NRS (0–10)"
+              keyboardType="number-pad"
+              value={itchDraft}
+              disabled={sheetSaving}
+              onChange={v => { setItchDraft(v); if (sheetError) setSheetError(''); }}
+            />
+            <Field
+              label="Điểm đau NRS (0–10)"
+              keyboardType="number-pad"
+              value={painDraft}
+              disabled={sheetSaving}
+              onChange={v => { setPainDraft(v); if (sheetError) setSheetError(''); }}
+            />
+            <Field
+              label="Điểm bỏng rát NRS (0–10)"
+              keyboardType="number-pad"
+              value={burningDraft}
+              disabled={sheetSaving}
+              onChange={v => { setBurningDraft(v); if (sheetError) setSheetError(''); }}
+            />
+          </>
+        ) : (
+          <Field
+            label={sheet === 'episode' || sheet === 'editEpisode' ? 'Tên đợt tổn thương' : 'Vị trí trên cơ thể'}
+            required
+            value={nameDraft}
+            disabled={sheetSaving}
+            onChange={v => {
+              setNameDraft(v);
+              if (sheetError) setSheetError('');
+            }}
+          />
+        )}
+        {!!sheetError && <TextBlock role="alert" tone="danger" text={sheetError} />}
+      </FormSheet>
+      <ConfirmDialog
+        visible={!!confirmDelete}
+        summary={
+          confirmDelete?.kind === 'episode'
+            ? `Xóa đợt "${confirmDelete.item.name}"?`
+            : confirmDelete?.kind === 'location'
+              ? `Xóa vị trí "${confirmDelete.item.bodyLocation}"?`
+              : 'Xóa ảnh tổn thương này?'
+        }
+        detail="Thao tác này không thể hoàn tác."
+        confirmLabel="Xóa"
+        danger
+        busy={deleting}
+        trigger={deleteTriggerRef}
+        confirm={() => { void executeDelete(); }}
+        cancel={() => setConfirmDelete(null)}
       />
-      {!!sheetError && <TextBlock role="alert" tone="danger" text={sheetError} />}
-    </FormSheet>
+    </>
   );
 }
 
 const styles = StyleSheet.create({
+  actionRow: { flexDirection: 'row', alignItems: 'center', gap: space.gap },
   container: { gap: space.padding },
   section: {
-    gap: space.md,
+    gap: space.padding,
     padding: space.padding,
     borderRadius: radius.card,
     borderWidth: 1,
@@ -617,7 +919,7 @@ const styles = StyleSheet.create({
   },
   sectionHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: space.gap },
   sectionTitle: { flexDirection: 'row', alignItems: 'center', gap: space.gap, flex: 1 },
-  chipRow: { flexDirection: 'row', gap: space.gap, paddingVertical: space.xs },
+  chipRow: { flexDirection: 'row', gap: space.gap, paddingVertical: space.gap },
   chip: {
     paddingHorizontal: space.padding,
     paddingVertical: space.gap,
@@ -635,7 +937,7 @@ const styles = StyleSheet.create({
   photoCard: {
     width: '48%',
     flexGrow: 1,
-    padding: space.md,
+    padding: space.padding,
     borderRadius: radius.card,
     borderWidth: 1,
     borderColor: colors.divider,
@@ -647,8 +949,8 @@ const styles = StyleSheet.create({
   thumb: { width: '100%', height: 140, borderRadius: radius.control, backgroundColor: colors.selected },
   compareBadge: {
     position: 'absolute',
-    top: 6,
-    right: 6,
+    top: space.gap,
+    right: space.gap,
     width: 34,
     height: 34,
     borderRadius: radius.pill,
@@ -663,8 +965,8 @@ const styles = StyleSheet.create({
   },
   stagePill: {
     alignSelf: 'flex-start',
-    paddingHorizontal: 10,
-    paddingVertical: 2,
+    paddingHorizontal: space.gap,
+    paddingVertical: space.gap,
     borderRadius: radius.pill,
     backgroundColor: colors.selected,
   },
@@ -675,7 +977,7 @@ const styles = StyleSheet.create({
   viewerTopBar: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 12,
+    gap: space.padding,
     paddingHorizontal: space.padding,
     paddingVertical: space.gap,
   },
@@ -689,12 +991,12 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 12,
+    gap: space.padding,
     padding: space.padding,
   },
   zoomPill: {
-    paddingHorizontal: 18,
-    paddingVertical: 12,
+    paddingHorizontal: space.padding,
+    paddingVertical: space.gap,
     borderRadius: radius.pill,
     backgroundColor: 'rgba(255,255,255,0.16)',
   },
@@ -703,7 +1005,7 @@ const styles = StyleSheet.create({
     flex: 1,
     minWidth: 160,
     gap: space.gap,
-    padding: 12,
+    padding: space.padding,
     borderRadius: radius.card,
     borderWidth: 1,
     borderColor: colors.divider,

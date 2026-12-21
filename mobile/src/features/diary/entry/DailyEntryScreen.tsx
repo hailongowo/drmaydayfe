@@ -217,7 +217,7 @@ export function DailyEntryScreen({
         <View style={styles.summary}>
           <View style={styles.summaryRow}>
             <Icon name="activity" color={colors.primary} size={22} />
-            <View style={{ flex: 1, gap: 2 }}>
+            <View style={{ flex: 1, gap: space.gap }}>
               <TextBlock variant="caption" tone="primary" text="Xem lại cặp điểm trước khi lưu" />
               <TextBlock
                 variant="action"
@@ -247,11 +247,11 @@ const styles = StyleSheet.create({
   summaryRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: space.md,
+    gap: space.padding,
   },
   totalBadge: {
-    paddingHorizontal: space.md,
-    paddingVertical: space.xs,
+    paddingHorizontal: space.padding,
+    paddingVertical: space.gap,
     borderRadius: radius.pill,
     backgroundColor: colors.primary,
   },

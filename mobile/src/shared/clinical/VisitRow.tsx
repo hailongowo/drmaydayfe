@@ -65,11 +65,11 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: colors.divider,
     backgroundColor: colors.surface,
-    gap: space.md,
+    gap: space.padding,
   },
   main: {
     flex: 1,
-    gap: space.xs,
+    gap: space.gap,
   },
   pressed: {
     backgroundColor: colors.selected,
@@ -88,8 +88,8 @@ const styles = StyleSheet.create({
     flexShrink: 1,
   },
   badge: {
-    paddingHorizontal: space.md,
-    paddingVertical: space.xs,
+    paddingHorizontal: space.padding,
+    paddingVertical: space.gap,
     borderRadius: radius.pill,
     backgroundColor: colors.selected,
     borderWidth: 1,

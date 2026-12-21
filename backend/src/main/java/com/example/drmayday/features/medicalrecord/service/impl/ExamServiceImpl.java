@@ -7,7 +7,9 @@ import com.example.drmayday.entity.*;
 import com.example.drmayday.features.medicalrecord.dto.*;
 import com.example.drmayday.features.medicalrecord.service.ExamService;
 import com.example.drmayday.features.medicalrecord.service.ExamFindingsService;
+import com.example.drmayday.features.notification.event.PatientNotificationMessages;
 import com.example.drmayday.repository.*;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.data.domain.Page;
@@ -29,6 +31,7 @@ public class ExamServiceImpl implements ExamService {
     private final ExamFindingsService examFindingsService;
     private final AcuteVisitRepository acuteVisitRepository;
     private final ChronicVisitRepository chronicVisitRepository;
+    private final ApplicationEventPublisher eventPublisher;
 
     public ExamServiceImpl(MedicalVisitRepository visitRepository,
                            MedicalRecordRepository recordRepository,
@@ -36,7 +39,8 @@ public class ExamServiceImpl implements ExamService {
                            ClinicRoomRepository clinicRoomRepository,
                            ExamFindingsService examFindingsService,
                            AcuteVisitRepository acuteVisitRepository,
-                           ChronicVisitRepository chronicVisitRepository) {
+                           ChronicVisitRepository chronicVisitRepository,
+                           ApplicationEventPublisher eventPublisher) {
         this.visitRepository = visitRepository;
         this.recordRepository = recordRepository;
         this.employeeRepository = employeeRepository;
@@ -44,6 +48,7 @@ public class ExamServiceImpl implements ExamService {
         this.examFindingsService = examFindingsService;
         this.acuteVisitRepository = acuteVisitRepository;
         this.chronicVisitRepository = chronicVisitRepository;
+        this.eventPublisher = eventPublisher;
     }
 
     /** MEDICAL_RECORDS_CREATE_EXAM - Creates an exam under a medical record and initializes the matching empty CAP or MAN exam subtype. */
@@ -91,6 +96,10 @@ public class ExamServiceImpl implements ExamService {
                 .build();
         visit = visitRepository.saveAndFlush(visit);
         createEmptySubtype(visit);
+        if (visit.getFollowUpDate() != null) {
+            eventPublisher.publishEvent(PatientNotificationMessages.followUpScheduled(
+                    record.getPatientId(), visit.getMedicalVisitId(), visit.getFollowUpDate(), false));
+        }
 
         return ExamResponse.from(visit);
     }
@@ -189,6 +198,7 @@ public class ExamServiceImpl implements ExamService {
                 ? request.getFeverTemperatureC() : visit.getFeverTemperatureCelsius();
         validateExamFields(examDate, followUpDate, fever, feverTemperature);
         validateExamStatus(request.getStatus());
+        LocalDate previousFollowUpDate = visit.getFollowUpDate();
 
         if (request.getClinicId() != null) visit.setClinicRoomId(request.getClinicId());
         if (request.getExamDate() != null) visit.setVisitDate(examDate);
@@ -201,7 +211,14 @@ public class ExamServiceImpl implements ExamService {
         if (request.getNextVisitPlan() != null) visit.setNextVisitManagement(request.getNextVisitPlan());
         if (request.getInstructions() != null) visit.setInstructions(request.getInstructions());
         if (request.getStatus() != null) visit.setStatus(request.getStatus());
-        return ExamResponse.from(visitRepository.saveAndFlush(visit));
+        MedicalVisit saved = visitRepository.saveAndFlush(visit);
+        if (request.getFollowUpDate() != null && !request.getFollowUpDate().equals(previousFollowUpDate)) {
+            recordRepository.findById(saved.getMedicalRecordId()).ifPresent(record ->
+                    eventPublisher.publishEvent(PatientNotificationMessages.followUpScheduled(
+                            record.getPatientId(), saved.getMedicalVisitId(), saved.getFollowUpDate(),
+                            previousFollowUpDate != null)));
+        }
+        return ExamResponse.from(saved);
     }
 
     /** The foreign key from phienkham to its subtype row is checked at commit, so both rows need the same transaction. */

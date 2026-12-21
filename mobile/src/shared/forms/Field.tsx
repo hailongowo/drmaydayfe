@@ -31,7 +31,7 @@ export function Field({ ref, label, required, value, onChange, error, invalid, d
   return <View style={styles.group}>
     <FieldLabel text={label} required={required} />
     <View style={[styles.row, focused && styles.focus, error || invalid ? styles.error : null]}>
-      {icon && <View style={{ paddingLeft: space.md }}><Icon name={icon} /></View>}
+      {icon && <View style={{ paddingLeft: space.padding }}><Icon name={icon} /></View>}
       <TextInput {...input} ref={ref} accessibilityLabel={label} accessibilityHint={error}
         accessibilityState={{ disabled }} editable={!disabled} value={value} onChangeText={onChange}
         autoCorrect={false} secureTextEntry={secure} keyboardType={keyboardType}
@@ -53,5 +53,5 @@ const styles = StyleSheet.create({
   },
   focus: { outlineWidth: sizes.focus, outlineColor: colors.primary, outlineOffset: 2 },
   error: { borderColor: colors.danger },
-  input: { ...typography.body, flex: 1, minHeight: sizes.target, paddingHorizontal: space.md, color: colors.ink },
+  input: { ...typography.body, flex: 1, minHeight: sizes.target, paddingHorizontal: space.padding, color: colors.ink },
 });

@@ -125,6 +125,6 @@ export function LoginScreen({ submit, back, expired, notice, onRegister, onRecov
 
 const s = StyleSheet.create({
   page: { padding: space.group, flexGrow: 1, justifyContent: 'center', gap: space.padding },
-  wordmark: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  wordmark: { flexDirection: 'row', alignItems: 'center', gap: space.gap },
   message: { flexDirection: 'row', gap: space.gap, alignItems: 'flex-start' },
 });

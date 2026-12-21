@@ -242,10 +242,10 @@ const styles = StyleSheet.create({
     ...shadows.overlay, maxHeight: '94%', width: '100%', maxWidth: sizes.column,
     alignSelf: 'center', backgroundColor: colors.surface, borderTopLeftRadius: radius.sheet, borderTopRightRadius: radius.sheet
   },
-  dragZone: { paddingTop: space.xs },
+  dragZone: { paddingTop: space.gap },
   handle: {
     alignSelf: 'center', width: 40, height: 4, borderRadius: radius.pill,
-    backgroundColor: colors.divider, marginTop: space.xs, marginBottom: space.gap,
+    backgroundColor: colors.divider, marginTop: 0, marginBottom: space.gap,
   },
   sheetHeader: {
     flexDirection: 'row', alignItems: 'center', gap: space.gap,

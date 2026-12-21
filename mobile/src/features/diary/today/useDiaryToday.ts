@@ -4,6 +4,7 @@ import { AppState } from 'react-native';
 import type { createClient } from '@/core/http/client';
 import { RequestError } from '@/core/http/contracts/decode';
 import { calendarDay } from '@/shared/forms/values';
+import { waitMinDelay } from '@/shared/utils/reloadDelay';
 
 import {
   decodeCycleDetail,
@@ -73,6 +74,8 @@ export function useDiaryToday({ client, owner }: DiaryScope) {
     let releaseA86: (() => void) | undefined;
 
     async function load() {
+      const startedAt = Date.now();
+      const enforceDelay = tick > 0;
       try {
         const q87 = client.get('A87', {}, decodeEligibility);
         releaseA87 = q87.release;
@@ -80,6 +83,8 @@ export function useDiaryToday({ client, owner }: DiaryScope) {
         if (!live) return;
 
         if (!eligibility.activeCycleId) {
+          if (enforceDelay) await waitMinDelay(startedAt);
+          if (!live) return;
           setState({ loading: false, eligibility, dayStamp: dayRef.current });
           return;
         }
@@ -88,9 +93,11 @@ export function useDiaryToday({ client, owner }: DiaryScope) {
           const q86 = client.get('A86', { path: { id: eligibility.activeCycleId } }, decodeCycleDetail(owner));
           releaseA86 = q86.release;
           const cycle = await q86.promise;
+          if (enforceDelay) await waitMinDelay(startedAt);
           if (!live) return;
           setState({ loading: false, eligibility, cycle, dayStamp: dayRef.current });
         } catch (err86) {
+          if (enforceDelay) await waitMinDelay(startedAt);
           if (!live) return;
           client.invalidate('A86');
           setState({
@@ -101,6 +108,7 @@ export function useDiaryToday({ client, owner }: DiaryScope) {
           });
         }
       } catch (err87) {
+        if (enforceDelay) await waitMinDelay(startedAt);
         if (!live) return;
         client.invalidate('A87');
         const blocked = err87 instanceof RequestError && (err87.status === 403 || err87.status === 429);

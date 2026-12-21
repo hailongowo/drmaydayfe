@@ -2,7 +2,7 @@
 
 [Nguồn và ký hiệu](frontend-specification.md) · [Hợp đồng](../../backend/API_SPECIFICATION.md) · [Swagger UI](http://160.191.46.107:8090/swagger-ui/index.html#/) · [Hành động và phụ thuộc](api-mapping.md) · [Sai khác](gap-analysis.md)
 
-137 mục theo thứ tự nguồn `backend/API_SPECIFICATION.md`. A là số tra cứu nội bộ. Tên thao tác liên kết tới mục nguồn có DTO, service và tình huống kiểm thử. Cột quyền là giới hạn đầu vào của hợp đồng, còn phải kiểm tra tài nguyên. F trong ngoặc là đối chiếu đã hoãn. Dấu — là API không có hành động mobile tương ứng. Đối chiếu bổ sung từ mã nguồn backend `7455608` (32 endpoint mới và trường bổ sung chưa có trong `API_SPECIFICATION.md`) nằm ở [cuối tài liệu](#bổ-sung-từ-mã-nguồn-backend-chưa-có-trong-api_specificationmd-commit-7455608).
+137 mục theo thứ tự nguồn `backend/API_SPECIFICATION.md`. A là số tra cứu nội bộ. Tên thao tác liên kết tới mục nguồn có DTO, service và tình huống kiểm thử. Cột quyền là giới hạn đầu vào của hợp đồng, còn phải kiểm tra tài nguyên. F trong ngoặc là đối chiếu đã hoãn. Dấu — là API không có hành động mobile tương ứng. Đối chiếu bổ sung từ mã nguồn backend `69d5562` (32 endpoint mới, thay đổi trên A71/A92/A94/A95 và đối chiếu với `docs/API Design - IT4788 - IT1 CT3.xlsx` chưa có trong `API_SPECIFICATION.md`) nằm ở [cuối tài liệu](#bổ-sung-từ-mã-nguồn-backend-chưa-có-trong-api_specificationmd-commit-69d5562).
 
 | API | Phương thức và đường dẫn | Quyền theo spec | Chức năng |
 | --- | --- | --- | --- |
@@ -1519,55 +1519,67 @@ Sửa đặc điểm sẩn.
 - Ra `HTTP 200 · BaseResponse<AasScoreResponse> · data: AasScoreResponse · aas_id: integer · patient_id: integer · record_id: integer | null · tracking_date: string · has_swelling_episode: boolean · onset_at: string | null · discomfort_level: integer | null · activity_limitation: integer | null · appearance_impact: integer | null · overall_severity: integer | null · daily_aas_score: integer (0–12) · updated_at: string`
 - Lỗi 1001, 1003, 1004
 
-## Bổ sung từ mã nguồn backend chưa có trong API_SPECIFICATION.md (commit `7455608`)
+## Bổ sung từ mã nguồn backend chưa có trong API_SPECIFICATION.md (commit `69d5562`)
 
-Đồng bộ từ `anhhoangtrung05/DrMayDayBackend` nhánh `main` (`7455608`, ngày 20/12/2026). Các mục dưới đây đã có trong mã nguồn Java nhưng **chưa được cập nhật vào `backend/API_SPECIFICATION.md`** ([KT11](gap-analysis.md#đối-chiếu-kỹ-thuật-bổ-sung)). Chưa mở rộng phạm vi mobile F01–39 trước khi hợp đồng chính thức được đồng bộ.
+Đồng bộ từ `anhhoangtrung05/DrMayDayBackend` nhánh `main` (`69d5562`, ngày 21/12/2026) và đối chiếu chéo với [API Design - IT4788 - IT1 CT3.xlsx](../API%20Design%20-%20IT4788%20-%20IT1%20CT3.xlsx) (20/12/2026). Các mục dưới đây đã có trong mã nguồn Java nhưng **chưa được cập nhật vào `backend/API_SPECIFICATION.md`** ([KT11](gap-analysis.md#đối-chiếu-kỹ-thuật-bổ-sung)). Chưa mở rộng phạm vi mobile F01–39 trước khi hợp đồng chính thức được đồng bộ.
 
-### Trường và tham số bổ sung trên A01–137 hiện có
+### Trường, tham số và hành vi bổ sung trên A01–137 hiện có
 
-| API | Thay đổi trong mã nguồn `7455608` |
+| API | Thay đổi trong mã nguồn `69d5562` |
 | --- | --- |
 | A06 | `RegisterPatientRequest` nhận thêm `his_code: string` tùy chọn (`@Size(max = 50)`). Theo JavaDoc backend, đây chỉ là placeholder để kiểm tra độ dài và **chưa lưu DB / chưa xác minh HIS** — mobile không hiển thị hay gửi trường chưa lưu. |
 | A12, A13, A16, A21, A29 | `PersonProfileResponse` bổ sung `avatar_url: string \| null` (migration `V3__add_person_avatar.sql`). |
-| A60, A72 | `CreateExamRequest` và `UpdateExamRequest` nhận thêm `status: "draft" \| "completed"` tùy chọn; `ExamResponse` trả `status`. A60 tự tạo dòng khám CAP/MAN kèm phiên khám. |
+| A60, A72 | `CreateExamRequest` và `UpdateExamRequest` nhận thêm `status: "draft" \| "completed"` tùy chọn; `ExamResponse` trả `status`. A60 tự tạo dòng khám CAP/MAN kèm phiên khám. Đặt/đổi `follow_up_date` tự ghi thông báo `appointment` vào `thongbao` (`50007e6`). |
 | A65, A66, A70 | `ExamDetailResponse`, `ExamSummaryResponse`, `ExamHistoryResponse` bổ sung `status: "draft" \| "completed"`. A66 và A70 nhận thêm query `status` tùy chọn. A70 đã bảo vệ trường hợp `doctor_id`/`clinic_id` null. |
-| A69, A71, A75 | `MedicalRecordResponse` bổ sung `template_id: string \| null` (luôn serialize kể cả null). |
+| A69, A71, A75 | `MedicalRecordResponse` bổ sung `template_id: string \| null` (luôn serialize kể cả null). **A71 (`4cd2c9c`)**: mở `@PreAuthorize` thêm vai trò `PATIENT` (`hasAnyRole('ADMIN','DOCTOR','PATIENT')`), luôn giới hạn theo `person_id` của bệnh nhân đăng nhập; gửi `patient_id` khác trả 403/1003 (`CANNOT_ACCESS_ANOTHER_USER_DATA`). |
+| A92, A93 | **A92 (`bf14389`)**: sửa kiểm tra quyền sở hữu kết quả cận lâm sàng của bệnh nhân theo `person_id` (thay vì `account_id`) và áp dụng cho cả `PATIENT` lẫn `BENH_NHAN`. **A93 (`50007e6`)**: tạo/cập nhật kết quả xét nghiệm tự ghi thông báo `lab_result` (`reference_id = exam_id`). |
+| A94, A95, A97 | **A94 (`4a211f6`)**: khôi phục `exam_id` **bắt buộc** (chấp nhận alias `phien_kham_id`) trên `CreatePrescriptionRequest`, ánh xạ cột `donthuoc.ma_phien_kham`, kiểm tra phiên thuộc `record_id` (sai trả 404/1004 `EXAM_NOT_FOUND`), và trả `exam_id` trong `PrescriptionResponse`; tạo đơn tự ghi thông báo `general` (`50007e6`). **A95 (`2a7111e`)**: khôi phục query `exam_id` tùy chọn (dùng độc lập như bộ lọc; bệnh nhân lọc theo `exam_id` của người khác trả 403/1003; `exam_id` không tồn tại trả mảng rỗng). |
 | A102 | `LocalFileController` đổi prefix gốc thành `/api/v1/files` (giữ nguyên `/api/v1/files/attachments/{file_name}` ký HMAC và bổ sung `/api/v1/files/avatars/{file_name}`). MinIO trả presigned URL. |
 | A129 | Query `treatment_group` khai báo 5 giá trị Swagger enum: `Khang histamine H1 TH2`, `Sinh hoc/dich`, `Uc che mien dich`, `Corticosteroid toan than`, `Khac`. |
 
-### 32 endpoint mới trong mã nguồn `7455608`
+### 32 endpoint mới trong mã nguồn `69d5562`
 
-| Nhóm | Phương thức và đường dẫn | Quyền (`@PreAuthorize` / SecurityConfig) | Liên quan |
-| --- | --- | --- | --- |
-| Pre-Visit Report (B.9) | `PUT /api/v1/exams/{exam_id}/pre-visit-report` | `hasAnyRole('PATIENT','BENH_NHAN')` | (G46) |
-| Pre-Visit Report (B.9) | `GET /api/v1/exams/{exam_id}/pre-visit-report` | `hasAnyRole('PATIENT','DOCTOR','ADMIN')` | (G46) |
-| Profile Avatar | `PUT /api/v1/profile/avatar` (multipart `file`) | Bearer | F14 |
-| Profile Avatar | `DELETE /api/v1/profile/avatar` | Bearer | F14 |
-| Media Local | `GET /api/v1/files/avatars/{file_name}` | Công khai (URL ký HMAC) | F14 |
-| Doctor Patient | `GET /api/v1/doctor/patients/search` (`q`, `page`, `page_size`) | `hasAnyRole('DOCTOR','NURSE')` | (G50) |
-| Doctor Patient | `GET /api/v1/doctor/patients/{patient_id}` | `hasAnyRole('DOCTOR','NURSE')` | (G50), (G51) |
-| Activity Assessment | `PUT /api/v1/activity-assessments` | `hasAnyRole('DOCTOR','ADMIN')` | (G48), (G55) |
-| Activity Assessment | `GET /api/v1/activity-assessments` (`exam_id`) | `hasAnyRole('PATIENT','DOCTOR','NURSE','ADMIN')` | (G48), (G55) |
-| PROMS | `PUT /api/v1/proms` | `hasAnyRole('DOCTOR','ADMIN')` | (G48), (G55) |
-| PROMS | `GET /api/v1/proms` (`exam_id`) | `hasAnyRole('PATIENT','DOCTOR','NURSE','ADMIN')` | (G48), (G55) |
-| Notification | `POST /api/v1/notifications/token` (`fcm_token`, `device_type`) | Bearer | (G49) |
-| Notification | `GET /api/v1/notifications` (`page`, `page_size`) | Bearer | (G49) |
-| Notification | `PUT /api/v1/notifications/{id}/read` | Bearer | (G49) |
-| Notification | `DELETE /api/v1/notifications/{id}` | Bearer | (G49) |
-| Form Template | `POST /api/v1/templates` | `hasRole('ADMIN')` | — |
-| Form Template | `GET /api/v1/templates/all` (`is_active`, phân trang) | Bearer | (G40–45) |
-| Form Template | `GET /api/v1/templates/{id}` | Bearer | (G40–45) |
-| Form Template | `PUT /api/v1/templates/{id}` | `hasRole('ADMIN')` | — |
-| Form Template | `DELETE /api/v1/templates/{id}` | `hasRole('ADMIN')` | — |
-| Form Template | `POST /api/v1/templates/{template_id}/sections` | `hasRole('ADMIN')` | — |
-| Form Template | `PUT /api/v1/templates/sections/{section_id}` | `hasRole('ADMIN')` | — |
-| Form Template | `DELETE /api/v1/templates/sections/{section_id}` | `hasRole('ADMIN')` | — |
-| Form Template | `POST /api/v1/templates/sections/{section_id}/questions` | `hasRole('ADMIN')` | — |
-| Form Template | `PUT /api/v1/templates/questions/{question_id}` | `hasRole('ADMIN')` | — |
-| Form Template | `DELETE /api/v1/templates/questions/{question_id}` | `hasRole('ADMIN')` | — |
-| Form Record | `POST /api/v1/medical_records` | `hasAnyRole('ADMIN','BAC_SI','BENH_NHAN')` | (G40–45) |
-| Form Record | `PUT /api/v1/medical_records/{id}/answers` | `hasAnyRole('ADMIN','BAC_SI','BENH_NHAN')` | (G40–45) |
-| Form Record | `GET /api/v1/medical_records/{id}/answers` | `hasAnyRole('ADMIN','BAC_SI','BENH_NHAN')` | (G40–45) |
-| Answer Image | `POST /api/v1/answer-images` | `hasAnyRole('PATIENT','DOCTOR','ADMIN')` | (G44) |
-| Answer Image | `GET /api/v1/answer-images/{answer_id}` | `hasAnyRole('PATIENT','DOCTOR','ADMIN')` | (G44) |
-| Answer Image | `DELETE /api/v1/answer-images/{id}` | `hasAnyRole('PATIENT','DOCTOR','ADMIN')` | (G44) |
+Mã tra cứu nội bộ (`B*`, `AV*`, `DP*`, `CL*`, `N*`, `FB*`, `AI*`) khớp với `mobile/src/core/http/contracts/registry.ts` cho các endpoint phục vụ luồng Bệnh nhân (N) và Bác sĩ (B).
+
+| Mã | Nhóm | Phương thức và đường dẫn | Quyền (`@PreAuthorize` / SecurityConfig) | Chức năng |
+| --- | --- | --- | --- | --- |
+| `B01` | Pre-Visit Report (B.9) | `GET /api/v1/exams/{exam_id}/pre-visit-report` | `hasAnyRole('PATIENT','DOCTOR','ADMIN')` | F46 |
+| `B02` | Pre-Visit Report (B.9) | `PUT /api/v1/exams/{exam_id}/pre-visit-report` | `hasAnyRole('PATIENT','BENH_NHAN')` | F46 |
+| `AV01` | Profile Avatar | `PUT /api/v1/profile/avatar` (multipart `file`) | Bearer | F14 |
+| `AV02` | Profile Avatar | `DELETE /api/v1/profile/avatar` | Bearer | F14 |
+| `AV03` | Media Local | `GET /api/v1/files/avatars/{file_name}` | Công khai (URL ký HMAC) | F14 |
+| `DP01` | Doctor Patient | `GET /api/v1/doctor/patients/search` (`q`, `page`, `page_size`) | `hasAnyRole('DOCTOR','NURSE')` | F50 |
+| `DP02` | Doctor Patient | `GET /api/v1/doctor/patients/{patient_id}` | `hasAnyRole('DOCTOR','NURSE')` | F50, F51 |
+| `CL01` | Activity Assessment | `GET /api/v1/activity-assessments` (`exam_id`) | `hasAnyRole('PATIENT','DOCTOR','NURSE','ADMIN')` | F48, F55 |
+| `CL02` | Activity Assessment | `PUT /api/v1/activity-assessments` | `hasAnyRole('DOCTOR','ADMIN')` | F48, F55 |
+| `CL03` | PROMS | `GET /api/v1/proms` (`exam_id`) | `hasAnyRole('PATIENT','DOCTOR','NURSE','ADMIN')` | F48, F55 |
+| `CL04` | PROMS | `PUT /api/v1/proms` | `hasAnyRole('DOCTOR','ADMIN')` | F48, F55 |
+| `N01` | Notification | `GET /api/v1/notifications` (`page`, `page_size`) — nhận thông báo tự động từ sự kiện lâm sàng (`appointment`, `lab_result`, `general`) và lịch nhắc tái khám 07:00 hằng ngày (`50007e6`) | Bearer | F49 |
+| `N02` | Notification | `PUT /api/v1/notifications/{id}/read` | Bearer | F49 |
+| `N03` | Notification | `DELETE /api/v1/notifications/{id}` | Bearer | F49 |
+| `N04` | Notification | `POST /api/v1/notifications/token` (`fcm_token`, `device_type`) | Bearer | F49 |
+| `FB01` | Form Template | `GET /api/v1/templates/{id}` | Bearer | F42, F43 |
+| `FB05` | Form Template | `GET /api/v1/templates/all` (`is_active`, phân trang) | Bearer | F40–43 |
+| `FB02` | Form Record | `POST /api/v1/medical_records` (`template_id` và `answers` tùy chọn từ `3a940fb`; gửi `answers` không có `template_id` trả 400 `ANSWER_INVALID`) | `hasAnyRole('ADMIN','BAC_SI','BENH_NHAN')` | F40, F42, F43 |
+| `FB03` | Form Record | `GET /api/v1/medical_records/{id}/answers` | `hasAnyRole('ADMIN','BAC_SI','BENH_NHAN')` | F42, F43, F53 |
+| `FB04` | Form Record | `PUT /api/v1/medical_records/{id}/answers` | `hasAnyRole('ADMIN','BAC_SI','BENH_NHAN')` | F42, F43 |
+| `AI01` | Answer Image | `POST /api/v1/answer-images` | `hasAnyRole('PATIENT','DOCTOR','ADMIN')` | F41, F42, (F44) |
+| `AI02` | Answer Image | `GET /api/v1/answer-images/{answer_id}` | `hasAnyRole('PATIENT','DOCTOR','ADMIN')` | F41, F42, (F44) |
+| `AI03` | Answer Image | `DELETE /api/v1/answer-images/{id}` | `hasAnyRole('PATIENT','DOCTOR','ADMIN')` | F41, F42, (F44) |
+| — | Form Template (Admin) | `POST /api/v1/templates`, `PUT/DELETE /api/v1/templates/{id}` | `hasRole('ADMIN')` | — |
+| — | Form Section (Admin) | `POST /api/v1/templates/{template_id}/sections`, `PUT/DELETE /api/v1/templates/sections/{section_id}` | `hasRole('ADMIN')` | — |
+| — | Form Question (Admin) | `POST /api/v1/templates/sections/{section_id}/questions`, `PUT/DELETE /api/v1/templates/questions/{question_id}` | `hasRole('ADMIN')` | — |
+
+### Đối chiếu chéo với `docs/API Design - IT4788 - IT1 CT3.xlsx` (20/12/2026)
+
+Workbook liệt kê 170 dòng (= 137 A01–137 + 32 endpoint mới + 1 alias `PUT /api/v1/medical-records/self-history`). Các điểm lệch giữa workbook (20/12/2026) và mã nguồn backend `69d5562` (21/12/2026):
+
+| Mục trong workbook | Ghi trong workbook | Thực tế mã nguồn `69d5562` |
+| --- | --- | --- |
+| Sheet 1 mục 1 & 3 | Ghi Flyway `V1–V6` (dù ô C1–C2 nhắc `V7`) | Có `V1`–`V7` (`V7__seed_acute_self_report_template.sql`, mã `CAP_TU_KHAI`) |
+| STT 6 (`AUTH_REGISTER_PATIENT`) | `his_code: string [O]` | Tùy chọn (`[X]`, placeholder `@Size(max = 50)`, chưa lưu DB) |
+| STT 56 (`MEDICAL_RECORDS_LIST_MEDICAL_RECORDS` / A71) | `@PreAuthorize("hasAnyRole('ADMIN','DOCTOR')")` | Mở thêm `PATIENT` (`4cd2c9c`), tự lọc theo `person_id` của người gọi |
+| STT 99 (`POST /api/v1/prescriptions` / A94) | Cột C bị dán nhầm DTO; cột D/M ghi không có `exam_id` (mâu thuẫn cột I/J) | `exam_id` bắt buộc (alias `phien_kham_id`), lưu `ma_phien_kham` và trả về trong response (`4a211f6`) |
+| STT 100 (`GET /api/v1/prescriptions` / A95) | Cột H thiếu `exam_id`; cột I ghi tất cả bộ lọc `[O]`; cột M ghi không lọc `exam_id` | Có query `exam_id` tùy chọn, dùng độc lập được (`2a7111e`); tối thiểu 1 bộ lọc |
+| STT 151 (`FORM_CREATE_RECORD`) | Ghi `patient_id` và `answers` `[O]` | `template_id` và `answers` tùy chọn (`3a940fb`); `patient_id` bỏ qua với `PATIENT` |
+| STT 167–170 (Thông báo) | Chưa nêu luồng sinh thông báo | Tự ghi `thongbao` khi đặt/đổi ngày tái khám, cập nhật CLS, kê đơn mới và lịch nhắc 07:00 (`50007e6`); chưa gửi FCM push |

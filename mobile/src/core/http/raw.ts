@@ -14,8 +14,13 @@ export function resource(id: Operation, { path = {}, query = {} }: Params) {
   if (contract.auth === 'signed') throw invalid;
   const route = contract.path.replace(/\{(\w+)\}/g, (_, name: string) => {
     const value = path[name];
-    if (name === 'session_id' ? !/^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i.test(String(value))
-      : !/^[1-9]\d*$/.test(String(value)) || !Number.isSafeInteger(Number(value))) throw invalid;
+    if (name === 'session_id'
+      ? !/^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i.test(String(value))
+      : name === 'template_id'
+        ? !/^[A-Za-z0-9_-]{1,50}$/.test(String(value))
+        : name === 'record_type'
+          ? value !== 'CAP' && value !== 'MAN'
+          : !/^[1-9]\d*$/.test(String(value)) || !Number.isSafeInteger(Number(value))) throw invalid;
     return encodeURIComponent(String(value));
   });
   if (Object.keys(path).some(k => !contract.path.includes('{' + k + '}'))) throw invalid;
@@ -81,7 +86,7 @@ export async function raw<T>(env: Environment, id: Operation, input: Input, deco
     controller.abort();
   };
   input.signal?.addEventListener('abort', cancel);
-  const timer = setTimeout(cancel, binary || id === 'A99' ? 60000 : 15000);
+  const timer = setTimeout(cancel, binary || contract.body === 'multipart' ? 60000 : 15000);
   try {
     const response = await Promise.race([cancelled, fetch(url, {
       method: contract.method, headers, body, signal: controller.signal, redirect: 'error',

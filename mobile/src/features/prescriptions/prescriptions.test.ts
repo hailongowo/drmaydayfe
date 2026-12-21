@@ -11,6 +11,7 @@ describe('prescriptions & stop instructions (P621-P625)', () => {
       {
         prescription_id: '101',
         record_id: '10',
+        exam_id: '50',
         prescribed_date: '2026-12-14',
         prescription_status: 'DANG_DIEU_TRI',
         stop_medication_next_time: false,
@@ -19,6 +20,7 @@ describe('prescriptions & stop instructions (P621-P625)', () => {
       {
         prescription_id: '102',
         record_id: '10',
+        exam_id: '51',
         prescribed_date: '2026-12-14',
         prescription_status: 'DANG_DIEU_TRI',
         stop_medication_next_time: false,
@@ -27,7 +29,9 @@ describe('prescriptions & stop instructions (P621-P625)', () => {
     ]);
     expect(list).toHaveLength(2);
     expect(list[0].prescriptionId).toBe('101');
+    expect(list[0].examId).toBe('50');
     expect(list[1].prescriptionId).toBe('102');
+    expect(list[1].examId).toBe('51');
   });
 
   test('validates XOR medicine_id/custom_medicine_name, required dosage/duration, and stop_medication_next_time', () => {
@@ -44,7 +48,23 @@ describe('prescriptions & stop instructions (P621-P625)', () => {
       ],
     });
     expect(bad.valid).toBe(false);
-    expect(bad.errors.length).toBeGreaterThanOrEqual(3);
+    expect(bad.errors.length).toBeGreaterThanOrEqual(4);
+
+    const createOk = validatePrescriptionForm({
+      mode: 'create',
+      recordId: 10,
+      examId: 50,
+      prescribedDate: '2026-12-14',
+      status: 'DANG_DIEU_TRI',
+      treatmentNotes: '',
+      stopNextTime: false,
+      medicationsToStop: '',
+      rows: [
+        { key: '1', mode: 'catalog', medicineId: '1', customMedicineName: '', dosage: '10mg', duration: '14 ngày', treatmentPlanId: '' },
+      ],
+    });
+    expect(createOk.valid).toBe(true);
+    expect(createOk.body).toMatchObject({ record_id: 10, exam_id: 50, prescribed_date: '2026-12-14' });
 
     const ok = validatePrescriptionForm({
       mode: 'edit',

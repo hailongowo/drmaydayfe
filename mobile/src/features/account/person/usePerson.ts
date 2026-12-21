@@ -2,6 +2,7 @@ import { useCallback, useEffect, useReducer, useRef, useState } from 'react';
 
 import type { createClient } from '@/core/http/client';
 import { RequestError } from '@/core/http/contracts/decode';
+import { withMinDelay } from '@/shared/utils/reloadDelay';
 import { changes, decodePerson, fieldProblems, initialDraft, matchesUpdate, type Draft, type Person, type Problems } from './person';
 
 export type Scope = {
@@ -27,9 +28,13 @@ function readError(error: unknown) {
 
 export function usePerson({ client, owner, onSynced, fallback }: Scope) {
   const [result, set] = useState<Result>({});
-  const [request, reload] = useReducer((previous: { notice?: Notice }, notice?: Notice) => ({
-    notice: notice ?? (previous.notice?.state === 'success' ? previous.notice : undefined),
-  }), {});
+  const [request, reload] = useReducer(
+    (previous: { notice?: Notice; tick: number }, notice?: Notice) => ({
+      notice: notice ?? (previous.notice?.state === 'success' ? previous.notice : undefined),
+      tick: previous.tick + 1,
+    }),
+    { tick: 0 },
+  );
   const onSyncedRef = useRef(onSynced);
   const fallbackRef = useRef(fallback);
   useEffect(() => {
@@ -43,7 +48,7 @@ export function usePerson({ client, owner, onSynced, fallback }: Scope) {
       try {
         const query = client.get('A12', {}, decodePerson(owner));
         release = query.release;
-        const person = await query.promise;
+        const person = await (request.tick > 0 ? withMinDelay(query.promise) : query.promise);
         const notice = request.notice;
         const mismatch = notice?.state === 'success' && (Object.keys(person) as (keyof Person)[])
           .some(key => person[key] !== notice.verified[key]);
@@ -126,7 +131,7 @@ export function useUpdatePerson({ client, owner }: Scope, person: Person | undef
         update({});
         refresh({
           state: 'error', message: error instanceof RequestError && error.kind === 'timeout'
-            ? 'Quá thời gian chờ. Chưa xác nhận được thay đổi. Máy chủ có thể vẫn đang lưu. Hãy tải lại trước khi sửa tiếp.'
+            ? 'Quá thời gian chờ. Chưa xác nhận được thay đổi. Hệ thống có thể vẫn đang lưu. Hãy tải lại trước khi sửa tiếp.'
             : 'Chưa xác nhận được thay đổi. Hãy tải lại hồ sơ trước khi sửa tiếp.'
         });
       }

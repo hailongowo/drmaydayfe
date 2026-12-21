@@ -179,7 +179,7 @@ export function CaptureScreen({
       if (!live.current) return;
       if (err instanceof RequestError && (err.code === '1009' || err.status === 413)) {
         setStep('idle');
-        setError('Tệp vượt quá giới hạn 5 MiB. Vui lòng chọn ảnh khác.');
+        setError('Ảnh vượt quá dung lượng tối đa 5 MB. Vui lòng chọn ảnh khác.');
       } else if (err instanceof RequestError && (err.code === '1010' || err.status === 415)) {
         setStep('idle');
         setError('Định dạng ảnh không được hỗ trợ. Vui lòng chọn ảnh khác.');
@@ -188,7 +188,7 @@ export function CaptureScreen({
         setError('Mất phản hồi khi tải ảnh lên. Vui lòng quay lại album để đối chiếu trước khi gửi lại.');
       } else {
         setStep('idle');
-        setError('Không thể tải ảnh lên máy chủ. Vui lòng thử lại.');
+        setError('Không thể tải ảnh lên. Vui lòng thử lại.');
       }
     } finally {
       locked.current = false;
@@ -204,7 +204,7 @@ export function CaptureScreen({
         <ActionButton
           icon="save"
           label={uploadedAttachmentId !== null ? 'Thử gắn lại ảnh đã tải' : 'Tải lên và gắn ảnh'}
-          busyLabel={step === 'uploading' ? 'Bước 1/2: Đang tải ảnh…' : 'Bước 2/2: Đang gắn ảnh…'}
+          busyLabel={step === 'uploading' ? 'Đang tải ảnh lên…' : 'Đang lưu ảnh vào vị trí…'}
           busy={busy}
           disabled={offline || (!asset && uploadedAttachmentId === null) || step === 'uncertain_upload'}
           disabledReason={
@@ -227,7 +227,7 @@ export function CaptureScreen({
       />
       <TextBlock
         variant="caption"
-        text="Ảnh chụp giúp bác sĩ theo dõi tiến triển tổn thương da. Bạn có thể chụp mới hoặc chọn ảnh có sẵn (tối đa 5 MiB)."
+        text="Ảnh chụp giúp bác sĩ theo dõi tiến triển tổn thương da. Bạn có thể chụp mới hoặc chọn ảnh có sẵn (tối đa 5 MB)."
       />
 
       <View style={styles.pickRow}>
@@ -261,12 +261,12 @@ export function CaptureScreen({
         </View>
       )}
 
-      {step === 'uploading' && <StatusPanel state="loading" skeleton="inline" message="Bước 1/2: Đang tải tệp ảnh lên kho lưu trữ…" />}
-      {step === 'linking' && <StatusPanel state="loading" skeleton="inline" message="Bước 2/2: Đang gắn ảnh vào vị trí tổn thương…" />}
+      {step === 'uploading' && <StatusPanel state="loading" skeleton="inline" message="Đang tải ảnh lên…" />}
+      {step === 'linking' && <StatusPanel state="loading" skeleton="inline" message="Đang lưu ảnh vào vị trí tổn thương…" />}
       {step === 'uploaded_needs_link' && (
         <StatusPanel
           state="error"
-          message={`Bước 1 đã xong (mã tệp #${uploadedAttachmentId}), bước 2 gắn ảnh chưa hoàn tất.`}
+          message="Ảnh đã được tải lên nhưng chưa gắn xong vào vị trí tổn thương. Hãy bấm thử gắn lại."
         />
       )}
 

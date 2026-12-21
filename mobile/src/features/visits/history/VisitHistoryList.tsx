@@ -21,6 +21,7 @@ type Props = {
   onOpenGallery?: (recordId: number) => void;
   onEmptyGoBack?: () => void;
   emptyGoBackLabel?: string;
+  onFollowUpDatesLoaded?: (dates: string[]) => void;
   refreshSignal?: number;
 };
 
@@ -41,6 +42,7 @@ export function VisitHistoryList({
   onOpenGallery,
   onEmptyGoBack,
   emptyGoBackLabel,
+  onFollowUpDatesLoaded,
   refreshSignal = 0,
 }: Props) {
   const [items, setItems] = useState<ExamHistoryItem[] | undefined>(undefined);
@@ -56,6 +58,9 @@ export function VisitHistoryList({
         if (live) {
           setItems(list);
           setError('');
+          if (onFollowUpDatesLoaded) {
+            onFollowUpDatesLoaded(list.map(i => i.followUpDate).filter((d): d is string => Boolean(d)));
+          }
         }
       })
       .catch(err => {
@@ -69,7 +74,7 @@ export function VisitHistoryList({
       live = false;
       q.release();
     };
-  }, [client, patientId, filterRecordId, tick, refreshSignal]);
+  }, [client, patientId, filterRecordId, onFollowUpDatesLoaded, tick, refreshSignal]);
 
   const retry = useCallback(() => {
     client.invalidate('A70');
@@ -156,14 +161,14 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     flexWrap: 'wrap',
     gap: space.gap,
-    paddingBottom: 4,
+    paddingBottom: space.gap,
     borderBottomWidth: 1,
     borderBottomColor: colors.divider,
   },
   groupTitle: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
+    gap: space.gap,
   },
   groupLinks: {
     flexDirection: 'row',
