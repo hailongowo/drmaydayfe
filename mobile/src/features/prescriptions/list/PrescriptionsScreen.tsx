@@ -6,7 +6,6 @@ import { RequestError } from '@/core/http/contracts/decode';
 import { Icon } from '@/design/icons/Icon';
 import { colors, radius, space } from '@/design/tokens';
 import { ExpandableCard } from '@/shared/motion/ExpandableCard';
-import { IconButton } from '@/shared/ui/IconButton';
 import { ResourceList } from '@/shared/ui/ResourceList';
 import { ScreenFrame } from '@/shared/ui/ScreenFrame';
 import { StatusPanel } from '@/shared/ui/StatusPanel';
@@ -67,7 +66,7 @@ export function PrescriptionsScreen({ client, recordId, onBack }: Props) {
       decodePrescriptionList(recordId),
     );
 
-    void (refreshTick > 0 ? withMinDelay(q.promise) : q.promise)
+    void withMinDelay(q.promise)
       .then(list => {
         if (!live || seq !== seqRef.current) return;
         setRows(list);
@@ -162,25 +161,19 @@ export function PrescriptionsScreen({ client, recordId, onBack }: Props) {
     [expandedId, loadStopInstructions],
   );
 
+  const reloadList = useCallback(() => {
+    client.invalidate('A95');
+    setLoading(true);
+    setError('');
+    setRefreshTick(n => n + 1);
+  }, [client]);
+
   return (
     <View style={{ flex: 1 }}>
       <ScreenFrame
         title={`Đơn thuốc · Hồ sơ #${recordId}`}
-        safeInsets={{ top: 0, bottom: 0 }}
+        safeInsets={{ bottom: 0 }}
         onBack={onBack}
-        headerRight={
-          <IconButton
-            icon="refresh"
-            label="Tải lại đơn thuốc"
-            variant="tinted"
-            onPress={() => {
-              client.invalidate('A95');
-              setLoading(true);
-              setError('');
-              setRefreshTick(n => n + 1);
-            }}
-          />
-        }
         scroll={false}
       >
         <View style={{ flex: 1 }}>
@@ -190,12 +183,9 @@ export function PrescriptionsScreen({ client, recordId, onBack }: Props) {
             emptyMessage="Hồ sơ này chưa có đơn thuốc nào."
             loading={loading && rows.length === 0}
             error={error || undefined}
-            retry={() => {
-              client.invalidate('A95');
-              setLoading(true);
-              setError('');
-              setRefreshTick(n => n + 1);
-            }}
+            refresh={reloadList}
+            refreshing={loading}
+            retry={reloadList}
             loadMore={nextPage ? loadMore : undefined}
             loadingMore={loadingMore}
             moreError={moreError || undefined}

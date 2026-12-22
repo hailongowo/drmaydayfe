@@ -8,6 +8,7 @@ import {
   decodeNotificationPage,
   type NotificationItem,
 } from '@/features/notifications/notifications';
+import { setUnreadNotificationsCount } from '@/features/notifications/unreadStore';
 import { decodeExamHistoryList, type ExamHistoryItem } from '@/features/visits/visits';
 import { calendarDay } from '@/shared/forms/values';
 import { waitMinDelay } from '@/shared/utils/reloadDelay';
@@ -48,12 +49,11 @@ export function usePatientHome(client: ReturnType<typeof createClient>, owner: n
   useEffect(() => {
     let live = true;
     const startedAt = Date.now();
-    const enforceDelay = tick > 0;
 
     const qPerson = client.get('A12', {}, decodePerson(owner));
     const qEligibility = client.get('A87', {}, decodeEligibility);
     const qVisits = client.get('A70', { path: { patient_id: String(owner) } }, decodeExamHistoryList());
-    const qNotifs = client.get('N01', { query: { page: 1, page_size: 5 } }, decodeNotificationPage);
+    const qNotifs = client.get('N01', { query: { page: 1, page_size: 20 } }, decodeNotificationPage);
 
     void Promise.allSettled([
       qPerson.promise,
@@ -61,13 +61,17 @@ export function usePatientHome(client: ReturnType<typeof createClient>, owner: n
       qVisits.promise,
       qNotifs.promise,
     ]).then(async ([personRes, eligRes, visitsRes, notifsRes]) => {
-      if (enforceDelay) await waitMinDelay(startedAt);
+      await waitMinDelay(startedAt);
       if (!live) return;
 
       const person = personRes.status === 'fulfilled' ? personRes.value : null;
       const eligibility = eligRes.status === 'fulfilled' ? eligRes.value : null;
       const visits = visitsRes.status === 'fulfilled' ? visitsRes.value : [];
       const notifs = notifsRes.status === 'fulfilled' ? notifsRes.value.content : [];
+      const unread = countUnread(notifs);
+      if (notifsRes.status === 'fulfilled') {
+        setUnreadNotificationsCount(owner, unread);
+      }
 
       const todayIso = calendarDay(new Date());
       const upcoming = visits

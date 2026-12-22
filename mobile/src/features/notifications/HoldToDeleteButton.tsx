@@ -3,6 +3,7 @@ import { Animated, Easing, Pressable, StyleSheet, View } from 'react-native';
 
 import { Icon } from '@/design/icons/Icon';
 import { colors, radius, sizes, space } from '@/design/tokens';
+import { haptics } from '@/shared/motion/haptics';
 import { SPRINGS } from '@/shared/motion/springs';
 import { useReduceMotion } from '@/shared/motion/useReduceMotion';
 import { TextBlock } from '@/shared/ui/TextBlock';
@@ -61,6 +62,7 @@ export function HoldToDeleteButton({
     completedRef.current = false;
     setHolding(true);
     progress.setValue(0);
+    haptics.impact('light');
 
     if (!reduced) {
       Animated.spring(scale, {
@@ -84,6 +86,7 @@ export function HoldToDeleteButton({
       if (!mountedRef.current) return;
       completedRef.current = true;
       setHolding(false);
+      haptics.notification('warning');
       if (!reduced) {
         Animated.spring(scale, {
           toValue: 1,

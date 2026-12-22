@@ -9,6 +9,7 @@ import { BrandMark, LoginIcon, LoginOverlay } from '@/design/icons/LoginIcons';
 
 import { Field } from '@/shared/forms/Field';
 import { SecretField } from '@/shared/forms/SecretField';
+import { haptics } from '@/shared/motion/haptics';
 import { SPRINGS } from '@/shared/motion/springs';
 import { useReduceMotion } from '@/shared/motion/useReduceMotion';
 import { ActionButton } from '@/shared/ui/ActionButton';
@@ -102,6 +103,7 @@ export function LoginScreen({ submit, back, expired, notice, onRegister, onRecov
       report('');
       setShowMissing(true);
       setFlash({ id: needsId, password: needsPassword });
+      haptics.notification('error');
       return;
     }
     setShowMissing(false);
@@ -114,13 +116,17 @@ export function LoginScreen({ submit, back, expired, notice, onRegister, onRecov
       await submit(id.trim(), password, async () => {
         if (!mounted.current) return;
         setStatus('success');
+        haptics.notification('success');
         if (holdMs > 0) {
           await new Promise<void>(resolve => setTimeout(resolve, holdMs));
         }
       });
     }
     catch (e) {
-      if (mounted.current) report(safeError(e));
+      if (mounted.current) {
+        haptics.notification('error');
+        report(safeError(e));
+      }
     }
     finally {
       locked.current = false;

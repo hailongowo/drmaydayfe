@@ -270,7 +270,7 @@ export function PersonScreen({ logout, extraSections, onOpenPassword, savedAt, .
   return <>
     <FormSheet heading="Sửa thông tin cá nhân" visible={!!form.draft} dirty={form.dirty}
       onCancel={form.cancel} submitting={!!form.saving} onSave={form.save} disabledReason={disabledReason}
-      background={<ScreenFrame overlay="calm" safeInsets={{ top: 0, bottom: 0 }}>
+      background={<ScreenFrame overlay="calm" safeInsets={{ bottom: 0 }} onRefresh={() => refresh()} refreshing={!person && !error}>
         <View style={styles.pageHeader}>
           <Icon name="person" color={colors.primary} size={22} />
           <TextBlock role="header" variant="action" tone="primary" text="Hồ sơ của tôi" />

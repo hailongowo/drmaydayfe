@@ -54,7 +54,7 @@ export function VisitHistoryList({
     let live = true;
     const q = client.get('A70', { path: { patient_id: String(patientId) } }, decodeExamHistoryList(filterRecordId));
 
-    void (tick > 0 ? withMinDelay(q.promise) : q.promise)
+    void withMinDelay(q.promise)
       .then(list => {
         if (live) {
           setItems(list);

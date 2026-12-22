@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Animated, StyleSheet, View } from 'react-native';
 
 import { colors, radius, sizes, space } from '@/design/tokens';
+import { haptics } from '@/shared/motion/haptics';
 import { CheckMorphIcon } from '@/shared/motion/MorphingIcons';
 import { PressableScale } from '@/shared/motion/PressableScale';
 import { SPRINGS } from '@/shared/motion/springs';
@@ -93,7 +94,10 @@ export function ScoreSlider({ label, required, options, value, disabled = false,
               accessibilityLabel={`${label} mức ${opt.id}`}
               accessibilityState={{ selected: exact, disabled }}
               disabled={disabled}
-              onPress={() => onChange(opt.id)}
+              onPress={() => {
+                if (opt.id !== value) haptics.selection();
+                onChange(opt.id);
+              }}
               style={({ pressed }) => [
                 styles.segment,
                 filled && !exact && styles.segmentFilled,
@@ -125,7 +129,10 @@ export function ScoreSlider({ label, required, options, value, disabled = false,
               accessibilityLabel={opt.label}
               accessibilityState={{ checked, disabled }}
               disabled={disabled}
-              onPress={() => onChange(opt.id)}
+              onPress={() => {
+                if (opt.id !== value) haptics.selection();
+                onChange(opt.id);
+              }}
               style={({ pressed }) => [
                 styles.row,
                 (checked || pressed) && styles.rowSelected,

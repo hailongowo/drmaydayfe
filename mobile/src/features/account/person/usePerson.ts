@@ -48,7 +48,7 @@ export function usePerson({ client, owner, onSynced, fallback }: Scope) {
       try {
         const query = client.get('A12', {}, decodePerson(owner));
         release = query.release;
-        const person = await (request.tick > 0 ? withMinDelay(query.promise) : query.promise);
+        const person = await withMinDelay(query.promise);
         const notice = request.notice;
         const mismatch = notice?.state === 'success' && (Object.keys(person) as (keyof Person)[])
           .some(key => person[key] !== notice.verified[key]);

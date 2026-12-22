@@ -36,6 +36,7 @@ export default function History() {
   const [followUpDates, setFollowUpDates] = useState<string[]>([]);
   const [syncing, setSyncing] = useState(false);
   const [reminderMsg, setReminderMsg] = useState('');
+  const [historyRefreshTick, setHistoryRefreshTick] = useState(0);
   const focused = useIsFocused();
   const mounted = useTabMounted(focused, generation);
 
@@ -124,7 +125,14 @@ export default function History() {
   }
 
   return (
-    <ScreenFrame overlay="calm" safeInsets={{ top: 0, bottom: 0 }}>
+    <ScreenFrame
+      overlay="calm"
+      safeInsets={{ bottom: 0 }}
+      onRefresh={() => {
+        client.invalidate('A70');
+        setHistoryRefreshTick(n => n + 1);
+      }}
+    >
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.gap }}>
         <Icon name="clock" color={colors.primary} size={22} />
         <TextBlock role="header" variant="action" tone="primary" text="Lịch sử lần khám" />
@@ -157,6 +165,7 @@ export default function History() {
         key={`h-${generation}`}
         client={client}
         patientId={personId}
+        refreshSignal={historyRefreshTick}
         onFollowUpDatesLoaded={onDatesLoaded}
         onSelectVisit={item => setSubView({ kind: 'visit', item })}
         onOpenPrescriptions={recordId => setSubView({ kind: 'prescriptions', recordId })}

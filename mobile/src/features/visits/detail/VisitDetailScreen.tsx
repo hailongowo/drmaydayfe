@@ -8,7 +8,6 @@ import { colors, radius, space } from '@/design/tokens';
 import { ClinicalDataScreen } from '@/features/clinical/ClinicalDataScreen';
 import { PreVisitReportScreen } from '@/features/previsit/PreVisitReportScreen';
 import { ActionButton } from '@/shared/ui/ActionButton';
-import { IconButton } from '@/shared/ui/IconButton';
 import { ScreenFrame } from '@/shared/ui/ScreenFrame';
 import { SourceValue } from '@/shared/ui/SourceValue';
 import { StatusPanel } from '@/shared/ui/StatusPanel';
@@ -63,7 +62,7 @@ export function VisitDetailScreen({
   useEffect(() => {
     let live = true;
     const q = client.get('A65', { path: { exam_id: String(examId) } }, decodeExamDetail(recordId));
-    void (tick > 0 ? withMinDelay(q.promise) : q.promise)
+    void withMinDelay(q.promise)
       .then(data => {
         if (live) {
           setDetail(data);
@@ -118,9 +117,10 @@ export function VisitDetailScreen({
     <View style={{ flex: 1 }}>
       <ScreenFrame
         title={`Lần khám #${examId}`}
-        safeInsets={{ top: 0, bottom: 0 }}
+        safeInsets={{ bottom: 0 }}
         onBack={onBack}
-        headerRight={<IconButton icon="refresh" label="Tải lại" variant="tinted" onPress={refreshAll} />}
+        onRefresh={refreshAll}
+        refreshing={!detail && !detailError}
       >
         {detailError ? (
           <StatusPanel state="error" message={detailError} retry={refreshAll} />

@@ -22,3 +22,46 @@ jest.mock('expo-location', () => ({
   requestForegroundPermissionsAsync: jest.fn(async () => ({ status: 'granted', granted: true })),
   getCurrentPositionAsync: jest.fn(async () => ({ coords: { latitude: 21.0285, longitude: 105.8542 } })),
 }));
+jest.mock('expo-haptics', () => ({
+  __esModule: true,
+  ImpactFeedbackStyle: { Light: 'light', Medium: 'medium', Heavy: 'heavy' },
+  NotificationFeedbackType: { Success: 'success', Warning: 'warning', Error: 'error' },
+  selectionAsync: jest.fn(async () => { }),
+  impactAsync: jest.fn(async () => { }),
+  notificationAsync: jest.fn(async () => { }),
+}));
+jest.mock('expo-blur', () => {
+  const { View } = jest.requireActual<typeof import('react-native')>('react-native');
+  return {
+    __esModule: true,
+    BlurView: View,
+  };
+});
+jest.mock('react-native-gesture-handler', () => {
+  const { View } = jest.requireActual<typeof import('react-native')>('react-native');
+  const makeGesture = () => {
+    const g: Record<string, unknown> = {};
+    for (const method of [
+      'enabled', 'activeOffsetX', 'activeOffsetY', 'failOffsetX', 'failOffsetY',
+      'onBegin', 'onStart', 'onUpdate', 'onEnd', 'onFinalize',
+    ]) {
+      g[method] = () => g;
+    }
+    return g;
+  };
+  return {
+    __esModule: true,
+    GestureHandlerRootView: View,
+    GestureDetector: ({ children }: { children?: unknown }) => children,
+    Gesture: {
+      Pan: makeGesture,
+      Native: makeGesture,
+      Simultaneous: (...gestures: unknown[]) => gestures,
+    },
+  };
+});
+jest.mock('react-native-worklets', () => ({
+  __esModule: true,
+  scheduleOnRN: (fn: (...args: unknown[]) => unknown, ...args: unknown[]) => fn(...args),
+}));
+jest.mock('react-native-reanimated', () => require('./reanimatedMock'));

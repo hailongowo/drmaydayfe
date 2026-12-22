@@ -1,6 +1,7 @@
 import { fireEvent, render, screen } from '@testing-library/react-native';
 import { Text } from 'react-native';
 
+import { formatUnreadBadge } from '@/features/notifications/unreadStore';
 import { ExpandableCard } from './ExpandableCard';
 import { CheckMorphIcon, ChevronMorphIcon, EyeMorphIcon } from './MorphingIcons';
 import { PressableScale } from './PressableScale';
@@ -105,4 +106,13 @@ test('Apple spring physics helpers compute critically damped springs, momentum p
   expect(large).toBeGreaterThan(small);
   expect(large).toBeLessThan(300);
   expect(rubberband(-50, 300)).toBeCloseTo(-small, 5);
+});
+
+test('formatUnreadBadge formats 0, 1..8, and 9+ correctly', () => {
+  expect(formatUnreadBadge(0)).toBeNull();
+  expect(formatUnreadBadge(-1)).toBeNull();
+  expect(formatUnreadBadge(1)).toBe('1');
+  expect(formatUnreadBadge(8)).toBe('8');
+  expect(formatUnreadBadge(9)).toBe('9+');
+  expect(formatUnreadBadge(24)).toBe('9+');
 });

@@ -1,3 +1,4 @@
 1. Với những nút refresh dùng để refresh cả trang, hãy bỏ nó đi và thay bằng kéo trang đó lên để refresh. Khi kéo lên cần hiện ra 1 vòng tròn, càng kéo lên vòng tròn đó sẽ càng được fill, khi đã kéo đủ đồng nghĩa với vòng tròn đã fill viền thì sẽ refresh trang. Thêm 1 dòng chữ dưới vòng tròn là "Kéo tiếp để tải lại trang". Trạng thái tải lại này sẽ là max(1 giây, thời gian tải thật), tương tự với skeletons
 2. Ở đỉnh của màn hình app đang có 1 cái indicator cho biết ở trang nào, phần này không cần thiết, hãy bỏ đi
-3. Icon thông báo ở navbar hiện chấm đỏ với số để indicate có bao nhiêu thông báo, từ 9 thông báo trở đi dùng 9+
+3. Icon thông báo ở navbar hiện chấm đỏ với số để indicate có bao nhiêu thông báo, từ 9 thông báo trở đi dùng 9+ (hãy seed thêm cho thông báo nếu cần để xem test)
+4. Lần đầu tiên load của các trang, các component cũng sử dụng quy tắc chờ mặc định 1 giây

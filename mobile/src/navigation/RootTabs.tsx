@@ -1,16 +1,25 @@
+import { BlurView } from 'expo-blur';
 import { Tabs, type BottomTabBarProps } from 'expo-router/js-tabs';
 import { useContext, useEffect, useRef, useState } from 'react';
-import { Animated, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { Animated, Platform, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 
 import { permits } from '@/core/policy/access';
 import { family, FontsReady } from '@/design/Fonts';
 import { Icon, type IconName } from '@/design/icons/Icon';
-import { colors, sizes, space, typography } from '@/design/tokens';
+import { colors, radius, sizes, space, typography } from '@/design/tokens';
+import { countUnread, decodeNotificationPage } from '@/features/notifications/notifications';
+import {
+  clearUnreadNotificationsCount,
+  formatUnreadBadge,
+  setUnreadNotificationsCount,
+  useUnreadNotificationsCount,
+} from '@/features/notifications/unreadStore';
 import { createSheetGuard, SheetGuard } from '@/shared/forms/FormSheet';
+import { haptics } from '@/shared/motion/haptics';
 import { PressableScale } from '@/shared/motion/PressableScale';
 import { SPRINGS } from '@/shared/motion/springs';
-import { useReduceMotion } from '@/shared/motion/useReduceMotion';
-import { useActions } from './providers/SessionProvider';
+import { useReduceMotion, useReduceTransparency } from '@/shared/motion/useReduceMotion';
+import { useActions, useSession } from './providers/SessionProvider';
 import { useTree } from './RootStack';
 
 const TAB_ICONS: Record<string, IconName> = {
@@ -21,9 +30,17 @@ const TAB_ICONS: Record<string, IconName> = {
   account: 'person',
 };
 
-export function TabBar({ state, descriptors, emitter, navigateToTab, insets }: BottomTabBarProps) {
+export function TabBar({
+  state,
+  descriptors,
+  emitter,
+  navigateToTab,
+  insets,
+  unreadCount = 0,
+}: BottomTabBarProps & { unreadCount?: number }) {
   const guard = useContext(SheetGuard);
   const reduced = useReduceMotion();
+  const reduceTransparency = useReduceTransparency();
   const fontsLoaded = useContext(FontsReady);
   const [rowWidth, setRowWidth] = useState(0);
   const tabCount = Math.max(1, state.routes.length);
@@ -47,9 +64,24 @@ export function TabBar({ state, descriptors, emitter, navigateToTab, insets }: B
   }, [indicatorX, reduced, slotWidth, state.index]);
 
   const bottomPad = Math.max(insets.bottom, space.gap);
+  const useBlur = Platform.OS === 'ios' && !reduceTransparency;
 
   return (
-    <View style={[styles.bar, { paddingLeft: insets.left, paddingRight: insets.right }]}>
+    <View
+      style={[
+        styles.bar,
+        reduceTransparency && styles.barSolid,
+        { paddingLeft: insets.left, paddingRight: insets.right },
+      ]}
+    >
+      {useBlur && (
+        <BlurView
+          intensity={72}
+          tint="light"
+          pointerEvents="none"
+          style={StyleSheet.absoluteFill}
+        />
+      )}
       <View
         style={[styles.row, { paddingBottom: bottomPad }]}
         onLayout={event => {
@@ -72,9 +104,13 @@ export function TabBar({ state, descriptors, emitter, navigateToTab, insets }: B
           const selected = state.index === index;
           const title = descriptors[route.key].options.title ?? route.name;
           const iconName = TAB_ICONS[route.name] ?? 'clipboard';
+          const badgeText = route.name === 'notifications' ? formatUnreadBadge(unreadCount) : null;
           function activate() {
             const event = emitter.emit({ type: 'tabPress', target: route.key, canPreventDefault: true });
-            if (!selected && !event.defaultPrevented) navigateToTab(route.key);
+            if (!selected && !event.defaultPrevented) {
+              haptics.selection();
+              navigateToTab(route.key);
+            }
           }
           return (
             <PressableScale
@@ -82,7 +118,7 @@ export function TabBar({ state, descriptors, emitter, navigateToTab, insets }: B
               scaleTo={0.94}
               containerStyle={styles.tabSlot}
               accessibilityRole="tab"
-              accessibilityLabel={title}
+              accessibilityLabel={badgeText ? `${title}, ${badgeText} chưa đọc` : title}
               accessibilityState={{ selected }}
               onPress={() => (guard ? guard.request(activate) : activate())}
               onLongPress={() => emitter.emit({ type: 'tabLongPress', target: route.key })}
@@ -95,6 +131,19 @@ export function TabBar({ state, descriptors, emitter, navigateToTab, insets }: B
               {selected && slotWidth <= 0 && <View pointerEvents="none" style={styles.topAccent} />}
               <View style={styles.iconBox}>
                 <Icon name={iconName} color={selected ? colors.primary : colors.ink} size={22} />
+                {badgeText !== null && (
+                  <View testID="notifications-tab-badge" style={styles.badge}>
+                    <Text
+                      allowFontScaling={false}
+                      style={[
+                        styles.badgeText,
+                        fontsLoaded && { fontFamily: family[700] },
+                      ]}
+                    >
+                      {badgeText}
+                    </Text>
+                  </View>
+                )}
               </View>
               <Text
                 numberOfLines={1}
@@ -119,12 +168,35 @@ export function TabBar({ state, descriptors, emitter, navigateToTab, insets }: B
 
 export function RootTabs() {
   const tree = useTree();
-  const { consumeFreshLogin } = useActions();
+  const { personId } = useSession();
+  const { client, consumeFreshLogin } = useActions();
   const reduced = useReduceMotion();
   const { width: windowWidth } = useWindowDimensions();
   const [guard] = useState(createSheetGuard);
   const [animateEnter] = useState(() => process.env.NODE_ENV !== 'test' && consumeFreshLogin());
   const [slideX] = useState(() => new Animated.Value(animateEnter && !reduced ? Math.max(windowWidth, 360) : 0));
+  const owner = tree === 'patient' ? (personId ?? null) : null;
+  const unreadCount = useUnreadNotificationsCount(owner);
+
+  useEffect(() => {
+    if (owner === null) {
+      clearUnreadNotificationsCount();
+      return;
+    }
+    let live = true;
+    const q = client.get('N01', { query: { page: 1, page_size: 20 } }, decodeNotificationPage);
+    void q.promise
+      .then(res => {
+        if (live) setUnreadNotificationsCount(owner, countUnread(res.content));
+      })
+      .catch(() => {
+        // Ignore transient badge fetch failure; badge updates once notifications load.
+      });
+    return () => {
+      live = false;
+      q.release();
+    };
+  }, [client, owner]);
 
   useEffect(() => {
     if (!animateEnter || reduced) {
@@ -145,8 +217,8 @@ export function RootTabs() {
         <Tabs
           key={tree}
           backBehavior="initialRoute"
-          tabBar={props => <TabBar {...props} />}
-          screenOptions={{ headerTintColor: colors.ink, sceneStyle: { backgroundColor: colors.surface } }}
+          tabBar={props => <TabBar {...props} unreadCount={unreadCount} />}
+          screenOptions={{ headerShown: false, sceneStyle: { backgroundColor: colors.surface } }}
         >
           <Tabs.Protected guard={permits(tree, 'HOME')}>
             <Tabs.Screen name="home" options={{ title: 'Trang chủ' }} />
@@ -173,9 +245,14 @@ const styles = StyleSheet.create({
     backgroundColor: colors.surface,
   },
   bar: {
+    backgroundColor: Platform.OS === 'ios' ? 'rgba(255, 255, 255, 0.78)' : 'rgba(255, 255, 255, 0.96)',
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: colors.divider,
+    overflow: 'hidden',
+  },
+  barSolid: {
     backgroundColor: colors.surface,
     borderTopWidth: 1,
-    borderTopColor: colors.divider,
   },
   row: {
     flexDirection: 'row',
@@ -222,7 +299,31 @@ const styles = StyleSheet.create({
   pressed: { opacity: 0.85 },
   iconBox: {
     height: 24,
+    minWidth: 28,
     alignItems: 'center',
     justifyContent: 'center',
+    position: 'relative',
+  },
+  badge: {
+    position: 'absolute',
+    top: -4,
+    right: -10,
+    minWidth: 18,
+    height: 18,
+    paddingHorizontal: 4,
+    borderRadius: radius.pill,
+    backgroundColor: colors.danger,
+    borderWidth: 1.5,
+    borderColor: colors.surface,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  badgeText: {
+    color: colors.onStrong,
+    fontSize: 10,
+    lineHeight: 12,
+    fontWeight: '700',
+    fontVariant: ['tabular-nums'],
+    textAlign: 'center',
   },
 });

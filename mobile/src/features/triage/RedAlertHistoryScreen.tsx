@@ -1,11 +1,10 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { BackHandler, StyleSheet, View } from 'react-native';
 
 import type { createClient } from '@/core/http/client';
 import { RequestError } from '@/core/http/contracts/decode';
 import { Icon } from '@/design/icons/Icon';
 import { colors, radius, space } from '@/design/tokens';
-import { IconButton } from '@/shared/ui/IconButton';
 import { ResourceList } from '@/shared/ui/ResourceList';
 import { ScreenFrame } from '@/shared/ui/ScreenFrame';
 import { SourceValue } from '@/shared/ui/SourceValue';
@@ -39,7 +38,7 @@ export function RedAlertHistoryScreen({ client, patientId, onBack }: Props) {
     let live = true;
     const query = patientId ? { patient_id: String(patientId) } : {};
     const q = client.get('A55', { query }, decodeRedAlertHistory);
-    void (tick > 0 ? withMinDelay(q.promise) : q.promise)
+    void withMinDelay(q.promise)
       .then(list => {
         if (!live) return;
         setRows(list);
@@ -64,25 +63,19 @@ export function RedAlertHistoryScreen({ client, patientId, onBack }: Props) {
     };
   }, [client, patientId, tick]);
 
+  const reloadList = useCallback(() => {
+    client.invalidate('A55');
+    setLoading(true);
+    setError('');
+    setTick(n => n + 1);
+  }, [client]);
+
   return (
     <ScreenFrame
       title="Lịch sử báo động đỏ"
-      safeInsets={{ top: 0, bottom: 0 }}
+      safeInsets={{ bottom: 0 }}
       onBack={onBack}
       scroll={false}
-      headerRight={
-        <IconButton
-          icon="refresh"
-          label="Tải lại"
-          variant="tinted"
-          onPress={() => {
-            client.invalidate('A55');
-            setLoading(true);
-            setError('');
-            setTick(n => n + 1);
-          }}
-        />
-      }
     >
       <View style={{ flex: 1 }}>
         <ResourceList
@@ -91,12 +84,9 @@ export function RedAlertHistoryScreen({ client, patientId, onBack }: Props) {
           emptyMessage="Chưa có phiên sàng lọc báo động đỏ nào được ghi nhận."
           loading={loading}
           error={error || undefined}
-          retry={() => {
-            client.invalidate('A55');
-            setLoading(true);
-            setError('');
-            setTick(n => n + 1);
-          }}
+          refresh={reloadList}
+          refreshing={loading}
+          retry={reloadList}
           renderRow={item => (
             <View style={[styles.card, item.hasAnaphylaxisRisk && styles.dangerCard]}>
               <View style={styles.header}>

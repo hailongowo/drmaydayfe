@@ -47,7 +47,7 @@ export function CycleHistorySection({ client, patientId, title = 'Lịch sử th
       try {
         const q = client.get('A88', { path: { patient_id: String(patientId) } }, decodeCycleList(patientId));
         release = q.release;
-        const list = await (tick > 0 ? withMinDelay(q.promise) : q.promise);
+        const list = await withMinDelay(q.promise);
         if (live) {
           setCycles(list);
           setError('');

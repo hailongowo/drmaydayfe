@@ -10,7 +10,6 @@ import {
 } from '@/platform/notifications/reminders';
 import { WeekStrip } from '@/shared/clinical/WeekStrip';
 import { ActionButton } from '@/shared/ui/ActionButton';
-import { IconButton } from '@/shared/ui/IconButton';
 import { ScreenFrame } from '@/shared/ui/ScreenFrame';
 import { StatusPanel } from '@/shared/ui/StatusPanel';
 import { TextBlock } from '@/shared/ui/TextBlock';
@@ -79,13 +78,20 @@ export function DiaryScreen({ client, owner, historySection, aas7Section, onOpen
 
   return (
     <View style={{ flex: 1 }}>
-      <ScreenFrame overlay="calm" safeInsets={{ top: 0, bottom: 0 }}>
+      <ScreenFrame
+        overlay="calm"
+        safeInsets={{ bottom: 0 }}
+        onRefresh={() => {
+          setBanner('');
+          refresh();
+        }}
+        refreshing={loading}
+      >
         <View style={styles.headerRow}>
           <View style={styles.headerTitle}>
             <Icon name="journal" color={colors.primary} size={22} />
             <TextBlock role="header" variant="action" tone="primary" text="Nhật ký sẩn phù & ngứa (7 ngày)" />
           </View>
-          <IconButton icon="refresh" label="Tải lại" variant="tinted" onPress={() => { setBanner(''); refresh(); }} />
         </View>
 
         {!!banner && <StatusPanel state="success" message={banner} />}

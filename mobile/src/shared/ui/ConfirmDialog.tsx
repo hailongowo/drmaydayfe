@@ -3,6 +3,7 @@ import { type HostInstance, AccessibilityInfo, Animated, Easing, Modal, Platform
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 
 import { colors, radius, shadows, sizes, space } from '@/design/tokens';
+import { haptics } from '@/shared/motion/haptics';
 import { SPRINGS } from '@/shared/motion/springs';
 import { useReduceMotion } from '@/shared/motion/useReduceMotion';
 import { ActionButton } from './ActionButton';
@@ -95,7 +96,10 @@ export function ConfirmDialog({ visible, summary, detail, confirmLabel, cancelLa
                 {cancelLabel !== null && <ActionButton variant="secondary" label={cancelLabel} disabled={busy}
                   disabledReason="Vui lòng chờ xử lý xong." onPress={close} />}
                 <ActionButton variant="danger" label={confirmLabel}
-                  busy={busy} onPress={() => choose(confirm)} />
+                  busy={busy} onPress={() => {
+                    haptics.impact('medium');
+                    choose(confirm);
+                  }} />
               </>
             ) : (
               <>

@@ -53,8 +53,7 @@ export function Aas7Section({
       { path: { patient_id: String(patientId) } },
       decodeAas7List(patientId),
     );
-    const request = tick > 0 ? withMinDelay(q.promise) : q.promise;
-    void request
+    void withMinDelay(q.promise)
       .then(list => {
         if (!live) return;
         setLogs(list);
@@ -94,7 +93,6 @@ export function Aas7Section({
           <Icon name="journal" color={colors.primary} size={20} />
           <TextBlock role="header" variant="action" tone="primary" text={title} />
         </View>
-        <IconButton icon="refresh" label="Tải lại" variant="tinted" onPress={refresh} />
       </View>
 
       {error ? (

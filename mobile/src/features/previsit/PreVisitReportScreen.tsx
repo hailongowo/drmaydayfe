@@ -143,7 +143,7 @@ export function PreVisitReportScreen({ client, role, examId, followUpDate, onBac
   return (
     <ScreenFrame
       title="Tự đánh giá trước tái khám"
-      safeInsets={{ top: 0, bottom: 0 }}
+      safeInsets={{ bottom: 0 }}
       onBack={saving ? undefined : onBack}
       footer={
         !readOnly && !loading && !loadError ? (

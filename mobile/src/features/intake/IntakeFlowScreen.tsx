@@ -324,7 +324,7 @@ export function IntakeFlowScreen({ client, existingRecordId, templateId = 'CAP_T
     return (
       <ScreenFrame
         title="Phân loại triệu chứng"
-        safeInsets={{ top: 0, bottom: 0 }}
+        safeInsets={{ bottom: 0 }}
         onBack={onBack}
         footer={
           <ActionButton
@@ -367,7 +367,7 @@ export function IntakeFlowScreen({ client, existingRecordId, templateId = 'CAP_T
     return (
       <ScreenFrame
         title="Dấu hiệu nguy cơ & yếu tố nghi ngờ"
-        safeInsets={{ top: 0, bottom: 0 }}
+        safeInsets={{ bottom: 0 }}
         onBack={() => setStage('step2')}
         footer={
           <ActionButton
@@ -453,7 +453,7 @@ export function IntakeFlowScreen({ client, existingRecordId, templateId = 'CAP_T
     return (
       <ScreenFrame
         title="Mày đay cấp (dưới 6 tuần)"
-        safeInsets={{ top: 0, bottom: 0 }}
+        safeInsets={{ bottom: 0 }}
         onBack={() => setStage('step3')}
         footer={
           <ActionButton
@@ -500,7 +500,7 @@ export function IntakeFlowScreen({ client, existingRecordId, templateId = 'CAP_T
     return (
       <ScreenFrame
         title={`Tự khai cấp (${progress})`}
-        safeInsets={{ top: 0, bottom: 0 }}
+        safeInsets={{ bottom: 0 }}
         onBack={saving ? undefined : () => (sectionIdx > 0 ? setSectionIdx(sectionIdx - 1) : setStage('acute_advice'))}
         footer={
           <ActionButton
@@ -613,7 +613,7 @@ export function IntakeFlowScreen({ client, existingRecordId, templateId = 'CAP_T
     return (
       <ScreenFrame
         title="Mày đay mạn tính (từ 6 tuần)"
-        safeInsets={{ top: 0, bottom: 0 }}
+        safeInsets={{ bottom: 0 }}
         onBack={() => setStage('step3')}
         footer={
           <ActionButton
@@ -643,7 +643,7 @@ export function IntakeFlowScreen({ client, existingRecordId, templateId = 'CAP_T
   return (
     <ScreenFrame
       title="Hoàn tất khai báo"
-      safeInsets={{ top: 0, bottom: 0 }}
+      safeInsets={{ bottom: 0 }}
       footer={<ActionButton label="Quay lại" onPress={onBack} />}
     >
       <StatusPanel

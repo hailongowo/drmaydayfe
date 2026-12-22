@@ -1,12 +1,25 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Animated, Easing, Modal, Pressable, ScrollView, StyleSheet, TextInput, useWindowDimensions, View } from 'react-native';
+import { Modal, Pressable, ScrollView, StyleSheet, TextInput, useWindowDimensions, View } from 'react-native';
+import { Gesture, GestureDetector, GestureHandlerRootView } from 'react-native-gesture-handler';
+import Animated, {
+  cancelAnimation,
+  Easing,
+  Extrapolation,
+  interpolate,
+  useAnimatedStyle,
+  useSharedValue,
+  withSpring,
+  withTiming,
+} from 'react-native-reanimated';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
+import { scheduleOnRN } from 'react-native-worklets';
 
 import { Icon, type IconName } from '@/design/icons/Icon';
 import { colors, radius, shadows, sizes, space, typography } from '@/design/tokens';
+import { haptics } from '@/shared/motion/haptics';
 import { CheckMorphIcon, ChevronMorphIcon } from '@/shared/motion/MorphingIcons';
 import { PressableScale } from '@/shared/motion/PressableScale';
-import { createSheetPanResponder, SPRINGS } from '@/shared/motion/springs';
+import { projectMomentum, rubberband, SPRINGS } from '@/shared/motion/springs';
 import { useReduceMotion } from '@/shared/motion/useReduceMotion';
 import { IconButton } from '@/shared/ui/IconButton';
 import { TextBlock } from '@/shared/ui/TextBlock';
@@ -48,8 +61,11 @@ export function SelectField({
   const reduced = useReduceMotion();
   const { height: windowHeight } = useWindowDimensions();
   const dismissDistance = Math.max(windowHeight, 720);
-  const [enter] = useState(() => new Animated.Value(0));
-  const [dragY] = useState(() => new Animated.Value(0));
+
+  const enter = useSharedValue(0);
+  const dragY = useSharedValue(0);
+  const dragOffset = useSharedValue(0);
+  const dismissing = useSharedValue(false);
 
   const selected = useMemo(() => items.find(i => i.id === value), [items, value]);
   const filtered = useMemo(() => {
@@ -63,56 +79,85 @@ export function SelectField({
   }, [items, query]);
 
   const openModal = useCallback(() => {
-    dragY.setValue(0);
-    enter.setValue(0);
+    dismissing.set(false);
+    dragOffset.set(0);
+    dragY.set(0);
+    enter.set(0);
     setOpen(true);
-  }, [dragY, enter]);
+  }, [dismissing, dragOffset, dragY, enter]);
 
   useEffect(() => {
     if (!open) return;
     if (reduced) {
-      Animated.timing(enter, {
-        toValue: 1,
-        duration: 150,
-        easing: Easing.out(Easing.quad),
-        useNativeDriver: true,
-      }).start();
+      enter.set(withTiming(1, { duration: 150, easing: Easing.out(Easing.quad) }));
       return;
     }
-    Animated.spring(enter, {
-      toValue: 1,
-      ...SPRINGS.sheet,
-      useNativeDriver: true,
-    }).start();
+    enter.set(withSpring(1, SPRINGS.sheet));
   }, [enter, open, reduced]);
 
   const close = useCallback(() => {
+    dismissing.set(false);
+    dragOffset.set(0);
     setOpen(false);
     setQuery('');
-  }, []);
+  }, [dismissing, dragOffset]);
 
-  const panResponder = useMemo(
+  const panGesture = useMemo(
     () =>
-      createSheetPanResponder({
-        dragY,
-        dismissDistance,
-        reduced,
-        onDismiss: close,
-      }),
-    [close, dismissDistance, dragY, reduced],
+      Gesture.Pan()
+        .activeOffsetY([-6, 6])
+        .failOffsetX([-24, 24])
+        .onBegin(() => {
+          dismissing.set(false);
+          cancelAnimation(dragY);
+          dragOffset.set(dragY.get());
+        })
+        .onUpdate(event => {
+          const raw = dragOffset.get() + event.translationY;
+          dragY.set(raw < 0 ? rubberband(raw, dismissDistance * 0.35, 0.45) : raw);
+        })
+        .onEnd(event => {
+          const currentY = Math.max(0, dragOffset.get() + event.translationY);
+          const projectedY = currentY + projectMomentum(event.velocityY, 0.992);
+          const dismissThreshold = Math.min(dismissDistance * 0.25, 160);
+
+          if (projectedY > dismissThreshold) {
+            dismissing.set(true);
+            if (reduced) {
+              scheduleOnRN(close);
+              return;
+            }
+            dragY.set(
+              withSpring(
+                dismissDistance,
+                { ...SPRINGS.ui, velocity: Math.max(event.velocityY, 600) },
+                finished => {
+                  if (finished && dismissing.get()) {
+                    scheduleOnRN(close);
+                  }
+                },
+              ),
+            );
+          } else {
+            dragOffset.set(0);
+            dragY.set(withSpring(0, { ...SPRINGS.sheet, velocity: event.velocityY }));
+          }
+        }),
+    [close, dismissDistance, dismissing, dragOffset, dragY, reduced],
   );
 
-  const enterTranslateY = enter.interpolate({
-    inputRange: [0, 1],
-    outputRange: [reduced ? 0 : Math.min(dismissDistance, 360), 0],
+  const scrimStyle = useAnimatedStyle(() => {
+    const dragFade = interpolate(dragY.value, [0, dismissDistance * 0.6], [1, 0], Extrapolation.CLAMP);
+    return { opacity: enter.value * dragFade };
   });
-  const combinedTranslateY = Animated.add(enterTranslateY, dragY);
-  const dragScrim = dragY.interpolate({
-    inputRange: [0, dismissDistance * 0.6],
-    outputRange: [1, 0],
-    extrapolate: 'clamp',
+
+  const sheetStyle = useAnimatedStyle(() => {
+    const enterY = reduced ? 0 : interpolate(enter.value, [0, 1], [Math.min(dismissDistance, 360), 0]);
+    return {
+      opacity: reduced ? interpolate(enter.value, [0, 1], [0.01, 1]) : 1,
+      transform: [{ translateY: enterY + dragY.value }],
+    };
   });
-  const scrimOpacity = Animated.multiply(enter, dragScrim);
 
   return (
     <View style={styles.group}>
@@ -143,80 +188,85 @@ export function SelectField({
       {error && <TextBlock role="alert" tone="danger" text={error} />}
 
       <Modal visible={open} transparent animationType="none" onRequestClose={close}>
-        <SafeAreaProvider>
-          <SafeAreaView style={styles.scrim} accessibilityViewIsModal onAccessibilityEscape={close}>
-            <Animated.View pointerEvents="none" style={[styles.scrimBackdrop, { opacity: scrimOpacity }]} />
-            <Pressable style={StyleSheet.absoluteFill} accessible={false} onPress={close} />
-            <Animated.View style={[styles.sheet, { opacity: reduced ? enter : 1, transform: [{ translateY: combinedTranslateY }] }]}>
-              <View {...panResponder.panHandlers}>
-                <View style={styles.handle} />
-                <View style={styles.header}>
-                  <View style={{ flex: 1 }}>
-                    <TextBlock role="header" variant="action" text={label} />
+        <GestureHandlerRootView style={styles.modalRoot}>
+          <SafeAreaProvider>
+            <SafeAreaView style={styles.scrim} accessibilityViewIsModal onAccessibilityEscape={close}>
+              <Animated.View pointerEvents="none" style={[styles.scrimBackdrop, scrimStyle]} />
+              <Pressable style={StyleSheet.absoluteFill} accessible={false} onPress={close} />
+              <Animated.View style={[styles.sheet, sheetStyle]}>
+                <GestureDetector gesture={panGesture}>
+                  <View>
+                    <View style={styles.handle} />
+                    <View style={styles.header}>
+                      <View style={{ flex: 1 }}>
+                        <TextBlock role="header" variant="action" text={label} />
+                      </View>
+                      <IconButton icon="close" label="Đóng" variant="tinted" onPress={close} />
+                    </View>
                   </View>
-                  <IconButton icon="close" label="Đóng" variant="tinted" onPress={close} />
-                </View>
-              </View>
+                </GestureDetector>
 
-              {searchable && (
-                <View style={styles.searchRow}>
-                  <Icon name="search" color={colors.primary} size={20} />
-                  <TextInput
-                    accessibilityLabel={`Tìm trong ${label}`}
-                    placeholder="Tìm nhanh…"
-                    placeholderTextColor={colors.disabled}
-                    value={query}
-                    onChangeText={setQuery}
-                    autoCorrect={false}
-                    style={styles.searchInput}
-                  />
-                  {!!query && (
-                    <IconButton icon="close" label="Xóa tìm kiếm" onPress={() => setQuery('')} size={18} />
-                  )}
-                </View>
-              )}
-
-              <ScrollView
-                style={styles.list}
-                contentContainerStyle={styles.listContent}
-                keyboardShouldPersistTaps="handled"
-              >
-                {filtered.length === 0 ? (
-                  <View style={styles.empty}>
-                    <TextBlock variant="caption" text="Không tìm thấy lựa chọn phù hợp." />
+                {searchable && (
+                  <View style={styles.searchRow}>
+                    <Icon name="search" color={colors.primary} size={20} />
+                    <TextInput
+                      accessibilityLabel={`Tìm trong ${label}`}
+                      placeholder="Tìm nhanh…"
+                      placeholderTextColor={colors.disabled}
+                      value={query}
+                      onChangeText={setQuery}
+                      autoCorrect={false}
+                      style={styles.searchInput}
+                    />
+                    {!!query && (
+                      <IconButton icon="close" label="Xóa tìm kiếm" onPress={() => setQuery('')} size={18} />
+                    )}
                   </View>
-                ) : (
-                  filtered.map(item => {
-                    const active = item.id === value;
-                    return (
-                      <PressableScale
-                        key={item.id}
-                        scaleTo={0.985}
-                        accessibilityRole="radio"
-                        accessibilityLabel={item.label}
-                        accessibilityState={{ checked: active }}
-                        onPress={() => {
-                          onChange(item.id);
-                          close();
-                        }}
-                        style={({ pressed }) => [
-                          styles.option,
-                          (active || pressed) && styles.optionActive,
-                        ]}
-                      >
-                        <View style={{ flex: 1, gap: space.gap }}>
-                          <TextBlock text={item.label} tone={active ? 'primary' : 'ink'} />
-                          {item.subtitle && <TextBlock variant="caption" text={item.subtitle} />}
-                        </View>
-                        {active && <CheckMorphIcon checked={active} color={colors.primary} size={20} />}
-                      </PressableScale>
-                    );
-                  })
                 )}
-              </ScrollView>
-            </Animated.View>
-          </SafeAreaView>
-        </SafeAreaProvider>
+
+                <ScrollView
+                  style={styles.list}
+                  contentContainerStyle={styles.listContent}
+                  keyboardShouldPersistTaps="handled"
+                >
+                  {filtered.length === 0 ? (
+                    <View style={styles.empty}>
+                      <TextBlock variant="caption" text="Không tìm thấy lựa chọn phù hợp." />
+                    </View>
+                  ) : (
+                    filtered.map(item => {
+                      const active = item.id === value;
+                      return (
+                        <PressableScale
+                          key={item.id}
+                          scaleTo={0.985}
+                          accessibilityRole="radio"
+                          accessibilityLabel={item.label}
+                          accessibilityState={{ checked: active }}
+                          onPress={() => {
+                            if (item.id !== value) haptics.selection();
+                            onChange(item.id);
+                            close();
+                          }}
+                          style={({ pressed }) => [
+                            styles.option,
+                            (active || pressed) && styles.optionActive,
+                          ]}
+                        >
+                          <View style={{ flex: 1, gap: space.gap }}>
+                            <TextBlock text={item.label} tone={active ? 'primary' : 'ink'} />
+                            {item.subtitle && <TextBlock variant="caption" text={item.subtitle} />}
+                          </View>
+                          {active && <CheckMorphIcon checked={active} color={colors.primary} size={20} />}
+                        </PressableScale>
+                      );
+                    })
+                  )}
+                </ScrollView>
+              </Animated.View>
+            </SafeAreaView>
+          </SafeAreaProvider>
+        </GestureHandlerRootView>
       </Modal>
     </View>
   );
@@ -224,6 +274,7 @@ export function SelectField({
 
 const styles = StyleSheet.create({
   group: { gap: space.gap },
+  modalRoot: { flex: 1 },
   trigger: {
     flexDirection: 'row',
     alignItems: 'center',

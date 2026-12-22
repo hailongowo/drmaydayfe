@@ -199,7 +199,7 @@ export function CaptureScreen({
   return (
     <ScreenFrame
       title="Thêm ảnh tổn thương"
-      safeInsets={{ top: 0, bottom: 0 }}
+      safeInsets={{ bottom: 0 }}
       onBack={busy ? undefined : onBack}
       footer={
         <ActionButton

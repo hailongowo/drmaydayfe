@@ -271,7 +271,7 @@ export function ClinicalDataScreen({ client, role, recordId, recordType, examId,
   return (
     <ScreenFrame
       title={`Cận lâm sàng & Thang đo · #${examId}`}
-      safeInsets={{ top: 0, bottom: 0 }}
+      safeInsets={{ bottom: 0 }}
       onBack={busy ? undefined : onBack}
     >
       {!!banner && <StatusPanel state="success" message={banner} />}

@@ -1,9 +1,22 @@
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { AccessibilityInfo, Animated, BackHandler, Easing, Keyboard, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, useWindowDimensions, View, type HostInstance } from 'react-native';
+import { AccessibilityInfo, BackHandler, Keyboard, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, useWindowDimensions, View, type HostInstance } from 'react-native';
+import { Gesture, GestureDetector } from 'react-native-gesture-handler';
+import Animated, {
+  cancelAnimation,
+  Easing,
+  Extrapolation,
+  interpolate,
+  useAnimatedStyle,
+  useSharedValue,
+  withSpring,
+  withTiming,
+} from 'react-native-reanimated';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
+import { scheduleOnRN } from 'react-native-worklets';
 
 import { colors, radius, shadows, sizes, space } from '@/design/tokens';
-import { createSheetPanResponder, SPRINGS } from '@/shared/motion/springs';
+import { haptics } from '@/shared/motion/haptics';
+import { projectMomentum, rubberband, SPRINGS } from '@/shared/motion/springs';
 import { useReduceMotion } from '@/shared/motion/useReduceMotion';
 import { ActionButton } from '@/shared/ui/ActionButton';
 import { ConfirmDialog } from '@/shared/ui/ConfirmDialog';
@@ -42,33 +55,28 @@ export type FormSheetProps = {
 
 export function FormSheet(props: FormSheetProps) {
   const reduced = useReduceMotion();
-  const [depth] = useState(() => new Animated.Value(props.visible ? 1 : 0));
+  const depth = useSharedValue(props.visible ? 1 : 0);
 
   useEffect(() => {
     if (props.background === undefined) return;
     if (reduced) {
-      depth.setValue(props.visible ? 1 : 0);
+      depth.set(props.visible ? 1 : 0);
       return;
     }
-    Animated.spring(depth, {
-      toValue: props.visible ? 1 : 0,
-      ...SPRINGS.ui,
-      useNativeDriver: true,
-    }).start();
+    depth.set(withSpring(props.visible ? 1 : 0, SPRINGS.ui));
   }, [depth, props.background, props.visible, reduced]);
+
+  const bgStyle = useAnimatedStyle(() => ({
+    transform: [{ scale: interpolate(depth.value, [0, 1], [1, reduced ? 1 : 0.975]) }],
+  }));
 
   if (props.background === undefined) {
     return props.visible ? <OpenSheet {...props} /> : null;
   }
 
-  const bgScale = depth.interpolate({
-    inputRange: [0, 1],
-    outputRange: [1, reduced ? 1 : 0.975],
-  });
-
   return <View style={styles.screen}>
     <Animated.View
-      style={[styles.screen, { transform: [{ scale: bgScale }] }]}
+      style={[styles.screen, bgStyle]}
       pointerEvents={props.visible ? 'none' : 'auto'}
       accessibilityElementsHidden={props.visible}
       importantForAccessibility={props.visible ? 'no-hide-descendants' : 'auto'}
@@ -90,37 +98,19 @@ function OpenSheet({ heading, children, dirty, submitting, onSave, onCancel, sav
   const [discard, ask] = useState(false);
   const saving = useRef(false);
   const next = useRef<(() => void) | undefined>(undefined);
-  const [enter] = useState(() => new Animated.Value(0));
-  const [dragY] = useState(() => new Animated.Value(0));
+
+  const enter = useSharedValue(0);
+  const dragY = useSharedValue(0);
+  const dragOffset = useSharedValue(0);
+  const dismissing = useSharedValue(false);
 
   useEffect(() => {
     if (reduced) {
-      Animated.timing(enter, {
-        toValue: 1,
-        duration: 160,
-        easing: Easing.out(Easing.quad),
-        useNativeDriver: true,
-      }).start();
+      enter.set(withTiming(1, { duration: 160, easing: Easing.out(Easing.quad) }));
       return;
     }
-    Animated.spring(enter, {
-      toValue: 1,
-      ...SPRINGS.sheet,
-      useNativeDriver: true,
-    }).start();
+    enter.set(withSpring(1, SPRINGS.sheet));
   }, [enter, reduced]);
-
-  const sheetTranslateY = enter.interpolate({
-    inputRange: [0, 1],
-    outputRange: [reduced ? 0 : Math.min(dismissDistance, 360), 0],
-  });
-  const combinedTranslateY = Animated.add(sheetTranslateY, dragY);
-  const dragScrim = dragY.interpolate({
-    inputRange: [0, dismissDistance * 0.6],
-    outputRange: [1, 0],
-    extrapolate: 'clamp',
-  });
-  const scrimOpacity = Animated.multiply(enter, dragScrim);
 
   const leave = useCallback((after?: () => void) => {
     if (saving.current || submitting || discard) return;
@@ -134,19 +124,91 @@ function OpenSheet({ heading, children, dirty, submitting, onSave, onCancel, sav
     }
   }, [dirty, discard, onCancel, submitting]);
 
-  const panResponder = useMemo(
+  const promptDirtyDiscard = useCallback(() => {
+    Keyboard.dismiss();
+    haptics.impact('light');
+    ask(true);
+  }, []);
+
+  const dismissFromGesture = useCallback(() => {
+    Keyboard.dismiss();
+    onCancel();
+  }, [onCancel]);
+
+  const panGesture = useMemo(
     () =>
-      createSheetPanResponder({
-        dragY,
-        dismissDistance,
-        reduced,
-        disabled: submitting || discard,
-        dirty,
-        onDirtyAttempt: () => ask(true),
-        onDismiss: onCancel,
-      }),
-    [dirty, discard, dismissDistance, dragY, onCancel, reduced, submitting],
+      Gesture.Pan()
+        .enabled(!submitting && !discard)
+        .activeOffsetY([-6, 6])
+        .failOffsetX([-24, 24])
+        .onBegin(() => {
+          dismissing.set(false);
+          cancelAnimation(dragY);
+          dragOffset.set(dragY.get());
+        })
+        .onUpdate(event => {
+          const raw = dragOffset.get() + event.translationY;
+          dragY.set(raw < 0 ? rubberband(raw, dismissDistance * 0.35, 0.45) : raw);
+        })
+        .onEnd(event => {
+          const currentY = Math.max(0, dragOffset.get() + event.translationY);
+          const projectedY = currentY + projectMomentum(event.velocityY, 0.992);
+          const dismissThreshold = Math.min(dismissDistance * 0.25, 160);
+
+          if (projectedY <= dismissThreshold) {
+            dragOffset.set(0);
+            dragY.set(withSpring(0, { ...SPRINGS.sheet, velocity: event.velocityY }));
+            return;
+          }
+          if (dirty) {
+            dragOffset.set(0);
+            dragY.set(withSpring(0, { ...SPRINGS.sheet, velocity: event.velocityY }));
+            scheduleOnRN(promptDirtyDiscard);
+            return;
+          }
+          dismissing.set(true);
+          if (reduced) {
+            scheduleOnRN(dismissFromGesture);
+            return;
+          }
+          dragY.set(
+            withSpring(
+              dismissDistance,
+              { ...SPRINGS.ui, velocity: Math.max(event.velocityY, 600) },
+              finished => {
+                if (finished && dismissing.get()) {
+                  scheduleOnRN(dismissFromGesture);
+                }
+              },
+            ),
+          );
+        }),
+    [
+      dirty,
+      discard,
+      dismissDistance,
+      dismissFromGesture,
+      dismissing,
+      dragOffset,
+      dragY,
+      promptDirtyDiscard,
+      reduced,
+      submitting,
+    ],
   );
+
+  const scrimStyle = useAnimatedStyle(() => {
+    const dragFade = interpolate(dragY.value, [0, dismissDistance * 0.6], [1, 0], Extrapolation.CLAMP);
+    return { opacity: enter.value * dragFade };
+  });
+
+  const sheetStyle = useAnimatedStyle(() => {
+    const enterY = reduced ? 0 : interpolate(enter.value, [0, 1], [Math.min(dismissDistance, 360), 0]);
+    return {
+      opacity: reduced ? interpolate(enter.value, [0, 1], [0.01, 1]) : 1,
+      transform: [{ translateY: enterY + dragY.value }],
+    };
+  });
 
   async function save() {
     if (saving.current || submitting || discard) return;
@@ -177,7 +239,7 @@ function OpenSheet({ heading, children, dirty, submitting, onSave, onCancel, sav
 
   return <SafeAreaView edges={['left', 'right']} style={styles.scrimHost}
     accessibilityViewIsModal onAccessibilityEscape={() => leave()}>
-    <Animated.View pointerEvents="none" style={[styles.scrimBackdrop, { opacity: scrimOpacity }]} />
+    <Animated.View pointerEvents="none" style={[styles.scrimBackdrop, scrimStyle]} />
     <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={[styles.container, { paddingTop: insets.top }]}>
       <Pressable
         style={StyleSheet.absoluteFill}
@@ -185,19 +247,21 @@ function OpenSheet({ heading, children, dirty, submitting, onSave, onCancel, sav
         onPress={() => leave()}
       />
       <Animated.View
-        style={[styles.sheet, { opacity: reduced ? enter : 1, transform: [{ translateY: combinedTranslateY }] }]}
+        style={[styles.sheet, sheetStyle]}
         accessibilityElementsHidden={discard}
         importantForAccessibility={discard ? 'no-hide-descendants' : 'auto'}
       >
-        <View {...panResponder.panHandlers} style={styles.dragZone}>
-          <View style={styles.handle} />
-          <View style={styles.sheetHeader}>
-            <View style={{ flex: 1 }}>
-              <TextBlock ref={title} role="header" variant="question" text={heading} />
+        <GestureDetector gesture={panGesture}>
+          <View style={styles.dragZone}>
+            <View style={styles.handle} />
+            <View style={styles.sheetHeader}>
+              <View style={{ flex: 1 }}>
+                <TextBlock ref={title} role="header" variant="question" text={heading} />
+              </View>
+              <IconButton ref={cancelButton} icon="close" label="Hủy" variant="tinted" disabled={submitting} onPress={() => leave()} />
             </View>
-            <IconButton ref={cancelButton} icon="close" label="Hủy" variant="tinted" disabled={submitting} onPress={() => leave()} />
           </View>
-        </View>
+        </GestureDetector>
         <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.content}>
           {children}
         </ScrollView>

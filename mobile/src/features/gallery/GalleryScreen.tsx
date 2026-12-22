@@ -117,7 +117,7 @@ export function GalleryScreen({ client, role, recordId, onBack }: Props) {
     const qAtt = client.get('A101', { query: { record_id: String(recordId) } }, decodeAttachmentList(recordId));
 
     const request = Promise.all([qEp.promise, qAtt.promise]);
-    void (tick > 0 ? withMinDelay(request) : request)
+    void withMinDelay(request)
       .then(([epList, attList]) => {
         if (!live) return;
         setEpisodes(epList);
@@ -435,22 +435,16 @@ export function GalleryScreen({ client, role, recordId, onBack }: Props) {
   const main = (
     <ScreenFrame
       title={`Album ảnh · #${recordId}`}
-      safeInsets={{ top: 0, bottom: 0 }}
+      safeInsets={{ bottom: 0 }}
       onBack={onBack}
-      headerRight={
-        <IconButton
-          icon="refresh"
-          label="Tải lại album"
-          variant="tinted"
-          onPress={() => {
-            client.invalidate('A115');
-            client.invalidate('A101');
-            setEpisodes(undefined);
-            setError('');
-            reload();
-          }}
-        />
-      }
+      onRefresh={() => {
+        client.invalidate('A115');
+        client.invalidate('A101');
+        setEpisodes(undefined);
+        setError('');
+        reload();
+      }}
+      refreshing={episodes === undefined && !error}
     >
       {!!banner && <StatusPanel state="success" message={banner} />}
       {error ? (

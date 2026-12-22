@@ -13,5 +13,5 @@ export default function NotificationsTab() {
 
   if (!mounted || phase !== 'active' || !permits(tree, 'N') || !personId) return null;
 
-  return <NotificationsScreen key={`notif-${generation}`} client={client} />;
+  return <NotificationsScreen key={`notif-${generation}`} client={client} owner={personId} />;
 }

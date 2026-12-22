@@ -7,7 +7,6 @@ import { RequestError } from '@/core/http/contracts/decode';
 import { Icon } from '@/design/icons/Icon';
 import { colors, radius, space } from '@/design/tokens';
 import { PressableScale } from '@/shared/motion/PressableScale';
-import { IconButton } from '@/shared/ui/IconButton';
 import { ResourceList } from '@/shared/ui/ResourceList';
 import { ScreenFrame } from '@/shared/ui/ScreenFrame';
 import { StatusPanel } from '@/shared/ui/StatusPanel';
@@ -26,13 +25,15 @@ import {
   notificationTypeLabel,
 } from './notifications';
 import { SwipeableNotificationRow } from './SwipeableNotificationRow';
+import { setUnreadNotificationsCount } from './unreadStore';
 
 type Props = {
   client: ReturnType<typeof createClient>;
+  owner?: number | null;
   onBack?: () => void;
 };
 
-export function NotificationsScreen({ client, onBack }: Props) {
+export function NotificationsScreen({ client, owner = null, onBack }: Props) {
   const [rows, setRows] = useState<NotificationItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadingMore, setLoadingMore] = useState(false);
@@ -77,10 +78,11 @@ export function NotificationsScreen({ client, onBack }: Props) {
     let live = true;
     const seq = ++seqRef.current;
     const q = client.get('N01', { query: { page: 1, page_size: 20 } }, decodeNotificationPage);
-    void (tick > 0 ? withMinDelay(q.promise) : q.promise)
+    void withMinDelay(q.promise)
       .then(res => {
         if (!live || seq !== seqRef.current) return;
         setRows(res.content);
+        if (owner !== null) setUnreadNotificationsCount(owner, countUnread(res.content));
         setNextPage(res.page < res.totalPages ? res.page + 1 : null);
         setError('');
         setMoreError('');
@@ -101,7 +103,7 @@ export function NotificationsScreen({ client, onBack }: Props) {
       live = false;
       q.release();
     };
-  }, [client, tick]);
+  }, [client, owner, tick]);
 
   const loadMore = useCallback(() => {
     if (!nextPage || loadingMore) return;
@@ -206,26 +208,26 @@ export function NotificationsScreen({ client, onBack }: Props) {
 
   const unread = countUnread(rows);
 
+  useEffect(() => {
+    if (!loading && owner !== null) {
+      setUnreadNotificationsCount(owner, unread);
+    }
+  }, [loading, owner, unread]);
+
+  const reloadAll = useCallback(() => {
+    client.invalidate('N01');
+    setLoading(true);
+    setError('');
+    setActionError('');
+    setTick(n => n + 1);
+  }, [client]);
+
   return (
     <ScreenFrame
       title={unread > 0 ? `Thông báo (${unread} chưa đọc)` : 'Thông báo'}
-      safeInsets={{ top: 0, bottom: 0 }}
+      safeInsets={{ bottom: 0 }}
       onBack={onBack}
       scroll={false}
-      headerRight={
-        <IconButton
-          icon="refresh"
-          label="Tải lại thông báo"
-          variant="tinted"
-          onPress={() => {
-            client.invalidate('N01');
-            setLoading(true);
-            setError('');
-            setActionError('');
-            setTick(n => n + 1);
-          }}
-        />
-      }
     >
       {!loading && rows.length > 0 && (
         <View style={styles.topAction}>
@@ -249,13 +251,9 @@ export function NotificationsScreen({ client, onBack }: Props) {
           loading={loading}
           error={error || undefined}
           itemGap={0}
-          retry={() => {
-            client.invalidate('N01');
-            setLoading(true);
-            setError('');
-            setActionError('');
-            setTick(n => n + 1);
-          }}
+          refresh={reloadAll}
+          refreshing={loading}
+          retry={reloadAll}
           loadMore={nextPage ? loadMore : undefined}
           loadingMore={loadingMore}
           moreError={moreError || undefined}

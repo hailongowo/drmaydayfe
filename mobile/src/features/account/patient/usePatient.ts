@@ -56,7 +56,7 @@ export function usePatient({ client, owner, onSynced, fallback }: PatientScope) 
       try {
         const query = client.get('A10', {}, decodePatientProfile(owner));
         release = query.release;
-        const profile = await (request.tick > 0 ? withMinDelay(query.promise) : query.promise);
+        const profile = await withMinDelay(query.promise);
         if (live) {
           onSyncedRef.current?.(profile);
           set({ profile, notice: request.notice });

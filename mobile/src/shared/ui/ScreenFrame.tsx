@@ -4,6 +4,7 @@ import { useSafeAreaInsets, type EdgeInsets } from 'react-native-safe-area-conte
 
 import { type BackgroundVariant, ScreenBackgroundOverlay } from '@/design/icons/BackgroundOverlay';
 import { colors, sizes, space } from '@/design/tokens';
+import { PullToRefresh } from '@/shared/motion/PullToRefresh';
 import { IconButton } from './IconButton';
 import { TextBlock } from './TextBlock';
 
@@ -17,6 +18,8 @@ export type ScreenFrameProps = {
   safeInsets?: Partial<EdgeInsets>;
   scroll?: boolean;
   centered?: boolean;
+  onRefresh?: () => void | Promise<void>;
+  refreshing?: boolean;
 };
 
 export function ScreenFrame({
@@ -29,6 +32,8 @@ export function ScreenFrame({
   safeInsets,
   scroll = true,
   centered = false,
+  onRefresh,
+  refreshing = false,
 }: ScreenFrameProps) {
   const insets = useSafeAreaInsets();
   const { top, bottom, left, right } = { ...insets, ...safeInsets };
@@ -64,19 +69,43 @@ export function ScreenFrame({
           </View>
         )}
         {scroll ? (
-          <ScrollView
-            style={styles.scroll}
-            keyboardShouldPersistTaps="handled"
-            contentInsetAdjustmentBehavior="never"
-            scrollEventThrottle={16}
-            onScroll={event => {
-              const next = event.nativeEvent.contentOffset.y > 4;
-              if (next !== scrolled) setScrolled(next);
-            }}
-            contentContainerStyle={[styles.body, styles.column, { paddingHorizontal: margin }, centered && styles.center]}
-          >
-            {children}
-          </ScrollView>
+          onRefresh ? (
+            <PullToRefresh onRefresh={onRefresh} refreshing={refreshing}>
+              {pullProps => (
+                <ScrollView
+                  style={styles.scroll}
+                  keyboardShouldPersistTaps="handled"
+                  contentInsetAdjustmentBehavior="never"
+                  scrollEventThrottle={pullProps.scrollEventThrottle}
+                  bounces={pullProps.bounces}
+                  alwaysBounceVertical={pullProps.alwaysBounceVertical}
+                  onScrollEndDrag={pullProps.onScrollEndDrag}
+                  onScroll={event => {
+                    pullProps.onScroll(event);
+                    const next = event.nativeEvent.contentOffset.y > 4;
+                    if (next !== scrolled) setScrolled(next);
+                  }}
+                  contentContainerStyle={[styles.body, styles.column, { paddingHorizontal: margin }, centered && styles.center]}
+                >
+                  {children}
+                </ScrollView>
+              )}
+            </PullToRefresh>
+          ) : (
+            <ScrollView
+              style={styles.scroll}
+              keyboardShouldPersistTaps="handled"
+              contentInsetAdjustmentBehavior="never"
+              scrollEventThrottle={16}
+              onScroll={event => {
+                const next = event.nativeEvent.contentOffset.y > 4;
+                if (next !== scrolled) setScrolled(next);
+              }}
+              contentContainerStyle={[styles.body, styles.column, { paddingHorizontal: margin }, centered && styles.center]}
+            >
+              {children}
+            </ScrollView>
+          )
         ) : (
           <View style={[styles.column, styles.nonScrollBody, { paddingHorizontal: margin }]}>
             {children}

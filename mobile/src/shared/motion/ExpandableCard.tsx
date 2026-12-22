@@ -1,5 +1,12 @@
-import { useEffect, useState, type ReactNode } from 'react';
-import { Animated, StyleSheet, View, type LayoutChangeEvent } from 'react-native';
+import { useCallback, useEffect, useState, type ReactNode } from 'react';
+import { StyleSheet, View, type LayoutChangeEvent } from 'react-native';
+import Animated, {
+  interpolate,
+  useAnimatedStyle,
+  useSharedValue,
+  withSpring,
+} from 'react-native-reanimated';
+import { scheduleOnRN } from 'react-native-worklets';
 
 import { colors, radius, space } from '@/design/tokens';
 import { ChevronMorphIcon } from './MorphingIcons';
@@ -16,7 +23,7 @@ export type ExpandableCardProps = {
 };
 
 /**
- * Card that smoothly grows from its header origin when expanded,
+ * Card that smoothly grows from its header origin on the native UI thread via Reanimated,
  * progressively fading and sliding its details into view while rotating the chevron.
  */
 export function ExpandableCard({
@@ -29,8 +36,8 @@ export function ExpandableCard({
   const reduced = useReduceMotion();
   const [mounted, setMounted] = useState(expanded);
   const [contentHeight, setContentHeight] = useState(0);
-  const [progress] = useState(() => new Animated.Value(expanded ? 1 : 0));
-  const [heightAnim] = useState(() => new Animated.Value(0));
+  const progress = useSharedValue(expanded ? 1 : 0);
+  const heightAnim = useSharedValue(0);
 
   if (expanded && !mounted) {
     setMounted(true);
@@ -38,38 +45,30 @@ export function ExpandableCard({
     setMounted(false);
   }
 
+  const unmountIfCollapsed = useCallback(() => {
+    setMounted(false);
+  }, []);
+
   useEffect(() => {
     if (!mounted) return;
     const targetProgress = expanded ? 1 : 0;
     const targetHeight = expanded ? contentHeight : 0;
 
     if (reduced) {
-      progress.setValue(targetProgress);
-      heightAnim.setValue(targetHeight);
+      progress.set(targetProgress);
+      heightAnim.set(targetHeight);
       return;
     }
 
-    const anim = Animated.parallel([
-      Animated.spring(progress, {
-        toValue: targetProgress,
-        ...SPRINGS.ui,
-        useNativeDriver: false,
+    progress.set(withSpring(targetProgress, SPRINGS.ui));
+    heightAnim.set(
+      withSpring(targetHeight, SPRINGS.ui, finished => {
+        if (finished && !expanded) {
+          scheduleOnRN(unmountIfCollapsed);
+        }
       }),
-      Animated.spring(heightAnim, {
-        toValue: targetHeight,
-        ...SPRINGS.ui,
-        useNativeDriver: false,
-      }),
-    ]);
-
-    anim.start(({ finished }) => {
-      if (finished && !expanded) {
-        setMounted(false);
-      }
-    });
-
-    return () => anim.stop();
-  }, [contentHeight, expanded, heightAnim, mounted, progress, reduced]);
+    );
+  }, [contentHeight, expanded, heightAnim, mounted, progress, reduced, unmountIfCollapsed]);
 
   function handleMeasure(event: LayoutChangeEvent) {
     const nextHeight = Math.ceil(event.nativeEvent.layout.height);
@@ -78,15 +77,14 @@ export function ExpandableCard({
     }
   }
 
-  const contentOpacity = progress.interpolate({
-    inputRange: [0, 0.2, 1],
-    outputRange: [0, 0, 1],
-  });
+  const clipStyle = useAnimatedStyle(() => ({
+    height: contentHeight > 0 ? heightAnim.value : undefined,
+  }));
 
-  const contentTranslateY = progress.interpolate({
-    inputRange: [0, 1],
-    outputRange: [-10, 0],
-  });
+  const innerStyle = useAnimatedStyle(() => ({
+    opacity: interpolate(progress.value, [0, 0.2, 1], [0, 0, 1]),
+    transform: [{ translateY: interpolate(progress.value, [0, 1], [-10, 0]) }],
+  }));
 
   return (
     <View style={[styles.card, expanded && styles.cardExpanded]}>
@@ -104,10 +102,7 @@ export function ExpandableCard({
 
       {mounted && (
         <Animated.View
-          style={[
-            styles.bodyClip,
-            contentHeight > 0 ? { height: heightAnim } : undefined,
-          ]}
+          style={[styles.bodyClip, clipStyle]}
           accessibilityElementsHidden={!expanded}
           importantForAccessibility={expanded ? 'auto' : 'no-hide-descendants'}
         >
@@ -116,10 +111,7 @@ export function ExpandableCard({
             style={[
               styles.bodyInner,
               contentHeight > 0 && styles.bodyMeasured,
-              {
-                opacity: contentOpacity,
-                transform: [{ translateY: contentTranslateY }],
-              },
+              innerStyle,
             ]}
           >
             {children}

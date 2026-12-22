@@ -6,7 +6,6 @@ import { colors, radius, space } from '@/design/tokens';
 import { notificationTypeLabel } from '@/features/notifications/notifications';
 import { PressableScale } from '@/shared/motion/PressableScale';
 import { ActionButton } from '@/shared/ui/ActionButton';
-import { IconButton } from '@/shared/ui/IconButton';
 import { ScreenFrame } from '@/shared/ui/ScreenFrame';
 import { StatusPanel } from '@/shared/ui/StatusPanel';
 import { TextBlock } from '@/shared/ui/TextBlock';
@@ -61,7 +60,7 @@ export function PatientHomeScreen({
   const displayName = person?.fullName?.trim() || 'bạn';
 
   return (
-    <ScreenFrame overlay="calm" safeInsets={{ top: 0, bottom: 0 }}>
+    <ScreenFrame overlay="calm" safeInsets={{ bottom: 0 }} onRefresh={refresh} refreshing={loading}>
       <View style={styles.heroCard}>
         <View style={styles.heroTop}>
           <PressableScale
@@ -86,8 +85,6 @@ export function PatientHomeScreen({
             <TextBlock variant="caption" tone="primary" text={todayLabel} />
             <TextBlock role="header" variant="compact" text={`${greeting}, ${displayName}`} />
           </View>
-
-          <IconButton icon="refresh" label="Tải lại trang chủ" variant="tinted" onPress={refresh} />
         </View>
       </View>
 
