@@ -20,7 +20,7 @@ export type FieldProps = {
   trailing?: ReactNode;
   secure?: boolean;
   secret?: boolean;
-} & Pick<TextInputProps, 'keyboardType' | 'returnKeyType' | 'onSubmitEditing' | 'autoCapitalize' | 'maxLength' | 'multiline'>;
+} & Pick<TextInputProps, 'keyboardType' | 'returnKeyType' | 'onSubmitEditing' | 'autoCapitalize' | 'maxLength' | 'multiline' | 'textContentType'>;
 
 export function Field({ ref, label, required, value, onChange, error, invalid, disabled, icon, trailing,
   secure, secret, keyboardType, ...input }: FieldProps) {

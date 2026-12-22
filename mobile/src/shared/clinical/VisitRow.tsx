@@ -36,17 +36,18 @@ export function VisitRow({
         <View style={styles.top}>
           <View style={styles.titleRow}>
             <Icon name="stethoscope" color={colors.primary} size={18} />
-            <TextBlock variant="action" text={`Lần khám #${visitNumber} · ${formatDateVn(examDate)}`} />
+            <TextBlock variant="action" tabular text={`Lần khám #${visitNumber} · ${formatDateVn(examDate)}`} />
           </View>
           <View style={styles.badge}>
             <TextBlock variant="caption" tone="primary" text={recordType} />
           </View>
         </View>
-        <TextBlock variant="caption" text={`Hồ sơ #${recordId}${doctorName ? ` · BS: ${doctorName}` : ''}`} />
+        <TextBlock variant="caption" tabular text={`Hồ sơ #${recordId}${doctorName ? ` · BS: ${doctorName}` : ''}`} />
         <View style={styles.metaRow}>
           <Icon name="calendar" color={colors.primary} size={15} />
           <TextBlock
             variant="caption"
+            tabular
             text={`Tái khám: ${followUpDate ? formatDateVn(followUpDate) : 'Chưa có lịch hẹn'}`}
           />
         </View>

@@ -1,7 +1,7 @@
 import { Image, StyleSheet, View } from 'react-native';
 
 import type { createClient } from '@/core/http/client';
-import { Icon, type IconName } from '@/design/icons/Icon';
+import { Icon } from '@/design/icons/Icon';
 import { colors, radius, space } from '@/design/tokens';
 import { notificationTypeLabel } from '@/features/notifications/notifications';
 import { PressableScale } from '@/shared/motion/PressableScale';
@@ -33,44 +33,6 @@ function formatTodayHeader(now: Date): string {
   const weekdays = ['Chủ nhật', 'Thứ Hai', 'Thứ Ba', 'Thứ Tư', 'Thứ Năm', 'Thứ Sáu', 'Thứ Bảy'];
   const pad = (n: number) => String(n).padStart(2, '0');
   return `${weekdays[now.getDay()]}, ${pad(now.getDate())}/${pad(now.getMonth() + 1)}/${now.getFullYear()}`;
-}
-
-function QuickActionCard({
-  icon,
-  title,
-  subtitle,
-  badge,
-  onPress,
-}: {
-  icon: IconName;
-  title: string;
-  subtitle: string;
-  badge?: number;
-  onPress: () => void;
-}) {
-  return (
-    <PressableScale
-      scaleTo={0.97}
-      containerStyle={styles.quickCell}
-      accessibilityRole="button"
-      accessibilityLabel={`${title}. ${subtitle}`}
-      onPress={onPress}
-      style={({ pressed }) => [styles.quickCard, pressed && styles.quickCardPressed]}
-    >
-      <View style={styles.quickTop}>
-        <View style={styles.quickIconBox}>
-          <Icon name={icon} color={colors.primary} size={22} />
-        </View>
-        {badge !== undefined && badge > 0 && (
-          <View style={styles.badge}>
-            <TextBlock variant="caption" tone="onStrong" text={badge > 9 ? '9+' : String(badge)} />
-          </View>
-        )}
-      </View>
-      <TextBlock variant="action" text={title} />
-      <TextBlock variant="caption" text={subtitle} />
-    </PressableScale>
-  );
 }
 
 export function PatientHomeScreen({
@@ -180,41 +142,6 @@ export function PatientHomeScreen({
           </View>
 
           <View style={styles.section}>
-            <TextBlock role="header" variant="action" tone="primary" text="Tiện ích nhanh" />
-            <View style={styles.quickGrid}>
-              <View style={styles.quickRow}>
-                <QuickActionCard
-                  icon="journal"
-                  title="Nhật ký"
-                  subtitle="UAS7 & AAS7"
-                  onPress={onOpenDiary}
-                />
-                <QuickActionCard
-                  icon="clock"
-                  title="Lịch sử khám"
-                  subtitle="Hồ sơ & đơn thuốc"
-                  onPress={onOpenHistory}
-                />
-              </View>
-              <View style={styles.quickRow}>
-                <QuickActionCard
-                  icon="bell"
-                  title="Thông báo"
-                  subtitle={unreadCount > 0 ? `${unreadCount} chưa đọc` : 'Hộp thư của bạn'}
-                  badge={unreadCount}
-                  onPress={onOpenNotifications}
-                />
-                <QuickActionCard
-                  icon="person"
-                  title="Tài khoản"
-                  subtitle="Hồ sơ & bảo mật"
-                  onPress={onOpenAccount}
-                />
-              </View>
-            </View>
-          </View>
-
-          <View style={styles.section}>
             <TextBlock role="header" variant="action" tone="primary" text="Theo dõi khám bệnh" />
             {upcomingFollowUp ? (
               <View style={styles.infoCard}>
@@ -269,14 +196,22 @@ export function PatientHomeScreen({
             )}
           </View>
 
-          {recentNotifications.length > 0 && (
+          {(recentNotifications.length > 0 || unreadCount > 0) && (
             <View style={styles.section}>
               <View style={styles.sectionHeader}>
-                <TextBlock role="header" variant="action" tone="primary" text="Thông báo gần đây" />
+                <View style={styles.sectionTitleGroup}>
+                  <TextBlock role="header" variant="action" tone="primary" text="Thông báo gần đây" />
+                  {unreadCount > 0 && (
+                    <View style={styles.unreadPill}>
+                      <TextBlock variant="caption" tone="onStrong" text={`${unreadCount} chưa đọc`} />
+                    </View>
+                  )}
+                </View>
                 <PressableScale
                   accessibilityRole="button"
                   accessibilityLabel="Xem tất cả thông báo"
                   onPress={onOpenNotifications}
+                  style={styles.sectionAction}
                 >
                   <TextBlock variant="caption" tone="primary" text="Xem tất cả" />
                 </PressableScale>
@@ -373,49 +308,22 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     gap: space.gap,
   },
-  quickGrid: {
-    gap: space.gap,
-  },
-  quickRow: {
+  sectionTitleGroup: {
     flexDirection: 'row',
+    alignItems: 'center',
+    flexWrap: 'wrap',
     gap: space.gap,
-  },
-  quickCell: {
     flex: 1,
   },
-  quickCard: {
-    padding: space.padding,
-    borderRadius: radius.card,
-    borderWidth: 1,
-    borderColor: colors.divider,
-    backgroundColor: colors.surface,
-    gap: 4,
-  },
-  quickCardPressed: {
-    backgroundColor: colors.selected,
-    borderColor: colors.primary,
-  },
-  quickTop: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    marginBottom: 4,
-  },
-  quickIconBox: {
-    width: 40,
-    height: 40,
-    borderRadius: radius.control,
-    backgroundColor: colors.selected,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  badge: {
-    minWidth: 24,
-    height: 24,
-    paddingHorizontal: 6,
+  unreadPill: {
+    paddingHorizontal: space.gap,
+    paddingVertical: 2,
     borderRadius: radius.pill,
     backgroundColor: colors.danger,
-    alignItems: 'center',
+  },
+  sectionAction: {
+    minHeight: 44,
+    paddingHorizontal: space.gap,
     justifyContent: 'center',
   },
   infoCard: {

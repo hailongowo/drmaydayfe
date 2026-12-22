@@ -99,7 +99,6 @@ const styles = StyleSheet.create({
   disabled: {
     backgroundColor: colors.disabledSurface,
     borderColor: colors.disabled,
-    opacity: 0.7,
   },
   focus: {
     outlineWidth: sizes.focus,

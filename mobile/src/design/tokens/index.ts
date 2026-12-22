@@ -1,7 +1,7 @@
 export const colors = {
   online: '#15743D', onlineSurface: '#E2F7E9', offlineSurface: '#FDE9EB',
-  surface: '#FFFFFF', ink: '#193937', primary: '#006E69', selected: '#E1F7F2',
-  danger: '#B72936', onStrong: '#FFFFFF', divider: '#DAE7E5', disabled: '#526D6A', disabledSurface: '#E5E7E7',
+  surface: '#FFFFFF', ink: '#193937', primary: '#006E69', primaryPressed: '#005551', selected: '#E1F7F2',
+  danger: '#B72936', dangerPressed: '#921E29', onStrong: '#FFFFFF', divider: '#DAE7E5', disabled: '#526D6A', disabledSurface: '#E5E7E7',
   scrim: 'rgba(25,57,55,0.48)',
 } as const;
 
@@ -17,9 +17,9 @@ export const shadows = {
 } as const;
 
 export const typography = {
-  question: { fontSize: 24, lineHeight: 36, fontWeight: '700' },
-  compact: { fontSize: 22, lineHeight: 32, fontWeight: '700' },
-  action: { fontSize: 16, lineHeight: 24, fontWeight: '600' },
-  body: { fontSize: 16, lineHeight: 24, fontWeight: '400' },
-  caption: { fontSize: 15, lineHeight: 22, fontWeight: '400' },
+  question: { fontSize: 24, lineHeight: 36, fontWeight: '700', letterSpacing: -0.3 },
+  compact: { fontSize: 22, lineHeight: 32, fontWeight: '700', letterSpacing: -0.25 },
+  action: { fontSize: 16, lineHeight: 24, fontWeight: '600', letterSpacing: -0.1 },
+  body: { fontSize: 16, lineHeight: 24, fontWeight: '400', letterSpacing: 0 },
+  caption: { fontSize: 15, lineHeight: 22, fontWeight: '400', letterSpacing: 0.15 },
 } as const;

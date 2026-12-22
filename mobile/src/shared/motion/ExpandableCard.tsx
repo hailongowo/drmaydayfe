@@ -1,9 +1,10 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import { Animated, Easing, StyleSheet, View, type LayoutChangeEvent } from 'react-native';
+import { Animated, StyleSheet, View, type LayoutChangeEvent } from 'react-native';
 
 import { colors, radius, space } from '@/design/tokens';
 import { ChevronMorphIcon } from './MorphingIcons';
 import { PressableScale } from './PressableScale';
+import { SPRINGS } from './springs';
 import { useReduceMotion } from './useReduceMotion';
 
 export type ExpandableCardProps = {
@@ -49,16 +50,14 @@ export function ExpandableCard({
     }
 
     const anim = Animated.parallel([
-      Animated.timing(progress, {
+      Animated.spring(progress, {
         toValue: targetProgress,
-        duration: expanded ? 260 : 200,
-        easing: expanded ? Easing.out(Easing.cubic) : Easing.in(Easing.cubic),
+        ...SPRINGS.ui,
         useNativeDriver: false,
       }),
-      Animated.timing(heightAnim, {
+      Animated.spring(heightAnim, {
         toValue: targetHeight,
-        duration: expanded ? 260 : 200,
-        easing: expanded ? Easing.out(Easing.cubic) : Easing.in(Easing.cubic),
+        ...SPRINGS.ui,
         useNativeDriver: false,
       }),
     ]);

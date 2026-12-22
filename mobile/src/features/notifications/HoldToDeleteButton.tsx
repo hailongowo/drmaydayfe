@@ -3,6 +3,8 @@ import { Animated, Easing, Pressable, StyleSheet, View } from 'react-native';
 
 import { Icon } from '@/design/icons/Icon';
 import { colors, radius, sizes, space } from '@/design/tokens';
+import { SPRINGS } from '@/shared/motion/springs';
+import { useReduceMotion } from '@/shared/motion/useReduceMotion';
 import { TextBlock } from '@/shared/ui/TextBlock';
 
 type Props = {
@@ -18,10 +20,13 @@ export function HoldToDeleteButton({
   busy = false,
   durationMs = 2000,
 }: Props) {
+  const reduced = useReduceMotion();
   const [buttonWidth, setButtonWidth] = useState(0);
   const [holding, setHolding] = useState(false);
   const [progress] = useState(() => new Animated.Value(0));
+  const [scale] = useState(() => new Animated.Value(1));
   const animRef = useRef<Animated.CompositeAnimation | null>(null);
+  const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const completedRef = useRef(false);
   const mountedRef = useRef(true);
 
@@ -30,6 +35,7 @@ export function HoldToDeleteButton({
     return () => {
       mountedRef.current = false;
       animRef.current?.stop();
+      if (timerRef.current) clearTimeout(timerRef.current);
     };
   }, []);
 
@@ -38,48 +44,88 @@ export function HoldToDeleteButton({
   function resetToInitial() {
     animRef.current?.stop();
     animRef.current = null;
+    if (timerRef.current) {
+      clearTimeout(timerRef.current);
+      timerRef.current = null;
+    }
     completedRef.current = false;
     setHolding(false);
     progress.setValue(0);
+    scale.setValue(1);
   }
 
   function handlePressIn() {
     if (locked) return;
     animRef.current?.stop();
+    if (timerRef.current) clearTimeout(timerRef.current);
     completedRef.current = false;
     setHolding(true);
     progress.setValue(0);
+
+    if (!reduced) {
+      Animated.spring(scale, {
+        toValue: 0.98,
+        ...SPRINGS.press,
+        useNativeDriver: true,
+      }).start();
+    }
 
     const anim = Animated.timing(progress, {
       toValue: 1,
       duration: durationMs,
       easing: Easing.linear,
-      useNativeDriver: false,
+      useNativeDriver: true,
     });
     animRef.current = anim;
+    anim.start();
 
-    anim.start(({ finished }) => {
-      if (!finished || !mountedRef.current) return;
+    timerRef.current = setTimeout(() => {
+      timerRef.current = null;
+      if (!mountedRef.current) return;
       completedRef.current = true;
       setHolding(false);
+      if (!reduced) {
+        Animated.spring(scale, {
+          toValue: 1,
+          ...SPRINGS.press,
+          useNativeDriver: true,
+        }).start();
+      }
       void Promise.resolve(onDeleteAll()).finally(() => {
         if (mountedRef.current) {
           resetToInitial();
         }
       });
-    });
+    }, durationMs);
   }
 
   function handlePressOut() {
+    if (!reduced) {
+      Animated.spring(scale, {
+        toValue: 1,
+        ...SPRINGS.press,
+        useNativeDriver: true,
+      }).start();
+    }
     if (completedRef.current) return;
+    if (timerRef.current) {
+      clearTimeout(timerRef.current);
+      timerRef.current = null;
+    }
     animRef.current?.stop();
     setHolding(false);
-    const reverse = Animated.timing(progress, {
-      toValue: 0,
-      duration: 180,
-      easing: Easing.out(Easing.cubic),
-      useNativeDriver: false,
-    });
+    const reverse = reduced
+      ? Animated.timing(progress, {
+        toValue: 0,
+        duration: 120,
+        easing: Easing.out(Easing.quad),
+        useNativeDriver: true,
+      })
+      : Animated.spring(progress, {
+        toValue: 0,
+        ...SPRINGS.press,
+        useNativeDriver: true,
+      });
     animRef.current = reverse;
     reverse.start();
   }
@@ -90,47 +136,64 @@ export function HoldToDeleteButton({
       ? 'Tiếp tục giữ để xóa tất cả…'
       : 'Giữ để xóa tất cả thông báo';
 
-  const fillWidth = progress.interpolate({
+  const safeWidth = Math.max(buttonWidth, 1);
+  const fillTranslateX = progress.interpolate({
     inputRange: [0, 1],
-    outputRange: [0, Math.max(buttonWidth, 1)],
+    outputRange: [-safeWidth, 0],
+  });
+  const counterTranslateX = progress.interpolate({
+    inputRange: [0, 1],
+    outputRange: [safeWidth, 0],
   });
 
   return (
-    <Pressable
-      testID="hold-delete-all-button"
-      accessibilityRole="button"
-      accessibilityLabel="Giữ 2 giây để xóa tất cả thông báo"
-      accessibilityState={{ disabled: locked, busy }}
-      disabled={locked}
-      onPressIn={handlePressIn}
-      onPressOut={handlePressOut}
-      onLayout={event => {
-        const next = event.nativeEvent.layout.width;
-        if (next > 0 && Math.abs(next - buttonWidth) > 1) {
-          setButtonWidth(next);
-        }
-      }}
-      style={[styles.button, locked && !busy && styles.disabled]}
-    >
-      <View style={styles.contentRow}>
-        <Icon name="trash" color={colors.danger} size={20} />
-        <TextBlock variant="action" tone="danger" text={label} />
-      </View>
-
-      <Animated.View
-        pointerEvents="none"
-        testID="hold-delete-fill"
-        style={[
-          styles.fillClip,
-          { width: buttonWidth > 0 ? fillWidth : 0 },
-        ]}
+    <Animated.View style={{ transform: [{ scale }] }}>
+      <Pressable
+        testID="hold-delete-all-button"
+        accessibilityRole="button"
+        accessibilityLabel="Giữ 2 giây để xóa tất cả thông báo"
+        accessibilityState={{ disabled: locked, busy }}
+        disabled={locked}
+        onPressIn={handlePressIn}
+        onPressOut={handlePressOut}
+        onLayout={event => {
+          const next = event.nativeEvent.layout.width;
+          if (next > 0 && Math.abs(next - buttonWidth) > 1) {
+            setButtonWidth(next);
+          }
+        }}
+        style={[styles.button, locked && !busy && styles.disabled]}
       >
-        <View style={[styles.fillInner, { width: Math.max(buttonWidth, 1) }]}>
-          <Icon name="trash" color={colors.onStrong} size={20} />
-          <TextBlock variant="action" tone="onStrong" text={label} />
+        <View style={styles.contentRow}>
+          <Icon name="trash" color={colors.danger} size={20} />
+          <TextBlock variant="action" tone="danger" text={label} />
         </View>
-      </Animated.View>
-    </Pressable>
+
+        <Animated.View
+          pointerEvents="none"
+          testID="hold-delete-fill"
+          style={[
+            styles.fillClip,
+            buttonWidth > 0
+              ? { width: buttonWidth, transform: [{ translateX: fillTranslateX }] }
+              : { width: 0 },
+          ]}
+        >
+          <Animated.View
+            style={[
+              styles.fillInner,
+              {
+                width: safeWidth,
+                transform: [{ translateX: buttonWidth > 0 ? counterTranslateX : 0 }],
+              },
+            ]}
+          >
+            <Icon name="trash" color={colors.onStrong} size={20} />
+            <TextBlock variant="action" tone="onStrong" text={label} />
+          </Animated.View>
+        </Animated.View>
+      </Pressable>
+    </Animated.View>
   );
 }
 

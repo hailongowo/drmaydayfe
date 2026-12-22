@@ -16,20 +16,11 @@ type BarProps = {
 function SkeletonBar({ width, height, rounded = radius.control / 2, shimmer }: BarProps) {
   const pulse = shimmer.interpolate({
     inputRange: [0, 0.5, 1],
-    outputRange: [0.45, 1, 0.45],
-  });
-  const sweep = shimmer.interpolate({
-    inputRange: [0, 1],
-    outputRange: [-120, 260],
+    outputRange: [0.45, 0.85, 0.45],
   });
 
   return (
-    <Animated.View style={[styles.bar, { width, height, borderRadius: rounded, opacity: pulse }]}>
-      <Animated.View
-        pointerEvents="none"
-        style={[styles.glint, { transform: [{ translateX: sweep }] }]}
-      />
-    </Animated.View>
+    <Animated.View style={[styles.bar, { width, height, borderRadius: rounded, opacity: pulse }]} />
   );
 }
 
@@ -104,7 +95,7 @@ export function SkeletonPlaceholder({ variant = 'card' }: { variant?: SkeletonVa
     const loop = Animated.loop(
       Animated.timing(shimmer, {
         toValue: 1,
-        duration: 1350,
+        duration: 1500,
         easing: Easing.inOut(Easing.ease),
         useNativeDriver: true,
       }),
@@ -138,13 +129,6 @@ const styles = StyleSheet.create({
   bar: {
     backgroundColor: colors.disabledSurface,
     overflow: 'hidden',
-  },
-  glint: {
-    position: 'absolute',
-    top: 0,
-    bottom: 0,
-    width: 96,
-    backgroundColor: 'rgba(255, 255, 255, 0.55)',
   },
   stack: {
     gap: space.padding,

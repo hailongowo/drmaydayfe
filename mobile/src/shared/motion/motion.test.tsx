@@ -4,6 +4,7 @@ import { Text } from 'react-native';
 import { ExpandableCard } from './ExpandableCard';
 import { CheckMorphIcon, ChevronMorphIcon, EyeMorphIcon } from './MorphingIcons';
 import { PressableScale } from './PressableScale';
+import { appleSpring, projectMomentum, rubberband, SPRINGS } from './springs';
 
 test('PressableScale fires onPress and respects disabled state', async () => {
   const onPress = jest.fn();
@@ -79,4 +80,29 @@ test('morphing icons render cleanly in both states', async () => {
       <CheckMorphIcon checked />
     </>,
   );
+});
+
+test('Apple spring physics helpers compute critically damped springs, momentum projection, and rubber-banding', () => {
+  const critical = appleSpring(1.0, 0.35, { overshootClamping: true });
+  expect(critical.mass).toBe(1);
+  expect(critical.overshootClamping).toBe(true);
+  // Critical damping: c ≈ 2 * sqrt(k * m)
+  expect(critical.damping).toBeCloseTo(2 * Math.sqrt(critical.stiffness), 0);
+  expect(SPRINGS.ui.overshootClamping).toBe(true);
+  expect(SPRINGS.sheet.overshootClamping).toBeUndefined();
+
+  // Momentum projection scales linearly with velocity and preserves sign
+  expect(projectMomentum(0)).toBe(0);
+  expect(projectMomentum(1000, 0.99)).toBeCloseTo(99, 1);
+  expect(projectMomentum(-1000, 0.99)).toBeCloseTo(-99, 1);
+
+  // Rubber-band resists progressively and never exceeds dimension
+  expect(rubberband(0, 300)).toBe(0);
+  const small = rubberband(50, 300);
+  const large = rubberband(500, 300);
+  expect(small).toBeGreaterThan(0);
+  expect(small).toBeLessThan(50);
+  expect(large).toBeGreaterThan(small);
+  expect(large).toBeLessThan(300);
+  expect(rubberband(-50, 300)).toBeCloseTo(-small, 5);
 });

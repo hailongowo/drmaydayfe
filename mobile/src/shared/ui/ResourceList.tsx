@@ -24,6 +24,7 @@ export function ResourceList<T>({ rows, keyOf, renderRow, emptyMessage, loading,
   refresh, refreshing = false, loadMore, loadingMore, moreError, itemGap = space.gap }: ResourceListProps<T>) {
   const pending = loading || refreshing || loadingMore;
   return <FlatList data={rows} keyExtractor={keyOf} renderItem={({ item }) => renderRow(item)}
+    showsVerticalScrollIndicator={false}
     contentContainerStyle={{ gap: itemGap, paddingVertical: space.padding }}
     onRefresh={refresh && !loading && !loadingMore ? refresh : undefined} refreshing={refreshing}
     onEndReached={rows.length && !pending && !moreError && !error ? loadMore : undefined}

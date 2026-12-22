@@ -1,5 +1,5 @@
 import { useState, type ReactNode, type Ref } from 'react';
-import { type HostInstance, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, type HostInstance, StyleSheet, View } from 'react-native';
 
 import { Icon, type IconName } from '@/design/icons/Icon';
 import { colors, radius, sizes, space } from '@/design/tokens';
@@ -14,6 +14,7 @@ export type ActionButtonProps = {
   onPress: () => void;
   busy?: boolean;
   busyLabel?: string;
+  busyIndicatorTestID?: string;
   disabled?: boolean;
   disabledReason?: string;
   hideDisabledReason?: boolean;
@@ -22,7 +23,7 @@ export type ActionButtonProps = {
 };
 
 export function ActionButton({ label, icon, trailingIcon, variant = 'primary', onPress, busy = false,
-  busyLabel = 'Đang xử lý…', disabled = false, disabledReason, hideDisabledReason = false, content, ref }: ActionButtonProps) {
+  busyLabel = 'Đang xử lý…', busyIndicatorTestID, disabled = false, disabledReason, hideDisabledReason = false, content, ref }: ActionButtonProps) {
   const [focused, setFocused] = useState(false);
   const locked = busy || disabled;
   const strong = variant === 'primary' || variant === 'danger';
@@ -35,14 +36,21 @@ export function ActionButton({ label, icon, trailingIcon, variant = 'primary', o
       onFocus={() => setFocused(true)} onBlur={() => setFocused(false)}
       onPress={locked ? undefined : onPress}
       style={({ pressed }) => [styles.button, {
-        backgroundColor: strong ? pressed ? colors.ink : colors[variant]
+        backgroundColor: strong
+          ? pressed
+            ? (variant === 'danger' ? colors.dangerPressed : colors.primaryPressed)
+            : colors[variant]
           : pressed ? colors.selected : colors.surface,
         borderColor: variant === 'secondary' ? colors.primary : 'transparent',
       }, inactive && (variant === 'text' ? styles.inactiveText : styles.inactive), focused && styles.focus]}>
       {content ?? <>
-        {icon && <Icon name={icon} color={colors[tone]} />}
+        {busy ? (
+          <ActivityIndicator testID={busyIndicatorTestID} size="small" color={colors[tone]} />
+        ) : (
+          icon && <Icon name={icon} color={colors[tone]} />
+        )}
         <View style={{ flexShrink: 1 }}><TextBlock variant="action" tone={tone} text={caption} /></View>
-        {trailingIcon && <Icon name={trailingIcon} color={colors[tone]} />}
+        {!busy && trailingIcon && <Icon name={trailingIcon} color={colors[tone]} />}
       </>}
     </PressableScale>
     {inactive && !hideDisabledReason && <TextBlock variant="caption" text={disabledReason ?? 'Tạm thời không khả dụng.'} />}
@@ -55,7 +63,7 @@ const styles = StyleSheet.create({
     paddingVertical: space.gap, justifyContent: 'center', alignItems: 'center',
     borderRadius: radius.control, borderWidth: sizes.focus,
   },
-  inactive: { backgroundColor: colors.disabledSurface, borderColor: colors.disabled, opacity: 0.7 },
-  inactiveText: { backgroundColor: 'transparent', borderColor: 'transparent', opacity: 0.5 },
+  inactive: { backgroundColor: colors.disabledSurface, borderColor: colors.disabled },
+  inactiveText: { backgroundColor: 'transparent', borderColor: 'transparent' },
   focus: { outlineWidth: sizes.focus, outlineOffset: 2, outlineColor: colors.ink },
 });

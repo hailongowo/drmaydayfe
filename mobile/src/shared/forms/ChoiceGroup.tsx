@@ -103,7 +103,7 @@ const styles = StyleSheet.create({
     paddingVertical: space.gap,
     borderRadius: radius.control,
     borderWidth: 1.5,
-    borderColor: colors.divider,
+    borderColor: colors.disabled,
     backgroundColor: colors.surface,
   },
   rowFlex: { flex: 1, minWidth: 120 },

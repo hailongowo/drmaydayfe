@@ -5,7 +5,7 @@ import { EyeMorphIcon } from '@/shared/motion/MorphingIcons';
 import { PressableScale } from '@/shared/motion/PressableScale';
 import { Field, type FieldProps } from './Field';
 
-export type SecretFieldProps = Pick<FieldProps, 'ref' | 'label' | 'required' | 'value' | 'onChange' | 'disabled' | 'error' | 'invalid' | 'onSubmitEditing' | 'returnKeyType'>;
+export type SecretFieldProps = Pick<FieldProps, 'ref' | 'label' | 'required' | 'value' | 'onChange' | 'disabled' | 'error' | 'invalid' | 'onSubmitEditing' | 'returnKeyType' | 'textContentType'>;
 
 export function SecretField(props: SecretFieldProps) {
   const [visible, reveal] = useState(false);

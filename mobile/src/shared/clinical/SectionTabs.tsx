@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
-import { Animated, Easing, StyleSheet, View } from 'react-native';
+import { Animated, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 
 import { Icon, type IconName } from '@/design/icons/Icon';
 import { colors, radius, sizes, space } from '@/design/tokens';
 import { PressableScale } from '@/shared/motion/PressableScale';
+import { SPRINGS } from '@/shared/motion/springs';
 import { useReduceMotion } from '@/shared/motion/useReduceMotion';
 import { TextBlock } from '@/shared/ui/TextBlock';
 
@@ -20,75 +21,55 @@ type Props<T extends string> = {
 };
 
 const BAR_PADDING = space.gap;
-const PILL_HEIGHT = 44;
-const PILL_RADIUS = PILL_HEIGHT / 2;
-const ACTIVE_WEIGHT = 2.4;
+const MIN_PILL_HEIGHT = 44;
 
 export function SectionTabs<T extends string>({ tabs, active, onChange }: Props<T>) {
   const reduced = useReduceMotion();
-  const [trackWidth, setTrackWidth] = useState(0);
-  const activeIndex = Math.max(0, tabs.findIndex(t => t.id === active));
-
-  const count = Math.max(1, tabs.length);
-  const gapTotal = space.gap * (count - 1);
-  const avail = Math.max(0, trackWidth - gapTotal);
-  const totalWeight = ACTIVE_WEIGHT + Math.max(0, count - 1);
-  const activeWidth = trackWidth > 0 ? (avail * ACTIVE_WEIGHT) / totalWeight : 0;
-  const inactiveWidth = trackWidth > 0 ? avail / totalWeight : 0;
-  const targetX = activeIndex * (inactiveWidth + space.gap);
+  const { fontScale } = useWindowDimensions();
+  const [layouts, setLayouts] = useState<Record<string, { x: number; width: number; height: number }>>({});
+  const activeLayout = layouts[active];
 
   const [indicatorX] = useState(() => new Animated.Value(0));
-  const [labelOpacity] = useState(() => new Animated.Value(1));
   const animRef = useRef<Animated.CompositeAnimation | null>(null);
   const initialized = useRef(false);
 
   useEffect(() => {
-    if (trackWidth <= 0) return;
+    if (!activeLayout) return;
     animRef.current?.stop();
 
     if (!initialized.current || reduced) {
-      indicatorX.setValue(targetX);
-      labelOpacity.setValue(1);
+      indicatorX.setValue(activeLayout.x);
       initialized.current = true;
       return;
     }
 
-    labelOpacity.setValue(0);
-    const anim = Animated.parallel([
-      Animated.timing(indicatorX, {
-        toValue: targetX,
-        duration: 240,
-        easing: Easing.out(Easing.cubic),
-        useNativeDriver: true,
-      }),
-      Animated.timing(labelOpacity, {
-        toValue: 1,
-        duration: 200,
-        delay: 40,
-        easing: Easing.out(Easing.cubic),
-        useNativeDriver: true,
-      }),
-    ]);
+    const anim = Animated.spring(indicatorX, {
+      toValue: activeLayout.x,
+      ...SPRINGS.ui,
+      useNativeDriver: true,
+    });
     animRef.current = anim;
     anim.start();
-  }, [indicatorX, labelOpacity, reduced, targetX, trackWidth]);
+  }, [activeLayout, indicatorX, reduced]);
+
+  const compactHorizontal = fontScale < 1.35 && tabs.length <= 3;
 
   return (
     <View style={styles.bar} accessibilityRole="tablist">
-      <View
-        style={styles.track}
-        onLayout={event => {
-          const next = event.nativeEvent.layout.width;
-          if (next > 0 && Math.abs(next - trackWidth) > 1) setTrackWidth(next);
-        }}
+      <ScrollView
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        contentContainerStyle={[styles.track, compactHorizontal && styles.trackFill]}
       >
-        {trackWidth > 0 && (
+        {activeLayout && (
           <Animated.View
             pointerEvents="none"
             style={[
               styles.slidingIndicator,
               {
-                width: activeWidth,
+                width: activeLayout.width,
+                height: activeLayout.height,
+                borderRadius: activeLayout.height / 2,
                 transform: [{ translateX: indicatorX }],
               },
             ]}
@@ -96,15 +77,26 @@ export function SectionTabs<T extends string>({ tabs, active, onChange }: Props<
         )}
         {tabs.map(tab => {
           const selected = tab.id === active;
-          const slotStyle =
-            trackWidth > 0
-              ? { width: selected ? activeWidth : inactiveWidth }
-              : selected
-                ? styles.activeFallback
-                : styles.inactiveFallback;
-
           return (
-            <View key={tab.id} style={slotStyle}>
+            <View
+              key={tab.id}
+              style={compactHorizontal ? styles.slotFill : styles.slotAuto}
+              onLayout={event => {
+                const { x, width, height } = event.nativeEvent.layout;
+                setLayouts(prev => {
+                  const cur = prev[tab.id];
+                  if (
+                    cur &&
+                    Math.abs(cur.x - x) < 1 &&
+                    Math.abs(cur.width - width) < 1 &&
+                    Math.abs(cur.height - height) < 1
+                  ) {
+                    return prev;
+                  }
+                  return { ...prev, [tab.id]: { x, width, height } };
+                });
+              }}
+            >
               <PressableScale
                 scaleTo={0.96}
                 accessibilityRole="tab"
@@ -115,7 +107,7 @@ export function SectionTabs<T extends string>({ tabs, active, onChange }: Props<
                 }}
                 style={[
                   styles.tabButton,
-                  selected && trackWidth <= 0 && styles.tabSelectedFallback,
+                  selected && !activeLayout && styles.tabSelectedFallback,
                 ]}
               >
                 {tab.icon && (
@@ -125,27 +117,23 @@ export function SectionTabs<T extends string>({ tabs, active, onChange }: Props<
                     size={20}
                   />
                 )}
-                {selected && (
-                  <Animated.View style={{ opacity: labelOpacity }}>
-                    <TextBlock
-                      variant="caption"
-                      tone="onStrong"
-                      text={tab.label}
-                    />
-                  </Animated.View>
-                )}
+                <TextBlock
+                  variant="caption"
+                  tone={selected ? 'onStrong' : 'ink'}
+                  text={tab.label}
+                />
               </PressableScale>
             </View>
           );
         })}
-      </View>
+      </ScrollView>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
   bar: {
-    borderRadius: radius.pill,
+    borderRadius: radius.card,
     borderWidth: 1.5,
     borderColor: colors.ink,
     backgroundColor: colors.surface,
@@ -156,31 +144,32 @@ const styles = StyleSheet.create({
   track: {
     flexDirection: 'row',
     position: 'relative',
-    alignItems: 'center',
+    alignItems: 'stretch',
     gap: space.gap,
+  },
+  trackFill: {
+    flexGrow: 1,
   },
   slidingIndicator: {
     position: 'absolute',
     left: 0,
     top: 0,
-    height: PILL_HEIGHT,
-    borderRadius: PILL_RADIUS,
     backgroundColor: colors.primary,
   },
-  activeFallback: {
-    flex: ACTIVE_WEIGHT,
-  },
-  inactiveFallback: {
+  slotFill: {
     flex: 1,
+  },
+  slotAuto: {
+    flexShrink: 0,
   },
   tabButton: {
     flexDirection: 'row',
-    width: '100%',
-    height: PILL_HEIGHT,
-    borderRadius: PILL_RADIUS,
+    minHeight: MIN_PILL_HEIGHT,
+    borderRadius: radius.pill,
     justifyContent: 'center',
     alignItems: 'center',
-    paddingHorizontal: space.gap,
+    paddingHorizontal: space.padding,
+    paddingVertical: space.gap,
     gap: space.gap,
   },
   tabSelectedFallback: {

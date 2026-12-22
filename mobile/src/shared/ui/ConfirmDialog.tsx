@@ -3,6 +3,7 @@ import { type HostInstance, AccessibilityInfo, Animated, Easing, Modal, Platform
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 
 import { colors, radius, shadows, sizes, space } from '@/design/tokens';
+import { SPRINGS } from '@/shared/motion/springs';
 import { useReduceMotion } from '@/shared/motion/useReduceMotion';
 import { ActionButton } from './ActionButton';
 import { TextBlock } from './TextBlock';
@@ -39,14 +40,18 @@ export function ConfirmDialog({ visible, summary, detail, confirmLabel, cancelLa
   useEffect(() => {
     if (visible) {
       acted.current = false;
+      enter.setValue(0);
       if (reduced) {
-        enter.setValue(1);
-      } else {
-        enter.setValue(0);
         Animated.timing(enter, {
           toValue: 1,
-          duration: 180,
-          easing: Easing.out(Easing.cubic),
+          duration: 150,
+          easing: Easing.out(Easing.quad),
+          useNativeDriver: true,
+        }).start();
+      } else {
+        Animated.spring(enter, {
+          toValue: 1,
+          ...SPRINGS.dialog,
           useNativeDriver: true,
         }).start();
       }
@@ -65,7 +70,11 @@ export function ConfirmDialog({ visible, summary, detail, confirmLabel, cancelLa
 
   const dialogScale = enter.interpolate({
     inputRange: [0, 1],
-    outputRange: [0.95, 1],
+    outputRange: [reduced ? 1 : 0.96, 1],
+  });
+  const dialogOpacity = enter.interpolate({
+    inputRange: [0, 1],
+    outputRange: [0.01, 1],
   });
 
   const close = () => choose(cancel);
@@ -75,15 +84,27 @@ export function ConfirmDialog({ visible, summary, detail, confirmLabel, cancelLa
       if (heading.current) AccessibilityInfo.sendAccessibilityEvent(heading.current, 'focus');
     }} onDismiss={restore}>
     <SafeAreaProvider>
-      <SafeAreaView style={styles.scrim} accessibilityViewIsModal onAccessibilityEscape={close}>
-        <Animated.View style={[styles.dialogWrap, { transform: [{ scale: dialogScale }] }]}>
+      <SafeAreaView style={styles.scrimHost} accessibilityViewIsModal onAccessibilityEscape={close}>
+        <Animated.View pointerEvents="none" style={[styles.scrimBackdrop, { opacity: enter }]} />
+        <Animated.View style={[styles.dialogWrap, { opacity: dialogOpacity, transform: [{ scale: dialogScale }] }]}>
           <ScrollView style={styles.dialog} contentContainerStyle={styles.content}>
             <TextBlock ref={heading} role="header" variant="question" text={summary} />
             {detail && <TextBlock text={detail} />}
-            <ActionButton variant={danger ? 'danger' : 'primary'} label={confirmLabel}
-              busy={busy} onPress={() => choose(confirm)} />
-            {cancelLabel !== null && <ActionButton variant="secondary" label={cancelLabel} disabled={busy}
-              disabledReason="Vui lòng chờ xử lý xong." onPress={close} />}
+            {danger ? (
+              <>
+                {cancelLabel !== null && <ActionButton variant="secondary" label={cancelLabel} disabled={busy}
+                  disabledReason="Vui lòng chờ xử lý xong." onPress={close} />}
+                <ActionButton variant="danger" label={confirmLabel}
+                  busy={busy} onPress={() => choose(confirm)} />
+              </>
+            ) : (
+              <>
+                <ActionButton variant="primary" label={confirmLabel}
+                  busy={busy} onPress={() => choose(confirm)} />
+                {cancelLabel !== null && <ActionButton variant="secondary" label={cancelLabel} disabled={busy}
+                  disabledReason="Vui lòng chờ xử lý xong." onPress={close} />}
+              </>
+            )}
           </ScrollView>
         </Animated.View>
       </SafeAreaView>
@@ -92,7 +113,8 @@ export function ConfirmDialog({ visible, summary, detail, confirmLabel, cancelLa
 }
 
 const styles = StyleSheet.create({
-  scrim: { flex: 1, padding: space.padding, backgroundColor: colors.scrim, justifyContent: 'center' },
+  scrimHost: { flex: 1, padding: space.padding, justifyContent: 'center' },
+  scrimBackdrop: { ...StyleSheet.absoluteFill, backgroundColor: colors.scrim },
   dialogWrap: { maxWidth: sizes.column, width: '100%', alignSelf: 'center' },
   dialog: {
     ...shadows.overlay, flexGrow: 0, width: '100%',

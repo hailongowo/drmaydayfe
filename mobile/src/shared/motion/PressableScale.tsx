@@ -9,6 +9,7 @@ import {
   type ViewStyle,
 } from 'react-native';
 
+import { SPRINGS } from './springs';
 import { useReduceMotion } from './useReduceMotion';
 
 export type PressableScaleProps = Omit<PressableProps, 'children'> & {
@@ -19,7 +20,8 @@ export type PressableScaleProps = Omit<PressableProps, 'children'> & {
 };
 
 /**
- * Pressable wrapper that gently shrinks on press-in and springs back on release.
+ * Pressable wrapper that responds immediately on press-in and settles back
+ * with a critically damped spring (no overshoot) on release.
  * Runs entirely on the native UI thread and respects Reduce Motion.
  */
 export function PressableScale({
@@ -39,8 +41,7 @@ export function PressableScale({
     if (!disabled && !reduced) {
       Animated.spring(scale, {
         toValue: scaleTo,
-        speed: 45,
-        bounciness: 4,
+        ...SPRINGS.press,
         useNativeDriver: true,
       }).start();
     }
@@ -51,8 +52,7 @@ export function PressableScale({
     if (!reduced) {
       Animated.spring(scale, {
         toValue: 1,
-        speed: 35,
-        bounciness: 6,
+        ...SPRINGS.press,
         useNativeDriver: true,
       }).start();
     } else {

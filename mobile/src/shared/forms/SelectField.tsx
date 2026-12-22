@@ -1,11 +1,12 @@
-import { useCallback, useMemo, useState } from 'react';
-import { Animated, Easing, Modal, PanResponder, Pressable, ScrollView, StyleSheet, TextInput, useWindowDimensions, View } from 'react-native';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Animated, Easing, Modal, Pressable, ScrollView, StyleSheet, TextInput, useWindowDimensions, View } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 
 import { Icon, type IconName } from '@/design/icons/Icon';
 import { colors, radius, shadows, sizes, space, typography } from '@/design/tokens';
 import { CheckMorphIcon, ChevronMorphIcon } from '@/shared/motion/MorphingIcons';
 import { PressableScale } from '@/shared/motion/PressableScale';
+import { createSheetPanResponder, SPRINGS } from '@/shared/motion/springs';
 import { useReduceMotion } from '@/shared/motion/useReduceMotion';
 import { IconButton } from '@/shared/ui/IconButton';
 import { TextBlock } from '@/shared/ui/TextBlock';
@@ -43,11 +44,11 @@ export function SelectField({
   error,
 }: SelectFieldProps) {
   const [open, setOpen] = useState(false);
-  const [dismissing, setDismissing] = useState(false);
   const [query, setQuery] = useState('');
   const reduced = useReduceMotion();
   const { height: windowHeight } = useWindowDimensions();
   const dismissDistance = Math.max(windowHeight, 720);
+  const [enter] = useState(() => new Animated.Value(0));
   const [dragY] = useState(() => new Animated.Value(0));
 
   const selected = useMemo(() => items.find(i => i.id === value), [items, value]);
@@ -62,60 +63,56 @@ export function SelectField({
   }, [items, query]);
 
   const openModal = useCallback(() => {
-    setDismissing(false);
     dragY.setValue(0);
+    enter.setValue(0);
     setOpen(true);
-  }, [dragY]);
+  }, [dragY, enter]);
+
+  useEffect(() => {
+    if (!open) return;
+    if (reduced) {
+      Animated.timing(enter, {
+        toValue: 1,
+        duration: 150,
+        easing: Easing.out(Easing.quad),
+        useNativeDriver: true,
+      }).start();
+      return;
+    }
+    Animated.spring(enter, {
+      toValue: 1,
+      ...SPRINGS.sheet,
+      useNativeDriver: true,
+    }).start();
+  }, [enter, open, reduced]);
 
   const close = useCallback(() => {
-    setDismissing(false);
     setOpen(false);
     setQuery('');
   }, []);
 
-  const panResponder = useMemo(() => PanResponder.create({
-    onStartShouldSetPanResponder: () => false,
-    onMoveShouldSetPanResponder: (_, gesture) =>
-      !dismissing && gesture.dy > 6 && Math.abs(gesture.dy) > Math.abs(gesture.dx),
-    onPanResponderMove: (_, gesture) => {
-      if (dismissing) return;
-      dragY.setValue(Math.max(0, gesture.dy));
-    },
-    onPanResponderRelease: (_, gesture) => {
-      if (dismissing) return;
-      if (gesture.dy > 80 || gesture.vy > 0.55) {
-        setDismissing(true);
-        if (reduced) {
-          close();
-          return;
-        }
-        Animated.timing(dragY, {
-          toValue: dismissDistance,
-          duration: 200,
-          easing: Easing.in(Easing.cubic),
-          useNativeDriver: true,
-        }).start(({ finished }) => {
-          if (finished) close();
-        });
-      } else {
-        Animated.spring(dragY, {
-          toValue: 0,
-          speed: 32,
-          bounciness: 4,
-          useNativeDriver: true,
-        }).start();
-      }
-    },
-    onPanResponderTerminate: () => {
-      if (dismissing) return;
-      Animated.spring(dragY, {
-        toValue: 0,
-        speed: 32,
-        bounciness: 4,
-        useNativeDriver: true,
-      }).start();
-    },
-  }), [close, dismissDistance, dismissing, dragY, reduced]);
+  const panResponder = useMemo(
+    () =>
+      createSheetPanResponder({
+        dragY,
+        dismissDistance,
+        reduced,
+        onDismiss: close,
+      }),
+    [close, dismissDistance, dragY, reduced],
+  );
+
+  const enterTranslateY = enter.interpolate({
+    inputRange: [0, 1],
+    outputRange: [reduced ? 0 : Math.min(dismissDistance, 360), 0],
+  });
+  const combinedTranslateY = Animated.add(enterTranslateY, dragY);
+  const dragScrim = dragY.interpolate({
+    inputRange: [0, dismissDistance * 0.6],
+    outputRange: [1, 0],
+    extrapolate: 'clamp',
+  });
+  const scrimOpacity = Animated.multiply(enter, dragScrim);
 
   return (
     <View style={styles.group}>
@@ -145,11 +142,12 @@ export function SelectField({
       </PressableScale>
       {error && <TextBlock role="alert" tone="danger" text={error} />}
 
-      <Modal visible={open} transparent animationType="fade" onRequestClose={close}>
+      <Modal visible={open} transparent animationType="none" onRequestClose={close}>
         <SafeAreaProvider>
           <SafeAreaView style={styles.scrim} accessibilityViewIsModal onAccessibilityEscape={close}>
+            <Animated.View pointerEvents="none" style={[styles.scrimBackdrop, { opacity: scrimOpacity }]} />
             <Pressable style={StyleSheet.absoluteFill} accessible={false} onPress={close} />
-            <Animated.View style={[styles.sheet, { transform: [{ translateY: dragY }] }]}>
+            <Animated.View style={[styles.sheet, { opacity: reduced ? enter : 1, transform: [{ translateY: combinedTranslateY }] }]}>
               <View {...panResponder.panHandlers}>
                 <View style={styles.handle} />
                 <View style={styles.header}>
@@ -244,6 +242,9 @@ const styles = StyleSheet.create({
   scrim: {
     flex: 1,
     justifyContent: 'flex-end',
+  },
+  scrimBackdrop: {
+    ...StyleSheet.absoluteFill,
     backgroundColor: colors.scrim,
   },
   sheet: {

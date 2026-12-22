@@ -9,20 +9,19 @@ const tabs: readonly SectionTabItem<'A' | 'B' | 'D' | 'C'>[] = [
   { id: 'C', label: 'Lịch sử khám', icon: 'clock' },
 ];
 
-test('shows label only for active tab and collapses previous tab to icon-only on switch', async () => {
+test('shows visible labels for all tabs and updates selection on switch', async () => {
   const onChange = jest.fn();
   await render(<SectionTabs tabs={tabs} active="A" onChange={onChange} />);
 
-  // Only active tab shows visible text; inactive tabs stay accessible by label as icons
-  expect(screen.getByText('Hành chính')).toBeVisible();
-  expect(screen.queryByText('Lâm sàng')).toBeNull();
-  expect(screen.queryByText('Ảnh MAN')).toBeNull();
-  expect(screen.queryByText('Lịch sử khám')).toBeNull();
+  for (const tab of tabs) {
+    expect(screen.getByText(tab.label)).toBeVisible();
+  }
+  expect(screen.getByRole('tab', { name: 'Hành chính', selected: true })).toBeVisible();
 
   await fireEvent.press(screen.getByRole('tab', { name: 'Lâm sàng' }));
   expect(onChange).toHaveBeenCalledWith('B');
 
   await screen.rerender(<SectionTabs tabs={tabs} active="B" onChange={onChange} />);
-  expect(screen.getByText('Lâm sàng')).toBeVisible();
-  expect(screen.queryByText('Hành chính')).toBeNull();
+  expect(screen.getByRole('tab', { name: 'Lâm sàng', selected: true })).toBeVisible();
+  expect(screen.getByRole('tab', { name: 'Hành chính', selected: false })).toBeVisible();
 });

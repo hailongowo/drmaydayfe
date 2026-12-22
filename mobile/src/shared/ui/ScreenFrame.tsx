@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets, type EdgeInsets } from 'react-native-safe-area-context';
 
@@ -35,6 +35,7 @@ export function ScreenFrame({
   const { width } = useWindowDimensions();
   const margin = width - left - right < 400 ? space.padding : space.group;
   const hasHeader = Boolean(title || onBack || headerRight);
+  const [scrolled, setScrolled] = useState(false);
 
   return (
     <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={styles.page}>
@@ -49,9 +50,9 @@ export function ScreenFrame({
         </View>
       )}
       <View style={{ flex: 1, paddingTop: top, paddingBottom: bottom, paddingLeft: left, paddingRight: right }}>
-        <View style={[styles.column, { paddingHorizontal: margin }]}>
-          {hasHeader && (
-            <View style={styles.headerBar}>
+        {hasHeader && (
+          <View style={[styles.headerChrome, scrolled && styles.headerScrolled]}>
+            <View style={[styles.column, styles.headerBar, { paddingHorizontal: margin }]}>
               {onBack && <IconButton icon="arrow-left" label="Quay lại" variant="tinted" onPress={onBack} />}
               {title && (
                 <View style={styles.headerTitle}>
@@ -60,29 +61,37 @@ export function ScreenFrame({
               )}
               {headerRight && <View style={styles.headerRight}>{headerRight}</View>}
             </View>
-          )}
-          {scroll ? (
-            <ScrollView
-              style={{ flex: 1 }}
-              keyboardShouldPersistTaps="handled"
-              contentInsetAdjustmentBehavior="never"
-              contentContainerStyle={[styles.body, centered && styles.center]}
-            >
-              {children}
-            </ScrollView>
-          ) : (
-            children
-          )}
-          {footer && (
-            <ScrollView
-              style={styles.fixed}
-              keyboardShouldPersistTaps="handled"
-              contentContainerStyle={styles.footer}
-            >
-              {footer}
-            </ScrollView>
-          )}
-        </View>
+          </View>
+        )}
+        {scroll ? (
+          <ScrollView
+            style={styles.scroll}
+            keyboardShouldPersistTaps="handled"
+            contentInsetAdjustmentBehavior="never"
+            scrollEventThrottle={16}
+            onScroll={event => {
+              const next = event.nativeEvent.contentOffset.y > 4;
+              if (next !== scrolled) setScrolled(next);
+            }}
+            contentContainerStyle={[styles.body, styles.column, { paddingHorizontal: margin }, centered && styles.center]}
+          >
+            {children}
+          </ScrollView>
+        ) : (
+          <View style={[styles.column, styles.nonScrollBody, { paddingHorizontal: margin }]}>
+            {children}
+          </View>
+        )}
+        {footer && (
+          <ScrollView
+            style={styles.fixed}
+            showsVerticalScrollIndicator={false}
+            keyboardShouldPersistTaps="handled"
+            contentContainerStyle={[styles.footer, styles.column, { paddingHorizontal: margin }]}
+          >
+            {footer}
+          </ScrollView>
+        )}
       </View>
     </KeyboardAvoidingView>
   );
@@ -90,7 +99,17 @@ export function ScreenFrame({
 
 const styles = StyleSheet.create({
   page: { flex: 1, backgroundColor: colors.surface },
-  column: { flex: 1, width: '100%', maxWidth: sizes.column, alignSelf: 'center' },
+  column: { width: '100%', maxWidth: sizes.column, alignSelf: 'center' },
+  scroll: { flex: 1, width: '100%' },
+  nonScrollBody: { flex: 1 },
+  headerChrome: {
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: 'transparent',
+  },
+  headerScrolled: {
+    borderBottomColor: colors.divider,
+    backgroundColor: 'rgba(255, 255, 255, 0.94)',
+  },
   headerBar: {
     flexDirection: 'row',
     alignItems: 'center',

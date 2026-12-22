@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react';
-import { Animated, Easing, StyleSheet, View } from 'react-native';
+import { Animated, StyleSheet, View } from 'react-native';
 
 import { Icon } from '@/design/icons/Icon';
 import { colors, radius, space } from '@/design/tokens';
+import { SPRINGS } from '@/shared/motion/springs';
 import { useReduceMotion } from '@/shared/motion/useReduceMotion';
 import { TextBlock } from '@/shared/ui/TextBlock';
 import { formatDateVn } from '@/shared/utils/dates';
@@ -44,6 +45,7 @@ export function WeekStrip({ days, startDate, endDate, cycleStatus, eligibleDayCo
   for (const item of days) {
     byDay.set(item.dayNumber, item);
   }
+  const [trackWidth, setTrackWidth] = useState(0);
   const completed = Math.min(7, Math.max(0, eligibleDayCount ?? 0));
   const targetRatio = completed / 7;
   const [progress] = useState(() => new Animated.Value(reduced ? targetRatio : 0));
@@ -53,17 +55,16 @@ export function WeekStrip({ days, startDate, endDate, cycleStatus, eligibleDayCo
       progress.setValue(targetRatio);
       return;
     }
-    Animated.timing(progress, {
+    Animated.spring(progress, {
       toValue: targetRatio,
-      duration: 320,
-      easing: Easing.out(Easing.cubic),
-      useNativeDriver: false,
+      ...SPRINGS.ui,
+      useNativeDriver: true,
     }).start();
   }, [progress, reduced, targetRatio]);
 
-  const progressWidth = progress.interpolate({
+  const progressTranslateX = progress.interpolate({
     inputRange: [0, 1],
-    outputRange: ['0%', '100%'],
+    outputRange: [-Math.max(trackWidth, 1), 0],
   });
 
   return (
@@ -80,11 +81,24 @@ export function WeekStrip({ days, startDate, endDate, cycleStatus, eligibleDayCo
               />
             </View>
             <View style={styles.countBadge}>
-              <TextBlock variant="caption" tone="primary" text={`${completed}/7 ngày`} />
+              <TextBlock variant="caption" tone="primary" tabular text={`${completed}/7 ngày`} />
             </View>
           </View>
-          <View style={styles.progressTrack}>
-            <Animated.View style={[styles.progressFill, { width: progressWidth }]} />
+          <View
+            style={styles.progressTrack}
+            onLayout={event => {
+              const next = event.nativeEvent.layout.width;
+              if (next > 0 && Math.abs(next - trackWidth) > 1) setTrackWidth(next);
+            }}
+          >
+            <Animated.View
+              style={[
+                styles.progressFill,
+                trackWidth > 0
+                  ? { width: trackWidth, transform: [{ translateX: progressTranslateX }] }
+                  : { width: `${Math.round(targetRatio * 100)}%` },
+              ]}
+            />
           </View>
           <TextBlock variant="caption" text={`Trạng thái: ${statusLabel(cycleStatus)}`} />
         </View>
@@ -115,10 +129,12 @@ export function WeekStrip({ days, startDate, endDate, cycleStatus, eligibleDayCo
               <TextBlock
                 variant="action"
                 tone={hasData ? 'ink' : 'primary'}
+                tabular
                 text={hasData ? String(entry.totalScore) : '—'}
               />
               <TextBlock
                 variant="caption"
+                tabular
                 text={hasData ? `H:${entry.hssScore} · I:${entry.issScore}` : 'Thiếu'}
               />
               {entry?.scoreDate && (

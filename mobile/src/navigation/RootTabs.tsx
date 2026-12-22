@@ -1,6 +1,6 @@
 import { Tabs, type BottomTabBarProps } from 'expo-router/js-tabs';
 import { useContext, useEffect, useRef, useState } from 'react';
-import { Animated, Easing, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { Animated, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 
 import { permits } from '@/core/policy/access';
 import { family, FontsReady } from '@/design/Fonts';
@@ -8,6 +8,7 @@ import { Icon, type IconName } from '@/design/icons/Icon';
 import { colors, sizes, space, typography } from '@/design/tokens';
 import { createSheetGuard, SheetGuard } from '@/shared/forms/FormSheet';
 import { PressableScale } from '@/shared/motion/PressableScale';
+import { SPRINGS } from '@/shared/motion/springs';
 import { useReduceMotion } from '@/shared/motion/useReduceMotion';
 import { useActions } from './providers/SessionProvider';
 import { useTree } from './RootStack';
@@ -40,13 +41,12 @@ export function TabBar({ state, descriptors, emitter, navigateToTab, insets }: B
     }
     Animated.spring(indicatorX, {
       toValue: target,
-      speed: 24,
-      bounciness: 5,
+      ...SPRINGS.ui,
       useNativeDriver: true,
     }).start();
   }, [indicatorX, reduced, slotWidth, state.index]);
 
-  const bottomPad = insets.bottom > 0 ? space.padding : space.gap;
+  const bottomPad = Math.max(insets.bottom, space.gap);
 
   return (
     <View style={[styles.bar, { paddingLeft: insets.left, paddingRight: insets.right }]}>
@@ -99,7 +99,8 @@ export function TabBar({ state, descriptors, emitter, navigateToTab, insets }: B
               <Text
                 numberOfLines={1}
                 adjustsFontSizeToFit
-                minimumFontScale={0.82}
+                minimumFontScale={0.92}
+                maxFontSizeMultiplier={1.25}
                 style={[
                   styles.tabLabel,
                   fontsLoaded && { fontFamily: selected ? family[600] : family[400] },
@@ -130,10 +131,9 @@ export function RootTabs() {
       slideX.setValue(0);
       return;
     }
-    Animated.timing(slideX, {
+    Animated.spring(slideX, {
       toValue: 0,
-      duration: 280,
-      easing: Easing.out(Easing.cubic),
+      ...SPRINGS.ui,
       useNativeDriver: true,
     }).start();
   }, [animateEnter, reduced, slideX]);
@@ -213,6 +213,7 @@ const styles = StyleSheet.create({
     ...typography.caption,
     fontSize: 12,
     lineHeight: 16,
+    letterSpacing: 0.2,
     textAlign: 'center',
   },
   tabSelectedFallback: {

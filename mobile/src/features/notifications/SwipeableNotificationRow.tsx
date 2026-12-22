@@ -10,6 +10,7 @@ import {
 
 import { Icon } from '@/design/icons/Icon';
 import { colors, radius, space } from '@/design/tokens';
+import { projectMomentum, rubberband, SPRINGS } from '@/shared/motion/springs';
 import { useReduceMotion } from '@/shared/motion/useReduceMotion';
 
 type Props = {
@@ -56,16 +57,16 @@ export function SwipeableNotificationRow({
   }, [disabled, onDelete, reduced]);
 
   const [panResponder] = useState(() => {
-    function snapBack() {
+    function snapBack(velocityPxPerSec = 0) {
       if (bridge.reduced) {
         translateX.setValue(0);
         return;
       }
       Animated.spring(translateX, {
         toValue: 0,
-        speed: 24,
-        bounciness: 4,
-        useNativeDriver: false,
+        velocity: velocityPxPerSec,
+        ...SPRINGS.momentum,
+        useNativeDriver: true,
       }).start();
     }
 
@@ -76,23 +77,20 @@ export function SwipeableNotificationRow({
         translateX.setValue(0);
         return;
       }
-      Animated.parallel([
-        Animated.timing(collapse, {
-          toValue: 1,
-          duration: 200,
-          easing: Easing.out(Easing.cubic),
-          useNativeDriver: false,
-        }),
-        Animated.spring(translateX, {
-          toValue: 0,
-          speed: 22,
-          bounciness: 4,
-          useNativeDriver: false,
-        }),
-      ]).start();
+      Animated.timing(collapse, {
+        toValue: 1,
+        duration: 200,
+        easing: Easing.out(Easing.cubic),
+        useNativeDriver: false,
+      }).start();
+      Animated.spring(translateX, {
+        toValue: 0,
+        ...SPRINGS.ui,
+        useNativeDriver: true,
+      }).start();
     }
 
-    function triggerDelete() {
+    function triggerDelete(velocityPxPerSec = 0) {
       if (bridge.deleting) return;
       bridge.deleting = true;
       const offscreenX = -Math.max(bridge.rowWidth, 360);
@@ -112,23 +110,23 @@ export function SwipeableNotificationRow({
         return;
       }
 
-      Animated.sequence([
-        Animated.timing(translateX, {
-          toValue: offscreenX,
-          duration: 180,
-          easing: Easing.out(Easing.cubic),
-          useNativeDriver: false,
-        }),
+      Animated.spring(translateX, {
+        toValue: offscreenX,
+        velocity: Math.min(velocityPxPerSec, -500),
+        ...SPRINGS.ui,
+        useNativeDriver: true,
+      }).start(({ finished }) => {
+        if (!finished) return;
         Animated.timing(collapse, {
           toValue: 0,
-          duration: 240,
+          duration: 220,
           easing: Easing.out(Easing.cubic),
           useNativeDriver: false,
-        }),
-      ]).start(({ finished }) => {
-        if (finished) {
-          finish();
-        }
+        }).start(({ finished: collapsed }) => {
+          if (collapsed) {
+            finish();
+          }
+        });
       });
     }
 
@@ -136,30 +134,28 @@ export function SwipeableNotificationRow({
       onStartShouldSetPanResponder: () => false,
       onMoveShouldSetPanResponder: (_, gesture) => {
         if (bridge.disabled || bridge.deleting) return false;
-        return gesture.dx < -8 && Math.abs(gesture.dx) > Math.abs(gesture.dy) * 1.4;
+        return Math.abs(gesture.dx) > 8 && Math.abs(gesture.dx) > Math.abs(gesture.dy) * 1.4;
       },
       onPanResponderTerminationRequest: () => false,
       onPanResponderMove: (_, gesture) => {
         if (bridge.deleting) return;
-        const clampedX = Math.min(0, gesture.dx);
-        translateX.setValue(clampedX);
-
         const width = Math.max(bridge.rowWidth, 280);
-        const instantThreshold = -Math.max(200, width * 0.68);
-        if (clampedX <= instantThreshold) {
-          triggerDelete();
-        }
+        const nextX = gesture.dx > 0
+          ? rubberband(gesture.dx, width * 0.25, 0.35)
+          : gesture.dx;
+        translateX.setValue(nextX);
       },
       onPanResponderRelease: (_, gesture) => {
         if (bridge.deleting) return;
         const width = Math.max(bridge.rowWidth, 280);
-        const releaseThreshold = -Math.max(115, width * 0.38);
-        const fastSwipe = gesture.vx < -0.75 && gesture.dx < -64;
+        const velocityPxPerSec = gesture.vx * 1000;
+        const projectedX = gesture.dx + projectMomentum(velocityPxPerSec, 0.99);
+        const releaseThreshold = -Math.max(120, width * 0.4);
 
-        if (gesture.dx <= releaseThreshold || fastSwipe) {
-          triggerDelete();
+        if (gesture.dx < -36 && projectedX <= releaseThreshold) {
+          triggerDelete(velocityPxPerSec);
         } else {
-          snapBack();
+          snapBack(velocityPxPerSec);
         }
       },
       onPanResponderTerminate: () => {

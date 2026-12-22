@@ -4,6 +4,7 @@ import { Animated, StyleSheet, View } from 'react-native';
 import { colors, radius, sizes, space } from '@/design/tokens';
 import { CheckMorphIcon } from '@/shared/motion/MorphingIcons';
 import { PressableScale } from '@/shared/motion/PressableScale';
+import { SPRINGS } from '@/shared/motion/springs';
 import { useReduceMotion } from '@/shared/motion/useReduceMotion';
 import { TextBlock } from '@/shared/ui/TextBlock';
 import { FieldLabel } from './FieldLabel';
@@ -42,8 +43,7 @@ export function ScoreSlider({ label, required, options, value, disabled = false,
     }
     Animated.spring(thumbX, {
       toValue: target,
-      speed: 28,
-      bounciness: 5,
+      ...SPRINGS.ui,
       useNativeDriver: true,
     }).start();
   }, [activeIdx, reduced, segWidth, thumbX]);
@@ -58,6 +58,7 @@ export function ScoreSlider({ label, required, options, value, disabled = false,
           <TextBlock
             variant="caption"
             tone={activeIdx >= 0 ? 'onStrong' : 'primary'}
+            tabular
             text={activeIdx >= 0 ? `${value}/3` : 'Chưa chọn'}
           />
         </View>
@@ -194,7 +195,7 @@ const styles = StyleSheet.create({
     minHeight: 44,
     borderRadius: radius.control,
     borderWidth: 1.5,
-    borderColor: colors.divider,
+    borderColor: colors.disabled,
     backgroundColor: colors.surface,
     alignItems: 'center',
     justifyContent: 'center',
@@ -223,7 +224,7 @@ const styles = StyleSheet.create({
     paddingVertical: space.gap,
     borderRadius: radius.control,
     borderWidth: 1.5,
-    borderColor: colors.divider,
+    borderColor: colors.disabled,
     backgroundColor: colors.surface,
   },
   rowSelected: {

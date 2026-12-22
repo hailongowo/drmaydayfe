@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { AccessibilityInfo, ActivityIndicator, Animated, BackHandler, Keyboard, ScrollView, StyleSheet, TextInput, View } from 'react-native';
+import { Animated, BackHandler, Keyboard, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { RequestError } from '@/core/http/contracts/decode';
 import { DoctorWebOnlyError } from '@/core/session/credentials';
@@ -9,10 +9,12 @@ import { BrandMark, LoginIcon, LoginOverlay } from '@/design/icons/LoginIcons';
 
 import { Field } from '@/shared/forms/Field';
 import { SecretField } from '@/shared/forms/SecretField';
+import { SPRINGS } from '@/shared/motion/springs';
+import { useReduceMotion } from '@/shared/motion/useReduceMotion';
 import { ActionButton } from '@/shared/ui/ActionButton';
 import { TextBlock } from '@/shared/ui/TextBlock';
 
-export const LOGIN_SUCCESS_HOLD_MS = 450;
+export const LOGIN_SUCCESS_HOLD_MS = 250;
 
 function safeError(error: unknown) {
   if (error instanceof DoctorWebOnlyError) return error.message;
@@ -33,6 +35,7 @@ type Props = {
   successHoldMs?: number;
 };
 export function LoginScreen({ submit, back, expired, notice, onRegister, onRecovery, successHoldMs }: Props) {
+  const reduced = useReduceMotion();
   const [id, setId] = useState('');
   const [password, secret] = useState('');
   const [status, setStatus] = useState<'idle' | 'loading' | 'success'>('idle');
@@ -59,33 +62,32 @@ export function LoginScreen({ submit, back, expired, notice, onRegister, onRecov
 
   useEffect(() => {
     if (status !== 'success') {
-      checkScale.setValue(0.6);
+      checkScale.setValue(reduced ? 1 : 0.6);
+      return;
+    }
+    if (reduced) {
+      checkScale.setValue(1);
       return;
     }
     Animated.spring(checkScale, {
       toValue: 1,
-      speed: 22,
-      bounciness: 8,
+      ...SPRINGS.dialog,
       useNativeDriver: true,
     }).start();
-  }, [checkScale, status]);
+  }, [checkScale, reduced, status]);
 
   useEffect(() => {
     if (!flash) return;
-    let active = true;
     const shake = Animated.sequence([-4, 4, -3, 2, 0].map(toValue =>
       Animated.timing(offset, { toValue, duration: 55, useNativeDriver: true })));
-    void AccessibilityInfo.isReduceMotionEnabled().then(reduced => {
-      if (active && !reduced) shake.start();
-    }).catch(() => { });
+    if (!reduced) shake.start();
     const timer = setTimeout(() => setFlash(undefined), 500);
     return () => {
-      active = false;
       clearTimeout(timer);
       shake.stop();
       offset.setValue(0);
     };
-  }, [flash, offset]);
+  }, [flash, offset, reduced]);
   useEffect(() => {
     const listener = BackHandler.addEventListener('hardwareBackPress', () => {
       if (locked.current) return true;
@@ -125,13 +127,11 @@ export function LoginScreen({ submit, back, expired, notice, onRegister, onRecov
       if (mounted.current) setStatus('idle');
     }
   }
-  const loginButtonContent = status === 'loading'
-    ? <ActivityIndicator testID="login-loading-spinner" size="small" color={colors.onStrong} />
-    : status === 'success'
-      ? <Animated.View testID="login-success-check" style={{ transform: [{ scale: checkScale }] }}>
-        <Icon name="check" color={colors.onStrong} size={24} />
-      </Animated.View>
-      : undefined;
+  const loginButtonContent = status === 'success'
+    ? <Animated.View testID="login-success-check" style={{ transform: [{ scale: checkScale }] }}>
+      <Icon name="check" color={colors.onStrong} size={24} />
+    </Animated.View>
+    : undefined;
 
   return <View style={{ flex: 1, backgroundColor: colors.surface }}>
     <View pointerEvents="none" importantForAccessibility="no-hide-descendants" accessibilityElementsHidden style={StyleSheet.absoluteFill}>
@@ -144,6 +144,7 @@ export function LoginScreen({ submit, back, expired, notice, onRegister, onRecov
         {!!notice && !message && <TextBlock announce tone="primary" text={notice} />}
         <Animated.View style={flash?.id && needsId && { transform: [{ translateX: offset }] }}>
           <Field label="Tên đăng nhập hoặc số điện thoại" required icon="staff-id" autoCapitalize="none"
+            textContentType="username"
             invalid={flash?.id && needsId} disabled={loading} value={id} returnKeyType="next"
             onChange={value => {
               setId(value);
@@ -153,6 +154,7 @@ export function LoginScreen({ submit, back, expired, notice, onRegister, onRecov
         </Animated.View>
         <Animated.View style={flash?.password && needsPassword && { transform: [{ translateX: offset }] }}>
           <SecretField ref={field} label="Mật khẩu" required disabled={loading} value={password}
+            textContentType="password"
             invalid={flash?.password && needsPassword} onSubmitEditing={send}
             onChange={value => {
               secret(value);
@@ -165,6 +167,7 @@ export function LoginScreen({ submit, back, expired, notice, onRegister, onRecov
         </View>}
         <ActionButton label="Đăng nhập" trailingIcon="arrow-right"
           busyLabel={status === 'success' ? 'Đăng nhập thành công' : 'Đang đăng nhập…'}
+          busyIndicatorTestID="login-loading-spinner"
           busy={loading} content={loginButtonContent}
           onPress={() => { void send(); }} />
         {onRegister && (
