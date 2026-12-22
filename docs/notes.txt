@@ -1,7 +1,3 @@
-1. 1 tài khoản chỉ đăng nhập 1 device, nếu có 1 tài khoản đang active ở 1 device, khi đăng nhập nó trên device khác thì phải force logout device trước ra (nếu cần sửa backend thì báo lại tôi trước khi code)
-2. Thống nhất bàn phím cho các field cần điền: field nào cần mỗi số thì cho bàn phím số, còn lại thì cho bàn phím đầy đủ
-3. Tất cả các phần skeletons trong app sẽ sử dụng quy tắc cho skeletons chạy 1 giây khi bấm reload nếu component đó load quá nhanh (xem trong skeleton của tab nhật kí)
-4. Chuẩn hóa các giao diện edit thành lớp phủ lên màn hình hiện tại, có thể kéo xuống được (tham khảo giao diện edit phần tài khoản)
-5. Tab thông báo cho thành 1 tab riêng, có nút ở dưới navbar, rồi chia lại tỉ lệ navbar cho hợp lí
-6. Ở giao diện đăng nhập, lúc bấm đăng nhập và chờ vào app, các nút quên mật khẩu, đăng ký hiện "không khả dụng". Tôi không muốn nó hiện ra lúc đang chờ như vậy, bỏ các thông báo đó đi, và thay bằng 1 bằng việc gray out các nút đó trong lúc chờ đăng nhập, và hãy chắc chắn rằng không thể interact được với nút khi đang chờ
-7. Khi bấm nút đăng nhập, hãy cho phần trong nút biến thành 1 hình tròn loading, khi đã có thì biến thành dấu tick và cố tình để 1 khoảng thời gian rất nhỏ để người dùng kịp nhìn trước khi transition kiểu slide sang trái cho vào giao diện chính của app
+1. Với những nút refresh dùng để refresh cả trang, hãy bỏ nó đi và thay bằng kéo trang đó lên để refresh. Khi kéo lên cần hiện ra 1 vòng tròn, càng kéo lên vòng tròn đó sẽ càng được fill, khi đã kéo đủ đồng nghĩa với vòng tròn đã fill viền thì sẽ refresh trang. Thêm 1 dòng chữ dưới vòng tròn là "Kéo tiếp để tải lại trang". Trạng thái tải lại này sẽ là max(1 giây, thời gian tải thật), tương tự với skeletons
+2. Ở đỉnh của màn hình app đang có 1 cái indicator cho biết ở trang nào, phần này không cần thiết, hãy bỏ đi
+3. Icon thông báo ở navbar hiện chấm đỏ với số để indicate có bao nhiêu thông báo, từ 9 thông báo trở đi dùng 9+

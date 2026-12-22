@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { AccessibilityInfo, ActivityIndicator, Animated, BackHandler, Keyboard, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { RequestError } from '@/core/http/contracts/decode';
+import { DoctorWebOnlyError } from '@/core/session/credentials';
 import { colors, space } from '@/design/tokens';
 import { Icon } from '@/design/icons/Icon';
 import { BrandMark, LoginIcon, LoginOverlay } from '@/design/icons/LoginIcons';
@@ -14,6 +15,7 @@ import { TextBlock } from '@/shared/ui/TextBlock';
 export const LOGIN_SUCCESS_HOLD_MS = 450;
 
 function safeError(error: unknown) {
+  if (error instanceof DoctorWebOnlyError) return error.message;
   if (error instanceof RequestError) {
     if (error.code === '1007') return 'Tên đăng nhập hoặc mật khẩu không đúng.';
     if (error.code === '1001') return 'Vui lòng kiểm tra thông tin đăng nhập.';

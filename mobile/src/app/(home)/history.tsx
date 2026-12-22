@@ -14,6 +14,7 @@ import { VisitHistoryList } from '@/features/visits/history/VisitHistoryList';
 import type { ExamHistoryItem } from '@/features/visits/visits';
 import { useActions, useSession } from '@/navigation/providers/SessionProvider';
 import { href } from '@/navigation/routes';
+import { useTabMounted } from '@/navigation/useTabMounted';
 import { computeFollowUpSlots, syncFollowUpReminders } from '@/platform/notifications/reminders';
 import { ActionButton } from '@/shared/ui/ActionButton';
 import { ScreenFrame } from '@/shared/ui/ScreenFrame';
@@ -36,12 +37,13 @@ export default function History() {
   const [syncing, setSyncing] = useState(false);
   const [reminderMsg, setReminderMsg] = useState('');
   const focused = useIsFocused();
+  const mounted = useTabMounted(focused, generation);
 
   const onDatesLoaded = useCallback((dates: string[]) => {
     setFollowUpDates(dates);
   }, []);
 
-  if (!focused || phase !== 'active' || !permits(tree, 'H') || !personId) return null;
+  if (!mounted || phase !== 'active' || !permits(tree, 'H') || !personId) return null;
 
   const upcomingCount = computeFollowUpSlots(followUpDates).length;
 
@@ -63,7 +65,7 @@ export default function History() {
     }
   }
 
-  if (subView.kind === 'visit') {
+  if (focused && subView.kind === 'visit') {
     return (
       <VisitDetailScreen
         key={`v-${generation}-${subView.item.examId}`}
@@ -77,7 +79,7 @@ export default function History() {
     );
   }
 
-  if (subView.kind === 'prescriptions') {
+  if (focused && subView.kind === 'prescriptions') {
     return (
       <PrescriptionsScreen
         key={`q-${generation}-${subView.recordId}`}
@@ -89,7 +91,7 @@ export default function History() {
     );
   }
 
-  if (subView.kind === 'gallery') {
+  if (focused && subView.kind === 'gallery') {
     return (
       <GalleryScreen
         key={`g-${generation}-${subView.recordId}`}
@@ -101,7 +103,7 @@ export default function History() {
     );
   }
 
-  if (subView.kind === 'intake') {
+  if (focused && subView.kind === 'intake') {
     return (
       <IntakeFlowScreen
         key={`intake-${generation}`}
@@ -111,7 +113,7 @@ export default function History() {
     );
   }
 
-  if (subView.kind === 'redAlertHistory') {
+  if (focused && subView.kind === 'redAlertHistory') {
     return (
       <RedAlertHistoryScreen
         key={`red-${generation}`}

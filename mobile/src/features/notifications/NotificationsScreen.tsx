@@ -1,20 +1,21 @@
 import * as Notifications from 'expo-notifications';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { BackHandler, type HostInstance, Platform, StyleSheet, View } from 'react-native';
+import { BackHandler, Platform, StyleSheet, View } from 'react-native';
 
 import type { createClient } from '@/core/http/client';
 import { RequestError } from '@/core/http/contracts/decode';
 import { Icon } from '@/design/icons/Icon';
 import { colors, radius, space } from '@/design/tokens';
 import { PressableScale } from '@/shared/motion/PressableScale';
-import { ConfirmDialog } from '@/shared/ui/ConfirmDialog';
 import { IconButton } from '@/shared/ui/IconButton';
 import { ResourceList } from '@/shared/ui/ResourceList';
 import { ScreenFrame } from '@/shared/ui/ScreenFrame';
+import { StatusPanel } from '@/shared/ui/StatusPanel';
 import { TextBlock } from '@/shared/ui/TextBlock';
 import { formatDateTimeVn } from '@/shared/utils/dates';
 import { withMinDelay } from '@/shared/utils/reloadDelay';
 
+import { HoldToDeleteButton } from './HoldToDeleteButton';
 import {
   buildDeviceTokenBody,
   countUnread,
@@ -24,6 +25,7 @@ import {
   type NotificationItem,
   notificationTypeLabel,
 } from './notifications';
+import { SwipeableNotificationRow } from './SwipeableNotificationRow';
 
 type Props = {
   client: ReturnType<typeof createClient>;
@@ -36,11 +38,10 @@ export function NotificationsScreen({ client, onBack }: Props) {
   const [loadingMore, setLoadingMore] = useState(false);
   const [error, setError] = useState('');
   const [moreError, setMoreError] = useState('');
+  const [actionError, setActionError] = useState('');
   const [nextPage, setNextPage] = useState<number | null>(null);
   const [tick, setTick] = useState(0);
-  const [confirmDeleteId, setConfirmDeleteId] = useState<number | null>(null);
-  const [deleting, setDeleting] = useState(false);
-  const deleteTriggerRef = useRef<HostInstance>(null);
+  const [deletingAll, setDeletingAll] = useState(false);
   const tokenSyncedRef = useRef(false);
   const seqRef = useRef(0);
 
@@ -83,6 +84,7 @@ export function NotificationsScreen({ client, onBack }: Props) {
         setNextPage(res.page < res.totalPages ? res.page + 1 : null);
         setError('');
         setMoreError('');
+        setActionError('');
         setLoading(false);
       })
       .catch(err => {
@@ -136,18 +138,69 @@ export function NotificationsScreen({ client, onBack }: Props) {
     }
   }
 
-  async function removeItem(id: number) {
-    if (deleting) return;
-    setDeleting(true);
+  async function removeItem(id: number): Promise<boolean> {
+    setActionError('');
     try {
       await client.write('N03', { path: { id: String(id) } }, () => undefined);
       client.invalidate('N01');
       setRows(cur => cur.filter(r => r.id !== id));
-      setConfirmDeleteId(null);
+      return true;
     } catch {
-      setConfirmDeleteId(null);
+      setActionError('Không xóa được thông báo. Vui lòng thử lại.');
+      return false;
+    }
+  }
+
+  async function removeAll() {
+    if (deletingAll || rows.length === 0) return;
+    setDeletingAll(true);
+    setActionError('');
+    const failedIds = new Set<number>();
+
+    try {
+      let currentIds = rows.map(r => r.id);
+      let hasMorePages = nextPage !== null;
+      let rounds = 0;
+
+      while (currentIds.length > 0 && rounds < 20) {
+        rounds += 1;
+        const batchSize = 5;
+        for (let i = 0; i < currentIds.length; i += batchSize) {
+          const slice = currentIds.slice(i, i + batchSize);
+          const results = await Promise.allSettled(
+            slice.map(id => client.write('N03', { path: { id: String(id) } }, () => undefined)),
+          );
+          results.forEach((res, idx) => {
+            if (res.status === 'rejected') failedIds.add(slice[idx]);
+          });
+        }
+
+        if (!hasMorePages || failedIds.size > 0) break;
+
+        client.invalidate('N01');
+        const q = client.get('N01', { query: { page: 1, page_size: 20 } }, decodeNotificationPage);
+        try {
+          const page = await q.promise;
+          currentIds = page.content.map(item => item.id).filter(id => !failedIds.has(id));
+          hasMorePages = page.page < page.totalPages;
+        } finally {
+          q.release();
+        }
+      }
+
+      client.invalidate('N01');
+      if (failedIds.size > 0) {
+        setRows(cur => cur.filter(r => failedIds.has(r.id)));
+        setActionError('Một số thông báo chưa xóa được. Vui lòng thử lại.');
+      } else {
+        setRows([]);
+        setNextPage(null);
+      }
+    } catch {
+      client.invalidate('N01');
+      setActionError('Không xóa hết được thông báo. Vui lòng thử lại.');
     } finally {
-      setDeleting(false);
+      setDeletingAll(false);
     }
   }
 
@@ -168,11 +221,26 @@ export function NotificationsScreen({ client, onBack }: Props) {
             client.invalidate('N01');
             setLoading(true);
             setError('');
+            setActionError('');
             setTick(n => n + 1);
           }}
         />
       }
     >
+      {!loading && rows.length > 0 && (
+        <View style={styles.topAction}>
+          <HoldToDeleteButton
+            busy={deletingAll}
+            disabled={loading}
+            onDeleteAll={removeAll}
+          />
+        </View>
+      )}
+      {!!actionError && (
+        <View style={styles.topAction}>
+          <StatusPanel state="error" message={actionError} />
+        </View>
+      )}
       <View style={{ flex: 1 }}>
         <ResourceList
           rows={loading ? [] : rows}
@@ -180,65 +248,57 @@ export function NotificationsScreen({ client, onBack }: Props) {
           emptyMessage="Bạn chưa có thông báo nào."
           loading={loading}
           error={error || undefined}
+          itemGap={0}
           retry={() => {
             client.invalidate('N01');
             setLoading(true);
             setError('');
+            setActionError('');
             setTick(n => n + 1);
           }}
           loadMore={nextPage ? loadMore : undefined}
           loadingMore={loadingMore}
           moreError={moreError || undefined}
           renderRow={item => (
-            <PressableScale
-              scaleTo={0.985}
-              onPress={() => { void markRead(item); }}
-              style={[styles.card, !item.isRead && styles.unreadCard]}
+            <SwipeableNotificationRow
+              testID={`notification-row-${item.id}`}
+              disabled={deletingAll}
+              onDelete={() => removeItem(item.id)}
             >
-              <View style={styles.rowTop}>
-                <View style={styles.titleRow}>
-                  <Icon
-                    name={item.type === 'appointment' ? 'calendar' : item.type === 'lab_result' ? 'flask' : 'info'}
-                    color={colors.primary}
-                    size={18}
-                  />
-                  <TextBlock variant="caption" tone="primary" text={notificationTypeLabel(item.type)} />
+              <PressableScale
+                scaleTo={0.985}
+                onPress={() => { void markRead(item); }}
+                style={[styles.card, !item.isRead && styles.unreadCard]}
+              >
+                <View style={styles.rowTop}>
+                  <View style={styles.titleRow}>
+                    <Icon
+                      name={item.type === 'appointment' ? 'calendar' : item.type === 'lab_result' ? 'flask' : 'info'}
+                      color={colors.primary}
+                      size={18}
+                    />
+                    <TextBlock variant="caption" tone="primary" text={notificationTypeLabel(item.type)} />
+                  </View>
                 </View>
-                <IconButton
-                  icon="trash"
-                  label="Xóa thông báo"
-                  variant="danger"
-                  onPress={() => setConfirmDeleteId(item.id)}
+                <TextBlock variant="action" text={item.title} />
+                <TextBlock text={item.body} />
+                <TextBlock
+                  variant="caption"
+                  text={`${formatDateTimeVn(item.createdAt)}${item.isRead ? ' · Đã đọc' : ' · Mới'}`}
                 />
-              </View>
-              <TextBlock variant="action" text={item.title} />
-              <TextBlock text={item.body} />
-              <TextBlock
-                variant="caption"
-                text={`${formatDateTimeVn(item.createdAt)}${item.isRead ? ' · Đã đọc' : ' · Mới'}`}
-              />
-            </PressableScale>
+              </PressableScale>
+            </SwipeableNotificationRow>
           )}
         />
       </View>
-      <ConfirmDialog
-        visible={confirmDeleteId !== null}
-        summary="Xóa thông báo này?"
-        detail="Thông báo sẽ bị xóa khỏi hộp thư của bạn."
-        confirmLabel="Xóa"
-        danger
-        busy={deleting}
-        trigger={deleteTriggerRef}
-        confirm={() => {
-          if (confirmDeleteId !== null) void removeItem(confirmDeleteId);
-        }}
-        cancel={() => setConfirmDeleteId(null)}
-      />
     </ScreenFrame>
   );
 }
 
 const styles = StyleSheet.create({
+  topAction: {
+    paddingTop: space.gap,
+  },
   card: {
     padding: space.padding,
     borderRadius: radius.card,

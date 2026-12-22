@@ -13,7 +13,7 @@ import { useActions } from './providers/SessionProvider';
 import { useTree } from './RootStack';
 
 const TAB_ICONS: Record<string, IconName> = {
-  records: 'clipboard',
+  home: 'home',
   diary: 'journal',
   history: 'clock',
   notifications: 'bell',
@@ -148,8 +148,8 @@ export function RootTabs() {
           tabBar={props => <TabBar {...props} />}
           screenOptions={{ headerTintColor: colors.ink, sceneStyle: { backgroundColor: colors.surface } }}
         >
-          <Tabs.Protected guard={permits(tree, 'D')}>
-            <Tabs.Screen name="records" options={{ title: 'Bệnh án' }} />
+          <Tabs.Protected guard={permits(tree, 'HOME')}>
+            <Tabs.Screen name="home" options={{ title: 'Trang chủ' }} />
           </Tabs.Protected>
           <Tabs.Protected guard={permits(tree, 'J')}>
             <Tabs.Screen name="diary" options={{ title: 'Nhật ký' }} />

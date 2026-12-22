@@ -1,0 +1,150 @@
+import { createContext, type ReactNode, useCallback, useContext, useMemo, useRef, useState } from 'react';
+
+import { type ApiClient, createApiClient } from '@/core/http/client';
+import {
+  clearAllDoctorLocalData,
+  decodeDoctorSession,
+  type DoctorSession,
+  loadStoredSession,
+  saveStoredSession,
+} from '@/core/session/auth';
+
+type SessionContextValue = {
+  session: DoctorSession | null;
+  client: ApiClient;
+  login: (identifier: string, password: string, onAuthenticated?: () => Promise<void>) => Promise<void>;
+  logout: () => Promise<void>;
+  updateUserDisplay: (fullName: string, phoneNumber: string) => void;
+};
+
+const SessionContext = createContext<SessionContextValue | null>(null);
+
+export function SessionProvider({ children }: { children: ReactNode }) {
+  const [session, setSession] = useState<DoctorSession | null>(() => loadStoredSession());
+  const sessionRef = useRef<DoctorSession | null>(session);
+  const generationRef = useRef(1);
+  const refreshInFlight = useRef<Promise<DoctorSession | null> | null>(null);
+
+  const commitSession = useCallback((next: DoctorSession | null) => {
+    sessionRef.current = next;
+    saveStoredSession(next);
+    setSession(next);
+  }, []);
+
+  const refreshSession = useCallback(
+    async (forGeneration: number): Promise<DoctorSession | null> => {
+      if (refreshInFlight.current) return refreshInFlight.current;
+      const current = sessionRef.current;
+      if (!current?.refreshToken || generationRef.current !== forGeneration) {
+        return null;
+      }
+
+      const task = (async () => {
+        try {
+          const tempClient = createApiClient({
+            getSession: () => null,
+            getGeneration: () => generationRef.current,
+            refreshSession: async () => null,
+          });
+          const next = await tempClient.write(
+            'A05',
+            { body: { refresh_token: current.refreshToken } },
+            decodeDoctorSession,
+          );
+          if (generationRef.current !== forGeneration) return null;
+          commitSession(next);
+          return next;
+        } catch {
+          if (generationRef.current === forGeneration) {
+            generationRef.current += 1;
+            clearAllDoctorLocalData();
+            commitSession(null);
+          }
+          return null;
+        } finally {
+          refreshInFlight.current = null;
+        }
+      })();
+
+      refreshInFlight.current = task;
+      return task;
+    },
+    [commitSession],
+  );
+
+  const client = useMemo(
+    () =>
+      createApiClient({
+        getSession: () => sessionRef.current,
+        getGeneration: () => generationRef.current,
+        refreshSession,
+      }),
+    [refreshSession],
+  );
+
+  const login = useCallback(
+    async (identifier: string, password: string, onAuthenticated?: () => Promise<void>) => {
+      const next = await client.write(
+        'A03',
+        { body: { login_identifier: identifier.trim(), password } },
+        decodeDoctorSession,
+      );
+      if (onAuthenticated) await onAuthenticated();
+      generationRef.current += 1;
+      commitSession(next);
+    },
+    [client, commitSession],
+  );
+
+  const logout = useCallback(async () => {
+    const active = sessionRef.current;
+    // Immediately bump generation and clear local state (even offline) so delayed responses are blocked
+    generationRef.current += 1;
+    clearAllDoctorLocalData();
+    commitSession(null);
+
+    if (active?.accessToken && active?.refreshToken) {
+      try {
+        await fetch(`${client.baseUrl}/api/v1/auth/logout`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${active.accessToken}`,
+          },
+          body: JSON.stringify({ refresh_token: active.refreshToken }),
+        });
+      } catch {
+        // Offline logout succeeds locally without waiting
+      }
+    }
+  }, [client.baseUrl, commitSession]);
+
+  const updateUserDisplay = useCallback(
+    (fullName: string, phoneNumber: string) => {
+      const cur = sessionRef.current;
+      if (!cur) return;
+      commitSession({
+        ...cur,
+        user: {
+          ...cur.user,
+          fullName: fullName || cur.user.fullName,
+          phoneNumber: phoneNumber || cur.user.phoneNumber,
+        },
+      });
+    },
+    [commitSession],
+  );
+
+  const value = useMemo(
+    () => ({ session, client, login, logout, updateUserDisplay }),
+    [session, client, login, logout, updateUserDisplay],
+  );
+
+  return <SessionContext.Provider value={value}>{children}</SessionContext.Provider>;
+}
+
+export function useSession(): SessionContextValue {
+  const ctx = useContext(SessionContext);
+  if (!ctx) throw new Error('useSession must be used inside SessionProvider');
+  return ctx;
+}

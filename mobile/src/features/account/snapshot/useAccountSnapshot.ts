@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 
-import type { EmployeeProfile } from '@/features/account/doctor/doctor';
 import type { PatientProfile } from '@/features/account/patient/patient';
 import type { Person } from '@/features/account/person/person';
 import type { ProfileSnapshotPayload, SnapshotVault } from '@/platform/vault/snapshot';
@@ -9,7 +8,6 @@ export type AccountSnapshot = {
   syncedAt: string;
   person?: Person;
   patient?: PatientProfile;
-  employee?: EmployeeProfile;
 };
 
 export function formatSyncTime(iso: string): string {
@@ -21,7 +19,7 @@ export function formatSyncTime(iso: string): string {
 
 export function useAccountSnapshot(
   vault: SnapshotVault,
-  owner: { userId: number; personId: number; role: 'PATIENT' | 'DOCTOR'; expiresAt?: number },
+  owner: { userId: number; personId: number; role: 'PATIENT'; expiresAt?: number },
 ) {
   const [snapshot, setSnapshot] = useState<AccountSnapshot | undefined>(undefined);
   const currentRef = useRef<AccountSnapshot | undefined>(undefined);
@@ -36,7 +34,6 @@ export function useAccountSnapshot(
           syncedAt: stored.syncedAt,
           person: stored.person as Person | undefined,
           patient: stored.patient as PatientProfile | undefined,
-          employee: stored.employee as EmployeeProfile | undefined,
         };
         currentRef.current = parsed;
         setSnapshot(parsed);
@@ -66,7 +63,6 @@ export function useAccountSnapshot(
         syncedAt,
         person: next.person,
         patient: next.patient,
-        employee: next.employee,
       };
       void vault.save(payload).catch(() => { });
     },

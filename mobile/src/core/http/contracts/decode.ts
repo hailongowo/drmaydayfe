@@ -53,7 +53,8 @@ export function decodeResponse<T>(id: Operation, status: number, value: unknown,
   if (!safeNumbers(data)) throw malformed;
   try {
     return decode(data);
-  } catch {
+  } catch (err) {
+    if (err instanceof Error && err.name === 'DoctorWebOnlyError') throw err;
     throw malformed;
   }
 }

@@ -10,6 +10,7 @@ import { CycleHistorySection } from '@/features/diary/history/CycleHistorySectio
 import { DiaryScreen } from '@/features/diary/today/DiaryScreen';
 import { GalleryScreen } from '@/features/gallery/GalleryScreen';
 import { useActions, useSession } from '@/navigation/providers/SessionProvider';
+import { useTabMounted } from '@/navigation/useTabMounted';
 
 type Aas7Mode =
   | { mode: 'create'; initialDate?: string }
@@ -22,10 +23,11 @@ export default function Diary() {
   const [aas7Mode, setAas7Mode] = useState<Aas7Mode | null>(null);
   const [aas7Refresh, setAas7Refresh] = useState(0);
   const focused = useIsFocused();
+  const mounted = useTabMounted(focused, generation);
 
-  if (!focused || phase !== 'active' || !permits(tree, 'J') || !personId) return null;
+  if (!mounted || phase !== 'active' || !permits(tree, 'J') || !personId) return null;
 
-  if (galleryRecordId !== null) {
+  if (focused && galleryRecordId !== null) {
     return (
       <GalleryScreen
         key={`gal-${generation}-${galleryRecordId}`}

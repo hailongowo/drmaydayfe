@@ -50,10 +50,10 @@ export function StatusPanel(props: StatusPanelProps) {
       <View
         accessible
         accessibilityRole="progressbar"
+        accessibilityLabel={text}
         accessibilityState={{ busy: true }}
         style={[isStacked ? styles.loadingStack : styles.loadingCard]}
       >
-        <TextBlock announce variant="caption" tone="ink" text={text} />
         <SkeletonPlaceholder variant={variant} />
       </View>
     );

@@ -193,6 +193,11 @@ const glyphs = {
       <Path d="M13.73 21a2 2 0 0 1-3.46 0" />
     </G>
   ),
+  'home': (
+    <G>
+      <Path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5.5v-6h-5v6H4a1 1 0 0 1-1-1Z" />
+    </G>
+  ),
 };
 
 export type IconName = keyof typeof glyphs;

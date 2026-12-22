@@ -8,6 +8,7 @@ import { RequestError } from '@/core/http/contracts/decode';
 import { Icon } from '@/design/icons/Icon';
 import { colors, radius, space } from '@/design/tokens';
 import { decodeAttachment, validateImageAsset } from '@/features/gallery/gallery';
+import { createMultipartFile } from '@/platform/media/multipart';
 import { openNearestHospital } from '@/platform/location/location';
 import { ChoiceGroup } from '@/shared/forms/ChoiceGroup';
 import { Field } from '@/shared/forms/Field';
@@ -195,11 +196,11 @@ export function IntakeFlowScreen({ client, existingRecordId, templateId = 'CAP_T
     try {
       const formData = new FormData();
       formData.append('record_id', String(recordId));
-      formData.append('file', {
+      formData.append('file', createMultipartFile({
         uri: asset.uri,
-        name: asset.fileName ?? defaultAnswerImageName(questionId),
-        type: asset.mimeType ?? 'image/jpeg',
-      } as unknown as Blob);
+        name: asset.fileName || defaultAnswerImageName(questionId),
+        type: asset.mimeType || 'image/jpeg',
+      }));
       const att = await client.write('A99', { body: formData }, decodeAttachment(recordId));
       const linked = await client.write(
         'AI01',

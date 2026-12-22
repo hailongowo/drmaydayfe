@@ -1,10 +1,10 @@
 import { createSession } from './coordinator';
-import { decodeCredentials, Credentials } from './credentials';
+import { decodeCredentials, DoctorWebOnlyError, Credentials } from './credentials';
 
 function pair(index = 1) {
   return decodeCredentials({
     access_token: 'a' + index, refresh_token: 'r' + index, token_type: 'Bearer', expires_in: 10, refresh_expires_in: 100,
-    user: { user_id: 1, person_id: 2, is_active: true, role_name: 'DOCTOR' }
+    user: { user_id: 1, person_id: 2, is_active: true, role_name: 'PATIENT' }
   }, Date.now());
 }
 function setup(data: unknown = pair()) {
@@ -104,7 +104,13 @@ test.each([{ role_name: 'admin' }, { role_name: 'BENH_NHAN' }, { is_active: fals
   const c = pair(); expect(() => decodeCredentials({ ...c, user: { ...c.user, ...fields } }, Date.now())).toThrow();
 });
 
-test('role change invalidates prior snapshots and opens a fresh cache', async () => {
+test('rejects doctor role on mobile with DoctorWebOnlyError', () => {
+  const c = pair();
+  expect(() => decodeCredentials({ ...c, user: { ...c.user, role_name: 'DOCTOR' } }, Date.now())).toThrow(DoctorWebOnlyError);
+  expect(() => decodeCredentials({ ...c, user: { ...c.user, role_name: 'bac_si' } }, Date.now())).toThrow(DoctorWebOnlyError);
+});
+
+test('session reset invalidates prior snapshots and opens a fresh cache', async () => {
   const s = setup();
   await s.restore();
   jest.spyOn(global, 'fetch').mockImplementation(async () => ({ status: 200, json: async () => ({ message: '', code: '1000', data: {} }) } as Response));
@@ -113,11 +119,9 @@ test('role change invalidates prior snapshots and opens a fresh cache', async ()
   const previous = read();
   await previous.promise;
   expect(previous.snapshot()).toEqual({});
-  const next = pair(2);
-  next.user.role_name = 'PATIENT';
-  s.rotate.mockResolvedValue(next);
-  await s.port.refresh(0, 1);
-  expect(s.snapshot()).toMatchObject({ generation: 1, role: 'PATIENT' });
+  await s.reset();
+  await s.start(pair(2), s.snapshot().generation);
+  expect(s.snapshot()).toMatchObject({ generation: 2, role: 'PATIENT' });
   expect(previous.snapshot).toThrow('session');
   const fresh = read();
   expect(fresh.snapshot()).toBeUndefined();

@@ -101,7 +101,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const [notice, message] = useState('');
   const freshLogin = useRef(false);
   const patient = state.screeningAttached === true && !screening.warning;
-  const tree = treeFor(state.phase, state.role, patient ? 'attached' : state.role === 'DOCTOR' && !screening.warning ? 'staff' : 'triage');
+  const tree = treeFor(state.phase, state.role, patient ? 'attached' : 'triage');
   const actions: Actions = {
     client: session.client, snapshots: session.snapshots, notice, gate, retry, announce: message,
     consumeFreshLogin() {
@@ -114,7 +114,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     enter() {
       if (!gate.canEnterLogin()) return;
       message('');
-      if (state.phase === 'active' && state.role !== 'DOCTOR') {
+      if (state.phase === 'active') {
         void session.logout();
         message('Vui lòng thực hiện sàng lọc trước khi đăng nhập.');
         return;
@@ -132,7 +132,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       const g = session.snapshot().generation;
       const c = await login(session.client, id, password);
       if (session.snapshot().generation !== g) return;
-      if (c.user.role_name !== 'DOCTOR' && !passed) {
+      if (!passed) {
         setStaff(false);
         message('Vui lòng thực hiện sàng lọc trước khi đăng nhập.');
         return;
@@ -153,11 +153,10 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     },
     passwordChanged() {
       freshLogin.current = false;
-      const wasDoctor = state.role === 'DOCTOR';
       gate.reset();
-      setStaff(wasDoctor);
+      setStaff(false);
       void session.logout();
-      message(wasDoctor ? 'Đã đổi mật khẩu. Vui lòng đăng nhập lại.' : 'Đã đổi mật khẩu. Vui lòng sàng lọc và đăng nhập lại.');
+      message('Đã đổi mật khẩu. Vui lòng sàng lọc và đăng nhập lại.');
     }
   };
 

@@ -5,6 +5,7 @@ import { BackHandler, Image, StyleSheet, View } from 'react-native';
 import type { createClient } from '@/core/http/client';
 import { RequestError } from '@/core/http/contracts/decode';
 import { colors, radius, space } from '@/design/tokens';
+import { createMultipartFile } from '@/platform/media/multipart';
 import { type PickedImage, pickFromCamera, pickFromLibrary } from '@/platform/media/picker';
 import { ChoiceGroup } from '@/shared/forms/ChoiceGroup';
 import { DateField } from '@/shared/forms/DateField';
@@ -162,11 +163,11 @@ export function CaptureScreen({
 
     try {
       const form = new FormData();
-      form.append('file', {
+      form.append('file', createMultipartFile({
         uri: asset.uri,
         name: asset.fileName,
         type: asset.mimeType,
-      } as unknown as Blob);
+      }));
       form.append('record_id', String(recordId));
       form.append('purpose_category', 'LESION_PHOTO');
 

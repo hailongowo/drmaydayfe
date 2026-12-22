@@ -7,10 +7,12 @@ import { RequestError } from '@/core/http/contracts/decode';
 import { Icon } from '@/design/icons/Icon';
 import { colors, radius, space } from '@/design/tokens';
 import { validateImageAsset } from '@/features/gallery/gallery';
+import { createMultipartFile } from '@/platform/media/multipart';
 import { ChoiceGroup } from '@/shared/forms/ChoiceGroup';
 import { DateField } from '@/shared/forms/DateField';
 import { Field } from '@/shared/forms/Field';
 import { FormSheet } from '@/shared/forms/FormSheet';
+import { PressableScale } from '@/shared/motion/PressableScale';
 import { ActionButton } from '@/shared/ui/ActionButton';
 import { ConfirmDialog } from '@/shared/ui/ConfirmDialog';
 import { IconButton } from '@/shared/ui/IconButton';
@@ -18,35 +20,53 @@ import { ScreenFrame } from '@/shared/ui/ScreenFrame';
 import { StatusPanel } from '@/shared/ui/StatusPanel';
 import { TextBlock } from '@/shared/ui/TextBlock';
 
+import { AvatarViewerModal } from './AvatarViewerModal';
 import { decodeAvatarResponse, type Person } from './person';
 import { type Scope, usePerson, useUpdatePerson } from './usePerson';
 
 const genders = [{ id: 'Nam', label: 'Nam' }, { id: 'Nu', label: 'Nữ' }];
 const missing = 'Chưa cập nhật';
+const AVATAR_MIME_TO_EXT: Record<string, string> = {
+  'image/jpeg': 'jpg',
+  'image/jpg': 'jpg',
+  'image/png': 'png',
+  'image/webp': 'webp',
+  'image/gif': 'gif',
+};
+
+function inferAvatarMime(asset: { mimeType?: string | null; uri: string; fileName?: string | null }): string {
+  const rawMime = (asset.mimeType ?? '').split(';')[0].trim().toLowerCase();
+  if (rawMime === 'image/jpg') return 'image/jpeg';
+  if (rawMime) return rawMime;
+  const source = (asset.fileName || asset.uri).toLowerCase();
+  if (source.includes('.png')) return 'image/png';
+  if (source.includes('.webp')) return 'image/webp';
+  if (source.includes('.gif')) return 'image/gif';
+  return 'image/jpeg';
+}
 
 function Profile({
   person,
   open,
   reload,
-  avatarBusy,
-  offline,
-  onPickAvatar,
-  onDeleteAvatar,
+  onOpenAvatar,
 }: {
   person: Person;
   open: () => void;
   reload?: () => void;
-  avatarBusy: boolean;
-  offline: boolean;
-  onPickAvatar: () => void;
-  onDeleteAvatar: () => void;
+  onOpenAvatar: () => void;
 }) {
   const gender = genders.find(item => item.id === person.gender)?.label;
   const address = [person.streetAddress, person.wardCommune, person.provinceCity].filter(Boolean).join(', ');
   return <View style={styles.profile}>
     <View style={styles.heroCard}>
       <View style={styles.heroTop}>
-        <View style={styles.avatar}>
+        <PressableScale
+          accessibilityRole="button"
+          accessibilityLabel="Xem ảnh đại diện"
+          onPress={onOpenAvatar}
+          style={styles.avatar}
+        >
           {person.avatarUrl ? (
             <Image
               source={{ uri: person.avatarUrl, cache: 'reload' }}
@@ -56,7 +76,7 @@ function Profile({
           ) : (
             <Icon name="person" color={colors.primary} size={26} />
           )}
-        </View>
+        </PressableScale>
         <View style={{ flex: 1 }}>
           <TextBlock role="header" variant="question" text={person.fullName} />
         </View>
@@ -66,27 +86,6 @@ function Profile({
           <IconButton icon="edit" label="Sửa thông tin cá nhân" variant="outlined" onPress={open} />
         )}
       </View>
-      {!reload && (
-        <View style={styles.avatarActions}>
-          <ActionButton
-            variant="secondary"
-            icon="camera"
-            label={person.avatarUrl ? 'Đổi ảnh đại diện' : 'Tải ảnh đại diện'}
-            busy={avatarBusy}
-            disabled={offline || avatarBusy}
-            onPress={onPickAvatar}
-          />
-          {!!person.avatarUrl && (
-            <IconButton
-              icon="trash"
-              label="Xóa ảnh đại diện"
-              variant="danger"
-              disabled={offline || avatarBusy}
-              onPress={onDeleteAvatar}
-            />
-          )}
-        </View>
-      )}
       <View style={styles.metaGrid}>
         <View style={styles.metaChip}>
           <Icon name="calendar" color={colors.primary} size={16} />
@@ -175,6 +174,7 @@ export function PersonScreen({ logout, extraSections, onOpenPassword, savedAt, .
   const form = useUpdatePerson(scope, person, refresh);
   const [avatarBusy, setAvatarBusy] = useState(false);
   const [avatarNotice, setAvatarNotice] = useState<{ state: 'success' | 'error'; message: string } | null>(null);
+  const [avatarViewerOpen, setAvatarViewerOpen] = useState(false);
   const [confirmDeleteAvatar, setConfirmDeleteAvatar] = useState(false);
   const deleteTriggerRef = useRef<HostInstance>(null);
 
@@ -199,7 +199,13 @@ export function PersonScreen({ logout, extraSections, onOpenPassword, savedAt, .
     });
     if (result.canceled || !result.assets[0]) return;
     const asset = result.assets[0];
-    const check = validateImageAsset({ mimeType: asset.mimeType, fileSize: asset.fileSize });
+    const normalizedMime = inferAvatarMime(asset);
+    const ext = AVATAR_MIME_TO_EXT[normalizedMime];
+    if (!ext) {
+      setAvatarNotice({ state: 'error', message: 'Định dạng ảnh chưa được hỗ trợ (chỉ hỗ trợ JPG, PNG, WEBP, GIF).' });
+      return;
+    }
+    const check = validateImageAsset({ mimeType: normalizedMime, fileSize: asset.fileSize && asset.fileSize > 0 ? asset.fileSize : undefined });
     if (!check.valid) {
       setAvatarNotice({ state: 'error', message: check.error });
       return;
@@ -208,22 +214,35 @@ export function PersonScreen({ logout, extraSections, onOpenPassword, savedAt, .
     setAvatarBusy(true);
     try {
       const formData = new FormData();
-      formData.append('file', {
+      formData.append('file', createMultipartFile({
         uri: asset.uri,
-        name: asset.fileName ?? `avatar_${Date.now()}.jpg`,
-        type: asset.mimeType ?? 'image/jpeg',
-      } as unknown as Blob);
+        name: `avatar_${Date.now()}.${ext}`,
+        type: normalizedMime,
+      }));
       await scope.client.write('AV01', { body: formData }, decodeAvatarResponse);
       scope.client.invalidate('A12');
+      setAvatarViewerOpen(false);
       setAvatarNotice({ state: 'success', message: 'Đã cập nhật ảnh đại diện.' });
       refresh();
     } catch (err) {
-      const msg =
-        err instanceof RequestError && (err.status === 413 || err.code === '1009')
-          ? 'Ảnh quá lớn (tối đa 5 MB).'
-          : err instanceof RequestError && (err.status === 415 || err.code === '1010')
-            ? 'Định dạng ảnh chưa được hỗ trợ.'
-            : 'Không tải lên được ảnh đại diện.';
+      let msg = 'Không tải lên được ảnh đại diện.';
+      if (err instanceof RequestError) {
+        if (err.status === 413 || err.code === '1009') {
+          msg = 'Ảnh quá lớn (tối đa 5 MB).';
+        } else if (err.status === 415 || err.code === '1010') {
+          msg = 'Định dạng ảnh chưa được hỗ trợ (chỉ hỗ trợ JPG, PNG, WEBP, GIF).';
+        } else if (err.kind === 'timeout') {
+          msg = 'Tải ảnh lên quá thời gian chờ. Vui lòng thử lại.';
+        } else if (err.kind === 'network') {
+          msg = 'Không thể kết nối máy chủ khi tải ảnh đại diện. Hãy kiểm tra mạng và thử lại.';
+        } else if (err.kind === 'session' || err.status === 401) {
+          msg = 'Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.';
+        } else if (err.kind === 'malformed') {
+          msg = 'Phản hồi máy chủ không hợp lệ khi cập nhật ảnh đại diện.';
+        } else if (err.code || err.status) {
+          msg = `Không tải lên được ảnh đại diện (mã ${err.code ?? err.status}).`;
+        }
+      }
       setAvatarNotice({ state: 'error', message: msg });
     } finally {
       setAvatarBusy(false);
@@ -238,6 +257,7 @@ export function PersonScreen({ logout, extraSections, onOpenPassword, savedAt, .
     try {
       await scope.client.write('AV02', {}, () => undefined);
       scope.client.invalidate('A12');
+      setAvatarViewerOpen(false);
       setAvatarNotice({ state: 'success', message: 'Đã xóa ảnh đại diện.' });
       refresh();
     } catch {
@@ -265,10 +285,7 @@ export function PersonScreen({ logout, extraSections, onOpenPassword, savedAt, .
             person={person}
             open={form.open}
             reload={offlineFallback || notice?.state === 'error' ? () => refresh() : undefined}
-            avatarBusy={avatarBusy}
-            offline={offline}
-            onPickAvatar={() => { void pickAndUploadAvatar(); }}
-            onDeleteAvatar={() => setConfirmDeleteAvatar(true)}
+            onOpenAvatar={() => setAvatarViewerOpen(true)}
           />
         ) : error ? (
           <StatusPanel state="error" message={error} retry={blocked ? undefined : () => refresh()} />
@@ -283,6 +300,20 @@ export function PersonScreen({ logout, extraSections, onOpenPassword, savedAt, .
       </ScreenFrame>}>
       <Editor form={form} year={person?.birthYear} />
     </FormSheet>
+    <AvatarViewerModal
+      visible={avatarViewerOpen && Boolean(person)}
+      avatarUrl={person?.avatarUrl}
+      readOnly={Boolean(offlineFallback || notice?.state === 'error')}
+      offline={offline}
+      busy={avatarBusy}
+      errorMessage={avatarNotice?.state === 'error' ? avatarNotice.message : undefined}
+      onClose={() => {
+        setAvatarNotice(null);
+        setAvatarViewerOpen(false);
+      }}
+      onChangeAvatar={() => { void pickAndUploadAvatar(); }}
+      onDeleteAvatar={() => setConfirmDeleteAvatar(true)}
+    />
     <ConfirmDialog
       visible={confirmDeleteAvatar}
       summary="Xóa ảnh đại diện?"
@@ -312,9 +343,6 @@ const styles = StyleSheet.create({
   },
   avatarImg: {
     width: 48, height: 48, borderRadius: radius.pill,
-  },
-  avatarActions: {
-    flexDirection: 'row', alignItems: 'center', gap: space.gap,
   },
   metaGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: space.gap },
   metaChip: {

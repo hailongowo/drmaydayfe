@@ -192,3 +192,14 @@ test('logout aborts a pending write without starting another read', async () => 
   expect(fetch.mock.calls[1][1]?.signal?.aborted).toBe(true);
   expect(fetch).toHaveBeenCalledTimes(2);
 });
+
+test('tapping avatar opens fullscreen viewer with change avatar action', async () => {
+  jest.spyOn(global, 'fetch').mockResolvedValueOnce(reply());
+  await mount();
+  expect(screen.queryByRole('button', { name: 'Tải ảnh đại diện' })).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Đổi ảnh đại diện' })).toBeNull();
+  await press('Xem ảnh đại diện');
+  expect(screen.getByTestId('avatar-viewer-modal')).toBeVisible();
+  expect(button('Thay đổi ảnh đại diện')).toBeVisible();
+  await press('Đóng');
+});

@@ -17,13 +17,14 @@ export type ResourceListProps<T> = {
   loadMore?: () => void;
   loadingMore?: boolean;
   moreError?: string;
+  itemGap?: number;
 };
 
 export function ResourceList<T>({ rows, keyOf, renderRow, emptyMessage, loading, error, retry,
-  refresh, refreshing = false, loadMore, loadingMore, moreError }: ResourceListProps<T>) {
+  refresh, refreshing = false, loadMore, loadingMore, moreError, itemGap = space.gap }: ResourceListProps<T>) {
   const pending = loading || refreshing || loadingMore;
   return <FlatList data={rows} keyExtractor={keyOf} renderItem={({ item }) => renderRow(item)}
-    contentContainerStyle={{ gap: space.gap, paddingVertical: space.padding }}
+    contentContainerStyle={{ gap: itemGap, paddingVertical: space.padding }}
     onRefresh={refresh && !loading && !loadingMore ? refresh : undefined} refreshing={refreshing}
     onEndReached={rows.length && !pending && !moreError && !error ? loadMore : undefined}
     ListHeaderComponent={error && !pending ? <StatusPanel state="error" message={error} retry={retry} /> : undefined}

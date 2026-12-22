@@ -21,26 +21,31 @@ jest.mock('expo-screen-capture', () => ({ enableAppSwitcherProtectionAsync: asyn
 
 beforeEach(() => { AppState.currentState = 'active'; mockSave.mockClear(); });
 afterEach(() => { jest.restoreAllMocks(); jest.useRealTimers(); });
+
 test.each(['guest', 'restoring', 'expired', 'refreshing', 'storage'])('%s cannot access private tabs', phase => {
-  expect(treeFor(phase, 'DOCTOR', 'staff')).toBe('public');
   expect(treeFor(phase, 'PATIENT', 'attached')).toBe('public');
 });
-test('entry cannot be inferred from role or URL', () => {
-  expect(treeFor('active', 'PATIENT', 'staff')).toBe('public');
+
+test('entry cannot be inferred from role or URL and doctor role is rejected from mobile', () => {
+  expect(treeFor('active', 'DOCTOR', 'attached')).toBe('public');
   expect(treeFor('active', 'DOCTOR', 'triage')).toBe('public');
-  expect(treeFor('active', 'admin', 'staff')).toBe('public');
-  expect(treeFor('active', 'DOCTOR', 'staff')).toBe('doctor');
+  expect(treeFor('active', 'admin', 'attached')).toBe('public');
+  expect(treeFor('active', 'PATIENT', 'triage')).toBe('public');
   expect(treeFor('active', 'PATIENT', 'attached')).toBe('patient');
-  expect(permits('patient', 'D')).toBe(false);
-  expect(permits('doctor', 'H')).toBe(false);
+  expect(permits('patient', 'HOME')).toBe(true);
+  expect(permits('patient', 'J')).toBe(true);
+  expect(permits('patient', 'H')).toBe(true);
+  expect(permits('patient', 'N')).toBe(true);
+  expect(permits('patient', 'A')).toBe(true);
   expect(permits('public', 'A')).toBe(false);
   for (const initial of [true, false]) expect(redirectSystemPath({ initial, path: '/records?role=DOCTOR' })).toBe('/');
 });
+
 const app = join(__dirname, '../app');
+
 test.each([
-  ['PATIENT', true, '/diary'],
+  ['PATIENT', true, '/home'],
   ['PATIENT', undefined, '/'],
-  ['DOCTOR', undefined, '/records']
 ] as const)('cold launch restores %s with screening marker %s', async (role, screeningAttached, path) => {
   mockRead.mockResolvedValueOnce({
     token_type: 'Bearer', access_token: 'a', refresh_token: 'r', expires_in: 60,
@@ -52,6 +57,7 @@ test.each([
   expect(result.getPathname()).toBe(path);
   if (path !== '/') expect(screen.queryByRole('header', { name: 'Sàng lọc' })).toBeNull();
 });
+
 test('real provider starts on public T even for an external account URL', async () => {
   await renderRouter(app, { initialUrl: '/account' });
   expect(screen.getByRole('header', { name: 'Sàng lọc' })).toBeVisible();
@@ -60,11 +66,11 @@ test('real provider starts on public T even for an external account URL', async 
   expect(screen.queryByText('Tài khoản')).toBeNull();
   expect(router.canGoBack()).toBe(false);
 });
-test.each(['doctor', 'patient'] as const)('isolated %s stack denies cross-role tab and resets', async tree => {
+
+test('isolated patient stack switches tabs and resets on logout', async () => {
   const provider = jest.requireActual<typeof import('./providers/SessionProvider')>('./providers/SessionProvider');
   const hook = jest.spyOn(provider, 'useSession');
 
-  // The stack and its account tab observe the same session.
   let signedIn = true;
   const listeners = new Set<() => void>();
   function signOut() {
@@ -76,16 +82,15 @@ test.each(['doctor', 'patient'] as const)('isolated %s stack denies cross-role t
       listeners.add(notify);
       return () => { listeners.delete(notify); };
     }, () => signedIn);
-    return signed ? { tree, phase: 'active', generation: 2 } : { tree: 'public', phase: 'guest', generation: 3 };
+    return signed
+      ? ({ tree: 'patient', phase: 'active', generation: 2 } as unknown as ReturnType<typeof provider.useSession>)
+      : ({ tree: 'public', phase: 'guest', generation: 3 } as unknown as ReturnType<typeof provider.useSession>);
   });
 
   const result = await renderRouter(app);
-  expect(screen.getAllByText(tree === 'doctor' ? 'Bệnh án' : 'Nhật ký').length).toBeGreaterThan(0);
+  expect(screen.getAllByText('Trang chủ').length).toBeGreaterThan(0);
   await act(async () => { jest.advanceTimersByTime(500); });
-  expect(result.getPathname()).toBe(tree === 'doctor' ? '/records' : '/diary');
-  await act(async () => { router.navigate(href(tree === 'doctor' ? 'H' : 'D')); });
-  expect(screen.queryByText(tree === 'doctor' ? 'Lịch sử' : 'Bệnh án')).toBeNull();
-  expect(router.canGoBack()).toBe(false);
+  expect(result.getPathname()).toBe('/home');
   await act(async () => { router.navigate(href('A')); });
   expect(result.getPathname()).toBe('/account');
   await act(async () => { signOut(); });
@@ -118,35 +123,26 @@ test('login remains available after declining a call', async () => {
   expect(screen.getByRole('header', { name: 'Đăng nhập' })).toBeVisible();
 });
 
-test.each(['bac_si', 'PATIENT', 'benh_nhan'])('staff entry checks %s with real coordinator and resets navigation', async role => {
+test('doctor login on mobile is rejected with Doctor Web App notice', async () => {
   jest.spyOn(environment, 'readEnvironment').mockReturnValue({ name: 'development', origin: 'https://example.test' });
-  const data = { token_type: 'Bearer', access_token: 'a', refresh_token: 'r', expires_in: 60, refresh_expires_in: 3600, user: { role_name: role, is_active: true, user_id: 1, person_id: 2 } };
+  const data = { token_type: 'Bearer', access_token: 'a', refresh_token: 'r', expires_in: 60, refresh_expires_in: 3600, user: { role_name: 'bac_si', is_active: true, user_id: 1, person_id: 2 } };
   jest.spyOn(global, 'fetch').mockImplementation(async url => ({ status: 200, json: async () => ({ code: '1000', message: '', data: String(url).endsWith('/login') ? data : undefined }) } as Response));
   const result = await renderRouter(app);
   await fireEvent.press(screen.getByText('Đăng nhập ngay'));
   await fireEvent.changeText(screen.getByLabelText('Tên đăng nhập hoặc số điện thoại'), 'qa');
   await fireEvent.changeText(screen.getByLabelText('Mật khẩu'), 'test');
-  expect(screen.getByRole('header', { name: 'Đăng nhập' })).toBeVisible();
   await fireEvent.press(screen.getByRole('button', { name: 'Đăng nhập' }));
   await act(async () => { jest.advanceTimersByTime(500); });
-  if (role === 'bac_si') {
-    expect(result.getPathname()).toBe('/records');
-    expect(router.canGoBack()).toBe(false);
-    await act(async () => { router.navigate(href('A')); });
-    await fireEvent.press(screen.getByText('Đăng xuất'));
-  }
-  expect(result.getPathname()).toBe('/');
-  expect(screen.queryByText('Nhật ký')).toBeNull();
-  expect(router.canGoBack()).toBe(false);
-
+  expect(screen.getByText(/ứng dụng Web dành cho bác sĩ/)).toBeVisible();
+  expect(result.getPathname()).toBe('/login');
 });
 
-test.each(['PATIENT', 'DOCTOR', 'restore', 'conflict', 'mismatch', 'leave', 'rotate', 'warning'])('negative route and owner guard %s', async mode => {
+test.each(['PATIENT', 'restore', 'conflict', 'mismatch', 'leave', 'rotate', 'warning'])('negative route and owner guard %s', async mode => {
   jest.spyOn(environment, 'readEnvironment').mockReturnValue({ name: 'development', origin: 'https://example.test' });
   const remote = { ...pack, default_emergency_phone: config.approvedPack()?.default_emergency_phone };
   const credentials = {
     token_type: 'Bearer', access_token: 'a', refresh_token: 'r', expires_in: 60, refresh_expires_in: 3600,
-    user: { role_name: mode === 'DOCTOR' ? mode : 'benh_nhan', is_active: true, user_id: 1, person_id: 2 }
+    user: { role_name: 'benh_nhan', is_active: true, user_id: 1, person_id: 2 }
   };
   if (mode === 'restore') mockRead.mockResolvedValueOnce({ ...credentials, started: Date.now() });
   let body: Record<string, unknown> = {};
@@ -200,8 +196,8 @@ test.each(['PATIENT', 'DOCTOR', 'restore', 'conflict', 'mismatch', 'leave', 'rot
   }
   await act(async () => { jest.advanceTimersByTime(500); });
   const calls = fetch.mock.calls.filter(([url]) => String(url).endsWith('/attach-patient'));
-  expect(calls).toHaveLength(mode === 'DOCTOR' ? 0 : 1);
-  if (mode !== 'DOCTOR') expect(calls[0][0]).toContain('/' + uuid + '/attach-patient');
+  expect(calls).toHaveLength(1);
+  expect(calls[0][0]).toContain('/' + uuid + '/attach-patient');
   if (mode === 'rotate') {
     expect(rotated).toBe(true);
     expect(result.getPathname()).toBe('/login');
@@ -213,15 +209,15 @@ test.each(['PATIENT', 'DOCTOR', 'restore', 'conflict', 'mismatch', 'leave', 'rot
     expect(screen.queryByText('Thử lại')).toBeNull();
     expect(result.getPathname()).toBe('/login');
   } else {
-    expect(result.getPathname()).toBe(mode === 'DOCTOR' ? '/records' : '/diary');
-    if (mode !== 'DOCTOR') expect(mockSave).toHaveBeenLastCalledWith(expect.objectContaining({ screeningAttached: true }));
+    expect(result.getPathname()).toBe('/home');
+    expect(mockSave).toHaveBeenLastCalledWith(expect.objectContaining({ screeningAttached: true }));
   }
   expect(router.canGoBack()).toBe(false);
 });
 
 test('real tab switch waits for discard and keeps the current tab on cancel', async () => {
   const provider = jest.requireActual<typeof import('./providers/SessionProvider')>('./providers/SessionProvider');
-  jest.spyOn(provider, 'useSession').mockReturnValue({ tree: 'doctor', phase: 'active', generation: 2 });
+  jest.spyOn(provider, 'useSession').mockReturnValue({ tree: 'patient', phase: 'active', generation: 2 } as unknown as ReturnType<typeof provider.useSession>);
   jest.spyOn(logout, 'Logout').mockImplementation(function TestSheet() {
     const [visible, show] = useState(true);
     return <FormSheet visible={visible} heading="Sửa" dirty submitting={false}
@@ -233,11 +229,11 @@ test('real tab switch waits for discard and keeps the current tab on cancel', as
   await act(async () => { jest.advanceTimersByTime(500); });
   await fireEvent.press(screen.getByRole('tab', { name: 'Tài khoản' }));
   expect(result.getPathname()).toBe('/account');
-  await fireEvent.press(screen.getByRole('tab', { name: 'Bệnh án' }));
+  await fireEvent.press(screen.getByRole('tab', { name: 'Nhật ký' }));
   expect(result.getPathname()).toBe('/account');
   await fireEvent.press(screen.getByText('Tiếp tục chỉnh sửa'));
   expect(screen.getByText('Bản nháp')).toBeVisible();
-  await fireEvent.press(screen.getByRole('tab', { name: 'Bệnh án' }));
+  await fireEvent.press(screen.getByRole('tab', { name: 'Nhật ký' }));
   await fireEvent.press(screen.getByText('Bỏ thay đổi'));
-  expect(result.getPathname()).toBe('/records');
+  expect(result.getPathname()).toBe('/diary');
 });

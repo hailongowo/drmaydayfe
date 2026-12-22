@@ -52,24 +52,29 @@ test('only an explicitly recoverable error offers retry', async () => {
   expect(retry).not.toHaveBeenCalled();
   await fireEvent.press(screen.getByRole('button', { name: 'Thử lại' }));
   expect(retry).toHaveBeenCalledTimes(1);
-  for (const state of ['error', 'loading', 'success', 'empty'] as const) {
+  for (const state of ['error', 'success', 'empty'] as const) {
     await screen.rerender(<StatusPanel state={state} message={state} />);
     expect(screen.getByText(state)).toBeVisible();
     expect(screen.queryByRole('button')).toBeNull();
   }
+  await screen.rerender(<StatusPanel state="loading" message="loading" />);
+  expect(screen.getByRole('progressbar', { busy: true, name: 'loading' })).toBeVisible();
+  expect(screen.queryByText('loading')).toBeNull();
+  expect(screen.queryByRole('button')).toBeNull();
   await screen.rerender(<StatusPanel state="saved" message="Ngoại tuyến" updatedAt="09:45 14/12/2026" />);
   expect(screen.getByText(/Bản lưu lúc 09:45/)).toBeVisible();
 });
 
-test('loading state renders skeleton shimmer placeholders instead of a spinner', async () => {
+test('loading state renders skeleton shimmer placeholders without visible loading text', async () => {
   await render(<StatusPanel state="loading" message="Đang tải hồ sơ…" />);
-  expect(screen.getByRole('progressbar', { busy: true })).toBeVisible();
-  expect(screen.getByText('Đang tải hồ sơ…')).toBeVisible();
+  expect(screen.getByRole('progressbar', { busy: true, name: 'Đang tải hồ sơ…' })).toBeVisible();
+  expect(screen.queryByText('Đang tải hồ sơ…')).toBeNull();
   expect(screen.getByTestId('skeleton-card', { includeHiddenElements: true })).toBeTruthy();
 
   for (const variant of ['list', 'detail', 'inline'] as const) {
     await screen.rerender(<StatusPanel state="loading" skeleton={variant} message={`Đang tải ${variant}…`} />);
     expect(screen.getByTestId(`skeleton-${variant}`, { includeHiddenElements: true })).toBeTruthy();
+    expect(screen.queryByText(`Đang tải ${variant}…`)).toBeNull();
   }
 });
 

@@ -6,7 +6,6 @@ import { RequestError } from '@/core/http/contracts/decode';
 import { Icon } from '@/design/icons/Icon';
 import { colors, radius, space } from '@/design/tokens';
 import { ExpandableCard } from '@/shared/motion/ExpandableCard';
-import { ActionButton } from '@/shared/ui/ActionButton';
 import { IconButton } from '@/shared/ui/IconButton';
 import { ResourceList } from '@/shared/ui/ResourceList';
 import { ScreenFrame } from '@/shared/ui/ScreenFrame';
@@ -15,7 +14,6 @@ import { TextBlock } from '@/shared/ui/TextBlock';
 import { formatDateVn } from '@/shared/utils/dates';
 import { withMinDelay } from '@/shared/utils/reloadDelay';
 
-import { PrescriptionFormScreen } from '../form/PrescriptionFormScreen';
 import {
   decodePrescriptionList,
   decodeStopMedication,
@@ -25,14 +23,10 @@ import {
 
 type Props = {
   client: ReturnType<typeof createClient>;
-  role: 'PATIENT' | 'DOCTOR';
+  role: 'PATIENT';
   recordId: number;
-  patientId?: number;
-  patientName?: string;
   onBack: () => void;
 };
-
-type FormMode = { kind: 'none' } | { kind: 'create' } | { kind: 'edit'; item: PrescriptionItem; stopData?: StopMedicationData };
 
 function readError(error: unknown) {
   if (error instanceof RequestError) {
@@ -42,8 +36,7 @@ function readError(error: unknown) {
   return 'Không tải được danh sách đơn thuốc.';
 }
 
-export function PrescriptionsScreen({ client, role, recordId, patientId, patientName, onBack }: Props) {
-  const isDoctor = role === 'DOCTOR';
+export function PrescriptionsScreen({ client, recordId, onBack }: Props) {
   const [rows, setRows] = useState<PrescriptionItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadingMore, setLoadingMore] = useState(false);
@@ -52,8 +45,6 @@ export function PrescriptionsScreen({ client, role, recordId, patientId, patient
   const [nextPage, setNextPage] = useState<number | null>(null);
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [stopMap, setStopMap] = useState<Record<string, { loading?: boolean; data?: StopMedicationData; error?: string }>>({});
-  const [formMode, setFormMode] = useState<FormMode>({ kind: 'none' });
-  const [banner, setBanner] = useState('');
   const [refreshTick, setRefreshTick] = useState(0);
 
   const seqRef = useRef(0);
@@ -61,12 +52,11 @@ export function PrescriptionsScreen({ client, role, recordId, patientId, patient
 
   useEffect(() => {
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
-      if (formMode.kind !== 'none') return false;
       onBack();
       return true;
     });
     return () => sub.remove();
-  }, [formMode.kind, onBack]);
+  }, [onBack]);
 
   useEffect(() => {
     let live = true;
@@ -192,13 +182,7 @@ export function PrescriptionsScreen({ client, role, recordId, patientId, patient
           />
         }
         scroll={false}
-        footer={
-          isDoctor ? (
-            <ActionButton icon="plus" label="Lập đơn thuốc mới" onPress={() => setFormMode({ kind: 'create' })} />
-          ) : undefined
-        }
       >
-        {!!banner && <StatusPanel state="success" message={banner} />}
         <View style={{ flex: 1 }}>
           <ResourceList
             rows={rows}
@@ -295,21 +279,6 @@ export function PrescriptionsScreen({ client, role, recordId, patientId, patient
                         <TextBlock variant="caption" text="Chưa có bảng chỉ dẫn ngừng thuốc riêng." />
                       )}
                     </View>
-
-                    {isDoctor && (
-                      <ActionButton
-                        variant="secondary"
-                        icon="edit"
-                        label="Sửa đơn & chỉ dẫn ngừng thuốc"
-                        onPress={() =>
-                          setFormMode({
-                            kind: 'edit',
-                            item,
-                            stopData: stopState?.data,
-                          })
-                        }
-                      />
-                    )}
                   </View>
                 </ExpandableCard>
               );
@@ -317,25 +286,6 @@ export function PrescriptionsScreen({ client, role, recordId, patientId, patient
           />
         </View>
       </ScreenFrame>
-      {formMode.kind !== 'none' && isDoctor && (
-        <PrescriptionFormScreen
-          client={client}
-          recordId={recordId}
-          patientId={patientId}
-          patientName={patientName}
-          existing={formMode.kind === 'edit' ? formMode.item : undefined}
-          existingStop={formMode.kind === 'edit' ? formMode.stopData : undefined}
-          onBack={() => setFormMode({ kind: 'none' })}
-          onSaved={msg => {
-            setFormMode({ kind: 'none' });
-            setBanner(msg);
-            client.invalidate('A95');
-            client.invalidate('A96');
-            setStopMap({});
-            setRefreshTick(n => n + 1);
-          }}
-        />
-      )}
     </View>
   );
 }
