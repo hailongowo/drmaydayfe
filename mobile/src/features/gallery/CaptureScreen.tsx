@@ -9,6 +9,7 @@ import { createMultipartFile } from '@/platform/media/multipart';
 import { type PickedImage, pickFromCamera, pickFromLibrary } from '@/platform/media/picker';
 import { ChoiceGroup } from '@/shared/forms/ChoiceGroup';
 import { DateField } from '@/shared/forms/DateField';
+import { Field } from '@/shared/forms/Field';
 import { ActionButton } from '@/shared/ui/ActionButton';
 import { ScreenFrame } from '@/shared/ui/ScreenFrame';
 import { StatusPanel } from '@/shared/ui/StatusPanel';
@@ -46,9 +47,21 @@ export function CaptureScreen({
   const [asset, setAsset] = useState<PickedImage | null>(null);
   const [capturedAt, setCapturedAt] = useState(toOffsetIso());
   const [stage, setStage] = useState('');
+  const [itchNrs, setItchNrs] = useState('');
+  const [painNrs, setPainNrs] = useState('');
+  const [burningNrs, setBurningNrs] = useState('');
   const [step, setStep] = useState<StepStatus>('idle');
   const [uploadedAttachmentId, setUploadedAttachmentId] = useState<number | null>(null);
   const [error, setError] = useState('');
+
+  function parseOptionalNrs(raw: string, label: string): { value?: number; error?: string } {
+    const trimmed = raw.trim();
+    if (!trimmed) return {};
+    if (!/^\d+$/.test(trimmed)) return { error: `${label} phải là số nguyên từ 0 đến 10.` };
+    const num = Number(trimmed);
+    if (num < 0 || num > 10) return { error: `${label} phải nằm trong khoảng 0–10.` };
+    return { value: num };
+  }
 
   const locked = useRef(false);
   const live = useRef(false);
@@ -112,6 +125,16 @@ export function CaptureScreen({
         existingQ.release();
       }
 
+      const itch = parseOptionalNrs(itchNrs, 'Mức độ ngứa');
+      const pain = parseOptionalNrs(painNrs, 'Mức độ đau');
+      const burning = parseOptionalNrs(burningNrs, 'Mức độ bỏng rát');
+      const nrsErr = itch.error ?? pain.error ?? burning.error;
+      if (nrsErr) {
+        setStep('uploaded_needs_link');
+        setError(nrsErr);
+        return;
+      }
+
       await client.write(
         'A105',
         {
@@ -121,6 +144,9 @@ export function CaptureScreen({
             location_id: String(locationId),
             captured_at: capturedAt || toOffsetIso(),
             ...(stage.trim() ? { progression_stage: stage.trim() } : {}),
+            ...(itch.value !== undefined ? { diem_ngua_nrs: itch.value } : {}),
+            ...(pain.value !== undefined ? { diem_dau_nrs: pain.value } : {}),
+            ...(burning.value !== undefined ? { diem_bong_rat_nrs: burning.value } : {}),
           },
         },
         decodeLesionPhoto(locationId),
@@ -154,6 +180,15 @@ export function CaptureScreen({
 
     if (!asset) {
       setError('Vui lòng chụp hoặc chọn ảnh trước khi tải lên.');
+      return;
+    }
+
+    const itch = parseOptionalNrs(itchNrs, 'Mức độ ngứa');
+    const pain = parseOptionalNrs(painNrs, 'Mức độ đau');
+    const burning = parseOptionalNrs(burningNrs, 'Mức độ bỏng rát');
+    const nrsErr = itch.error ?? pain.error ?? burning.error;
+    if (nrsErr) {
+      setError(nrsErr);
       return;
     }
 
@@ -294,6 +329,48 @@ export function CaptureScreen({
         onChange={setStage}
       />
 
+      <View style={styles.nrsCard}>
+        <TextBlock variant="action" tone="primary" text="Điểm triệu chứng tại vùng chụp (0–10, tùy chọn)" />
+        <View style={styles.nrsRow}>
+          <View style={{ flex: 1 }}>
+            <Field
+              label="Ngứa (0–10)"
+              keyboardType="number-pad"
+              value={itchNrs}
+              disabled={busy}
+              onChange={v => {
+                setItchNrs(v);
+                if (error) setError('');
+              }}
+            />
+          </View>
+          <View style={{ flex: 1 }}>
+            <Field
+              label="Đau (0–10)"
+              keyboardType="number-pad"
+              value={painNrs}
+              disabled={busy}
+              onChange={v => {
+                setPainNrs(v);
+                if (error) setError('');
+              }}
+            />
+          </View>
+          <View style={{ flex: 1 }}>
+            <Field
+              label="Bỏng rát (0–10)"
+              keyboardType="number-pad"
+              value={burningNrs}
+              disabled={busy}
+              onChange={v => {
+                setBurningNrs(v);
+                if (error) setError('');
+              }}
+            />
+          </View>
+        </View>
+      </View>
+
       {!!error && <TextBlock role="alert" tone="danger" text={error} />}
     </ScreenFrame>
   );
@@ -316,5 +393,17 @@ const styles = StyleSheet.create({
     width: '100%',
     height: 240,
     backgroundColor: colors.surface,
+  },
+  nrsCard: {
+    gap: space.gap,
+    padding: space.padding,
+    borderRadius: radius.card,
+    borderWidth: 1,
+    borderColor: colors.divider,
+    backgroundColor: colors.surface,
+  },
+  nrsRow: {
+    flexDirection: 'row',
+    gap: space.gap,
   },
 });

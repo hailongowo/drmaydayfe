@@ -12,8 +12,11 @@ import {
 type SessionContextValue = {
   session: DoctorSession | null;
   client: ApiClient;
+  sessionExpired: boolean;
+  authNotice: string;
+  clearAuthNotice: () => void;
   login: (identifier: string, password: string, onAuthenticated?: () => Promise<void>) => Promise<void>;
-  logout: () => Promise<void>;
+  logout: (notice?: string) => Promise<void>;
   updateUserDisplay: (fullName: string, phoneNumber: string) => void;
 };
 
@@ -21,6 +24,8 @@ const SessionContext = createContext<SessionContextValue | null>(null);
 
 export function SessionProvider({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<DoctorSession | null>(() => loadStoredSession());
+  const [sessionExpired, setSessionExpired] = useState(false);
+  const [authNotice, setAuthNotice] = useState('');
   const sessionRef = useRef<DoctorSession | null>(session);
   const generationRef = useRef(1);
   const refreshInFlight = useRef<Promise<DoctorSession | null> | null>(null);
@@ -29,6 +34,11 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     sessionRef.current = next;
     saveStoredSession(next);
     setSession(next);
+  }, []);
+
+  const clearAuthNotice = useCallback(() => {
+    setSessionExpired(false);
+    setAuthNotice('');
   }, []);
 
   const refreshSession = useCallback(
@@ -52,12 +62,15 @@ export function SessionProvider({ children }: { children: ReactNode }) {
             decodeDoctorSession,
           );
           if (generationRef.current !== forGeneration) return null;
+          setSessionExpired(false);
           commitSession(next);
           return next;
         } catch {
           if (generationRef.current === forGeneration) {
             generationRef.current += 1;
             clearAllDoctorLocalData();
+            setSessionExpired(true);
+            setAuthNotice('');
             commitSession(null);
           }
           return null;
@@ -91,16 +104,20 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       );
       if (onAuthenticated) await onAuthenticated();
       generationRef.current += 1;
+      setSessionExpired(false);
+      setAuthNotice('');
       commitSession(next);
     },
     [client, commitSession],
   );
 
-  const logout = useCallback(async () => {
+  const logout = useCallback(async (notice?: string) => {
     const active = sessionRef.current;
     // Immediately bump generation and clear local state (even offline) so delayed responses are blocked
     generationRef.current += 1;
     clearAllDoctorLocalData();
+    setSessionExpired(false);
+    setAuthNotice(typeof notice === 'string' ? notice : '');
     commitSession(null);
 
     if (active?.accessToken && active?.refreshToken) {
@@ -136,8 +153,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   );
 
   const value = useMemo(
-    () => ({ session, client, login, logout, updateUserDisplay }),
-    [session, client, login, logout, updateUserDisplay],
+    () => ({ session, client, sessionExpired, authNotice, clearAuthNotice, login, logout, updateUserDisplay }),
+    [session, client, sessionExpired, authNotice, clearAuthNotice, login, logout, updateUserDisplay],
   );
 
   return <SessionContext.Provider value={value}>{children}</SessionContext.Provider>;

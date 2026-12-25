@@ -45,9 +45,9 @@ export function ResourceList<T>({ rows, keyOf, renderRow, emptyMessage, loading,
     />
   );
 
-  if (refresh && !loadingMore) {
+  if (refresh) {
     return (
-      <PullToRefresh onRefresh={refresh} refreshing={refreshing}>
+      <PullToRefresh onRefresh={() => { if (!loadingMore) return refresh(); }} refreshing={refreshing}>
         {pullProps => renderList(pullProps)}
       </PullToRefresh>
     );

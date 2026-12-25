@@ -4,6 +4,7 @@ import { AccessibilityInfo, type HostInstance, Keyboard, type TextInput } from '
 
 import type { createClient } from '@/core/http/client';
 import { FormSheet } from '@/shared/forms/FormSheet';
+import { PasswordChecklist } from '@/shared/forms/PasswordChecklist';
 import { SecretField } from '@/shared/forms/SecretField';
 import { TextBlock } from '@/shared/ui/TextBlock';
 
@@ -140,6 +141,7 @@ export function ChangePasswordSheet({ client, visible, onClose, onChanged, backg
         onChange={v => edit('newPassword', v)}
         onSubmitEditing={() => confirmRef.current?.focus()}
       />
+      <PasswordChecklist password={draft.newPassword} />
       <SecretField
         ref={confirmRef}
         label="Xác nhận mật khẩu mới"
@@ -148,6 +150,7 @@ export function ChangePasswordSheet({ client, visible, onClose, onChanged, backg
         error={errors.confirmPassword}
         disabled={saving}
         onChange={v => edit('confirmPassword', v)}
+        onSubmitEditing={() => { void save(); }}
       />
       {!!message && <TextBlock ref={alertRef} role="alert" tone="danger" text={message} />}
     </FormSheet>

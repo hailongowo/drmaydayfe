@@ -12,6 +12,7 @@ import { FormSheet } from '@/shared/forms/FormSheet';
 import { ScoreSlider } from '@/shared/forms/ScoreSlider';
 import { calendarDay } from '@/shared/forms/values';
 import { TextBlock } from '@/shared/ui/TextBlock';
+import { formatDateVn } from '@/shared/utils/dates';
 
 import {
   type Aas7Draft,
@@ -52,7 +53,7 @@ export function Aas7EntryScreen({
   onSaved,
 }: Props) {
   const today = calendarDay(new Date());
-  const [draft, setDraft] = useState<Aas7Draft>(() =>
+  const [initialDraft] = useState<Aas7Draft>(() =>
     mode === 'edit' && existing
       ? {
         date: existing.trackingDate,
@@ -73,6 +74,15 @@ export function Aas7EntryScreen({
         overallSeverity: '',
       },
   );
+  const [draft, setDraft] = useState<Aas7Draft>(initialDraft);
+  const dirty =
+    draft.date !== initialDraft.date ||
+    draft.hasSwellingEpisode !== initialDraft.hasSwellingEpisode ||
+    draft.onsetAt !== initialDraft.onsetAt ||
+    draft.discomfortLevel !== initialDraft.discomfortLevel ||
+    draft.activityLimitation !== initialDraft.activityLimitation ||
+    draft.appearanceImpact !== initialDraft.appearanceImpact ||
+    draft.overallSeverity !== initialDraft.overallSeverity;
   const [submitted, setSubmitted] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
@@ -129,7 +139,7 @@ export function Aas7EntryScreen({
         const created = await client.write('A135', { body: check.body }, decodeAas7WriteResponse);
         if (!live.current) return;
         client.invalidate('A136');
-        onSaved(`Đã lưu nhật ký phù mạch ngày ${created.trackingDate} (Điểm: ${created.dailyAasScore}/12).`);
+        onSaved(`Đã lưu nhật ký phù mạch ngày ${formatDateVn(created.trackingDate)} (Điểm: ${created.dailyAasScore}/12).`);
       } else if (existing) {
         const updated = await client.write(
           'A137',
@@ -160,8 +170,8 @@ export function Aas7EntryScreen({
   return (
     <FormSheet
       visible
-      heading={mode === 'create' ? 'Ghi nhật ký sưng phù' : `Sửa ghi nhận sưng phù · ${existing?.trackingDate ?? ''}`}
-      dirty={Boolean(draft.hasSwellingEpisode)}
+      heading={mode === 'create' ? 'Ghi nhật ký sưng phù' : `Sửa ghi nhận sưng phù · ${existing?.trackingDate ? formatDateVn(existing.trackingDate) : ''}`}
+      dirty={dirty}
       submitting={saving}
       saveLabel={mode === 'create' ? 'Lưu ghi nhận' : 'Cập nhật ghi nhận'}
       disabledReason={offline ? 'Kết nối mạng để lưu.' : undefined}

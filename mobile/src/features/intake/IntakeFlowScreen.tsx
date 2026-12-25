@@ -8,15 +8,23 @@ import { RequestError } from '@/core/http/contracts/decode';
 import { Icon } from '@/design/icons/Icon';
 import { colors, radius, space } from '@/design/tokens';
 import { decodeAttachment, validateImageAsset } from '@/features/gallery/gallery';
+import {
+  decodePatientRecordPage,
+  isRecordClosed,
+  type PatientMedicalRecord,
+  recordStatusLabel,
+} from '@/features/visits/records';
 import { createMultipartFile } from '@/platform/media/multipart';
 import { openNearestHospital } from '@/platform/location/location';
 import { ChoiceGroup } from '@/shared/forms/ChoiceGroup';
+import { DateField } from '@/shared/forms/DateField';
 import { Field } from '@/shared/forms/Field';
 import { ActionButton } from '@/shared/ui/ActionButton';
 import { IconButton } from '@/shared/ui/IconButton';
 import { ScreenFrame } from '@/shared/ui/ScreenFrame';
 import { StatusPanel } from '@/shared/ui/StatusPanel';
 import { TextBlock } from '@/shared/ui/TextBlock';
+import { withMinDelay } from '@/shared/utils/reloadDelay';
 
 import {
   ANAPHYLAXIS_HISTORY_OPTIONS,
@@ -34,11 +42,16 @@ import {
   DURATION_6_WEEKS_OPTIONS,
   evaluateStep3Risk,
   MANIFESTATION_OPTIONS,
+  patientVisibleSections,
   type Step2Answers,
   type Step3Answers,
   storedAnswersToMap,
+  type TemplateQuestion,
   type TemplateTree,
+  toggleExclusiveMultiValues,
   UNDERLYING_RISK_CONDITIONS,
+  validateSectionAnswers,
+  visibleQuestionIds,
   WHEAL_DURATION_OPTIONS,
   YES_NO_UNKNOWN_OPTIONS,
 } from './intake';
@@ -49,16 +62,33 @@ type Props = {
   client: ReturnType<typeof createClient>;
   existingRecordId?: number;
   templateId?: string;
+  readOnly?: boolean;
   onBack: () => void;
   onCompleted?: (recordId: number, recordType: 'CAP' | 'MAN') => void;
+  onOpenRecord?: (recordId: number) => void;
+  onOpenDiary?: () => void;
+  onOpenGallery?: (recordId: number) => void;
 };
 
 function defaultAnswerImageName(questionId: string) {
   return `answer_${questionId}_${Date.now()}.jpg`;
 }
 
-export function IntakeFlowScreen({ client, existingRecordId, templateId = 'CAP_TU_KHAI', onBack, onCompleted }: Props) {
-  const [stage, setStage] = useState<Stage>(existingRecordId ? 'acute_advice' : 'step2');
+export function IntakeFlowScreen({
+  client,
+  existingRecordId,
+  templateId = 'CAP_TU_KHAI',
+  readOnly = false,
+  onBack,
+  onCompleted,
+  onOpenRecord,
+  onOpenDiary,
+  onOpenGallery,
+}: Props) {
+  const [stage, setStage] = useState<Stage>(existingRecordId ? 'acute_form' : 'step2');
+  const [checkingOpen, setCheckingOpen] = useState(!existingRecordId);
+  const [openRecord, setOpenRecord] = useState<PatientMedicalRecord | null>(null);
+  const [createdType, setCreatedType] = useState<'CAP' | 'MAN' | null>(null);
   const [step2, setStep2] = useState<Step2Answers>({
     manifestation: '',
     overSixWeeks: '',
@@ -81,6 +111,7 @@ export function IntakeFlowScreen({ client, existingRecordId, templateId = 'CAP_T
   const [answers, setAnswers] = useState<AnswerValueMap>({});
   const [answerIds, setAnswerIds] = useState<Record<string, number>>({});
   const [answerImages, setAnswerImages] = useState<Record<string, AnswerImageItem[]>>({});
+  const [questionErrors, setQuestionErrors] = useState<Record<string, string>>({});
   const [imageBusyQ, setImageBusyQ] = useState<string | null>(null);
   const [recordId, setRecordId] = useState<number | null>(existingRecordId ?? null);
   const [saving, setSaving] = useState(false);
@@ -97,12 +128,46 @@ export function IntakeFlowScreen({ client, existingRecordId, templateId = 'CAP_T
   }, []);
 
   useEffect(() => {
+    if (existingRecordId) return;
+    let active = true;
+    const q = client.get('A71', { query: { page: 1 } }, decodePatientRecordPage);
+    void q.promise
+      .then(list => {
+        if (!active) return;
+        const current = list.find(r => !isRecordClosed(r.status)) ?? null;
+        setOpenRecord(current);
+      })
+      .catch(() => {
+        if (!active) return;
+        setOpenRecord(null);
+      })
+      .finally(() => {
+        if (active) setCheckingOpen(false);
+      });
+    return () => {
+      active = false;
+      q.release();
+    };
+  }, [client, existingRecordId]);
+
+  useEffect(() => {
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
-      if (!saving) onBack();
+      if (saving) return true;
+      if (stage === 'step3') {
+        setStage('step2');
+      } else if (stage === 'acute_advice' || stage === 'chronic_guidance') {
+        setStage('step3');
+      } else if (stage === 'acute_form') {
+        if (sectionIdx > 0) setSectionIdx(sectionIdx - 1);
+        else if (existingRecordId || !template) onBack();
+        else setStage('acute_advice');
+      } else {
+        onBack();
+      }
       return true;
     });
     return () => sub.remove();
-  }, [saving, onBack]);
+  }, [saving, stage, sectionIdx, existingRecordId, template, onBack]);
 
   const branch = classifyBranch(step2);
   const risk = evaluateStep3Risk(step2, step3);
@@ -135,13 +200,15 @@ export function IntakeFlowScreen({ client, existingRecordId, templateId = 'CAP_T
       ? client.get('FB03', { path: { id: String(targetRecordId) } }, decodeStoredAnswers)
       : null;
     try {
-      const [data, stored] = await Promise.all([
-        q.promise,
-        ansQ ? ansQ.promise : Promise.resolve(null),
-      ]);
+      const [data, stored] = await withMinDelay(
+        Promise.all([
+          q.promise,
+          ansQ ? ansQ.promise : Promise.resolve(null),
+        ]),
+      );
       if (!live.current) return;
-      const patientSections = data.sections.filter(s => !s.filledBy || s.filledBy.toLowerCase() === 'patient');
-      setTemplate({ ...data, sections: patientSections.length > 0 ? patientSections : data.sections });
+      const patientSections = patientVisibleSections(data);
+      setTemplate({ ...data, sections: patientSections });
       if (stored && stored.length > 0) {
         setAnswers(storedAnswersToMap(stored));
         const idMap: Record<string, number> = {};
@@ -171,19 +238,75 @@ export function IntakeFlowScreen({ client, existingRecordId, templateId = 'CAP_T
     }
   }
 
-  async function attachImageToQuestion(questionId: string) {
-    if (!recordId || imageBusyQ || offline) return;
-    const answerId = answerIds[questionId];
-    if (!answerId) {
-      setError('Hãy lưu câu trả lời trước khi đính kèm ảnh.');
-      return;
+  async function ensureAnswerIdForImage(question: TemplateQuestion): Promise<{ recId: number; ansId: number } | null> {
+    if (!template) return null;
+    let activeRecId = recordId;
+    if (!activeRecId) {
+      const created = await client.write(
+        'FB02',
+        { body: { template_id: template.codeTemplate, loai_benh_an: 'CAP' } },
+        decodeFormRecordCreated,
+      );
+      activeRecId = created.medicalRecordId;
+      if (!live.current) return null;
+      setRecordId(activeRecId);
     }
-    const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
+
+    let ansId = answerIds[question.questionId];
+    if (!ansId) {
+      const qType = question.typeQuestion.toLowerCase();
+      const visIds = visibleQuestionIds(template.sections, answers);
+      const built = buildAnswerItems([question], answers, visIds, answerIds);
+      const upsertItems =
+        built.length > 0
+          ? built
+          : (qType === 'image_upload' || qType === 'mix_text_image'
+            ? [{ question_id: question.questionId }]
+            : []);
+      if (upsertItems.length === 0) {
+        setError('Hãy chọn hoặc nhập câu trả lời cho mục này trước khi đính kèm ảnh.');
+        return null;
+      }
+      await client.write(
+        'FB04',
+        { path: { id: String(activeRecId) }, body: { answers: upsertItems } },
+        () => ({}),
+      );
+      client.invalidate('FB03');
+      const refetchedQ = client.get('FB03', { path: { id: String(activeRecId) } }, decodeStoredAnswers);
+      try {
+        const stored = await refetchedQ.promise;
+        if (!live.current) return null;
+        const idMap: Record<string, number> = {};
+        for (const item of stored) idMap[item.questionId] = item.id;
+        setAnswerIds(cur => ({ ...cur, ...idMap }));
+        ansId = idMap[question.questionId];
+      } finally {
+        refetchedQ.release();
+      }
+    }
+    if (!ansId) return null;
+    return { recId: activeRecId, ansId };
+  }
+
+  async function attachImageToQuestion(question: TemplateQuestion, source: 'camera' | 'library') {
+    if (imageBusyQ || offline || saving || readOnly) return;
+    const perm =
+      source === 'camera'
+        ? await ImagePicker.requestCameraPermissionsAsync()
+        : await ImagePicker.requestMediaLibraryPermissionsAsync();
     if (!perm.granted) {
-      setError('Cần cấp quyền thư viện ảnh để đính kèm ảnh.');
+      setError(
+        source === 'camera'
+          ? 'Cần cấp quyền máy ảnh để chụp ảnh đính kèm.'
+          : 'Cần cấp quyền thư viện ảnh để đính kèm ảnh.',
+      );
       return;
     }
-    const picked = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], quality: 0.85 });
+    const picked =
+      source === 'camera'
+        ? await ImagePicker.launchCameraAsync({ mediaTypes: ['images'], quality: 0.85 })
+        : await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], quality: 0.85 });
     if (picked.canceled || !picked.assets[0]) return;
     const asset = picked.assets[0];
     const check = validateImageAsset({ mimeType: asset.mimeType, fileSize: asset.fileSize });
@@ -191,25 +314,35 @@ export function IntakeFlowScreen({ client, existingRecordId, templateId = 'CAP_T
       setError(check.error);
       return;
     }
-    setImageBusyQ(questionId);
+    setImageBusyQ(question.questionId);
     setError('');
     try {
+      const ensured = await ensureAnswerIdForImage(question);
+      if (!ensured || !live.current) return;
       const formData = new FormData();
-      formData.append('record_id', String(recordId));
+      formData.append('record_id', String(ensured.recId));
+      formData.append('purpose_category', 'answer_image');
       formData.append('file', createMultipartFile({
         uri: asset.uri,
-        name: asset.fileName || defaultAnswerImageName(questionId),
+        name: asset.fileName || defaultAnswerImageName(question.questionId),
         type: asset.mimeType || 'image/jpeg',
       }));
-      const att = await client.write('A99', { body: formData }, decodeAttachment(recordId));
-      const linked = await client.write(
-        'AI01',
-        { body: { answer_id: answerId, attachment_id: att.attachmentId } },
-        decodeAnswerImageCreated,
-      );
+      const att = await client.write('A99', { body: formData }, decodeAttachment(ensured.recId));
+      let linked: AnswerImageItem;
+      try {
+        linked = await client.write(
+          'AI01',
+          { body: { answer_id: ensured.ansId, attachment_id: att.attachmentId } },
+          decodeAnswerImageCreated,
+        );
+      } catch (linkErr) {
+        await client.write('A100', { path: { attachment_id: String(att.attachmentId) } }, () => undefined).catch(() => { });
+        throw linkErr;
+      }
       if (!live.current) return;
       client.invalidate('AI02');
-      setAnswerImages(cur => ({ ...cur, [questionId]: [...(cur[questionId] ?? []), linked] }));
+      setAnswerImages(cur => ({ ...cur, [question.questionId]: [...(cur[question.questionId] ?? []), linked] }));
+      setQuestionErrors(cur => ({ ...cur, [question.questionId]: '' }));
     } catch {
       if (live.current) setError('Không thể tải lên ảnh đính kèm cho câu trả lời.');
     } finally {
@@ -246,8 +379,30 @@ export function IntakeFlowScreen({ client, existingRecordId, templateId = 'CAP_T
 
   async function saveCurrentSectionAndAdvance() {
     if (!template || saving || offline) return;
-    const sec = template.sections[sectionIdx];
-    const items = buildAnswerItems(sec.questions, answers);
+    const visIds = visibleQuestionIds(template.sections, answers);
+    const activeSections = template.sections.filter(s => s.questions.some(q => visIds.has(q.questionId)));
+    const safeIdx = Math.min(sectionIdx, Math.max(0, activeSections.length - 1));
+    const sec = activeSections[safeIdx];
+    if (!sec) return;
+    if (readOnly) {
+      if (safeIdx + 1 < activeSections.length) setSectionIdx(safeIdx + 1);
+      else onBack();
+      return;
+    }
+
+    const imageCounts: Record<string, number> = {};
+    for (const [qid, list] of Object.entries(answerImages)) {
+      imageCounts[qid] = list.length;
+    }
+    const validationErrors = validateSectionAnswers(sec.questions, answers, visIds, imageCounts);
+    if (Object.keys(validationErrors).length > 0) {
+      setQuestionErrors(validationErrors);
+      setError('Vui lòng hoàn thành các câu hỏi bắt buộc trước khi tiếp tục.');
+      return;
+    }
+    setQuestionErrors({});
+
+    const items = buildAnswerItems(sec.questions, answers, visIds, answerIds);
     setSaving(true);
     setError('');
     try {
@@ -274,10 +429,35 @@ export function IntakeFlowScreen({ client, existingRecordId, templateId = 'CAP_T
           () => ({}),
         );
       }
+      if (items.length > 0 && activeRecordId) {
+        client.invalidate('FB03');
+        if (safeIdx + 1 < activeSections.length) {
+          const refetchedQ = client.get('FB03', { path: { id: String(activeRecordId) } }, decodeStoredAnswers);
+          void refetchedQ.promise
+            .then(stored => {
+              if (!live.current) return;
+              const idMap: Record<string, number> = {};
+              for (const item of stored) idMap[item.questionId] = item.id;
+              setAnswerIds(idMap);
+            })
+            .catch(() => { })
+            .finally(() => refetchedQ.release());
+        }
+      }
+      // Clear local stale values for hidden conditional questions in this section
+      const hiddenInSec = sec.questions.filter(q => !visIds.has(q.questionId));
+      if (hiddenInSec.length > 0) {
+        setAnswers(cur => {
+          const next = { ...cur };
+          for (const hq of hiddenInSec) delete next[hq.questionId];
+          return next;
+        });
+      }
       if (!live.current) return;
-      if (sectionIdx + 1 < template.sections.length) {
-        setSectionIdx(sectionIdx + 1);
+      if (safeIdx + 1 < activeSections.length) {
+        setSectionIdx(safeIdx + 1);
       } else {
+        setCreatedType('CAP');
         setStage('done');
         onCompleted?.(activeRecordId, 'CAP');
       }
@@ -305,6 +485,7 @@ export function IntakeFlowScreen({ client, existingRecordId, templateId = 'CAP_T
       );
       if (!live.current) return;
       setRecordId(created.medicalRecordId);
+      setCreatedType('MAN');
       setStage('done');
       onCompleted?.(created.medicalRecordId, 'MAN');
     } catch (err) {
@@ -317,6 +498,49 @@ export function IntakeFlowScreen({ client, existingRecordId, templateId = 'CAP_T
     } finally {
       if (live.current) setSaving(false);
     }
+  }
+
+  if (!existingRecordId && checkingOpen) {
+    return (
+      <ScreenFrame title="Khai báo bệnh & Tạo hồ sơ" safeInsets={{ bottom: 0 }} onBack={onBack}>
+        <StatusPanel state="loading" skeleton="detail" message="Đang kiểm tra hồ sơ hiện có…" />
+      </ScreenFrame>
+    );
+  }
+
+  if (!existingRecordId && openRecord) {
+    return (
+      <ScreenFrame
+        title="Hồ sơ đang theo dõi"
+        safeInsets={{ bottom: 0 }}
+        onBack={onBack}
+        footer={
+          onOpenRecord ? (
+            <ActionButton
+              icon="clipboard"
+              trailingIcon="chevron-right"
+              label={`Mở hồ sơ #${openRecord.recordId}`}
+              onPress={() => onOpenRecord(openRecord.recordId)}
+            />
+          ) : (
+            <ActionButton label="Quay lại" onPress={onBack} />
+          )
+        }
+      >
+        <View style={styles.card}>
+          <View style={styles.rowHeader}>
+            <Icon name="info" color={colors.primary} size={20} />
+            <TextBlock variant="action" tone="primary" text="Bạn đang có một hồ sơ bệnh án mở" />
+          </View>
+          <TextBlock
+            text={`Hồ sơ #${openRecord.recordId} (${openRecord.recordType === 'MAN' ? 'Mày đay mạn tính' : 'Mày đay cấp tính'} · ${recordStatusLabel(openRecord.status)}) hiện vẫn đang theo dõi. Mỗi bệnh nhân chỉ có một hồ sơ mở tại một thời điểm.`}
+          />
+          {!onOpenRecord && (
+            <TextBlock variant="caption" text="Hãy mở hồ sơ này trong mục Lịch sử để tiếp tục khai báo hoặc xem kết quả khám." />
+          )}
+        </View>
+      </ScreenFrame>
+    );
   }
 
   if (stage === 'step2') {
@@ -494,64 +718,173 @@ export function IntakeFlowScreen({ client, existingRecordId, templateId = 'CAP_T
     );
   }
 
+  if (stage === 'acute_form' && !template) {
+    return (
+      <ScreenFrame title="Khai báo của bạn" safeInsets={{ bottom: 0 }} onBack={onBack}>
+        {templateError ? (
+          <StatusPanel state="error" message={templateError} retry={() => { void loadAcuteTemplate(recordId); }} />
+        ) : (
+          <StatusPanel state="loading" skeleton="detail" message="Đang tải phiếu khai báo…" />
+        )}
+      </ScreenFrame>
+    );
+  }
+
   if (stage === 'acute_form' && template) {
-    const sec = template.sections[sectionIdx];
-    const progress = `${sectionIdx + 1}/${template.sections.length}`;
+    const visIds = visibleQuestionIds(template.sections, answers);
+    const activeSections = template.sections.filter(s => s.questions.some(q => visIds.has(q.questionId)));
+    if (activeSections.length === 0) {
+      return (
+        <ScreenFrame
+          title="Tự khai triệu chứng"
+          safeInsets={{ bottom: 0 }}
+          onBack={() => (existingRecordId ? onBack() : setStage('acute_advice'))}
+        >
+          <StatusPanel
+            state="empty"
+            message="Mẫu phiếu hiện tại chưa có phần câu hỏi dành cho bệnh nhân."
+          />
+        </ScreenFrame>
+      );
+    }
+    const safeIdx = Math.min(sectionIdx, Math.max(0, activeSections.length - 1));
+    const sec = activeSections[safeIdx];
+    const progress = `${safeIdx + 1}/${Math.max(1, activeSections.length)}`;
+    const visibleQs = sec ? sec.questions.filter(q => visIds.has(q.questionId)) : [];
+    const formDisabled = saving || readOnly;
     return (
       <ScreenFrame
-        title={`Tự khai cấp (${progress})`}
+        title={readOnly ? `Xem khai báo (${progress})` : `Tự khai (${progress})`}
         safeInsets={{ bottom: 0 }}
-        onBack={saving ? undefined : () => (sectionIdx > 0 ? setSectionIdx(sectionIdx - 1) : setStage('acute_advice'))}
+        onBack={
+          saving
+            ? undefined
+            : () => (safeIdx > 0 ? setSectionIdx(safeIdx - 1) : existingRecordId ? onBack() : setStage('acute_advice'))
+        }
         footer={
           <ActionButton
-            icon="save"
-            label={sectionIdx + 1 < template.sections.length ? 'Lưu & phần tiếp theo' : 'Lưu & hoàn tất khai báo'}
+            icon={readOnly ? 'chevron-right' : 'save'}
+            label={
+              readOnly
+                ? safeIdx + 1 < activeSections.length
+                  ? 'Phần tiếp theo'
+                  : 'Đóng'
+                : safeIdx + 1 < activeSections.length
+                  ? 'Lưu & phần tiếp theo'
+                  : 'Lưu & hoàn tất khai báo'
+            }
             busyLabel="Đang lưu…"
             busy={saving}
-            disabled={offline}
+            disabled={!readOnly && offline}
             onPress={() => { void saveCurrentSectionAndAdvance(); }}
           />
         }
       >
         <View style={styles.card}>
-          <TextBlock variant="caption" tone="primary" text={`Tiến độ ${progress} · Tự lưu từng phần`} />
-          <TextBlock role="header" variant="action" text={sec.title} />
+          <TextBlock
+            variant="caption"
+            tone="primary"
+            text={readOnly ? `Hồ sơ đã đóng · Chỉ xem (${progress})` : `Tiến độ ${progress} · Tự lưu từng phần`}
+          />
+          {sec && <TextBlock role="header" variant="action" text={sec.title} />}
         </View>
-        {sec.questions.map(q => {
+        {visibleQs.map(q => {
           const val = answers[q.questionId] ?? {};
           const type = q.typeQuestion.toLowerCase();
+          if (type === 'group_questions') return null;
+          if (type === 'label') {
+            return (
+              <View key={q.questionId} style={styles.card}>
+                <TextBlock variant="action" tone="primary" text={q.questionText} />
+                {!!q.helpText && <TextBlock variant="caption" text={q.helpText} />}
+              </View>
+            );
+          }
           const imgs = answerImages[q.questionId] ?? [];
-          const supportsImg = q.options.some(o => o.triggerImageUpload) || imgs.length > 0;
-          const imgBlock = supportsImg && recordId && answerIds[q.questionId] ? (
+          const qErr = questionErrors[q.questionId] || undefined;
+          const supportsImg =
+            type === 'image_upload' || type === 'mix_text_image' || q.options.some(o => o.triggerImageUpload) || imgs.length > 0;
+          const imgBlock = supportsImg ? (
             <View style={styles.imgSection}>
-              <ActionButton
-                variant="secondary"
-                icon="camera"
-                label="Đính kèm ảnh minh họa"
-                busy={imageBusyQ === q.questionId}
-                disabled={offline || saving}
-                onPress={() => { void attachImageToQuestion(q.questionId); }}
-              />
+              {!readOnly && (
+                <View style={styles.imgBtnRow}>
+                  <View style={{ flex: 1 }}>
+                    <ActionButton
+                      variant="secondary"
+                      icon="camera"
+                      label="Chụp ảnh"
+                      busy={imageBusyQ === q.questionId}
+                      disabled={offline || saving}
+                      onPress={() => { void attachImageToQuestion(q, 'camera'); }}
+                    />
+                  </View>
+                  <View style={{ flex: 1 }}>
+                    <ActionButton
+                      variant="secondary"
+                      icon="image"
+                      label="Thư viện"
+                      busy={imageBusyQ === q.questionId}
+                      disabled={offline || saving}
+                      onPress={() => { void attachImageToQuestion(q, 'library'); }}
+                    />
+                  </View>
+                </View>
+              )}
               {imgs.length > 0 && (
                 <View style={styles.imgRow}>
                   {imgs.map(img => (
                     <View key={img.id} style={styles.imgWrap}>
                       <Image source={{ uri: img.fileUrl, cache: 'reload' }} style={styles.imgThumb} resizeMode="cover" />
-                      <IconButton
-                        icon="trash"
-                        label="Xóa ảnh đính kèm"
-                        variant="danger"
-                        size={16}
-                        onPress={() => { void removeAnswerImage(q.questionId, img.id); }}
-                      />
+                      {!readOnly && (
+                        <IconButton
+                          icon="trash"
+                          label="Xóa ảnh đính kèm"
+                          variant="danger"
+                          size={16}
+                          onPress={() => { void removeAnswerImage(q.questionId, img.id); }}
+                        />
+                      )}
                     </View>
                   ))}
                 </View>
               )}
+              {type === 'image_upload' && !!qErr && <TextBlock role="alert" tone="danger" text={qErr} />}
             </View>
           ) : null;
 
+          if (type === 'image_upload') {
+            return (
+              <View key={q.questionId} style={styles.card}>
+                <TextBlock variant="action" text={q.questionText + (q.isRequired ? ' *' : '')} />
+                {!!q.helpText && <TextBlock variant="caption" text={q.helpText} />}
+                {imgBlock}
+              </View>
+            );
+          }
+
+          if (type === 'date') {
+            return (
+              <View key={q.questionId} style={{ gap: space.gap }}>
+                <DateField
+                  label={q.questionText}
+                  required={q.isRequired}
+                  mode="date"
+                  value={val.text || null}
+                  error={qErr}
+                  disabled={formDisabled}
+                  onChange={v => {
+                    setAnswers(cur => ({ ...cur, [q.questionId]: { ...cur[q.questionId], text: v } }));
+                    if (qErr) setQuestionErrors(cur => ({ ...cur, [q.questionId]: '' }));
+                  }}
+                />
+                {imgBlock}
+              </View>
+            );
+          }
+
           if (q.options.length > 0 && (type.includes('multi') || type.includes('checkbox'))) {
+            const chosenVals = val.multiValues ?? [];
+            const needsExtra = q.options.some(o => o.hasTextInput && chosenVals.includes(o.optionValue));
             return (
               <View key={q.questionId} style={{ gap: space.gap }}>
                 <ChoiceGroup
@@ -559,15 +892,37 @@ export function IntakeFlowScreen({ client, existingRecordId, templateId = 'CAP_T
                   required={q.isRequired}
                   mode="multiple"
                   items={q.options.map(o => ({ id: o.optionValue, label: o.optionText }))}
-                  value={val.multiValues ?? []}
-                  disabled={saving}
-                  onChange={vals => setAnswers(cur => ({ ...cur, [q.questionId]: { ...cur[q.questionId], multiValues: vals } }))}
+                  value={chosenVals}
+                  error={qErr}
+                  disabled={formDisabled}
+                  onChange={vals => {
+                    const normalized = toggleExclusiveMultiValues(chosenVals, vals);
+                    const keepsExtra = q.options.some(o => o.hasTextInput && normalized.includes(o.optionValue));
+                    setAnswers(cur => ({
+                      ...cur,
+                      [q.questionId]: {
+                        ...cur[q.questionId],
+                        multiValues: normalized,
+                        ...(keepsExtra ? {} : { text: undefined }),
+                      },
+                    }));
+                    if (qErr) setQuestionErrors(cur => ({ ...cur, [q.questionId]: '' }));
+                  }}
                 />
+                {needsExtra && (
+                  <Field
+                    label="Chi tiết bổ sung"
+                    value={val.text ?? ''}
+                    disabled={formDisabled}
+                    onChange={v => setAnswers(cur => ({ ...cur, [q.questionId]: { ...cur[q.questionId], text: v } }))}
+                  />
+                )}
                 {imgBlock}
               </View>
             );
           }
           if (q.options.length > 0) {
+            const chosenOpt = q.options.find(o => o.id === val.optionId);
             return (
               <View key={q.questionId} style={{ gap: space.gap }}>
                 <ChoiceGroup
@@ -576,9 +931,30 @@ export function IntakeFlowScreen({ client, existingRecordId, templateId = 'CAP_T
                   mode="single"
                   items={q.options.map(o => ({ id: String(o.id), label: o.optionText }))}
                   value={val.optionId !== undefined ? String(val.optionId) : ''}
-                  disabled={saving}
-                  onChange={v => setAnswers(cur => ({ ...cur, [q.questionId]: { ...cur[q.questionId], optionId: Number(v) } }))}
+                  error={qErr}
+                  disabled={formDisabled}
+                  onChange={v => {
+                    const nextId = Number(v);
+                    const nextOpt = q.options.find(o => o.id === nextId);
+                    setAnswers(cur => ({
+                      ...cur,
+                      [q.questionId]: {
+                        ...cur[q.questionId],
+                        optionId: nextId,
+                        ...(nextOpt?.hasTextInput ? {} : { text: undefined }),
+                      },
+                    }));
+                    if (qErr) setQuestionErrors(cur => ({ ...cur, [q.questionId]: '' }));
+                  }}
                 />
+                {chosenOpt?.hasTextInput && (
+                  <Field
+                    label="Chi tiết bổ sung"
+                    value={val.text ?? ''}
+                    disabled={formDisabled}
+                    onChange={v => setAnswers(cur => ({ ...cur, [q.questionId]: { ...cur[q.questionId], text: v } }))}
+                  />
+                )}
                 {imgBlock}
               </View>
             );
@@ -594,10 +970,14 @@ export function IntakeFlowScreen({ client, existingRecordId, templateId = 'CAP_T
                 label={q.questionText}
                 required={q.isRequired}
                 value={val.text ?? ''}
-                disabled={saving}
+                error={qErr}
+                disabled={formDisabled}
                 keyboardType={numericKeyboard}
                 multiline={type.includes('long') || type.includes('textarea')}
-                onChange={v => setAnswers(cur => ({ ...cur, [q.questionId]: { ...cur[q.questionId], text: v } }))}
+                onChange={v => {
+                  setAnswers(cur => ({ ...cur, [q.questionId]: { ...cur[q.questionId], text: v } }));
+                  if (qErr) setQuestionErrors(cur => ({ ...cur, [q.questionId]: '' }));
+                }}
               />
               {imgBlock}
             </View>
@@ -644,7 +1024,18 @@ export function IntakeFlowScreen({ client, existingRecordId, templateId = 'CAP_T
     <ScreenFrame
       title="Hoàn tất khai báo"
       safeInsets={{ bottom: 0 }}
-      footer={<ActionButton label="Quay lại" onPress={onBack} />}
+      footer={
+        recordId && onOpenRecord ? (
+          <ActionButton
+            icon="clipboard"
+            trailingIcon="chevron-right"
+            label={`Mở hồ sơ #${recordId}`}
+            onPress={() => onOpenRecord(recordId)}
+          />
+        ) : (
+          <ActionButton label="Quay lại" onPress={onBack} />
+        )
+      }
     >
       <StatusPanel
         state="success"
@@ -654,6 +1045,36 @@ export function IntakeFlowScreen({ client, existingRecordId, templateId = 'CAP_T
             : 'Đã hoàn tất khai báo.'
         }
       />
+      {createdType === 'MAN' && (
+        <View style={styles.card}>
+          <TextBlock role="header" variant="action" tone="primary" text="Bước tiếp theo cho hồ sơ mạn tính" />
+          <TextBlock
+            variant="caption"
+            text="Bạn có thể ghi điểm triệu chứng hằng ngày và chụp ảnh tiến triển tổn thương da để bác sĩ theo dõi."
+          />
+          {onOpenDiary && (
+            <ActionButton
+              variant="secondary"
+              icon="journal"
+              trailingIcon="chevron-right"
+              label="Mở Nhật ký UAS7 & AAS7"
+              onPress={onOpenDiary}
+            />
+          )}
+          {recordId && onOpenGallery && (
+            <ActionButton
+              variant="secondary"
+              icon="image"
+              trailingIcon="chevron-right"
+              label="Theo dõi tổn thương da"
+              onPress={() => onOpenGallery(recordId)}
+            />
+          )}
+        </View>
+      )}
+      {recordId && onOpenRecord && (
+        <ActionButton variant="text" label="Quay lại" onPress={onBack} />
+      )}
     </ScreenFrame>
   );
 }
@@ -681,6 +1102,7 @@ const styles = StyleSheet.create({
     gap: space.gap,
   },
   imgSection: { gap: space.gap },
+  imgBtnRow: { flexDirection: 'row', gap: space.gap },
   imgRow: { flexDirection: 'row', flexWrap: 'wrap', gap: space.gap },
   imgWrap: { alignItems: 'center', gap: space.gap },
   imgThumb: { width: 80, height: 80, borderRadius: radius.control, backgroundColor: colors.selected },

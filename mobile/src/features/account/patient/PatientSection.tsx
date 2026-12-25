@@ -65,7 +65,7 @@ function PatientSummary({ profile }: { profile: PatientProfile }) {
 export function PatientSection(
   props: PatientScope & {
     readOnly?: boolean;
-    renderBackground?: (card: ReactNode) => ReactNode;
+    renderBackground?: (card: ReactNode, refreshPatient: () => void) => ReactNode;
   },
 ) {
   const { profile, error, notice, refresh, blocked, offlineFallback } = usePatient(props);
@@ -119,7 +119,7 @@ export function PatientSection(
       onCancel={form.cancel}
       onSave={() => { void form.save(); }}
       disabledReason={disabledReason}
-      background={props.renderBackground ? props.renderBackground(card) : card}
+      background={props.renderBackground ? props.renderBackground(card, () => refresh()) : card}
     >
       {form.draft && (
         <>
@@ -163,7 +163,7 @@ export function PatientSection(
               error={form.errors.healthInsuranceValidUntil}
               onChange={v => form.edit('healthInsuranceValidUntil', v)}
             />
-            {!!form.draft.healthInsuranceValidUntil && (
+            {!!form.draft.healthInsuranceValidUntil && !profile?.healthInsuranceValidUntil && (
               <ActionButton
                 variant="text"
                 label="Xóa ngày hết hạn"

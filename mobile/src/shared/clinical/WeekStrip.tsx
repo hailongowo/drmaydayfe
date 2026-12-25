@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Animated, StyleSheet, View } from 'react-native';
+import { Animated, Pressable, StyleSheet, View } from 'react-native';
 
 import { Icon } from '@/design/icons/Icon';
 import { colors, radius, space } from '@/design/tokens';
@@ -24,6 +24,11 @@ type Props = {
   endDate?: string;
   cycleStatus?: string;
   eligibleDayCount?: number;
+  weeklyTotal?: number;
+  severityLabel?: string;
+  severityTone?: 'online' | 'primary' | 'danger';
+  onPressDay?: (dayNumber: number, entry?: WeekStripDay) => void;
+  isDaySelectable?: (dayNumber: number, entry?: WeekStripDay) => boolean;
 };
 
 function statusLabel(status?: string): string {
@@ -39,7 +44,18 @@ function statusLabel(status?: string): string {
   }
 }
 
-export function WeekStrip({ days, startDate, endDate, cycleStatus, eligibleDayCount }: Props) {
+export function WeekStrip({
+  days,
+  startDate,
+  endDate,
+  cycleStatus,
+  eligibleDayCount,
+  weeklyTotal,
+  severityLabel,
+  severityTone = 'primary',
+  onPressDay,
+  isDaySelectable,
+}: Props) {
   const reduced = useReduceMotion();
   const byDay = new Map<number, WeekStripDay>();
   for (const item of days) {
@@ -101,27 +117,43 @@ export function WeekStrip({ days, startDate, endDate, cycleStatus, eligibleDayCo
             />
           </View>
           <TextBlock variant="caption" text={`Trạng thái: ${statusLabel(cycleStatus)}`} />
+          {weeklyTotal !== undefined && (
+            <View style={styles.weeklyRow}>
+              <View style={styles.weeklyScoreBox}>
+                <TextBlock variant="caption" text="Tổng điểm tuần" />
+                <TextBlock variant="question" tone="primary" tabular text={`${weeklyTotal}/42`} />
+              </View>
+              {!!severityLabel && (
+                <View
+                  style={[
+                    styles.severityBadge,
+                    severityTone === 'danger'
+                      ? styles.severityDanger
+                      : severityTone === 'online'
+                        ? styles.severityOnline
+                        : styles.severityPrimary,
+                  ]}
+                >
+                  <TextBlock variant="caption" tone={severityTone} text={severityLabel} />
+                  {completed < 7 && (
+                    <TextBlock variant="caption" text={`Tạm tính (${completed}/7 ngày)`} />
+                  )}
+                </View>
+              )}
+            </View>
+          )}
         </View>
       )}
       <View style={styles.grid}>
         {[1, 2, 3, 4, 5, 6, 7].map(day => {
           const entry = byDay.get(day);
           const hasData = entry !== undefined && entry.totalScore !== undefined;
-          return (
-            <View
-              key={day}
-              style={[
-                styles.cell,
-                hasData && styles.cellFilled,
-                entry?.isToday && styles.cellToday,
-              ]}
-              accessible
-              accessibilityLabel={
-                hasData
-                  ? `Ngày ${day}: HSS ${entry.hssScore}, ISS ${entry.issScore}, Tổng ${entry.totalScore}`
-                  : `Ngày ${day}: Chưa ghi điểm`
-              }
-            >
+          const clickable = Boolean(onPressDay) && (isDaySelectable ? isDaySelectable(day, entry) : true);
+          const label = hasData
+            ? `Ngày ${day}: HSS ${entry.hssScore}, ISS ${entry.issScore}, Tổng ${entry.totalScore}`
+            : `Ngày ${day}: Chưa ghi điểm`;
+          const inner = (
+            <>
               <View style={styles.cellTop}>
                 <TextBlock variant="caption" tone="primary" text={`N${day}`} />
                 {hasData && <Icon name="check-circle" color={colors.primary} size={14} />}
@@ -140,6 +172,39 @@ export function WeekStrip({ days, startDate, endDate, cycleStatus, eligibleDayCo
               {entry?.scoreDate && (
                 <TextBlock variant="caption" text={formatDateVn(entry.scoreDate).slice(0, 5)} />
               )}
+            </>
+          );
+          if (clickable && onPressDay) {
+            return (
+              <Pressable
+                key={day}
+                accessibilityRole="button"
+                accessibilityLabel={label}
+                accessibilityHint={hasData ? 'Chạm để sửa điểm ngày này' : 'Chạm để ghi điểm ngày này'}
+                onPress={() => onPressDay(day, entry)}
+                style={({ pressed }) => [
+                  styles.cell,
+                  hasData && styles.cellFilled,
+                  entry?.isToday && styles.cellToday,
+                  pressed && styles.cellPressed,
+                ]}
+              >
+                {inner}
+              </Pressable>
+            );
+          }
+          return (
+            <View
+              key={day}
+              style={[
+                styles.cell,
+                hasData && styles.cellFilled,
+                entry?.isToday && styles.cellToday,
+              ]}
+              accessible
+              accessibilityLabel={label}
+            >
+              {inner}
             </View>
           );
         })}
@@ -159,6 +224,37 @@ const styles = StyleSheet.create({
     borderColor: colors.divider,
     backgroundColor: colors.surface,
     gap: space.gap,
+  },
+  weeklyRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: space.gap,
+    paddingTop: space.gap,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: colors.divider,
+  },
+  weeklyScoreBox: {
+    gap: 2,
+  },
+  severityBadge: {
+    paddingHorizontal: space.padding,
+    paddingVertical: space.gap,
+    borderRadius: radius.control,
+    alignItems: 'flex-end',
+    gap: 2,
+  },
+  severityPrimary: {
+    backgroundColor: colors.selected,
+  },
+  severityOnline: {
+    backgroundColor: colors.onlineSurface,
+  },
+  severityDanger: {
+    backgroundColor: colors.offlineSurface,
+  },
+  cellPressed: {
+    opacity: 0.75,
   },
   metaHeader: {
     flexDirection: 'row',

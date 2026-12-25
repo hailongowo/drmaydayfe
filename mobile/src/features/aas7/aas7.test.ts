@@ -124,7 +124,7 @@ test('validateAas7Create supports backfill date, rejects future date, and omits 
   expect(missingScores.errors.activityLimitation).toBeTruthy();
 });
 
-test('validateAas7Update clears onset_at when switching to false', () => {
+test('validateAas7Update omits onset_at when switching to false', () => {
   const res = validateAas7Update({
     date: '2026-12-20',
     hasSwellingEpisode: 'false',
@@ -135,7 +135,7 @@ test('validateAas7Update clears onset_at when switching to false', () => {
     overallSeverity: '',
   });
   expect(res.valid).toBe(true);
-  expect(res.body).toEqual({ has_swelling_episode: false, onset_at: '' });
+  expect(res.body).toEqual({ has_swelling_episode: false });
 });
 
 test('sumRecent7DaysAas sums only entries within last 7 days', () => {

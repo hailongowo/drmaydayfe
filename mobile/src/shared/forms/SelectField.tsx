@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Modal, Pressable, ScrollView, StyleSheet, TextInput, useWindowDimensions, View } from 'react-native';
+import { KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, TextInput, useWindowDimensions, View } from 'react-native';
 import { Gesture, GestureDetector, GestureHandlerRootView } from 'react-native-gesture-handler';
 import Animated, {
   cancelAnimation,
@@ -193,7 +193,8 @@ export function SelectField({
             <SafeAreaView style={styles.scrim} accessibilityViewIsModal onAccessibilityEscape={close}>
               <Animated.View pointerEvents="none" style={[styles.scrimBackdrop, scrimStyle]} />
               <Pressable style={StyleSheet.absoluteFill} accessible={false} onPress={close} />
-              <Animated.View style={[styles.sheet, sheetStyle]}>
+              <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+                <Animated.View style={[styles.sheet, sheetStyle]}>
                 <GestureDetector gesture={panGesture}>
                   <View>
                     <View style={styles.handle} />
@@ -264,6 +265,7 @@ export function SelectField({
                   )}
                 </ScrollView>
               </Animated.View>
+              </KeyboardAvoidingView>
             </SafeAreaView>
           </SafeAreaProvider>
         </GestureHandlerRootView>
@@ -342,7 +344,7 @@ const styles = StyleSheet.create({
   searchInput: {
     ...typography.body,
     flex: 1,
-    minHeight: 44,
+    minHeight: sizes.target,
     color: colors.ink,
   },
   list: { maxHeight: 380 },

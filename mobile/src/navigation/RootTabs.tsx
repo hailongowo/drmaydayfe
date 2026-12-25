@@ -1,4 +1,6 @@
 import { BlurView } from 'expo-blur';
+import * as Notifications from 'expo-notifications';
+import { router } from 'expo-router';
 import { Tabs, type BottomTabBarProps } from 'expo-router/js-tabs';
 import { useContext, useEffect, useRef, useState } from 'react';
 import { Animated, Platform, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
@@ -14,12 +16,14 @@ import {
   setUnreadNotificationsCount,
   useUnreadNotificationsCount,
 } from '@/features/notifications/unreadStore';
+import { targetRouteForNotification } from '@/platform/notifications/reminders';
 import { createSheetGuard, SheetGuard } from '@/shared/forms/FormSheet';
 import { haptics } from '@/shared/motion/haptics';
 import { PressableScale } from '@/shared/motion/PressableScale';
 import { SPRINGS } from '@/shared/motion/springs';
 import { useReduceMotion, useReduceTransparency } from '@/shared/motion/useReduceMotion';
 import { useActions, useSession } from './providers/SessionProvider';
+import { href } from './routes';
 import { useTree } from './RootStack';
 
 const TAB_ICONS: Record<string, IconName> = {
@@ -177,6 +181,37 @@ export function RootTabs() {
   const [slideX] = useState(() => new Animated.Value(animateEnter && !reduced ? Math.max(windowWidth, 360) : 0));
   const owner = tree === 'patient' ? (personId ?? null) : null;
   const unreadCount = useUnreadNotificationsCount(owner);
+  const handledNotifRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    if (tree !== 'patient') return;
+    let live = true;
+
+    const handleResponse = (response: Notifications.NotificationResponse | null | undefined) => {
+      if (!live || !response) return;
+      const reqId = response.notification?.request?.identifier ?? '';
+      const key = `${reqId}:${response.notification?.date ?? ''}`;
+      if (handledNotifRef.current === key) return;
+      handledNotifRef.current = key;
+      router.navigate(href(targetRouteForNotification(reqId)));
+    };
+
+    if (typeof Notifications.getLastNotificationResponseAsync === 'function') {
+      void Notifications.getLastNotificationResponseAsync()
+        .then(handleResponse)
+        .catch(() => { });
+    }
+
+    const sub =
+      typeof Notifications.addNotificationResponseReceivedListener === 'function'
+        ? Notifications.addNotificationResponseReceivedListener(handleResponse)
+        : null;
+
+    return () => {
+      live = false;
+      sub?.remove();
+    };
+  }, [tree]);
 
   useEffect(() => {
     if (owner === null) {

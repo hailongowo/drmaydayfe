@@ -14,11 +14,44 @@ type Props = {
   onClose: () => void;
 };
 
+type BranchOption = {
+  branchId: number;
+  branchName: string;
+  address: string | null;
+};
+
+function decodeBranches(data: unknown): BranchOption[] {
+  const arr = Array.isArray(data)
+    ? data
+    : isRecord(data) && Array.isArray(data.items)
+      ? data.items
+      : isRecord(data) && Array.isArray(data.content)
+        ? data.content
+        : [];
+  return arr
+    .filter(isRecord)
+    .map(b => ({
+      branchId: Number(b.branch_id ?? b.id ?? 0),
+      branchName: String(b.branch_name ?? b.name ?? ''),
+      address: typeof b.address === 'string' ? b.address : null,
+    }))
+    .filter(b => b.branchId > 0);
+}
+
 export function AccountModal({ onClose }: Props) {
   const { client, session, logout, updateUserDisplay } = useSession();
   const { pushToast } = useToast();
+  const isAdmin = session?.user.roleName === 'ADMIN';
+  const roleLabel = isAdmin ? 'Quản trị viên' : 'Bác sĩ';
+
   const [profile, setProfile] = useState<PersonProfile | null>(null);
-  const [branchId, setBranchId] = useState<string>('—');
+  const [branchId, setBranchId] = useState<number | null>(null);
+  const [branchName, setBranchName] = useState<string>('—');
+  const [branches, setBranches] = useState<BranchOption[]>([]);
+  const [branchSearch, setBranchSearch] = useState('');
+  const [selectedBranchId, setSelectedBranchId] = useState('');
+  const [savingBranch, setSavingBranch] = useState(false);
+
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
@@ -26,7 +59,7 @@ export function AccountModal({ onClose }: Props) {
   const [fullName, setFullName] = useState('');
   const [phone, setPhone] = useState('');
   const [gender, setGender] = useState('');
-  const [dob, setDob] = useState('');
+  const [dob, setDob] = useState(''); // YYYY-MM-DD optional replacement date
   const [province, setProvince] = useState('');
   const [ward, setWard] = useState('');
   const [street, setStreet] = useState('');
@@ -49,8 +82,9 @@ export function AccountModal({ onClose }: Props) {
     let active = true;
     void Promise.allSettled([
       client.get('A12', undefined, decodePersonProfile),
-      client.get('A08', undefined, d => (isRecord(d) && d.branch_id != null ? String(d.branch_id) : '—')),
-    ]).then(([pRes, eRes]) => {
+      client.get('A08', undefined, d => (isRecord(d) && d.branch_id != null ? Number(d.branch_id) : null)),
+      client.get('ADM_BRANCH_LIST', { query: { page: 1, page_size: 100 } }, decodeBranches),
+    ]).then(async ([pRes, eRes, bRes]) => {
       if (!active) return;
       if (pRes.status === 'fulfilled') {
         const p = pRes.value;
@@ -58,15 +92,33 @@ export function AccountModal({ onClose }: Props) {
         setFullName(p.fullName);
         setPhone(p.phoneNumber);
         setGender(p.gender ?? '');
-        setDob(p.dateOfBirth ? String(p.dateOfBirth) : '');
+        setDob('');
         setProvince(p.provinceCity ?? '');
         setWard(p.wardCommune ?? '');
         setStreet(p.streetAddress ?? '');
       } else {
         setError(describeError(pRes.reason, 'Không tải được hồ sơ cá nhân.'));
       }
-      if (eRes.status === 'fulfilled') {
-        setBranchId(eRes.value);
+      const list = bRes.status === 'fulfilled' ? bRes.value : [];
+      setBranches(list);
+
+      if (eRes.status === 'fulfilled' && eRes.value && Number.isFinite(eRes.value)) {
+        const bId = eRes.value;
+        setBranchId(bId);
+        setSelectedBranchId(String(bId));
+        const matched = list.find(b => b.branchId === bId);
+        if (matched) {
+          setBranchName(matched.branchName);
+        } else {
+          try {
+            const detail = await client.get('ADM_BRANCH_GET', { path: { branch_id: bId } }, d =>
+              isRecord(d) && typeof d.branch_name === 'string' ? d.branch_name : `#${bId}`,
+            );
+            if (active) setBranchName(detail);
+          } catch {
+            if (active) setBranchName(`#${bId}`);
+          }
+        }
       }
       setLoading(false);
     });
@@ -85,19 +137,51 @@ export function AccountModal({ onClose }: Props) {
       if (fullName.trim()) body.full_name = fullName.trim();
       if (phone.trim()) body.phone_number = phone.trim();
       if (gender) body.gender = gender;
-      if (dob.trim() && /^\d{4}$/.test(dob.trim())) body.date_of_birth = Number(dob.trim());
+      if (dob.trim()) {
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(dob.trim())) {
+          setError('Ngày sinh phải có định dạng YYYY-MM-DD.');
+          setSavingProfile(false);
+          return;
+        }
+        body.date_of_birth = dob.trim();
+      }
       if (province.trim()) body.province_city = province.trim();
       if (ward.trim()) body.ward_commune = ward.trim();
       if (street.trim()) body.street_address = street.trim();
 
       const updated = await client.write('A13', { body }, decodePersonProfile);
       setProfile(updated);
+      setDob('');
       updateUserDisplay(updated.fullName, updated.phoneNumber);
-      pushToast('Đã cập nhật thông tin tài khoản bác sĩ.', 'ok');
+      pushToast(`Đã cập nhật thông tin tài khoản ${roleLabel.toLowerCase()}.`, 'ok');
     } catch (err) {
       setError(describeError(err, 'Không thể cập nhật thông tin cá nhân.'));
     } finally {
       setSavingProfile(false);
+    }
+  }
+
+  async function saveEmployeeBranch(e: FormEvent) {
+    e.preventDefault();
+    if (savingBranch || !session?.user.personId || !selectedBranchId) return;
+    const nextBranchId = Number(selectedBranchId);
+    if (!Number.isFinite(nextBranchId) || nextBranchId <= 0) return;
+    setSavingBranch(true);
+    setError('');
+    try {
+      await client.write(
+        'A09',
+        { body: { person_id: session.user.personId, branch_id: nextBranchId } },
+        d => d,
+      );
+      setBranchId(nextBranchId);
+      const matched = branches.find(b => b.branchId === nextBranchId);
+      setBranchName(matched ? matched.branchName : `#${nextBranchId}`);
+      pushToast('Đã cập nhật chi nhánh công tác.', 'ok');
+    } catch (err) {
+      setError(describeError(err, 'Không thể cập nhật chi nhánh công tác.'));
+    } finally {
+      setSavingBranch(false);
     }
   }
 
@@ -125,7 +209,9 @@ export function AccountModal({ onClose }: Props) {
       setCurPw('');
       setNewPw('');
       setCfPw('');
-      pushToast('Đã đổi mật khẩu thành công.', 'ok');
+      onClose();
+      // Backend revokes all active tokens on password change; sign out cleanly and prompt re-login.
+      await logout('Đã đổi mật khẩu thành công. Vui lòng đăng nhập lại bằng mật khẩu mới.');
     } catch (err) {
       setError(describeError(err, 'Không thể đổi mật khẩu.'));
     } finally {
@@ -176,20 +262,25 @@ export function AccountModal({ onClose }: Props) {
   }
 
   const resolvedAvatarUrl = profile?.avatarUrl ? client.resolveMediaUrl(profile.avatarUrl) : null;
+  const filteredBranches = branches.filter(b => {
+    const q = branchSearch.trim().toLowerCase();
+    if (!q) return true;
+    return b.branchName.toLowerCase().includes(q) || (b.address ?? '').toLowerCase().includes(q);
+  });
 
   return (
     <div
       className="modal-bg"
       role="dialog"
       aria-modal="true"
-      aria-label="Tài khoản bác sĩ"
+      aria-label={`Tài khoản ${roleLabel}`}
       onClick={() => {
-        if (!savingProfile && !savingPw && !avatarBusy) onClose();
+        if (!savingProfile && !savingPw && !savingBranch && !avatarBusy) onClose();
       }}
     >
       <div className="modal" style={{ maxWidth: 680 }} onClick={e => e.stopPropagation()}>
         <div className="row" style={{ justifyContent: 'space-between', marginBottom: 12 }}>
-          <h3 style={{ margin: 0 }}>Tài khoản Bác sĩ</h3>
+          <h3 style={{ margin: 0 }}>Tài khoản {roleLabel}</h3>
           <button type="button" className="btn ghost sm" onClick={onClose}>
             <Icon name="close" size={16} />
             Đóng
@@ -219,7 +310,7 @@ export function AccountModal({ onClose }: Props) {
                   {resolvedAvatarUrl ? (
                     <img
                       src={resolvedAvatarUrl}
-                      alt="Ảnh đại diện bác sĩ"
+                      alt={`Ảnh đại diện ${roleLabel.toLowerCase()}`}
                       style={{ width: 48, height: 48, borderRadius: '50%', objectFit: 'cover', border: '2px solid var(--pri)' }}
                     />
                   ) : (
@@ -231,7 +322,7 @@ export function AccountModal({ onClose }: Props) {
                 <div>
                   <b>{session?.user.fullName}</b>
                   <div className="sm muted">
-                    Mã nhân sự: <b>#{session?.user.personId}</b> · Đơn vị/Chi nhánh: <b>{branchId}</b>
+                    Mã nhân sự: <b>#{session?.user.personId}</b> · Vai trò: <b>{roleLabel}</b> · Chi nhánh: <b>{branchName}</b>
                   </div>
                 </div>
               </div>
@@ -279,8 +370,10 @@ export function AccountModal({ onClose }: Props) {
                   </select>
                 </div>
                 <div className="fld">
-                  <label className="lbl" htmlFor="acc-dob"><span>Năm sinh</span></label>
-                  <input id="acc-dob" type="number" min={1900} max={2025} value={dob} onChange={e => setDob(e.target.value)} />
+                  <label className="lbl" htmlFor="acc-dob">
+                    <span>Ngày sinh mới {profile?.dateOfBirth ? `(hiện tại: năm ${profile.dateOfBirth})` : ''}</span>
+                  </label>
+                  <input id="acc-dob" type="date" value={dob} onChange={e => setDob(e.target.value)} />
                 </div>
                 <div className="fld">
                   <label className="lbl" htmlFor="acc-prov"><span>Tỉnh / Thành phố</span></label>
@@ -301,6 +394,48 @@ export function AccountModal({ onClose }: Props) {
                 </button>
               </div>
             </form>
+
+            {branches.length > 0 && (
+              <form onSubmit={saveEmployeeBranch} style={{ marginBottom: 20 }}>
+                <div className="subh">Chi nhánh công tác (A08 / A09)</div>
+                <div className="grid">
+                  <div className="fld">
+                    <label className="lbl" htmlFor="acc-branch-search"><span>Tìm chi nhánh</span></label>
+                    <input
+                      id="acc-branch-search"
+                      type="text"
+                      placeholder="Lọc theo tên hoặc địa chỉ…"
+                      value={branchSearch}
+                      onChange={e => setBranchSearch(e.target.value)}
+                    />
+                  </div>
+                  <div className="fld">
+                    <label className="lbl" htmlFor="acc-branch-select"><span>Chi nhánh công tác</span></label>
+                    <select
+                      id="acc-branch-select"
+                      value={selectedBranchId}
+                      onChange={e => setSelectedBranchId(e.target.value)}
+                    >
+                      <option value="">— Chọn chi nhánh —</option>
+                      {filteredBranches.map(b => (
+                        <option key={b.branchId} value={String(b.branchId)}>
+                          {b.branchName}{b.address ? ` (${b.address})` : ''}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+                <div className="row" style={{ justifyContent: 'flex-end', marginTop: 10 }}>
+                  <button
+                    type="submit"
+                    className="btn sec sm"
+                    disabled={savingBranch || !selectedBranchId || Number(selectedBranchId) === branchId}
+                  >
+                    {savingBranch ? 'Đang lưu…' : 'Lưu chi nhánh công tác'}
+                  </button>
+                </div>
+              </form>
+            )}
 
             <form onSubmit={changePassword}>
               <div className="subh">Đổi mật khẩu (A01)</div>
@@ -351,6 +486,15 @@ export function AccountModal({ onClose }: Props) {
                   </div>
                 </div>
               </div>
+              <div className="sm muted" style={{ marginTop: 8, lineHeight: 1.6 }}>
+                <span>{newPw.length >= 8 ? '✓' : '○'} ≥ 8 ký tự</span>
+                {' · '}
+                <span>{/[A-Z]/.test(newPw) && /[a-z]/.test(newPw) ? '✓' : '○'} Hoa &amp; thường</span>
+                {' · '}
+                <span>{/\d/.test(newPw) ? '✓' : '○'} Có số</span>
+                {' · '}
+                <span>{Boolean(newPw) && newPw === cfPw ? '✓' : '○'} Khớp xác nhận</span>
+              </div>
               <div className="row" style={{ justifyContent: 'space-between', marginTop: 16 }}>
                 <button
                   type="button"
@@ -384,7 +528,7 @@ export function AccountModal({ onClose }: Props) {
       <ConfirmDialog
         visible={confirmDeleteAvatar}
         summary="Xóa ảnh đại diện?"
-        detail="Ảnh đại diện hiện tại sẽ bị gỡ khỏi hồ sơ bác sĩ."
+        detail={`Ảnh đại diện hiện tại sẽ bị gỡ khỏi hồ sơ ${roleLabel.toLowerCase()}.`}
         confirmLabel="Xóa ảnh"
         danger
         busy={avatarBusy}

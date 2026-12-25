@@ -4,13 +4,52 @@ import { positiveInt, toOffsetIso } from '@/shared/utils/dates';
 export const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
 export const ALLOWED_IMAGE_MIME = new Set(['image/jpeg', 'image/jpg', 'image/png', 'image/webp', 'image/heic', 'image/heif']);
 
+export const OTHER_OCCURRENCE_CONTEXT = 'Khac';
+
+export const EPISODE_CONTEXT_OPTIONS = [
+  { id: '', label: 'Không chọn' },
+  { id: 'Sau an', label: 'Sau ăn' },
+  { id: 'Sau dung thuoc', label: 'Sau dùng thuốc' },
+  { id: 'Khi gang suc', label: 'Khi gắng sức' },
+  { id: 'Khi gap lanh/nong', label: 'Khi gặp lạnh/nóng' },
+  { id: 'Khi cang thang', label: 'Khi căng thẳng' },
+  { id: OTHER_OCCURRENCE_CONTEXT, label: 'Khác' },
+] as const;
+
+export const EPISODE_TIME_UNIT_OPTIONS = [
+  { id: 'hour', label: 'Giờ' },
+  { id: 'day', label: 'Ngày' },
+] as const;
+
+export function occurrenceContextLabel(value: string | null | undefined): string | null {
+  if (!value) return null;
+  const found = EPISODE_CONTEXT_OPTIONS.find(o => o.id === value);
+  return found ? found.label : value;
+}
+
 export type LesionEpisode = {
   episodeId: number;
   patientId: number;
   chronicRecordId: number;
   name: string;
   onsetAt: string | null;
+  occurrenceContext: string | null;
+  otherOccurrenceContext: string | null;
+  medicationUsedNearOnset: string | null;
+  medicationDurationBeforeOnset: string | null;
+  timeUnit: 'hour' | 'day' | null;
   details: string | null;
+};
+
+export type EpisodeDraft = {
+  name: string;
+  onsetAt: string;
+  occurrenceContext: string;
+  otherOccurrenceContext: string;
+  medicationUsedNearOnset: string;
+  medicationDurationBeforeOnset: string;
+  timeUnit: '' | 'hour' | 'day';
+  details: string;
 };
 
 export type LesionLocation = {
@@ -27,6 +66,9 @@ export type AttachmentItem = {
   originalFileName: string | null;
   mediaType: string | null;
   fileSizeBytes: number | null;
+  purposeCategory?: string | null;
+  description?: string | null;
+  uploadedAt?: string | null;
 };
 
 export type LesionPhoto = {
@@ -63,12 +105,19 @@ export function decodeEpisode(expectedRecordId?: number) {
     ) {
       throw new RequestError('malformed');
     }
+    const rawUnit = optStr(data.time_unit);
+    const timeUnit = rawUnit === 'hour' || rawUnit === 'day' ? rawUnit : null;
     return {
       episodeId,
       patientId,
       chronicRecordId,
       name: data.lesion_episode_name.trim(),
       onsetAt: optStr(data.onset_at),
+      occurrenceContext: optStr(data.occurrence_context),
+      otherOccurrenceContext: optStr(data.other_occurrence_context),
+      medicationUsedNearOnset: optStr(data.medication_used_near_onset),
+      medicationDurationBeforeOnset: optStr(data.medication_duration_before_onset),
+      timeUnit,
       details: optStr(data.episode_details),
     };
   };
@@ -132,6 +181,9 @@ export function decodeAttachment(expectedRecordId?: number) {
       originalFileName: optStr(data.original_file_name),
       mediaType: optStr(data.media_type),
       fileSizeBytes: typeof data.file_size_bytes === 'number' ? data.file_size_bytes : null,
+      purposeCategory: optStr(data.purpose_category),
+      description: optStr(data.file_description ?? data.description),
+      uploadedAt: optStr(data.uploaded_at ?? data.created_at),
     };
   };
 }
@@ -214,6 +266,19 @@ export function validateComparisonPair(first: LesionPhoto, second: LesionPhoto) 
   return { valid: true as const, before, after };
 }
 
+export function findFirstAndLatestPhotos(
+  photos: readonly LesionPhoto[],
+): { first: LesionPhoto; latest: LesionPhoto } | null {
+  const dated = photos
+    .filter(p => Boolean(p.capturedAt && p.fileUrl) && !Number.isNaN(Date.parse(p.capturedAt!)))
+    .sort((a, b) => Date.parse(a.capturedAt!) - Date.parse(b.capturedAt!));
+  if (dated.length < 2) return null;
+  const first = dated[0];
+  const latest = dated[dated.length - 1];
+  if (first.photoId === latest.photoId || first.locationId !== latest.locationId) return null;
+  return { first, latest };
+}
+
 export function validateEpisodeName(name: string, chronicRecordId: number) {
   const trimmed = name.trim();
   if (!trimmed || trimmed.length > 150) {
@@ -250,6 +315,61 @@ export function validateEpisodeRename(name: string) {
     return { valid: false as const, error: 'Nhập tên đợt tổn thương (1–150 ký tự).' };
   }
   return { valid: true as const, body: { lesion_episode_name: trimmed } };
+}
+
+export function validateEpisodeDraft(
+  draft: EpisodeDraft,
+  mode: 'create' | 'edit',
+  chronicRecordId?: number,
+) {
+  const name = draft.name.trim();
+  if (!name || name.length > 255) {
+    return { valid: false as const, error: 'Nhập tên đợt tổn thương (1–255 ký tự).' };
+  }
+  const ctx = draft.occurrenceContext.trim();
+  const otherCtx = draft.otherOccurrenceContext.trim();
+  if (ctx === OTHER_OCCURRENCE_CONTEXT && !otherCtx) {
+    return { valid: false as const, error: 'Vui lòng mô tả hoàn cảnh xuất hiện khác.' };
+  }
+  const med = draft.medicationUsedNearOnset.trim();
+  if (med.length > 255) {
+    return { valid: false as const, error: 'Tên thuốc tối đa 255 ký tự.' };
+  }
+  const duration = draft.medicationDurationBeforeOnset.trim();
+  if (duration.length > 100) {
+    return { valid: false as const, error: 'Thời gian dùng thuốc tối đa 100 ký tự.' };
+  }
+  const onsetRaw = draft.onsetAt.trim();
+  const onsetIso = onsetRaw
+    ? (/^\d{4}-\d{2}-\d{2}$/.test(onsetRaw) ? `${onsetRaw}T00:00:00Z` : onsetRaw)
+    : mode === 'create'
+      ? toOffsetIso()
+      : undefined;
+
+  const body: Record<string, unknown> = {
+    ...(mode === 'create' && chronicRecordId !== undefined ? { chronic_record_id: String(chronicRecordId) } : {}),
+    lesion_episode_name: name,
+    ...(onsetIso ? { onset_at: onsetIso } : {}),
+    ...(ctx ? { occurrence_context: ctx } : {}),
+    ...(ctx === OTHER_OCCURRENCE_CONTEXT ? { other_occurrence_context: otherCtx } : {}),
+    ...(med ? { medication_used_near_onset: med } : {}),
+    ...(duration ? { medication_duration_before_onset: duration } : {}),
+    ...(duration && (draft.timeUnit === 'hour' || draft.timeUnit === 'day') ? { time_unit: draft.timeUnit } : {}),
+    ...(draft.details.trim() ? { episode_details: draft.details.trim() } : {}),
+  };
+  return { valid: true as const, body };
+}
+
+export function hasDuplicateBodyLocation(
+  candidate: string,
+  locations: readonly LesionLocation[],
+  excludeLocationId?: number,
+): boolean {
+  const norm = candidate.trim().toLowerCase();
+  if (!norm) return false;
+  return locations.some(
+    loc => loc.locationId !== excludeLocationId && loc.bodyLocation.trim().toLowerCase() === norm,
+  );
 }
 
 export function validateLocationRename(bodyLocation: string) {

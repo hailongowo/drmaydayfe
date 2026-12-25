@@ -11,6 +11,7 @@ import { DiaryScreen } from '@/features/diary/today/DiaryScreen';
 import { GalleryScreen } from '@/features/gallery/GalleryScreen';
 import { useActions, useSession } from '@/navigation/providers/SessionProvider';
 import { useTabMounted } from '@/navigation/useTabMounted';
+import { SlideStack, type SlideLayer } from '@/shared/motion/SlideStack';
 
 type Aas7Mode =
   | { mode: 'create'; initialDate?: string }
@@ -21,31 +22,45 @@ export default function Diary() {
   const { generation, personId, tree, phase } = useSession();
   const [galleryRecordId, setGalleryRecordId] = useState<number | null>(null);
   const [aas7Mode, setAas7Mode] = useState<Aas7Mode | null>(null);
+  const [aas7Banner, setAas7Banner] = useState('');
   const [aas7Refresh, setAas7Refresh] = useState(0);
+  const [historyRefresh, setHistoryRefresh] = useState(0);
   const focused = useIsFocused();
   const mounted = useTabMounted(focused, generation);
 
   if (!mounted || phase !== 'active' || !permits(tree, 'J') || !personId) return null;
 
-  if (focused && galleryRecordId !== null) {
-    return (
-      <GalleryScreen
-        key={`gal-${generation}-${galleryRecordId}`}
-        client={client}
-        role="PATIENT"
-        recordId={galleryRecordId}
-        onBack={() => setGalleryRecordId(null)}
-      />
-    );
-  }
+  const layers: SlideLayer[] =
+    galleryRecordId !== null
+      ? [
+          {
+            key: `gal-${generation}-${galleryRecordId}`,
+            content: (
+              <GalleryScreen
+                client={client}
+                role="PATIENT"
+                recordId={galleryRecordId}
+                onBack={() => setGalleryRecordId(null)}
+              />
+            ),
+          },
+        ]
+      : [];
 
-  return (
+  const base = (
     <View style={{ flex: 1 }}>
       <DiaryScreen
         key={generation}
         client={client}
         owner={personId}
+        externalBanner={aas7Banner}
         onOpenGallery={id => setGalleryRecordId(Number(id))}
+        onCyclesMutated={() => setHistoryRefresh(n => n + 1)}
+        onRefreshAll={() => {
+          setAas7Banner('');
+          setAas7Refresh(n => n + 1);
+          setHistoryRefresh(n => n + 1);
+        }}
         aas7Section={
           <Aas7Section
             key={`aas7-sec-${generation}`}
@@ -56,7 +71,14 @@ export default function Diary() {
             onEditLog={log => setAas7Mode({ mode: 'edit', log })}
           />
         }
-        historySection={<CycleHistorySection key={`hist-${generation}`} client={client} patientId={personId} />}
+        historySection={
+          <CycleHistorySection
+            key={`hist-${generation}`}
+            client={client}
+            patientId={personId}
+            refreshSignal={historyRefresh}
+          />
+        }
       />
       {aas7Mode && (
         <Aas7EntryScreen
@@ -66,12 +88,15 @@ export default function Diary() {
           initialDate={aas7Mode.mode === 'create' ? aas7Mode.initialDate : undefined}
           existing={aas7Mode.mode === 'edit' ? aas7Mode.log : undefined}
           onBack={() => setAas7Mode(null)}
-          onSaved={() => {
+          onSaved={message => {
             setAas7Mode(null);
+            setAas7Banner(message);
             setAas7Refresh(n => n + 1);
           }}
         />
       )}
     </View>
   );
+
+  return <SlideStack base={base} layers={layers} />;
 }

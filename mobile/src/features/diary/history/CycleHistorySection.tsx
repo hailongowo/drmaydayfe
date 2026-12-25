@@ -1,17 +1,24 @@
-import { useCallback, useEffect, useReducer, useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { useCallback, useEffect, useReducer, useRef, useState } from 'react';
+import { ScrollView, StyleSheet, View } from 'react-native';
+import Svg, { Circle, Line, Polyline, Text as SvgText } from 'react-native-svg';
 
 import type { createClient } from '@/core/http/client';
 import { RequestError } from '@/core/http/contracts/decode';
 import { Icon } from '@/design/icons/Icon';
-import { colors, space } from '@/design/tokens';
+import { colors, radius, space } from '@/design/tokens';
 import {
+  cycleStatusLabel,
   decodeCycleDetail,
   decodeCycleList,
+  decodeScoreLogList,
+  filterLast28DaysScores,
   type Uas7CycleDetail,
   type Uas7CycleSummary,
+  type Uas7ScoreLog,
+  uas7WeeklySummary,
 } from '@/features/diary/diary';
 import { WeekStrip } from '@/shared/clinical/WeekStrip';
+import { calendarDay } from '@/shared/forms/values';
 import { ExpandableCard } from '@/shared/motion/ExpandableCard';
 import { StatusPanel } from '@/shared/ui/StatusPanel';
 import { TextBlock } from '@/shared/ui/TextBlock';
@@ -22,6 +29,7 @@ type Props = {
   client: ReturnType<typeof createClient>;
   patientId: number;
   title?: string;
+  refreshSignal?: number;
 };
 
 function readError(error: unknown) {
@@ -32,25 +40,44 @@ function readError(error: unknown) {
   return 'Không tải được lịch sử theo dõi.';
 }
 
-export function CycleHistorySection({ client, patientId, title = 'Lịch sử theo dõi 7 ngày' }: Props) {
+export function CycleHistorySection({ client, patientId, title = 'Lịch sử theo dõi 7 ngày', refreshSignal = 0 }: Props) {
   const [cycles, setCycles] = useState<Uas7CycleSummary[] | undefined>(undefined);
+  const [dailyScores, setDailyScores] = useState<Uas7ScoreLog[]>([]);
   const [error, setError] = useState('');
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [details, setDetails] = useState<Record<string, { loading?: boolean; data?: Uas7CycleDetail; error?: string }>>({});
   const [tick, reload] = useReducer((n: number) => n + 1, 0);
+  const liveRef = useRef(true);
+
+  useEffect(() => {
+    liveRef.current = true;
+    return () => { liveRef.current = false; };
+  }, []);
 
   useEffect(() => {
     let live = true;
-    let release: (() => void) | undefined;
+    let releaseA88: (() => void) | undefined;
+    let releaseA89: (() => void) | undefined;
 
     async function load() {
       try {
-        const q = client.get('A88', { path: { patient_id: String(patientId) } }, decodeCycleList(patientId));
-        release = q.release;
-        const list = await withMinDelay(q.promise);
-        if (live) {
-          setCycles(list);
+        const q88 = client.get('A88', { path: { patient_id: String(patientId) } }, decodeCycleList(patientId));
+        // BE-11 workaround: call A89 with NO query params and filter last 28 days on client.
+        const q89 = client.get('A89', { path: { patient_id: String(patientId) } }, decodeScoreLogList);
+        releaseA88 = q88.release;
+        releaseA89 = q89.release;
+
+        const [cyclesRes, scoresRes] = await withMinDelay(Promise.allSettled([q88.promise, q89.promise]));
+        if (!live) return;
+        if (cyclesRes.status === 'fulfilled') {
+          setCycles(cyclesRes.value);
           setError('');
+        } else {
+          client.invalidate('A88');
+          setError(readError(cyclesRes.reason));
+        }
+        if (scoresRes.status === 'fulfilled') {
+          setDailyScores(filterLast28DaysScores(scoresRes.value, calendarDay(new Date())));
         }
       } catch (err) {
         if (live) {
@@ -63,9 +90,31 @@ export function CycleHistorySection({ client, patientId, title = 'Lịch sử th
     void load();
     return () => {
       live = false;
-      release?.();
+      releaseA88?.();
+      releaseA89?.();
     };
-  }, [client, patientId, tick]);
+  }, [client, patientId, tick, refreshSignal]);
+
+  const loadCycleDetail = useCallback(
+    (cycleId: string) => {
+      setDetails(cur => ({ ...cur, [cycleId]: { loading: true } }));
+      const q = client.get('A86', { path: { id: cycleId } }, decodeCycleDetail(patientId));
+      void withMinDelay(q.promise)
+        .then(data => {
+          if (!liveRef.current) return;
+          setDetails(cur => ({ ...cur, [cycleId]: { data } }));
+        })
+        .catch(err => {
+          if (!liveRef.current) return;
+          client.invalidate('A86');
+          setDetails(cur => ({ ...cur, [cycleId]: { error: readError(err) } }));
+        })
+        .finally(() => {
+          q.release();
+        });
+    },
+    [client, patientId],
+  );
 
   const toggleCycle = useCallback(
     (cycleId: string) => {
@@ -75,29 +124,23 @@ export function CycleHistorySection({ client, patientId, title = 'Lịch sử th
       }
       setExpandedId(cycleId);
       if (details[cycleId]?.data || details[cycleId]?.loading) return;
-
-      setDetails(cur => ({ ...cur, [cycleId]: { loading: true } }));
-      const q = client.get('A86', { path: { id: cycleId } }, decodeCycleDetail(patientId));
-      void q.promise
-        .then(data => {
-          setDetails(cur => ({ ...cur, [cycleId]: { data } }));
-        })
-        .catch(err => {
-          setDetails(cur => ({ ...cur, [cycleId]: { error: readError(err) } }));
-        })
-        .finally(() => {
-          q.release();
-        });
+      loadCycleDetail(cycleId);
     },
-    [client, details, expandedId, patientId],
+    [details, expandedId, loadCycleDetail],
   );
 
   const retryList = useCallback(() => {
     client.invalidate('A88');
+    client.invalidate('A89');
     setCycles(undefined);
+    setDetails({});
     setError('');
     reload();
   }, [client]);
+
+  const avg28 = dailyScores.length > 0
+    ? (dailyScores.reduce((sum, s) => sum + s.totalScore, 0) / dailyScores.length).toFixed(1)
+    : null;
 
   return (
     <View style={styles.section}>
@@ -109,10 +152,99 @@ export function CycleHistorySection({ client, patientId, title = 'Lịch sử th
         <StatusPanel state="error" message={error} retry={retryList} />
       ) : cycles === undefined ? (
         <StatusPanel state="loading" skeleton="list" message="Đang tải lịch sử chu kỳ…" />
-      ) : cycles.length === 0 ? (
+      ) : cycles.length === 0 && dailyScores.length === 0 ? (
         <StatusPanel state="empty" message="Chưa có chu kỳ theo dõi nào được ghi nhận." />
       ) : (
         <View style={styles.list}>
+          {dailyScores.length > 0 && (
+            <View style={styles.chartCard}>
+              <View style={styles.summaryTopRow}>
+                <TextBlock variant="caption" tone="primary" text={`Điểm hằng ngày 28 ngày gần nhất (${dailyScores.length} ngày)`} />
+                {avg28 !== null && <TextBlock variant="caption" text={`TB: ${avg28}/6`} />}
+              </View>
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.barRow}>
+                {dailyScores.map(score => {
+                  const barHeight = Math.max(8, Math.round((score.totalScore / 6) * 72));
+                  const barColor =
+                    score.totalScore >= 5
+                      ? colors.danger
+                      : score.totalScore >= 3
+                        ? colors.primary
+                        : colors.online;
+                  return (
+                    <View key={score.uas7Id} style={styles.barItem}>
+                      <TextBlock variant="caption" text={String(score.totalScore)} />
+                      <View style={styles.barTrack}>
+                        <View style={[styles.barFill, { height: barHeight, backgroundColor: barColor }]} />
+                      </View>
+                      <TextBlock variant="caption" text={formatDateVn(score.scoreDate).slice(0, 5)} />
+                    </View>
+                  );
+                })}
+              </ScrollView>
+            </View>
+          )}
+          {cycles.some(c => typeof c.uas7Total === 'number') && (() => {
+            const pts = cycles
+              .filter(c => typeof c.uas7Total === 'number')
+              .slice(0, 6)
+              .reverse();
+            if (pts.length === 0) return null;
+            const w = 280;
+            const h = 110;
+            const padX = 28;
+            const padY = 16;
+            const maxVal = 42;
+            const coords = pts.map((c, idx) => {
+              const x = pts.length === 1 ? w / 2 : padX + (idx / (pts.length - 1)) * (w - padX * 2);
+              const val = Math.min(maxVal, Math.max(0, c.uas7Total ?? 0));
+              const y = h - padY - (val / maxVal) * (h - padY * 2);
+              return { x, y, val, label: formatDateVn(c.startDate).slice(0, 5) };
+            });
+            return (
+              <View style={styles.chartCard}>
+                <TextBlock variant="caption" tone="primary" text="Xu hướng điểm UAS7 qua các tuần (0–42)" />
+                <Svg width="100%" height={h} viewBox={`0 0 ${w} ${h}`}>
+                  {[0, 16, 28, 42].map(v => {
+                    const y = h - padY - (v / maxVal) * (h - padY * 2);
+                    return (
+                      <Line
+                        key={v}
+                        x1={padX}
+                        y1={y}
+                        x2={w - padX}
+                        y2={y}
+                        stroke={colors.divider}
+                        strokeWidth={1}
+                        strokeDasharray="3,3"
+                      />
+                    );
+                  })}
+                  {coords.length >= 2 && (
+                    <Polyline
+                      points={coords.map(p => `${p.x},${p.y}`).join(' ')}
+                      fill="none"
+                      stroke={colors.primary}
+                      strokeWidth={2.5}
+                    />
+                  )}
+                  {coords.map((p, i) => (
+                    <Circle key={`c-${i}`} cx={p.x} cy={p.y} r={4} fill={colors.primary} />
+                  ))}
+                  {coords.map((p, i) => (
+                    <SvgText key={`v-${i}`} x={p.x} y={Math.max(12, p.y - 8)} fontSize={10} fill={colors.ink} textAnchor="middle">
+                      {String(p.val)}
+                    </SvgText>
+                  ))}
+                  {coords.map((p, i) => (
+                    <SvgText key={`l-${i}`} x={p.x} y={h - 2} fontSize={9} fill={colors.ink} textAnchor="middle">
+                      {p.label}
+                    </SvgText>
+                  ))}
+                </Svg>
+              </View>
+            );
+          })()}
           {cycles.map(item => {
             const open = expandedId === item.cycleId;
             const detail = details[item.cycleId];
@@ -132,7 +264,7 @@ export function CycleHistorySection({ client, patientId, title = 'Lịch sử th
                       />
                       <TextBlock
                         variant="caption"
-                        text={`Mã chu kỳ #${item.cycleId} · Hợp lệ: ${item.eligibleDayCount}/7 ngày`}
+                        text={`${cycleStatusLabel(item.cycleStatus)} · Hợp lệ: ${item.eligibleDayCount}/7 ngày`}
                       />
                     </View>
                   </>
@@ -144,26 +276,31 @@ export function CycleHistorySection({ client, patientId, title = 'Lịch sử th
                   <StatusPanel
                     state="error"
                     message={detail.error}
-                    retry={() => {
-                      setDetails(cur => ({ ...cur, [item.cycleId]: {} }));
-                      toggleCycle(item.cycleId);
-                    }}
+                    retry={() => loadCycleDetail(item.cycleId)}
                   />
                 ) : detail?.data ? (
-                  <WeekStrip
-                    startDate={detail.data.startDate}
-                    endDate={detail.data.endDate}
-                    cycleStatus={detail.data.cycleStatus}
-                    eligibleDayCount={detail.data.eligibleDayCount}
-                    days={detail.data.logs.map(log => ({
-                      dayNumber: log.cycleDayNumber,
-                      scoreDate: log.scoreDate,
-                      hssScore: log.hssScore,
-                      issScore: log.issScore,
-                      totalScore: log.totalScore,
-                      dailyStatus: log.dailyStatus,
-                    }))}
-                  />
+                  (() => {
+                    const summary = uas7WeeklySummary(detail.data);
+                    return (
+                      <WeekStrip
+                        startDate={detail.data.startDate}
+                        endDate={detail.data.endDate}
+                        cycleStatus={detail.data.cycleStatus}
+                        eligibleDayCount={detail.data.eligibleDayCount}
+                        weeklyTotal={summary.total}
+                        severityLabel={summary.severity.label}
+                        severityTone={summary.severity.tone}
+                        days={detail.data.logs.map(log => ({
+                          dayNumber: log.cycleDayNumber,
+                          scoreDate: log.scoreDate,
+                          hssScore: log.hssScore,
+                          issScore: log.issScore,
+                          totalScore: log.totalScore,
+                          dailyStatus: log.dailyStatus,
+                        }))}
+                      />
+                    );
+                  })()
                 ) : null}
               </ExpandableCard>
             );
@@ -189,5 +326,42 @@ const styles = StyleSheet.create({
   },
   list: {
     gap: space.gap,
+  },
+  chartCard: {
+    gap: space.gap,
+    padding: space.padding,
+    borderRadius: radius.card,
+    borderWidth: 1,
+    borderColor: colors.divider,
+    backgroundColor: colors.surface,
+  },
+  summaryTopRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: space.gap,
+  },
+  barRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-end',
+    gap: space.gap,
+    paddingTop: space.gap,
+  },
+  barItem: {
+    alignItems: 'center',
+    gap: 4,
+    minWidth: 36,
+  },
+  barTrack: {
+    height: 76,
+    width: 18,
+    borderRadius: radius.pill,
+    backgroundColor: colors.selected,
+    justifyContent: 'flex-end',
+    overflow: 'hidden',
+  },
+  barFill: {
+    width: '100%',
+    borderRadius: radius.pill,
   },
 });

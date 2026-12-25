@@ -1,6 +1,9 @@
 # Danh mục và đặc tả màn hình
 
-[Nguồn và ký hiệu](frontend-specification.md) · 18 route. ID một chữ dùng trong sơ đồ. Tên route là đề xuất. Mỗi F liên kết đến đặc tả bắt buộc của hành động gồm điều kiện, input, output, lỗi và đích. Áp dụng [quyền](permission-matrix.md) và [quy tắc thiết bị](mobile-requirements.md) cho từng màn.
+[Nguồn và ký hiệu](frontend-specification.md) · 18 route gốc + 8 màn mở rộng. ID một chữ dùng trong sơ đồ. Tên route là đề xuất. Mỗi F liên kết đến đặc tả bắt buộc của hành động gồm điều kiện, input, output, lỗi và đích. Áp dụng [quyền](permission-matrix.md) và [quy tắc thiết bị](mobile-requirements.md) cho từng màn.
+
+> [!NOTE]
+> **Phân tách nền tảng hiện tại (12/2026):** Ứng dụng di động `mobile/` chỉ phục vụ vai trò **Bệnh nhân (`N`)** (các màn `T`, `L`, `R`, `F`, `HOME`, `J`, `E`, `U`, `H`, `I`, `V`, `P`, `K` chỉ đọc, `Q`, `G`, `C`, `N`, `A`). Toàn bộ màn hình **Bác sĩ (`B`)** (`D`, `W`, `S`, `B`, `X`, `Y`, `M`, `O`, `Z`, `K` ghi, `Q`, `G` xem, `N`, `A`) và **Quản trị viên (`ADMIN`)** đã được triển khai trên ứng dụng web [web/](../../web/README.md).
 
 | ID | Route | Mục đích | Nhóm | Tham số | Nguồn |
 | --- | --- | --- | --- | --- | --- |

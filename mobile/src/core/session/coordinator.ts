@@ -61,7 +61,7 @@ export function createSession(env: Environment, vault: Vault, rotate: (token: st
       else publish('refreshing');
     } else schedule();
   }
-  async function commit(c: Credentials, g: number) {
+  async function commit(c: Credentials, g: number, directEntry?: true) {
     check(g);
     const prior = record?.user;
     if (prior && (prior.user_id !== c.user.user_id || prior.person_id !== c.user.person_id)) throw denied();
@@ -69,7 +69,8 @@ export function createSession(env: Environment, vault: Vault, rotate: (token: st
     if (!valid()) throw denied();
     const next = await serialize(async () => {
       check(g);
-      const value: StoredSession = { ...c, screeningAttached: c.user.role_name === 'PATIENT' ? record?.screeningAttached : undefined };
+      const screeningAttached = c.user.role_name === 'PATIENT' ? (directEntry ?? record?.screeningAttached) : undefined;
+      const value: StoredSession = { ...c, screeningAttached };
       await vault.save(value);
       return value;
     });
@@ -94,9 +95,9 @@ export function createSession(env: Environment, vault: Vault, rotate: (token: st
       });
     } catch { if (g === generation) await reset('storage'); }
   }
-  async function start(c: Credentials, g: number) {
+  async function start(c: Credentials, g: number, options?: { screeningAttached?: true }) {
     if (state.phase !== 'guest' && state.phase !== 'expired') throw denied();
-    try { await commit(c, g); }
+    try { await commit(c, g, options?.screeningAttached); }
     catch { if (g === generation) await reset('storage'); throw denied(); }
   }
   function refresh(g: number, v: number): Promise<void> {

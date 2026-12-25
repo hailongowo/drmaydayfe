@@ -16,6 +16,7 @@ type Props = {
   errorMessage?: string;
   onClose: () => void;
   onChangeAvatar: () => void;
+  onTakeAvatarPhoto?: () => void;
   onDeleteAvatar: () => void;
 };
 
@@ -28,6 +29,7 @@ export function AvatarViewerModal({
   errorMessage,
   onClose,
   onChangeAvatar,
+  onTakeAvatarPhoto,
   onDeleteAvatar,
 }: Props) {
   const { width } = useWindowDimensions();
@@ -132,9 +134,21 @@ export function AvatarViewerModal({
             )}
             {!readOnly && (
               <View style={styles.bottomButtonWrap}>
+                {onTakeAvatarPhoto && (
+                  <ActionButton
+                    variant="secondary"
+                    icon="camera"
+                    label="Chụp ảnh đại diện"
+                    busy={busy}
+                    busyLabel="Đang tải ảnh lên…"
+                    disabled={offline || busy}
+                    disabledReason="Kết nối mạng để thay đổi ảnh đại diện."
+                    onPress={onTakeAvatarPhoto}
+                  />
+                )}
                 <ActionButton
                   variant="primary"
-                  icon="camera"
+                  icon="image"
                   label="Thay đổi ảnh đại diện"
                   busy={busy}
                   busyLabel="Đang tải ảnh lên…"
@@ -216,5 +230,6 @@ const styles = StyleSheet.create({
     minWidth: 240,
     maxWidth: 320,
     width: '100%',
+    gap: space.gap,
   },
 });

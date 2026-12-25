@@ -6,9 +6,11 @@ import {
   computeFollowUpSlots,
   DAILY_DIARY_ID,
   FOLLOW_UP_PREFIX,
+  getDailyDiaryReminderSchedule,
   isDailyDiaryReminderActive,
   scheduleDailyDiaryReminder,
   syncFollowUpReminders,
+  targetRouteForNotification,
 } from './reminders';
 
 beforeEach(() => {
@@ -69,4 +71,15 @@ test('cancelDailyDiaryReminder, isDailyDiaryReminderActive, and cancelAllReminde
   expect(Notifications.cancelScheduledNotificationAsync).toHaveBeenCalledWith(DAILY_DIARY_ID);
   await cancelAllReminders();
   expect(Notifications.cancelAllScheduledNotificationsAsync).toHaveBeenCalled();
+});
+
+test('getDailyDiaryReminderSchedule reads scheduled hour and targetRouteForNotification routes correctly', async () => {
+  (Notifications.getAllScheduledNotificationsAsync as jest.Mock).mockResolvedValueOnce([
+    { identifier: DAILY_DIARY_ID, trigger: { hour: 21, minute: 0 } },
+  ]);
+  expect(await getDailyDiaryReminderSchedule()).toEqual({ active: true, hour: 21, minute: 0 });
+  expect(targetRouteForNotification(DAILY_DIARY_ID)).toBe('J');
+  expect(targetRouteForNotification(`${FOLLOW_UP_PREFIX}2026-12-30-prev`)).toBe('H');
+  expect(targetRouteForNotification('server-push-123')).toBe('N');
+  expect(targetRouteForNotification(undefined)).toBe('N');
 });

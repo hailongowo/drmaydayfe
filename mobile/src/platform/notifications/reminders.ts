@@ -65,6 +65,16 @@ export async function isDailyDiaryReminderActive(): Promise<boolean> {
   return scheduled.some(item => item.identifier === DAILY_DIARY_ID);
 }
 
+export async function getDailyDiaryReminderSchedule(): Promise<{ active: boolean; hour: number; minute: number }> {
+  const scheduled = await getAllScheduledNotificationsAsync();
+  const found = scheduled.find(item => item.identifier === DAILY_DIARY_ID);
+  if (!found) return { active: false, hour: 20, minute: 0 };
+  const trig = found.trigger as { hour?: unknown; minute?: unknown } | null | undefined;
+  const hour = typeof trig?.hour === 'number' && trig.hour >= 0 && trig.hour <= 23 ? trig.hour : 20;
+  const minute = typeof trig?.minute === 'number' && trig.minute >= 0 && trig.minute <= 59 ? trig.minute : 0;
+  return { active: true, hour, minute };
+}
+
 export async function scheduleDailyDiaryReminder(
   hour = 20,
   minute = 0,
@@ -166,4 +176,11 @@ export async function syncFollowUpReminders(
 
 export async function cancelAllReminders(): Promise<void> {
   await cancelAllScheduledNotificationsAsync().catch(() => { });
+}
+
+export function targetRouteForNotification(identifier?: string | null): 'J' | 'H' | 'N' {
+  if (!identifier) return 'N';
+  if (identifier === DAILY_DIARY_ID) return 'J';
+  if (identifier.startsWith(FOLLOW_UP_PREFIX)) return 'H';
+  return 'N';
 }

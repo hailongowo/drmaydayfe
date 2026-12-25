@@ -5,17 +5,37 @@ import type { createClient } from '@/core/http/client';
 import { RequestError } from '@/core/http/contracts/decode';
 import { Icon } from '@/design/icons/Icon';
 import { colors, radius, space } from '@/design/tokens';
+import {
+  type ActivityAssessmentData,
+  decodeActivityAssessment,
+  decodeProms,
+  type PromsData,
+} from '@/features/clinical/clinical';
 import { ClinicalDataScreen } from '@/features/clinical/ClinicalDataScreen';
+import { PrescriptionsScreen } from '@/features/prescriptions/list/PrescriptionsScreen';
+import { decodePreVisitReport, type PreVisitReport } from '@/features/previsit/previsit';
 import { PreVisitReportScreen } from '@/features/previsit/PreVisitReportScreen';
 import { ActionButton } from '@/shared/ui/ActionButton';
 import { ScreenFrame } from '@/shared/ui/ScreenFrame';
 import { SourceValue } from '@/shared/ui/SourceValue';
 import { StatusPanel } from '@/shared/ui/StatusPanel';
 import { TextBlock } from '@/shared/ui/TextBlock';
-import { formatDateVn } from '@/shared/utils/dates';
+import { formatDateTimeVn, formatDateVn } from '@/shared/utils/dates';
 import { withMinDelay } from '@/shared/utils/reloadDelay';
 
-import { decodeExamDetail, type ExamDetail } from '../visits';
+import {
+  decodeExamDetail,
+  decodeExamHistoryList,
+  decodeExamLesionDetailsList,
+  decodeStimulationSession,
+  decodeVitalSignsList,
+  type ExamDetail,
+  type ExamLesionDetailItem,
+  examStatusLabel,
+  formatClinicalFindingsRows,
+  type StimulationSessionData,
+  type VitalSignItem,
+} from '../visits';
 
 type Props = {
   client: ReturnType<typeof createClient>;
@@ -26,7 +46,7 @@ type Props = {
   onBack: () => void;
 };
 
-type SubScreen = 'none' | 'preVisit' | 'clinicalData';
+type SubScreen = 'none' | 'preVisit' | 'clinicalData' | 'prescriptions';
 
 function readError(error: unknown, label: string) {
   if (error instanceof RequestError) {
@@ -41,12 +61,20 @@ function readError(error: unknown, label: string) {
 export function VisitDetailScreen({
   client,
   role,
+  currentPersonId,
   recordId,
   examId,
   onBack,
 }: Props) {
   const [detail, setDetail] = useState<ExamDetail | undefined>(undefined);
   const [detailError, setDetailError] = useState('');
+  const [vitals, setVitals] = useState<VitalSignItem[]>([]);
+  const [lesionDetails, setLesionDetails] = useState<ExamLesionDetailItem[]>([]);
+  const [stimulation, setStimulation] = useState<StimulationSessionData | null>(null);
+  const [activity, setActivity] = useState<ActivityAssessmentData | null>(null);
+  const [proms, setProms] = useState<PromsData | null>(null);
+  const [preVisit, setPreVisit] = useState<PreVisitReport | null>(null);
+  const [hasNewerExam, setHasNewerExam] = useState(false);
   const [subScreen, setSubScreen] = useState<SubScreen>('none');
   const [tick, reload] = useReducer((n: number) => n + 1, 0);
 
@@ -61,13 +89,71 @@ export function VisitDetailScreen({
 
   useEffect(() => {
     let live = true;
-    const q = client.get('A65', { path: { exam_id: String(examId) } }, decodeExamDetail(recordId));
-    void withMinDelay(q.promise)
+    const qDet = client.get('A65', { path: { exam_id: String(examId) } }, decodeExamDetail(recordId));
+    const qVitals = client.get('A68', { query: { exam_id: String(examId) } }, decodeVitalSignsList(examId));
+    const qLesions = client.get('A67', { query: { exam_id: String(examId) } }, decodeExamLesionDetailsList(examId));
+    const qHistory = client.get(
+      'A70',
+      { path: { patient_id: String(currentPersonId) } },
+      decodeExamHistoryList(recordId),
+    );
+    let releaseStim: (() => void) | undefined;
+    let releasePreVisit: (() => void) | undefined;
+    let releaseAct: (() => void) | undefined;
+    let releaseProms: (() => void) | undefined;
+
+    void withMinDelay(qDet.promise)
       .then(data => {
-        if (live) {
-          setDetail(data);
-          setDetailError('');
+        if (!live) return;
+        setDetail(data);
+        setDetailError('');
+
+        if (data.recordType === 'MAN') {
+          const qStim = client.get(
+            'A124',
+            { path: { record_id: String(recordId), exam_id: String(examId) } },
+            decodeStimulationSession(examId),
+          );
+          releaseStim = qStim.release;
+          void qStim.promise
+            .then(stim => { if (live) setStimulation(stim); })
+            .catch(() => { if (live) setStimulation(null); });
+
+          const qPre = client.get('B01', { path: { exam_id: String(examId) } }, decodePreVisitReport(examId));
+          releasePreVisit = qPre.release;
+          void qPre.promise
+            .then(rep => { if (live) setPreVisit(rep); })
+            .catch(() => { if (live) setPreVisit(null); });
+
+          const qAct = client.get('CL01', { query: { exam_id: String(examId) } }, decodeActivityAssessment(examId));
+          releaseAct = qAct.release;
+          void qAct.promise
+            .then(act => { if (live) setActivity(act); })
+            .catch(() => { if (live) setActivity(null); });
+
+          const qProms = client.get('CL03', { query: { exam_id: String(examId) } }, decodeProms(examId));
+          releaseProms = qProms.release;
+          void qProms.promise
+            .then(p => { if (live) setProms(p); })
+            .catch(() => { if (live) setProms(null); });
+        } else {
+          setStimulation(null);
+          setPreVisit(null);
+          setActivity(null);
+          setProms(null);
         }
+
+        void qHistory.promise
+          .then(list => {
+            if (!live) return;
+            const newer = list.some(
+              item =>
+                item.examId !== data.examId &&
+                (item.visitNumber > data.visitNumber || item.examDate > data.examDate),
+            );
+            setHasNewerExam(newer);
+          })
+          .catch(() => { if (live) setHasNewerExam(false); });
       })
       .catch(err => {
         if (live) {
@@ -75,14 +161,36 @@ export function VisitDetailScreen({
           setDetailError(readError(err, 'chi tiết lần khám'));
         }
       });
+
+    void qVitals.promise
+      .then(list => { if (live) setVitals(list); })
+      .catch(() => { if (live) setVitals([]); });
+
+    void qLesions.promise
+      .then(list => { if (live) setLesionDetails(list); })
+      .catch(() => { if (live) setLesionDetails([]); });
+
     return () => {
       live = false;
-      q.release();
+      qDet.release();
+      qVitals.release();
+      qLesions.release();
+      qHistory.release();
+      releaseStim?.();
+      releasePreVisit?.();
+      releaseAct?.();
+      releaseProms?.();
     };
-  }, [client, examId, recordId, tick]);
+  }, [client, currentPersonId, examId, recordId, tick]);
 
   const refreshAll = useCallback(() => {
     client.invalidate('A65');
+    client.invalidate('A67');
+    client.invalidate('A68');
+    client.invalidate('A124');
+    client.invalidate('B01');
+    client.invalidate('CL01');
+    client.invalidate('CL03');
     setDetail(undefined);
     setDetailError('');
     reload();
@@ -95,7 +203,11 @@ export function VisitDetailScreen({
         role={role}
         examId={detail.examId}
         followUpDate={detail.followUpDate}
-        onBack={() => setSubScreen('none')}
+        onBack={() => {
+          setSubScreen('none');
+          client.invalidate('B01');
+          reload();
+        }}
       />
     );
   }
@@ -112,6 +224,29 @@ export function VisitDetailScreen({
       />
     );
   }
+
+  if (subScreen === 'prescriptions') {
+    return (
+      <PrescriptionsScreen
+        client={client}
+        role={role}
+        recordId={recordId}
+        onBack={() => setSubScreen('none')}
+      />
+    );
+  }
+
+  const findingRows = formatClinicalFindingsRows(detail?.clinicalFindings);
+  const preVisitStatusLabel = preVisit
+    ? (preVisit.locked ? 'Đã khóa (chỉ đọc)' : 'Đã gửi')
+    : 'Chưa gửi';
+  const showPreVisitEntry = Boolean(
+    detail &&
+    detail.recordType === 'MAN' &&
+    detail.followUpDate &&
+    detail.status?.toLowerCase() !== 'draft' &&
+    (preVisit !== null || !hasNewerExam),
+  );
 
   return (
     <View style={{ flex: 1 }}>
@@ -142,6 +277,10 @@ export function VisitDetailScreen({
               </View>
               <View style={styles.grid}>
                 <SourceValue compact icon="calendar" label="Ngày khám" value={formatDateVn(detail.examDate)} />
+                <SourceValue compact icon="info" label="Trạng thái" value={examStatusLabel(detail.status)} />
+                {!!detail.examSessionType && (
+                  <SourceValue compact icon="clipboard" label="Loại phiên khám" value={detail.examSessionType} />
+                )}
                 <SourceValue
                   compact
                   icon="calendar"
@@ -150,9 +289,40 @@ export function VisitDetailScreen({
                 />
                 <SourceValue compact icon="person" label="Bác sĩ phụ trách" value={detail.doctor?.doctorName ?? undefined} />
                 <SourceValue compact icon="building" label="Phòng khám" value={detail.clinic?.clinicName ?? undefined} />
+                {detail.hasFever != null && (
+                  <SourceValue
+                    compact
+                    icon="activity"
+                    label="Sốt"
+                    value={
+                      detail.hasFever
+                        ? (detail.feverTemperatureC != null ? `Có (${detail.feverTemperatureC} °C)` : 'Có')
+                        : 'Không'
+                    }
+                  />
+                )}
+                {detail.serumSampleCollected != null && (
+                  <SourceValue compact icon="flask" label="Lấy mẫu huyết thanh" value={detail.serumSampleCollected} />
+                )}
               </View>
+              {detail.status?.toLowerCase() === 'draft' && (
+                <StatusPanel
+                  state="empty"
+                  message="Phiên khám này đang ở trạng thái Đang khám. Kết luận, dặn dò và báo cáo trước tái khám sẽ đầy đủ sau khi bác sĩ hoàn tất phiên."
+                />
+              )}
+              {!!detail.visitSummary && <SourceValue icon="clipboard" label="Tóm tắt lần khám" value={detail.visitSummary} />}
+              {!!detail.nextVisitPlan && <SourceValue icon="calendar" label="Kế hoạch lần khám tới" value={detail.nextVisitPlan} />}
               <SourceValue icon="info" label="Lời dặn bệnh nhân" value={detail.instructions ?? undefined} />
+
               <View style={{ gap: space.gap }}>
+                <ActionButton
+                  variant="secondary"
+                  icon="pill"
+                  trailingIcon="chevron-right"
+                  label="Xem đơn thuốc"
+                  onPress={() => setSubScreen('prescriptions')}
+                />
                 <ActionButton
                   variant="secondary"
                   icon="flask"
@@ -160,17 +330,181 @@ export function VisitDetailScreen({
                   label="Cận lâm sàng & Thang đo"
                   onPress={() => setSubScreen('clinicalData')}
                 />
-                {detail.recordType === 'MAN' && !!detail.followUpDate && (
-                  <ActionButton
-                    variant="secondary"
-                    icon="clipboard"
-                    trailingIcon="chevron-right"
-                    label="Tự đánh giá trước tái khám"
-                    onPress={() => setSubScreen('preVisit')}
-                  />
+                {showPreVisitEntry && (
+                  <View style={styles.preVisitBox}>
+                    <SourceValue icon="clipboard" label="Báo cáo trước tái khám" value={preVisitStatusLabel} />
+                    <ActionButton
+                      variant="secondary"
+                      icon="clipboard"
+                      trailingIcon="chevron-right"
+                      label={preVisit ? 'Xem / cập nhật tự đánh giá trước tái khám' : 'Tự đánh giá trước tái khám'}
+                      onPress={() => setSubScreen('preVisit')}
+                    />
+                  </View>
                 )}
               </View>
             </View>
+
+            {detail.recordType === 'MAN' && (activity || proms) && (
+              <View style={styles.section}>
+                <View style={styles.sectionTitle}>
+                  <Icon name="activity" color={colors.primary} size={20} />
+                  <TextBlock role="header" variant="action" tone="primary" text="Điểm UAS7 & PROMs" />
+                </View>
+                <View style={styles.grid}>
+                  {activity?.uas7WithoutMed != null && (
+                    <SourceValue compact label="UAS7 (không thuốc)" value={activity.uas7WithoutMed} />
+                  )}
+                  {activity?.uas7RegularMed != null && (
+                    <SourceValue compact label="UAS7 (dùng thuốc đều)" value={activity.uas7RegularMed} />
+                  )}
+                  {activity?.uas7IrregularMed != null && (
+                    <SourceValue compact label="UAS7 (không đều)" value={activity.uas7IrregularMed} />
+                  )}
+                  {proms?.uctScore != null && <SourceValue compact label="UCT" value={proms.uctScore} />}
+                  {proms?.aectScore != null && <SourceValue compact label="AECT" value={proms.aectScore} />}
+                  {proms?.dlqiScore != null && <SourceValue compact label="DLQI" value={proms.dlqiScore} />}
+                  {proms?.cuQ2olScore != null && <SourceValue compact label="CU-Q2oL" value={proms.cuQ2olScore} />}
+                </View>
+              </View>
+            )}
+
+            {findingRows.length > 0 && (
+              <View style={styles.section}>
+                <View style={styles.sectionTitle}>
+                  <Icon name="clipboard" color={colors.primary} size={20} />
+                  <TextBlock role="header" variant="action" tone="primary" text="Khám lâm sàng" />
+                </View>
+                <View style={styles.grid}>
+                  {findingRows.map(row => (
+                    <SourceValue key={row.label} compact label={row.label} value={row.value} />
+                  ))}
+                </View>
+              </View>
+            )}
+
+            {vitals.length > 0 && (
+              <View style={styles.section}>
+                <View style={styles.sectionTitle}>
+                  <Icon name="activity" color={colors.primary} size={20} />
+                  <TextBlock role="header" variant="action" tone="primary" text="Dấu hiệu sinh tồn" />
+                </View>
+                {vitals.map(v => (
+                  <View key={v.vitalSignId} style={styles.subCard}>
+                    {!!v.measuredAt && (
+                      <TextBlock variant="caption" tone="primary" text={`Đo lúc ${formatDateTimeVn(v.measuredAt)}`} />
+                    )}
+                    <View style={styles.grid}>
+                      {!!v.consciousnessLevel && <SourceValue compact label="Tri giác" value={v.consciousnessLevel} />}
+                      {v.temperature != null && <SourceValue compact label="Nhiệt độ" value={`${v.temperature} °C`} />}
+                      {v.heartRate != null && <SourceValue compact label="Mạch" value={`${v.heartRate} l/p`} />}
+                      {(v.systolicBp != null || v.diastolicBp != null) && (
+                        <SourceValue
+                          compact
+                          label="Huyết áp"
+                          value={`${v.systolicBp ?? '—'}/${v.diastolicBp ?? '—'} mmHg`}
+                        />
+                      )}
+                      {v.respiratoryRate != null && <SourceValue compact label="Nhịp thở" value={`${v.respiratoryRate} l/p`} />}
+                      {v.oxygenSaturation != null && <SourceValue compact label="SpO2" value={`${v.oxygenSaturation}%`} />}
+                    </View>
+                  </View>
+                ))}
+              </View>
+            )}
+
+            {lesionDetails.length > 0 && (
+              <View style={styles.section}>
+                <View style={styles.sectionTitle}>
+                  <Icon name="map-pin" color={colors.primary} size={20} />
+                  <TextBlock role="header" variant="action" tone="primary" text="Chi tiết tổn thương khi khám" />
+                </View>
+                {lesionDetails.map(item => (
+                  <View key={item.lesionDetailId} style={styles.subCard}>
+                    <TextBlock
+                      variant="action"
+                      text={item.whealCharacteristicName || item.location || `Tổn thương #${item.lesionDetailId}`}
+                    />
+                    <View style={styles.grid}>
+                      {!!item.lesionType && <SourceValue compact label="Loại tổn thương" value={item.lesionType} />}
+                      {!!item.otherLesionType && <SourceValue compact label="Loại khác" value={item.otherLesionType} />}
+                      {item.maximumSizeMm != null && <SourceValue compact label="Kích thước tối đa" value={`${item.maximumSizeMm} mm`} />}
+                      {item.minimumSizeMm != null && <SourceValue compact label="Kích thước tối thiểu" value={`${item.minimumSizeMm} mm`} />}
+                      {item.uniformSizeMm != null && <SourceValue compact label="Kích thước đồng đều" value={`${item.uniformSizeMm} mm`} />}
+                      {item.size != null && <SourceValue compact label="Kích thước" value={`${item.size} mm`} />}
+                      {item.averageDuration != null && <SourceValue compact label="Thời gian tồn tại TB" value={`${item.averageDuration} giờ`} />}
+                      {item.duration != null && <SourceValue compact label="Thời gian tồn tại" value={`${item.duration} giờ`} />}
+                      {item.whealCount != null && <SourceValue compact label="Số lượng sẩn phù" value={item.whealCount} />}
+                      {item.quantity != null && <SourceValue compact label="Số lượng" value={item.quantity} />}
+                      {!!item.progression && <SourceValue compact label="Diễn biến" value={item.progression} />}
+                      {item.associatedAngioedema != null && (
+                        <SourceValue compact label="Kèm phù mạch" value={item.associatedAngioedema} />
+                      )}
+                      {!!item.medicationStatus && <SourceValue compact label="Tình trạng dùng thuốc" value={item.medicationStatus} />}
+                      {!!item.specialLocationDetails && <SourceValue label="Chi tiết vị trí" value={item.specialLocationDetails} />}
+                    </View>
+                  </View>
+                ))}
+              </View>
+            )}
+
+            {detail.recordType === 'MAN' && stimulation && (
+              <View style={styles.section}>
+                <View style={styles.sectionTitle}>
+                  <Icon name="flask" color={colors.primary} size={20} />
+                  <TextBlock role="header" variant="action" tone="primary" text="Test kích thích" />
+                </View>
+                <View style={styles.grid}>
+                  {stimulation.antihistamineDiscontinued != null && (
+                    <SourceValue
+                      compact
+                      label="Ngừng kháng histamin"
+                      value={
+                        stimulation.antihistamineDiscontinued
+                          ? (stimulation.antihistamineDiscontinuationDays != null
+                            ? `Có (${stimulation.antihistamineDiscontinuationDays} ngày)`
+                            : 'Có')
+                          : 'Không'
+                      }
+                    />
+                  )}
+                  {stimulation.corticosteroidDiscontinued != null && (
+                    <SourceValue
+                      compact
+                      label="Ngừng corticoid"
+                      value={
+                        stimulation.corticosteroidDiscontinued
+                          ? (stimulation.corticosteroidDiscontinuationDays != null
+                            ? `Có (${stimulation.corticosteroidDiscontinuationDays} ngày)`
+                            : 'Có')
+                          : 'Không'
+                      }
+                    />
+                  )}
+                </View>
+                {stimulation.results.map(res => (
+                  <View key={res.resultId} style={styles.subCard}>
+                    <TextBlock
+                      variant="action"
+                      text={res.testTypeName || res.otherTriggerName || `Test #${res.resultId}`}
+                    />
+                    <View style={styles.grid}>
+                      {!!res.result && <SourceValue compact label="Kết quả" value={res.result} />}
+                      {(res.numericThreshold != null || res.textThreshold) && (
+                        <SourceValue
+                          compact
+                          label="Ngưỡng"
+                          value={`${res.numericThreshold ?? res.textThreshold}${res.unit ? ` ${res.unit}` : ''}`}
+                        />
+                      )}
+                      {res.itchNrsScore != null && <SourceValue compact label="Ngứa (NRS)" value={res.itchNrsScore} />}
+                      {res.painNrsScore != null && <SourceValue compact label="Đau (NRS)" value={res.painNrsScore} />}
+                      {res.burningNrsScore != null && <SourceValue compact label="Bỏng rát (NRS)" value={res.burningNrsScore} />}
+                    </View>
+                  </View>
+                ))}
+              </View>
+            )}
           </View>
         )}
       </ScreenFrame>
@@ -204,5 +538,19 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     flexWrap: 'wrap',
     gap: space.gap,
+  },
+  subCard: {
+    gap: space.gap,
+    padding: space.padding,
+    borderRadius: radius.control,
+    backgroundColor: colors.selected,
+  },
+  preVisitBox: {
+    gap: space.gap,
+    padding: space.padding,
+    borderRadius: radius.control,
+    borderWidth: 1,
+    borderColor: colors.divider,
+    backgroundColor: colors.selected,
   },
 });

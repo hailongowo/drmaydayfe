@@ -74,3 +74,22 @@ test('NotificationsScreen removes per-row trash button and deletes all on 2s hol
   expect(deleteCalls).toHaveLength(2);
   expect(await screen.findByText('Bạn chưa có thông báo nào.')).toBeVisible();
 });
+
+test('NotificationsScreen keeps top controls mounted while refreshing list', async () => {
+  jest.spyOn(global, 'fetch').mockImplementation(async () =>
+    ok({
+      content: [
+        { id: 21, user_id: 1, title: 'TB mới', body: 'Nội dung mới', type: 'general', is_read: false, created_at: '2026-12-22T08:00:00Z' },
+      ],
+      page: 1,
+      size: 20,
+      total_elements: 1,
+      total_pages: 1,
+    }),
+  );
+
+  await render(<NotificationsScreen client={makeClient()} />);
+  expect(await screen.findByText('TB mới')).toBeVisible();
+  expect(screen.getByTestId('hold-delete-all-button')).toBeVisible();
+  expect(screen.getByText('Tất cả')).toBeVisible();
+});

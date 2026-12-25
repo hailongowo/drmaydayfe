@@ -1,6 +1,6 @@
-import { type FormEvent, useRef, useState } from 'react';
+import { type FormEvent, useEffect, useRef, useState } from 'react';
 
-import { describeError } from '@/core/http/decode';
+import { describeError, RequestError } from '@/core/http/decode';
 import { RoleRejectedError } from '@/core/session/auth';
 import { useSession } from '@/core/session/SessionContext';
 import { BrandMark, LoginOverlay } from '@/features/shared/BrandMark';
@@ -11,9 +11,12 @@ type Mode = 'login' | 'forgot' | 'reset';
 type LoginStatus = 'idle' | 'loading' | 'success';
 
 const LOGIN_SUCCESS_HOLD_MS = 450;
+const RESEND_COOLDOWN_SECONDS = 45;
+const FORGOT_SENT_NOTICE =
+  'Nếu số điện thoại đã được đăng ký, mã đặt lại mật khẩu đã được gửi. Vui lòng kiểm tra tin nhắn và nhập mã bên dưới.';
 
 export function LoginView() {
-  const { login, client } = useSession();
+  const { login, client, sessionExpired, authNotice, clearAuthNotice } = useSession();
   const [mode, setMode] = useState<Mode>('login');
   const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
@@ -23,6 +26,8 @@ export function LoginView() {
   const [resetToken, setResetToken] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
+  const [resendLeft, setResendLeft] = useState(0);
+  const [rateLimited, setRateLimited] = useState(false);
   const [status, setStatus] = useState<LoginStatus>('idle');
   const [shakeFields, setShakeFields] = useState<{ id?: boolean; pw?: boolean } | null>(null);
   const [error, setError] = useState('');
@@ -30,6 +35,14 @@ export function LoginView() {
   const errorRef = useRef<HTMLDivElement>(null);
 
   const busy = status !== 'idle';
+
+  useEffect(() => {
+    if (resendLeft <= 0) return;
+    const timer = window.setTimeout(() => {
+      setResendLeft(cur => Math.max(0, cur - 1));
+    }, 1000);
+    return () => window.clearTimeout(timer);
+  }, [resendLeft]);
 
   function triggerShake(idMissing: boolean, pwMissing: boolean) {
     setShakeFields({ id: idMissing, pw: pwMissing });
@@ -56,6 +69,7 @@ export function LoginView() {
     setStatus('loading');
     setError('');
     setNotice('');
+    clearAuthNotice();
     try {
       await login(identifier, password, async () => {
         setStatus('success');
@@ -73,45 +87,83 @@ export function LoginView() {
     }
   }
 
-  async function handleForgot(e: FormEvent) {
-    e.preventDefault();
-    if (busy) return;
+  async function requestResetCode(isResend = false) {
+    if (busy || rateLimited || (isResend && resendLeft > 0)) return;
     const phone = resetPhone.trim();
-    if (!phone) {
-      setError('Vui lòng nhập số điện thoại đã đăng ký.');
+    if (!/^0\d{9}$/.test(phone)) {
+      setError('Vui lòng nhập số điện thoại 10 chữ số bắt đầu bằng 0.');
       return;
     }
     setStatus('loading');
     setError('');
     setNotice('');
+    clearAuthNotice();
     try {
       await client.write('A02', { body: { phone_number: phone } }, () => undefined);
-      setNotice('Nếu số điện thoại tồn tại, mã đặt lại mật khẩu đã được gửi.');
+      setResetPhone(phone);
+      setResendLeft(RESEND_COOLDOWN_SECONDS);
+      setNotice(isResend ? `Đã gửi lại yêu cầu mã khôi phục. ${FORGOT_SENT_NOTICE}` : FORGOT_SENT_NOTICE);
       setMode('reset');
     } catch (err) {
-      setError(describeError(err, 'Không thể gửi yêu cầu khôi phục mật khẩu.'));
+      if (err instanceof RequestError && (err.code === '1006' || err.status === 429)) {
+        setRateLimited(true);
+        setError('Bạn đã vượt quá giới hạn 5 lần yêu cầu trong 15 phút. Vui lòng thử lại sau.');
+      } else {
+        setError(describeError(err, 'Không thể gửi yêu cầu khôi phục mật khẩu.'));
+      }
     } finally {
       setStatus('idle');
     }
   }
 
+  async function handleForgot(e: FormEvent) {
+    e.preventDefault();
+    await requestResetCode(false);
+  }
+
+  function changeResetPhone() {
+    if (busy) return;
+    setResetToken('');
+    setNewPassword('');
+    setConfirmPassword('');
+    setResendLeft(0);
+    setError('');
+    setNotice('');
+    setMode('forgot');
+  }
+
   async function handleReset(e: FormEvent) {
     e.preventDefault();
     if (busy) return;
-    if (!resetPhone.trim() || !resetToken.trim() || !newPassword || newPassword !== confirmPassword) {
-      setError('Kiểm tra lại số điện thoại, mã xác minh và mật khẩu xác nhận.');
+    const phone = resetPhone.trim();
+    const token = resetToken.trim();
+    if (!/^0\d{9}$/.test(phone)) {
+      setError('Số điện thoại không hợp lệ (cần 10 chữ số bắt đầu bằng 0).');
+      return;
+    }
+    if (!token) {
+      setError('Vui lòng nhập mã xác minh.');
+      return;
+    }
+    if (!newPassword.trim() || newPassword.length < 8 || newPassword.length > 72) {
+      setError('Mật khẩu mới phải từ 8 đến 72 ký tự.');
+      return;
+    }
+    if (newPassword !== confirmPassword) {
+      setError('Mật khẩu xác nhận không khớp.');
       return;
     }
     setStatus('loading');
     setError('');
     setNotice('');
+    clearAuthNotice();
     try {
       await client.write(
         'A07',
         {
           body: {
-            phone_number: resetPhone.trim(),
-            reset_token: resetToken.trim(),
+            phone_number: phone,
+            reset_token: token,
             new_password: newPassword,
             confirm_password: confirmPassword,
           },
@@ -119,14 +171,21 @@ export function LoginView() {
         () => ({}),
       );
       setNotice('Đã đặt lại mật khẩu thành công. Bạn có thể đăng nhập lại.');
-      setIdentifier(resetPhone.trim());
+      setIdentifier(phone);
       setPassword('');
       setNewPassword('');
       setConfirmPassword('');
       setResetToken('');
+      setResendLeft(0);
       setMode('login');
     } catch (err) {
-      setError(describeError(err, 'Không thể đặt lại mật khẩu. Vui lòng kiểm tra mã xác minh.'));
+      setNewPassword('');
+      setConfirmPassword('');
+      if (err instanceof RequestError && (err.code === '1008' || err.status === 401)) {
+        setError('Mã xác minh không đúng hoặc đã hết hạn. Vui lòng nhập lại mã hoặc yêu cầu gửi lại.');
+      } else {
+        setError(describeError(err, 'Không thể đặt lại mật khẩu. Vui lòng kiểm tra mã xác minh.'));
+      }
     } finally {
       setStatus('idle');
     }
@@ -139,15 +198,22 @@ export function LoginView() {
         <div className="auth-brand">
           <BrandMark size={44} />
           <div>
-            <h1>DrMayDay · Cổng Bác sĩ</h1>
+            <h1>DrMayDay · Cổng Bác sĩ &amp; Quản trị</h1>
             <small>Phòng khám chuyên đề Mày đay</small>
           </div>
         </div>
 
-        {notice && (
+        {(notice || authNotice) && (
           <div className="alert ok" role="status">
             <Icon name="check-circle" size={18} />
-            <div>{notice}</div>
+            <div>{notice || authNotice}</div>
+          </div>
+        )}
+
+        {sessionExpired && !error && !notice && !authNotice && (
+          <div className="alert warn" role="alert">
+            <Icon name="alert-circle" size={18} />
+            <div>Phiên đăng nhập đã hết hạn hoặc bị thu hồi. Vui lòng đăng nhập lại để tiếp tục.</div>
           </div>
         )}
 
@@ -223,7 +289,7 @@ export function LoginView() {
                   <Icon name="check" size={22} />
                 </span>
               ) : (
-                'Đăng nhập Cổng Bác sĩ'
+                'Đăng nhập'
               )}
             </button>
 
@@ -236,12 +302,13 @@ export function LoginView() {
                 onClick={() => {
                   setError('');
                   setNotice('');
+                  clearAuthNotice();
                   setMode('forgot');
                 }}
               >
                 Quên mật khẩu?
               </button>
-              <span className="muted sm">Dành riêng cho Bác sĩ</span>
+              <span className="muted sm">Dành cho Bác sĩ &amp; Quản trị viên</span>
             </div>
           </form>
         )}
@@ -249,7 +316,7 @@ export function LoginView() {
         {mode === 'forgot' && (
           <form key="forgot" className="pane-enter" onSubmit={handleForgot} noValidate>
             <p className="note" style={{ marginTop: 0 }}>
-              Nhập số điện thoại tài khoản bác sĩ để nhận mã đặt lại mật khẩu.
+              Nhập số điện thoại tài khoản để nhận mã đặt lại mật khẩu.
             </p>
             <div className="fld" style={{ marginBottom: 16 }}>
               <label className="lbl" htmlFor="doc-forgot-phone">
@@ -303,13 +370,41 @@ export function LoginView() {
                 </button>
               </div>
             </div>
-            <div className="fld" style={{ marginBottom: 16 }}>
+            <div className="fld" style={{ marginBottom: 12 }}>
               <label className="lbl" htmlFor="doc-reset-cf"><span>Xác nhận mật khẩu mới</span></label>
               <input id="doc-reset-cf" type={showResetPw ? 'text' : 'password'} value={confirmPassword} onChange={e => setConfirmPassword(e.target.value)} disabled={busy} />
             </div>
+            <div className="sm muted" style={{ marginBottom: 14, lineHeight: 1.6 }}>
+              <div>{newPassword.length >= 8 ? '✓' : '○'} Tối thiểu 8 ký tự</div>
+              <div>{/[A-Z]/.test(newPassword) && /[a-z]/.test(newPassword) ? '✓' : '○'} Có chữ hoa và chữ thường</div>
+              <div>{/\d/.test(newPassword) ? '✓' : '○'} Có chữ số</div>
+              <div>{Boolean(newPassword) && newPassword === confirmPassword ? '✓' : '○'} Mật khẩu xác nhận khớp</div>
+            </div>
+            <div className="row" style={{ justifyContent: 'space-between', marginBottom: 14 }}>
+              <button
+                type="button"
+                className="btn ghost sm"
+                disabled={busy || rateLimited || resendLeft > 0}
+                onClick={() => void requestResetCode(true)}
+              >
+                {resendLeft > 0 ? `Gửi lại mã (${resendLeft}s)` : 'Gửi lại mã'}
+              </button>
+              <button type="button" className="btn ghost sm" disabled={busy} onClick={changeResetPhone}>
+                Đổi số điện thoại
+              </button>
+            </div>
             <div className="row" style={{ justifyContent: 'space-between' }}>
-              <button type="button" className="btn sec" disabled={busy} onClick={() => setMode('login')}>
-                Quay lại
+              <button
+                type="button"
+                className="btn sec"
+                disabled={busy}
+                onClick={() => {
+                  setError('');
+                  setNotice('');
+                  setMode('login');
+                }}
+              >
+                Về đăng nhập
               </button>
               <button type="submit" className="btn ok" disabled={busy}>
                 {busy ? <span className="spinner" /> : 'Đặt lại mật khẩu'}

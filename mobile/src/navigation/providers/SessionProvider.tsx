@@ -19,6 +19,7 @@ function runtime() {
   return {
     ...session,
     snapshots,
+    revokeCredentials: (value: Parameters<typeof revoke>[1]) => revoke(env, value),
     logout: () => {
       void snapshots.clear().catch(() => { });
       void cancelAllReminders().catch(() => { });
@@ -132,15 +133,16 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       const g = session.snapshot().generation;
       const c = await login(session.client, id, password);
       if (session.snapshot().generation !== g) return;
-      if (!passed) {
+      if (!passed && screening.warning) {
+        void session.revokeCredentials(c).catch(() => { });
         setStaff(false);
-        message('Vui lòng thực hiện sàng lọc trước khi đăng nhập.');
+        message('Bạn đã chọn dấu hiệu cảnh báo đỏ. Vui lòng hoàn tất hoặc thực hiện lại sàng lọc trước khi đăng nhập.');
         return;
       }
       if (onAuthenticated) await onAuthenticated();
       if (session.snapshot().generation !== g) return;
       freshLogin.current = true;
-      await session.start(c, g);
+      await session.start(c, g, !passed ? { screeningAttached: true } : undefined);
     },
     signOut() {
       freshLogin.current = false;

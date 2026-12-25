@@ -11,7 +11,7 @@ import type { Gate } from './gate';
 
 type Status = 'ready' | 'invalid' | 'error' | 'offline';
 
-export function useConfigStatus({ name, origin }: Environment, gate?: Gate) {
+export function useConfigStatus({ name, origin }: Environment, gate?: Gate, retryKey = 0) {
   const [status, setStatus] = useState<Status>('offline');
   const { isConnected, isInternetReachable } = useNetworkState();
   const connected = isConnected === true && isInternetReachable !== false;
@@ -52,6 +52,6 @@ export function useConfigStatus({ name, origin }: Environment, gate?: Gate) {
       release?.();
       client.clear();
     };
-  }, [name, origin, gate, connected]);
+  }, [name, origin, gate, connected, retryKey]);
   return connected && origin ? status : 'offline';
 }

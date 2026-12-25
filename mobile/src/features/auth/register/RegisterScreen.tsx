@@ -8,6 +8,7 @@ import { colors, radius, space } from '@/design/tokens';
 import { ChoiceGroup } from '@/shared/forms/ChoiceGroup';
 import { DateField } from '@/shared/forms/DateField';
 import { Field } from '@/shared/forms/Field';
+import { PasswordChecklist } from '@/shared/forms/PasswordChecklist';
 import { SecretField } from '@/shared/forms/SecretField';
 import { ActionButton } from '@/shared/ui/ActionButton';
 import { ScreenFrame } from '@/shared/ui/ScreenFrame';
@@ -37,6 +38,7 @@ export function RegisterScreen({ client, onBack, onSuccess }: Props) {
   const [submitted, setSubmitted] = useState(false);
   const [serverErrors, setServerErrors] = useState<RegisterProblems>({});
   const [message, setMessage] = useState('');
+  const [duplicateConflict, setDuplicateConflict] = useState(false);
   const [busy, setBusy] = useState(false);
   const locked = useRef(false);
   const live = useRef(false);
@@ -74,6 +76,9 @@ export function RegisterScreen({ client, onBack, onSuccess }: Props) {
     setDraft(current => ({ ...current, [key]: value }));
     if (serverErrors[key]) {
       setServerErrors(current => ({ ...current, [key]: undefined }));
+    }
+    if (duplicateConflict && (key === 'phoneNumber' || key === 'username')) {
+      setDuplicateConflict(false);
     }
     if (message) setMessage('');
   }
@@ -114,6 +119,7 @@ export function RegisterScreen({ client, onBack, onSuccess }: Props) {
     Keyboard.dismiss();
     setBusy(true);
     setMessage('');
+    setDuplicateConflict(false);
 
     try {
       await client.write('A06', { body: check.payload }, decodeRegister);
@@ -128,6 +134,9 @@ export function RegisterScreen({ client, onBack, onSuccess }: Props) {
         setMessage(registerErrorMessage(error));
         focusFirst(mapped);
       } else {
+        if (error instanceof RequestError && (error.status === 409 || error.code === '1005')) {
+          setDuplicateConflict(true);
+        }
         setMessage(registerErrorMessage(error));
         if (alertRef.current) {
           AccessibilityInfo.sendAccessibilityEvent(alertRef.current, 'focus');
@@ -212,6 +221,7 @@ export function RegisterScreen({ client, onBack, onSuccess }: Props) {
           onChange={v => edit('password', v)}
           onSubmitEditing={() => confirmRef.current?.focus()}
         />
+        <PasswordChecklist password={draft.password} />
         <SecretField
           ref={confirmRef}
           label="Xác nhận mật khẩu"
@@ -227,6 +237,20 @@ export function RegisterScreen({ client, onBack, onSuccess }: Props) {
         <View style={styles.sectionTitle}>
           <Icon name="map-pin" color={colors.primary} size={20} />
           <TextBlock role="header" variant="action" tone="primary" text="Thông tin bổ sung (tùy chọn)" />
+        </View>
+        <View style={styles.fieldGroup}>
+          <Field
+            label="Mã bệnh nhân HIS (tùy chọn)"
+            value={draft.hisCode}
+            error={errors.hisCode}
+            disabled={busy}
+            autoCapitalize="characters"
+            onChange={v => edit('hisCode', v)}
+          />
+          <TextBlock
+            variant="caption"
+            text="Chỉ nhập nếu bạn đã có mã hồ sơ tại bệnh viện (tối đa 50 ký tự). Có thể bỏ trống."
+          />
         </View>
         <View style={styles.fieldGroup}>
           <DateField
@@ -301,6 +325,21 @@ export function RegisterScreen({ client, onBack, onSuccess }: Props) {
           <TextBlock ref={alertRef} role="alert" tone="danger" text={message} />
         </View>
       )}
+      {duplicateConflict && (
+        <View style={styles.duplicateCard}>
+          <TextBlock variant="action" tone="primary" text="Bạn đã có tài khoản?" />
+          <TextBlock
+            variant="caption"
+            text="Số điện thoại hoặc tên đăng nhập này đã được đăng ký. Bạn có thể chuyển sang màn Đăng nhập hoặc đổi thông tin ở trên."
+          />
+          <ActionButton
+            variant="secondary"
+            icon="arrow-left"
+            label="Đi đến Đăng nhập"
+            onPress={onBack}
+          />
+        </View>
+      )}
     </ScreenFrame>
   );
 }
@@ -313,6 +352,14 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: colors.divider,
     backgroundColor: colors.surface,
+  },
+  duplicateCard: {
+    gap: space.gap,
+    padding: space.padding,
+    borderRadius: radius.card,
+    borderWidth: 1,
+    borderColor: colors.primary,
+    backgroundColor: colors.selected,
   },
   sectionTitle: {
     flexDirection: 'row',

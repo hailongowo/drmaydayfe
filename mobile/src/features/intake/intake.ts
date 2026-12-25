@@ -135,6 +135,8 @@ export type TemplateQuestion = {
   order: number;
   isRequired: boolean;
   helpText: string | null;
+  parentQuestionId: string | null;
+  showIfValue: string | null;
   options: TemplateOption[];
 };
 
@@ -177,39 +179,51 @@ export function decodeTemplateTree(data: unknown): TemplateTree {
     const sectionId = positiveInt(s.section_id);
     if (!sectionId || typeof s.title !== 'string') throw new RequestError('malformed');
     const rawQs = Array.isArray(s.questions) ? s.questions : [];
-    const questions: TemplateQuestion[] = rawQs.map(q => {
-      if (!object(q) || typeof q.question_id !== 'string' || typeof q.question_text !== 'string') {
-        throw new RequestError('malformed');
-      }
-      const rawOpts = Array.isArray(q.options) ? q.options : [];
-      const options: TemplateOption[] = rawOpts.map(o => {
-        if (!object(o)) throw new RequestError('malformed');
-        const id = positiveInt(o.id);
-        if (!id || typeof o.option_text !== 'string' || typeof o.option_value !== 'string') {
+    const questions: TemplateQuestion[] = rawQs
+      .map(q => {
+        if (!object(q) || typeof q.question_id !== 'string' || typeof q.question_text !== 'string') {
           throw new RequestError('malformed');
         }
-        return {
-          id,
-          optionText: o.option_text,
-          optionValue: o.option_value,
-          order: typeof o.order === 'number' ? o.order : 0,
-          hasTextInput: Boolean(o.has_text_input),
-          triggerImageUpload: Boolean(o.trigger_image_upload),
-        };
-      }).sort((a, b) => a.order - b.order);
+        const typeQuestion = typeof q.type_question === 'string' ? q.type_question : 'text';
+        // `group_questions` is a non-answerable container whose child questions are listed in the section.
+        if (typeQuestion.toLowerCase() === 'group_questions') return null;
+        const rawOpts = Array.isArray(q.options) ? q.options : [];
+        const options: TemplateOption[] = rawOpts.map(o => {
+          if (!object(o)) throw new RequestError('malformed');
+          const id = positiveInt(o.id);
+          if (!id || typeof o.option_text !== 'string' || typeof o.option_value !== 'string') {
+            throw new RequestError('malformed');
+          }
+          return {
+            id,
+            optionText: o.option_text,
+            optionValue: o.option_value,
+            order: typeof o.order === 'number' ? o.order : 0,
+            hasTextInput: Boolean(o.has_text_input),
+            triggerImageUpload: Boolean(o.trigger_image_upload),
+          };
+        }).sort((a, b) => a.order - b.order);
 
-      return {
-        questionId: q.question_id,
-        sectionId,
-        questionText: q.question_text,
-        typeQuestion: typeof q.type_question === 'string' ? q.type_question : 'text',
-        placeholder: optStr(q.placeholder),
-        order: typeof q.order === 'number' ? q.order : 0,
-        isRequired: Boolean(q.is_required),
-        helpText: optStr(q.help_text),
-        options,
-      };
-    }).sort((a, b) => a.order - b.order);
+        const showIfRaw = object(q.show_if_answer) ? q.show_if_answer.value : undefined;
+        const showIfValue =
+          typeof showIfRaw === 'string' || typeof showIfRaw === 'number' ? String(showIfRaw) : null;
+
+        return {
+          questionId: q.question_id,
+          sectionId,
+          questionText: q.question_text,
+          typeQuestion,
+          placeholder: optStr(q.placeholder),
+          order: typeof q.order === 'number' ? q.order : 0,
+          isRequired: Boolean(q.is_required),
+          helpText: optStr(q.help_text),
+          parentQuestionId: optStr(q.parent_question_id),
+          showIfValue,
+          options,
+        };
+      })
+      .filter((q): q is TemplateQuestion => q !== null)
+      .sort((a, b) => a.order - b.order);
 
     return {
       sectionId,
@@ -281,7 +295,11 @@ export function storedAnswersToMap(list: readonly StoredFormAnswer[]): AnswerVal
   for (const item of list) {
     const entry: { text?: string; optionId?: number; multiValues?: string[] } = {};
     if (item.questionOptionId !== null) entry.optionId = item.questionOptionId;
-    if (item.answerText) entry.text = item.answerText;
+    if (item.answerText) {
+      entry.text = item.answerText;
+    } else if (typeof item.answerValue === 'number') {
+      entry.text = String(item.answerValue);
+    }
     if (Array.isArray(item.answerValue)) {
       entry.multiValues = item.answerValue.map(v => String(v));
     }
@@ -359,28 +377,169 @@ export function decodeAnswerImageList(data: unknown): AnswerImageItem[] {
   });
 }
 
-export function buildAnswerItems(questions: readonly TemplateQuestion[], values: AnswerValueMap) {
+export const NONE_OPTION_VALUE = 'khong_co';
+
+export function patientVisibleSections(tree: TemplateTree): TemplateSection[] {
+  return tree.sections.filter(s => {
+    const fb = (s.filledBy ?? '').trim().toLowerCase();
+    return fb === '' || fb === 'patient' || fb === 'both';
+  });
+}
+
+function isParentAnsweredWith(q: TemplateQuestion, val: AnswerValueMap[string] | undefined, target: string): boolean {
+  if (!val) return false;
+  const type = q.typeQuestion.toLowerCase();
+  if (q.options.length > 0 && (type.includes('multi') || type.includes('checkbox'))) {
+    return (val.multiValues ?? []).includes(target);
+  }
+  if (q.options.length > 0) {
+    return q.options.some(o => o.id === val.optionId && o.optionValue === target);
+  }
+  return (val.text ?? '').trim() === target;
+}
+
+export function visibleQuestionIds(sections: readonly TemplateSection[], values: AnswerValueMap): Set<string> {
+  const byId = new Map<string, TemplateQuestion>();
+  for (const s of sections) {
+    for (const q of s.questions) byId.set(q.questionId, q);
+  }
+  const cache = new Map<string, boolean>();
+  function shows(q: TemplateQuestion): boolean {
+    const cached = cache.get(q.questionId);
+    if (cached !== undefined) return cached;
+    cache.set(q.questionId, true);
+    const parent = q.parentQuestionId ? byId.get(q.parentQuestionId) : undefined;
+    const result =
+      !parent ||
+      (shows(parent) && (q.showIfValue === null || isParentAnsweredWith(parent, values[parent.questionId], q.showIfValue)));
+    cache.set(q.questionId, result);
+    return result;
+  }
+  const out = new Set<string>();
+  for (const q of byId.values()) {
+    if (shows(q)) out.add(q.questionId);
+  }
+  return out;
+}
+
+export function toggleExclusiveMultiValues(prev: readonly string[], next: readonly string[]): string[] {
+  const added = next.filter(v => !prev.includes(v));
+  if (added.includes(NONE_OPTION_VALUE)) {
+    return [NONE_OPTION_VALUE];
+  }
+  if (added.length > 0 && next.includes(NONE_OPTION_VALUE)) {
+    return next.filter(v => v !== NONE_OPTION_VALUE);
+  }
+  return [...next];
+}
+
+export function validateSectionAnswers(
+  questions: readonly TemplateQuestion[],
+  values: AnswerValueMap,
+  visibleIds: ReadonlySet<string>,
+  imageCounts?: Readonly<Record<string, number>>,
+): Record<string, string> {
+  const errors: Record<string, string> = {};
+  for (const q of questions) {
+    const type = q.typeQuestion.toLowerCase();
+    if (type === 'label' || type === 'group_questions' || !visibleIds.has(q.questionId)) continue;
+    const val = values[q.questionId];
+    if (q.isRequired) {
+      if (type === 'image_upload') {
+        if ((imageCounts?.[q.questionId] ?? 0) === 0) {
+          errors[q.questionId] = 'Vui lòng đính kèm ít nhất 1 ảnh cho mục này.';
+        }
+        continue;
+      }
+      if (q.options.length > 0 && (type.includes('multi') || type.includes('checkbox'))) {
+        if (!val?.multiValues || val.multiValues.length === 0) {
+          errors[q.questionId] = 'Vui lòng chọn ít nhất một lựa chọn.';
+        }
+        continue;
+      }
+      if (q.options.length > 0) {
+        if (val?.optionId === undefined) {
+          errors[q.questionId] = 'Vui lòng chọn một câu trả lời.';
+        }
+        continue;
+      }
+      if (!val?.text?.trim()) {
+        errors[q.questionId] = 'Vui lòng điền thông tin cho câu hỏi này.';
+        continue;
+      }
+    }
+    if ((type === 'number' || type.includes('numeric')) && val?.text?.trim()) {
+      const n = Number(val.text.trim().replace(',', '.'));
+      if (!Number.isFinite(n)) {
+        errors[q.questionId] = 'Vui lòng nhập một số hợp lệ.';
+      }
+    }
+  }
+  return errors;
+}
+
+export function buildAnswerItems(
+  questions: readonly TemplateQuestion[],
+  values: AnswerValueMap,
+  visibleIds?: ReadonlySet<string>,
+  existingAnswerIds?: Readonly<Record<string, number>>,
+) {
   const items: Record<string, unknown>[] = [];
   for (const q of questions) {
+    const type = q.typeQuestion.toLowerCase();
+    if (type === 'label' || type === 'group_questions') continue;
+    if (visibleIds && !visibleIds.has(q.questionId)) {
+      const val = values[q.questionId];
+      const hadLocal = Boolean(
+        val && (val.optionId !== undefined || (val.multiValues && val.multiValues.length > 0) || val.text?.trim()),
+      );
+      const hadStored = Boolean(existingAnswerIds?.[q.questionId]);
+      if ((hadLocal || hadStored) && type !== 'image_upload') {
+        // Send empty answer item (all value fields omitted) so backend FormAnswerWriter deletes stale answer.
+        items.push({ question_id: q.questionId });
+      }
+      continue;
+    }
+    if (type === 'image_upload') {
+      continue;
+    }
     const val = values[q.questionId];
-    if (!val) continue;
+    const hadStored = Boolean(existingAnswerIds?.[q.questionId]);
+    if (!val) {
+      if (hadStored) items.push({ question_id: q.questionId });
+      continue;
+    }
     if (val.optionId !== undefined) {
+      const chosenOpt = q.options.find(o => o.id === val.optionId);
+      const extraText = chosenOpt?.hasTextInput ? val.text?.trim() : '';
       items.push({
         question_id: q.questionId,
         question_option_id: val.optionId,
-        ...(val.text?.trim() ? { answer_text: val.text.trim() } : {}),
+        ...(extraText ? { answer_text: extraText } : {}),
       });
     } else if (val.multiValues && val.multiValues.length > 0) {
+      const allowsExtra = q.options.some(o => o.hasTextInput && val.multiValues!.includes(o.optionValue));
+      const extraText = allowsExtra ? val.text?.trim() : '';
       items.push({
         question_id: q.questionId,
         answer_value: val.multiValues,
-        ...(val.text?.trim() ? { answer_text: val.text.trim() } : {}),
+        ...(extraText ? { answer_text: extraText } : {}),
       });
     } else if (val.text?.trim()) {
-      items.push({
-        question_id: q.questionId,
-        answer_text: val.text.trim(),
-      });
+      if (type === 'number') {
+        const parsed = Number(val.text.trim().replace(',', '.'));
+        if (Number.isFinite(parsed)) {
+          items.push({ question_id: q.questionId, answer_value: parsed });
+        }
+      } else {
+        items.push({
+          question_id: q.questionId,
+          answer_text: val.text.trim(),
+        });
+      }
+    } else if (hadStored) {
+      // Visible optional question was cleared after previously being saved -> send clear item so BE deletes old answer.
+      items.push({ question_id: q.questionId });
     }
   }
   return items;

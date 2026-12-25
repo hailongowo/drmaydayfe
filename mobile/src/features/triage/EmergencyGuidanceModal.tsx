@@ -1,0 +1,248 @@
+import { ReactNode, useEffect, useRef, useState } from 'react';
+import { AccessibilityInfo, type HostInstance, Modal, StyleSheet, View } from 'react-native';
+import { SafeAreaProvider } from 'react-native-safe-area-context';
+
+import { Icon } from '@/design/icons/Icon';
+import { colors, radius, space } from '@/design/tokens';
+import { openNearestHospital, shareEmergencyLocation } from '@/platform/location/location';
+import { ActionButton } from '@/shared/ui/ActionButton';
+import { ScreenFrame } from '@/shared/ui/ScreenFrame';
+import { TextBlock } from '@/shared/ui/TextBlock';
+
+export const FIRST_AID_STEPS: readonly string[] = [
+  'Gọi cấp cứu hoặc nhờ người xung quanh hỗ trợ ngay, nêu rõ triệu chứng (khó thở, sưng môi/lưỡi, nổi mày đay).',
+  'Nằm phẳng, kê cao chân; nếu đang khó thở nhiều hoặc nôn, ngồi tựa lưng hoặc nằm nghiêng an toàn, không đứng dậy đột ngột.',
+  'Nếu có bút tiêm Adrenalin, tiêm ngay vào mặt ngoài giữa đùi theo hướng dẫn của bác sĩ.',
+  'Nới lỏng quần áo vùng cổ ngực, giữ ấm và theo dõi sát nhịp thở, ý thức trong lúc chờ nhân viên y tế.',
+];
+
+export function formatElapsedSeconds(totalSeconds: number): string {
+  const safe = Math.max(0, Math.floor(totalSeconds));
+  const mins = Math.floor(safe / 60);
+  const secs = safe % 60;
+  return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+}
+
+type Props = {
+  visible: boolean;
+  testID?: string;
+  heading: string;
+  prompt?: string;
+  phone: string;
+  dialLabel: string;
+  dialing?: boolean;
+  unavailable?: boolean;
+  closeLabel: string;
+  onDial: () => void | Promise<void>;
+  onClose: () => void;
+  onRequestClose?: () => void;
+  onDismiss?: () => void;
+  footerExtra?: ReactNode;
+};
+
+export function EmergencyGuidanceModal({
+  visible,
+  testID = 'emergency-panel',
+  heading,
+  prompt,
+  phone,
+  dialLabel,
+  dialing = false,
+  unavailable = false,
+  closeLabel,
+  onDial,
+  onClose,
+  onRequestClose,
+  onDismiss,
+  footerExtra,
+}: Props) {
+  const headingRef = useRef<HostInstance>(null);
+  const [locBusy, setLocBusy] = useState<'none' | 'map' | 'share'>('none');
+  const [locNote, setLocNote] = useState('');
+  const [callStartedAt, setCallStartedAt] = useState<number | null>(null);
+  const [elapsedSec, setElapsedSec] = useState(0);
+
+  useEffect(() => {
+    if (!visible || callStartedAt === null) return;
+    const timer = setInterval(() => {
+      setElapsedSec(Math.floor((Date.now() - callStartedAt) / 1000));
+    }, 1000);
+    return () => clearInterval(timer);
+  }, [visible, callStartedAt]);
+
+  function resetLocalState() {
+    setLocNote('');
+    setLocBusy('none');
+    setCallStartedAt(null);
+    setElapsedSec(0);
+  }
+
+  function handleClose() {
+    resetLocalState();
+    onClose();
+  }
+
+  function handleRequestClose() {
+    resetLocalState();
+    (onRequestClose ?? onClose)();
+  }
+
+  async function handleDial() {
+    if (callStartedAt === null) {
+      setCallStartedAt(Date.now());
+      setElapsedSec(0);
+    }
+    await onDial();
+  }
+
+  async function findHospital() {
+    if (locBusy !== 'none') return;
+    setLocBusy('map');
+    setLocNote('');
+    const res = await openNearestHospital();
+    setLocBusy('none');
+    if (!res.opened) {
+      setLocNote('Không mở được ứng dụng bản đồ trên thiết bị này.');
+    } else if (res.usedFallback) {
+      setLocNote('Đã mở bản đồ tìm cơ sở y tế (chưa lấy được tọa độ GPS chính xác).');
+    }
+  }
+
+  async function shareLocation() {
+    if (locBusy !== 'none') return;
+    setLocBusy('share');
+    setLocNote('');
+    const res = await shareEmergencyLocation();
+    setLocBusy('none');
+    if (!res.shared) {
+      setLocNote(
+        res.reason === 'denied'
+          ? 'Chưa có quyền truy cập vị trí. Hãy bật quyền vị trí trong cài đặt thiết bị.'
+          : 'Chưa lấy được tọa độ GPS lúc này.',
+      );
+    }
+  }
+
+  return (
+    <Modal
+      testID={testID}
+      visible={visible}
+      animationType="none"
+      onRequestClose={handleRequestClose}
+      onDismiss={onDismiss}
+      onShow={() => {
+        if (headingRef.current) AccessibilityInfo.sendAccessibilityEvent(headingRef.current, 'focus');
+      }}
+    >
+      <SafeAreaProvider>
+        <View style={{ flex: 1 }} accessibilityViewIsModal onAccessibilityEscape={handleRequestClose}>
+          <ScreenFrame centered overlay="none">
+            <TextBlock ref={headingRef} variant="question" role="header" tone="danger" text={heading} />
+            {!!prompt && <TextBlock variant="action" text={prompt} />}
+            <View style={styles.phoneRow}>
+              <TextBlock tone="danger" variant="question" text={phone} />
+              {callStartedAt !== null && (
+                <View style={styles.timerPill}>
+                  <Icon name="clock" color={colors.danger} size={14} />
+                  <TextBlock variant="caption" tone="danger" tabular text={formatElapsedSeconds(elapsedSec)} />
+                </View>
+              )}
+            </View>
+
+            <View style={styles.stepsCard}>
+              <View style={styles.stepsHeader}>
+                <Icon name="shield-check" color={colors.danger} size={18} />
+                <TextBlock variant="action" tone="danger" text="4 bước sơ cứu trong lúc chờ hỗ trợ" />
+              </View>
+              {FIRST_AID_STEPS.map((step, index) => (
+                <View key={String(index)} style={styles.stepRow}>
+                  <View style={styles.stepBadge}>
+                    <TextBlock variant="caption" tone="onStrong" text={String(index + 1)} />
+                  </View>
+                  <View style={{ flex: 1 }}>
+                    <TextBlock variant="caption" text={step} />
+                  </View>
+                </View>
+              ))}
+            </View>
+
+            <ActionButton
+              icon="phone"
+              variant="danger"
+              label={dialLabel}
+              busy={dialing}
+              onPress={() => { void handleDial(); }}
+            />
+            <ActionButton
+              variant="secondary"
+              icon="map-pin"
+              label="Xem cơ sở y tế gần nhất"
+              busy={locBusy === 'map'}
+              busyLabel="Đang mở bản đồ…"
+              onPress={() => { void findHospital(); }}
+            />
+            <ActionButton
+              variant="secondary"
+              icon="info"
+              label="Chia sẻ vị trí khẩn cấp"
+              busy={locBusy === 'share'}
+              busyLabel="Đang lấy vị trí…"
+              onPress={() => { void shareLocation(); }}
+            />
+            <ActionButton variant="secondary" label={closeLabel} onPress={handleClose} />
+            {!!locNote && <TextBlock role="alert" variant="caption" text={locNote} />}
+            {unavailable && <TextBlock role="alert" text="Không mở được trình gọi trên thiết bị này." />}
+            {footerExtra}
+          </ScreenFrame>
+        </View>
+      </SafeAreaProvider>
+    </Modal>
+  );
+}
+
+const styles = StyleSheet.create({
+  phoneRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: space.gap,
+  },
+  timerPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: space.padding,
+    paddingVertical: space.gap,
+    borderRadius: radius.pill,
+    backgroundColor: colors.offlineSurface,
+    borderWidth: 1,
+    borderColor: colors.danger,
+  },
+  stepsCard: {
+    gap: space.gap,
+    padding: space.padding,
+    borderRadius: radius.card,
+    borderWidth: 1,
+    borderColor: colors.danger,
+    backgroundColor: colors.offlineSurface,
+  },
+  stepsHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.gap,
+  },
+  stepRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: space.gap,
+  },
+  stepBadge: {
+    width: 22,
+    height: 22,
+    borderRadius: radius.pill,
+    backgroundColor: colors.danger,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginTop: 2,
+  },
+});

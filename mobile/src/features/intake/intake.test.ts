@@ -5,6 +5,8 @@ import {
   decodeFormRecordCreated,
   decodeTemplateTree,
   evaluateStep3Risk,
+  validateSectionAnswers,
+  visibleQuestionIds,
 } from './intake';
 
 describe('patient self-intake flow (F40–F43)', () => {
@@ -108,5 +110,130 @@ describe('patient self-intake flow (F40–F43)', () => {
       status: 'draft',
     });
     expect(rec.medicalRecordId).toBe(42);
+  });
+
+  test('validates required visible questions and emits empty clear payload for hidden conditional answers', () => {
+    const tree = decodeTemplateTree({
+      code_template: 'CAP_TU_KHAI',
+      name: 'Phiếu tự khai',
+      sections: [
+        {
+          section_id: 1,
+          title: 'Phần 1',
+          order: 1,
+          is_required: true,
+          filled_by: 'patient',
+          questions: [
+            {
+              question_id: 'Q1',
+              section_id: 1,
+              question_text: 'Có dùng thuốc?',
+              type_question: 'radio',
+              order: 1,
+              is_required: true,
+              options: [
+                { id: 1, option_text: 'Có', option_value: 'co', order: 1 },
+                { id: 2, option_text: 'Không', option_value: 'khong', order: 2 },
+              ],
+            },
+            {
+              question_id: 'Q2',
+              section_id: 1,
+              question_text: 'Tên thuốc',
+              type_question: 'text',
+              order: 2,
+              is_required: true,
+              parent_question_id: 'Q1',
+              show_if_answer: { value: 'co' },
+              options: [],
+            },
+          ],
+        },
+      ],
+    });
+
+    const emptyErrs = validateSectionAnswers(
+      tree.sections[0].questions,
+      {},
+      visibleQuestionIds(tree.sections, {}),
+    );
+    expect(emptyErrs.Q1).toBeTruthy();
+    expect(emptyErrs.Q2).toBeUndefined();
+
+    const vals = { Q1: { optionId: 2 }, Q2: { text: 'Old drug' } };
+    const vis = visibleQuestionIds(tree.sections, vals);
+    expect(vis.has('Q2')).toBe(false);
+    expect(validateSectionAnswers(tree.sections[0].questions, vals, vis)).toEqual({});
+    expect(buildAnswerItems(tree.sections[0].questions, vals, vis, { Q2: 99 })).toEqual([
+      { question_id: 'Q1', question_option_id: 2 },
+      { question_id: 'Q2' },
+    ]);
+  });
+
+  test('filters group_questions, strips answer_text when hasTextInput=false, and clears visible optional answers', () => {
+    const tree = decodeTemplateTree({
+      code_template: 'CAP_TU_KHAI',
+      name: 'Phiếu tự khai',
+      sections: [
+        {
+          section_id: 1,
+          title: 'Phần 1',
+          order: 1,
+          is_required: false,
+          filled_by: 'patient',
+          questions: [
+            {
+              question_id: 'GRP_1',
+              section_id: 1,
+              question_text: 'Nhóm câu hỏi',
+              type_question: 'group_questions',
+              order: 1,
+              is_required: false,
+              options: [],
+            },
+            {
+              question_id: 'Q_RADIO',
+              section_id: 1,
+              question_text: 'Chọn một',
+              type_question: 'radio',
+              order: 2,
+              is_required: false,
+              options: [
+                { id: 1, option_text: 'Bình thường', option_value: 'bt', order: 1, has_text_input: false },
+                { id: 2, option_text: 'Khác', option_value: 'khac', order: 2, has_text_input: true },
+              ],
+            },
+            {
+              question_id: 'Q_OPT_TEXT',
+              section_id: 1,
+              question_text: 'Ghi chú tùy chọn',
+              type_question: 'text',
+              order: 3,
+              is_required: false,
+              options: [],
+            },
+          ],
+        },
+      ],
+    });
+
+    expect(tree.sections[0].questions.map(q => q.questionId)).toEqual(['Q_RADIO', 'Q_OPT_TEXT']);
+
+    const vis = visibleQuestionIds(tree.sections, {});
+    // Switching from option 2 (hasTextInput=true) to option 1 (hasTextInput=false) must NOT send stale text;
+    // clearing previously saved Q_OPT_TEXT must emit `{ question_id: 'Q_OPT_TEXT' }`.
+    const items = buildAnswerItems(
+      tree.sections[0].questions,
+      {
+        Q_RADIO: { optionId: 1, text: 'Stale extra text' },
+        Q_OPT_TEXT: { text: '   ' },
+      },
+      vis,
+      { Q_OPT_TEXT: 55 },
+    );
+    expect(items).toEqual([
+      { question_id: 'Q_RADIO', question_option_id: 1 },
+      { question_id: 'Q_OPT_TEXT' },
+    ]);
   });
 });

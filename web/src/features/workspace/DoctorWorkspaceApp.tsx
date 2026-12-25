@@ -15,7 +15,9 @@ import {
   type ExamHistoryItem,
   type MedicalRecordDetail,
   type MedicalRecordItem,
+  preservePatientName,
 } from '@/features/records/types';
+import { CatalogsModal } from '@/features/workspace/CatalogsModal';
 import { TabAdmin } from '@/features/workspace/TabAdmin';
 import { CLINICAL_STEPS, type ClinicalStepId, TabClinical } from '@/features/workspace/TabClinical';
 import { TabFollowUp } from '@/features/workspace/TabFollowUp';
@@ -23,10 +25,25 @@ import { TabGallery } from '@/features/workspace/TabGallery';
 import { BrandMarkOnDark } from '@/features/shared/BrandMark';
 import { Icon } from '@/features/shared/Icon';
 import { SkeletonPlaceholder } from '@/features/shared/Skeleton';
-import { ageFromYearOrDate, formatDateVn, initialsFromName, interpretUas7, interpretUct } from '@/shared/dates';
+import {
+  ageFromYearOrDate,
+  formatDateVn,
+  initialsFromName,
+  interpretDlqi,
+  interpretUas7,
+  interpretUct,
+} from '@/shared/dates';
 import { withMinDelay } from '@/shared/reloadDelay';
 
 type TabKey = 'A' | 'B' | 'C' | 'D';
+
+function normalizeVi(input: string): string {
+  return input
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[đĐ]/g, 'd')
+    .toLowerCase();
+}
 
 function deriveClassification(detail: MedicalRecordDetail | null, patient: DoctorPatientDetail | null): string | null {
   const diag = detail?.diagnosis;
@@ -49,7 +66,13 @@ export function DoctorWorkspaceApp() {
   const [records, setRecords] = useState<MedicalRecordItem[]>([]);
   const [page, setPage] = useState(1);
   const [totalPages, setTotalPages] = useState(1);
+  const [totalRecords, setTotalRecords] = useState(0);
+  const [summaryCounts, setSummaryCounts] = useState<{ pending: number; inProgress: number }>({
+    pending: 0,
+    inProgress: 0,
+  });
   const [typeFilter, setTypeFilter] = useState<'' | 'MAN' | 'CAP'>('');
+  const [statusFilter, setStatusFilter] = useState<string>('');
   const [searchText, setSearchText] = useState('');
   const [listLoading, setListLoading] = useState(true);
   const [listError, setListError] = useState('');
@@ -58,10 +81,11 @@ export function DoctorWorkspaceApp() {
   const [selectedRecord, setSelectedRecord] = useState<MedicalRecordItem | null>(null);
   const [recordDetail, setRecordDetail] = useState<MedicalRecordDetail | null>(null);
   const [patientDetail, setPatientDetail] = useState<DoctorPatientDetail | null>(null);
+  const [avatarLoadError, setAvatarLoadError] = useState(false);
   const [visits, setVisits] = useState<ExamHistoryItem[]>([]);
   const [workspaceLoading, setWorkspaceLoading] = useState(false);
   const [activeExamId, setActiveExamId] = useState<number | null>(null);
-  const [latestScores, setLatestScores] = useState<{ uas7?: number | null; uct?: number | null }>({});
+  const [latestScores, setLatestScores] = useState<{ uas7?: number | null; uct?: number | null; dlqi?: number | null }>({});
 
   const [activeTab, setActiveTab] = useState<TabKey>('A');
   const [activeStep, setActiveStep] = useState<ClinicalStepId>('s1');
@@ -70,6 +94,7 @@ export function DoctorWorkspaceApp() {
 
   // Modals & Lightbox
   const [showPatientSearch, setShowPatientSearch] = useState(false);
+  const [showCatalogs, setShowCatalogs] = useState(false);
   const [showAccount, setShowAccount] = useState(false);
   const [showNotifications, setShowNotifications] = useState(false);
   const [unreadCount, setUnreadCount] = useState(0);
@@ -105,19 +130,32 @@ export function DoctorWorkspaceApp() {
     return () => ro.disconnect();
   }, [measureTabIndicator, selectedRecord?.recordId]);
 
+  const loadSummaryCounts = useCallback(async () => {
+    const [pendingRes, inProgRes] = await Promise.allSettled([
+      client.get('A71', { query: { status: 'pending', page: 1, size: 1 } }, decodeMedicalRecordPage),
+      client.get('A71', { query: { status: 'in_progress', page: 1, size: 1 } }, decodeMedicalRecordPage),
+    ]);
+    setSummaryCounts({
+      pending: pendingRes.status === 'fulfilled' ? pendingRes.value.totalElements : 0,
+      inProgress: inProgRes.status === 'fulfilled' ? inProgRes.value.totalElements : 0,
+    });
+  }, [client]);
+
   const loadRecords = useCallback(
-    async (targetPage = page, targetType = typeFilter) => {
+    async (targetPage = page, targetType = typeFilter, targetStatus = statusFilter) => {
       setListLoading(true);
       setListError('');
       try {
         const query: Record<string, string | number> = { page: targetPage };
         if (targetType) query.record_type = targetType;
+        if (targetStatus) query.status = targetStatus;
         const res = await client.get('A71', { query }, decodeMedicalRecordPage);
         setRecords(res.content);
+        setTotalElementsSafe(res.totalElements);
         setTotalPages(Math.max(1, res.totalPages));
         setSelectedRecord(prev => {
           if (prev && res.content.some(r => r.recordId === prev.recordId)) return prev;
-          return res.content[0] ?? prev;
+          return res.content[0] ?? null;
         });
       } catch (err) {
         setListError(describeError(err, 'Không tải được danh sách bệnh án.'));
@@ -125,12 +163,20 @@ export function DoctorWorkspaceApp() {
         setListLoading(false);
       }
     },
-    [client, page, typeFilter],
+    [client, page, typeFilter, statusFilter],
   );
 
+  function setTotalElementsSafe(n: number) {
+    setTotalRecords(Number.isFinite(n) ? n : 0);
+  }
+
   useEffect(() => {
-    void loadRecords(page, typeFilter);
-  }, [loadRecords, page, typeFilter]);
+    void loadRecords(page, typeFilter, statusFilter);
+  }, [loadRecords, page, typeFilter, statusFilter]);
+
+  useEffect(() => {
+    void loadSummaryCounts();
+  }, [loadSummaryCounts]);
 
   // Initial unread notifications count
   useEffect(() => {
@@ -143,6 +189,7 @@ export function DoctorWorkspaceApp() {
   const loadRecordWorkspace = useCallback(
     async (record: MedicalRecordItem, preferredExamId?: number, manualReload = false) => {
       setWorkspaceLoading(true);
+      setAvatarLoadError(false);
       const task = Promise.allSettled([
         client.get('A69', { path: { id: record.recordId } }, decodeMedicalRecordDetail),
         client.get('DP02', { path: { patient_id: record.patientId } }, decodePatientDetail),
@@ -150,14 +197,28 @@ export function DoctorWorkspaceApp() {
       ]);
       const [detRes, patRes, visRes] = await (manualReload ? withMinDelay(task) : task);
 
-      if (detRes.status === 'fulfilled') setRecordDetail(detRes.value);
-      else setRecordDetail(null);
+      if (detRes.status === 'fulfilled') {
+        const resolvedName =
+          patRes.status === 'fulfilled' && patRes.value.fullName ? patRes.value.fullName : record.fullName;
+        setRecordDetail(preservePatientName(detRes.value, resolvedName));
+      } else {
+        setRecordDetail(null);
+      }
 
       if (patRes.status === 'fulfilled') {
         setPatientDetail(patRes.value);
+        if (patRes.value.fullName) {
+          setSelectedRecord(cur =>
+            cur && cur.patientId === record.patientId ? preservePatientName(cur, patRes.value.fullName) : cur,
+          );
+          setRecords(prev =>
+            prev.map(r => (r.patientId === record.patientId ? preservePatientName(r, patRes.value.fullName) : r)),
+          );
+        }
         setLatestScores({
           uas7: patRes.value.currentRecord?.latestUas7 ?? null,
           uct: patRes.value.currentRecord?.latestUct ?? null,
+          dlqi: patRes.value.currentRecord?.latestDlqi ?? null,
         });
       } else {
         setPatientDetail(null);
@@ -179,10 +240,14 @@ export function DoctorWorkspaceApp() {
     [client],
   );
 
+  const pendingExamIdRef = useRef<number | null>(null);
+
   useEffect(() => {
     if (!selectedRecord) return;
     setActiveStep('s1');
-    void loadRecordWorkspace(selectedRecord);
+    const preferredExamId = pendingExamIdRef.current ?? undefined;
+    pendingExamIdRef.current = null;
+    void loadRecordWorkspace(selectedRecord, preferredExamId);
   }, [selectedRecord?.recordId, loadRecordWorkspace]);
 
   // Escape closes modals/lightbox
@@ -191,6 +256,7 @@ export function DoctorWorkspaceApp() {
       if (e.key === 'Escape') {
         setLightbox(null);
         setShowPatientSearch(false);
+        setShowCatalogs(false);
         setShowAccount(false);
         setShowNotifications(false);
       }
@@ -212,11 +278,11 @@ export function DoctorWorkspaceApp() {
   }
 
   const filteredRecords = useMemo(() => {
-    const q = searchText.trim().toLowerCase();
+    const q = normalizeVi(searchText.trim());
     if (!q) return records;
     return records.filter(
       r =>
-        r.fullName.toLowerCase().includes(q) ||
+        normalizeVi(r.fullName).includes(q) ||
         String(r.recordId).includes(q) ||
         String(r.patientId).includes(q),
     );
@@ -236,9 +302,15 @@ export function DoctorWorkspaceApp() {
     }
   }
 
+  const isClosed =
+    selectedRecord?.status === 'completed' || selectedRecord?.status === 'cancelled';
   const classification = deriveClassification(recordDetail, patientDetail);
   const uasBadge = interpretUas7(latestScores.uas7);
   const uctBadge = interpretUct(latestScores.uct);
+  const dlqiBadge = interpretDlqi(latestScores.dlqi);
+  const patientAvatarUrl = !avatarLoadError ? client.resolveMediaUrl(patientDetail?.avatarUrl) : null;
+  const latestExamNum = patientDetail?.currentRecord?.latestExamNumber ?? visits[0]?.visitNumber ?? null;
+  const latestExamDate = patientDetail?.currentRecord?.latestExamDate ?? visits[0]?.examDate ?? null;
 
   return (
     <div className="workspace-enter" style={{ height: '100%' }}>
@@ -275,6 +347,10 @@ export function DoctorWorkspaceApp() {
             <Icon name="plus" size={16} />
             Tìm BN / Tạo bệnh án
           </button>
+          <button type="button" className="tb-btn" onClick={() => setShowCatalogs(true)}>
+            <Icon name="clipboard" size={16} />
+            Danh mục
+          </button>
           <button type="button" className="tb-btn" onClick={() => setShowNotifications(true)}>
             <Icon name="bell" size={16} />
             Thông báo
@@ -296,14 +372,38 @@ export function DoctorWorkspaceApp() {
         <aside className="plist">
           <div className="plist-h">
             <h2>
-              Danh sách bệnh án <span>{new Date().toLocaleDateString('vi-VN')}</span>
+              Danh sách bệnh án ({totalRecords}) <span>{new Date().toLocaleDateString('vi-VN')}</span>
             </h2>
+            <div className="row" style={{ gap: 6, marginBottom: 8, flexWrap: 'wrap' }}>
+              <button
+                type="button"
+                className={`chip-btn ${statusFilter === 'pending' ? 'on' : ''}`}
+                style={{ padding: '3px 8px', fontSize: 11.5 }}
+                onClick={() => {
+                  setStatusFilter(prev => (prev === 'pending' ? '' : 'pending'));
+                  setPage(1);
+                }}
+              >
+                Chờ xử lý: <b>{summaryCounts.pending}</b>
+              </button>
+              <button
+                type="button"
+                className={`chip-btn ${statusFilter === 'in_progress' ? 'on' : ''}`}
+                style={{ padding: '3px 8px', fontSize: 11.5 }}
+                onClick={() => {
+                  setStatusFilter(prev => (prev === 'in_progress' ? '' : 'in_progress'));
+                  setPage(1);
+                }}
+              >
+                Đang xử lý: <b>{summaryCounts.inProgress}</b>
+              </button>
+            </div>
             <input
               type="text"
               className="search"
               value={searchText}
               onChange={e => setSearchText(e.target.value)}
-              placeholder="Tìm tên BN, mã HS, mã BN…"
+              placeholder="Tìm tên BN (có/không dấu), mã HS, mã BN…"
               aria-label="Tìm kiếm bệnh án"
             />
             <div className="pfilter-sliding" role="group" aria-label="Lọc loại bệnh án">
@@ -333,6 +433,23 @@ export function DoctorWorkspaceApp() {
                 </button>
               ))}
             </div>
+            <select
+              className="search"
+              aria-label="Lọc trạng thái bệnh án"
+              style={{ marginTop: 6 }}
+              value={statusFilter}
+              onChange={e => {
+                setStatusFilter(e.target.value);
+                setPage(1);
+              }}
+            >
+              <option value="">Tất cả trạng thái</option>
+              <option value="draft">Nháp</option>
+              <option value="pending">Chờ xử lý</option>
+              <option value="in_progress">Đang xử lý</option>
+              <option value="completed">Hoàn tất</option>
+              <option value="cancelled">Đã hủy</option>
+            </select>
           </div>
 
           <div className="pitems">
@@ -413,9 +530,32 @@ export function DoctorWorkspaceApp() {
               {/* Sticky Patient Header (A0) */}
               <section className="phead">
                 <div className="phead-r1">
-                  <div className="pav">{initialsFromName(selectedRecord.fullName)}</div>
+                  <div className="pav" style={{ overflow: 'hidden' }}>
+                    {patientAvatarUrl ? (
+                      <img
+                        src={patientAvatarUrl}
+                        alt={selectedRecord.fullName}
+                        style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+                        onError={() => setAvatarLoadError(true)}
+                      />
+                    ) : (
+                      initialsFromName(selectedRecord.fullName)
+                    )}
+                  </div>
                   <div>
-                    <h1 className="pname">{selectedRecord.fullName}</h1>
+                    <h1 className="pname">
+                      {selectedRecord.fullName}
+                      {patientDetail?.hisCode && (
+                        <span className="src his" style={{ marginLeft: 8, verticalAlign: 'middle' }}>
+                          HIS: {patientDetail.hisCode}
+                        </span>
+                      )}
+                      {isClosed && (
+                        <span className="sev y" style={{ marginLeft: 8, verticalAlign: 'middle' }}>
+                          🔒 {selectedRecord.status === 'completed' ? 'Đã hoàn tất' : 'Đã hủy'}
+                        </span>
+                      )}
+                    </h1>
                     <div className="pmeta">
                       <b>{patientDetail?.gender ?? '—'}</b> · {ageFromYearOrDate(patientDetail?.yearOfBirth)} · Mã BN{' '}
                       <b>#{selectedRecord.patientId}</b> · Trạng thái <b>{selectedRecord.status}</b>
@@ -430,6 +570,13 @@ export function DoctorWorkspaceApp() {
                       <Icon name="stethoscope" size={14} />
                       {classification ?? 'Chưa có chẩn đoán xác định'}
                     </span>
+                    {latestExamNum != null && (
+                      <span className="pill">
+                        <Icon name="calendar" size={14} color="var(--muted)" />
+                        <small>Lần khám gần nhất</small> <b>#{latestExamNum}</b>
+                        {latestExamDate ? ` (${formatDateVn(latestExamDate)})` : ''}
+                      </span>
+                    )}
                     {latestScores.uas7 != null && (
                       <span className="pill">
                         <small>UAS7</small> <b>{latestScores.uas7}</b>/42
@@ -440,6 +587,12 @@ export function DoctorWorkspaceApp() {
                       <span className="pill">
                         <small>UCT</small> <b>{latestScores.uct}</b>/16
                         {uctBadge && <span className={`sev ${uctBadge.tone}`}>{uctBadge.label}</span>}
+                      </span>
+                    )}
+                    {latestScores.dlqi != null && (
+                      <span className="pill">
+                        <small>DLQI</small> <b>{latestScores.dlqi}</b>/30
+                        {dlqiBadge && <span className={`sev ${dlqiBadge.tone}`}>{dlqiBadge.label}</span>}
                       </span>
                     )}
                   </div>
@@ -530,9 +683,26 @@ export function DoctorWorkspaceApp() {
                         detail={recordDetail}
                         patient={patientDetail}
                         classificationText={classification}
+                        isClosed={isClosed}
                         onRecordUpdated={next => {
-                          setSelectedRecord(next);
-                          setRecords(prev => prev.map(r => (r.recordId === next.recordId ? next : r)));
+                          const merged = preservePatientName(
+                            next,
+                            selectedRecord.patientId === next.patientId ? selectedRecord.fullName : patientDetail?.fullName,
+                          );
+                          setSelectedRecord(merged);
+                          setRecords(prev =>
+                            prev.map(r => (r.recordId === merged.recordId ? preservePatientName(merged, r.fullName) : r)),
+                          );
+                          void loadSummaryCounts();
+                        }}
+                        onRecordDeleted={deletedId => {
+                          setRecords(prev => {
+                            const remaining = prev.filter(r => r.recordId !== deletedId);
+                            setSelectedRecord(remaining[0] ?? null);
+                            return remaining;
+                          });
+                          setTotalRecords(n => Math.max(0, n - 1));
+                          void loadSummaryCounts();
                         }}
                         onRefreshAdmin={() => void loadRecordWorkspace(selectedRecord, activeExamId ?? undefined, true)}
                         onZoomImage={(url, caption) => setLightbox({ url, caption })}
@@ -546,14 +716,22 @@ export function DoctorWorkspaceApp() {
                         visits={visits}
                         activeExamId={activeExamId}
                         activeStep={activeStep}
+                        isClosed={isClosed}
                         onSelectStep={step => {
                           setActiveStep(step);
                           if (scrollRef.current) scrollRef.current.scrollTop = 0;
                         }}
                         onSelectExamId={setActiveExamId}
                         onRecordUpdated={next => {
-                          setSelectedRecord(next);
-                          setRecords(prev => prev.map(r => (r.recordId === next.recordId ? next : r)));
+                          const merged = preservePatientName(
+                            next,
+                            selectedRecord.patientId === next.patientId ? selectedRecord.fullName : patientDetail?.fullName,
+                          );
+                          setSelectedRecord(merged);
+                          setRecords(prev =>
+                            prev.map(r => (r.recordId === merged.recordId ? preservePatientName(merged, r.fullName) : r)),
+                          );
+                          void loadSummaryCounts();
                         }}
                         onDetailChanged={() => void loadRecordWorkspace(selectedRecord, activeExamId ?? undefined)}
                         onVisitsChanged={createdId => void loadRecordWorkspace(selectedRecord, createdId ?? activeExamId ?? undefined)}
@@ -563,8 +741,11 @@ export function DoctorWorkspaceApp() {
 
                     {activeTab === 'C' && (
                       <TabFollowUp
+                        recordId={selectedRecord.recordId}
+                        patientId={selectedRecord.patientId}
                         visits={visits}
                         activeExamId={activeExamId}
+                        isClosed={isClosed}
                         onOpenExam={examId => {
                           setActiveExamId(examId);
                           setActiveStep('s1');
@@ -574,6 +755,30 @@ export function DoctorWorkspaceApp() {
                           setActiveStep('s1');
                           switchTab('B');
                         }}
+                        onOpenOtherRecord={(targetRecordId, targetExamId) => {
+                          pendingExamIdRef.current = targetExamId;
+                          const existing = records.find(r => r.recordId === targetRecordId);
+                          if (existing) {
+                            setSelectedRecord(existing);
+                            switchTab('B');
+                          } else {
+                            void client
+                              .get('A69', { path: { id: targetRecordId } }, decodeMedicalRecordDetail)
+                              .then(det => {
+                                const knownName =
+                                  det.patientId === selectedRecord.patientId
+                                    ? selectedRecord.fullName
+                                    : records.find(r => r.patientId === det.patientId)?.fullName;
+                                const named = preservePatientName(det, knownName);
+                                setSelectedRecord(named);
+                                setRecordDetail(named);
+                                switchTab('B');
+                              })
+                              .catch(() => {
+                                pendingExamIdRef.current = null;
+                              });
+                          }
+                        }}
                       />
                     )}
 
@@ -581,6 +786,7 @@ export function DoctorWorkspaceApp() {
                       <TabGallery
                         recordId={selectedRecord.recordId}
                         recordType={selectedRecord.recordType}
+                        isClosed={isClosed}
                         onZoomImage={(url, caption) => setLightbox({ url, caption })}
                       />
                     )}
@@ -592,7 +798,11 @@ export function DoctorWorkspaceApp() {
               <div className="actionbar">
                 <div className="save-st">
                   <i />
-                  <span>Dữ liệu được lưu trực tiếp lên hệ thống theo từng mục</span>
+                  <span>
+                    {isClosed
+                      ? 'Hồ sơ đã đóng · Chế độ chỉ đọc'
+                      : 'Dữ liệu được lưu trực tiếp lên hệ thống theo từng mục'}
+                  </span>
                 </div>
                 <div className="spacer" />
                 {activeTab === 'B' && (
@@ -640,6 +850,8 @@ export function DoctorWorkspaceApp() {
             setRecords(prev => [created, ...prev.filter(r => r.recordId !== created.recordId)]);
             setSelectedRecord(created);
             setActiveTab('A');
+            setTotalRecords(n => n + 1);
+            void loadSummaryCounts();
           }}
           onSelectRecordId={recordId => {
             const existing = records.find(r => r.recordId === recordId);
@@ -649,14 +861,21 @@ export function DoctorWorkspaceApp() {
               void client
                 .get('A69', { path: { id: recordId } }, decodeMedicalRecordDetail)
                 .then(det => {
-                  setSelectedRecord(det);
-                  setRecordDetail(det);
+                  const knownName =
+                    selectedRecord && det.patientId === selectedRecord.patientId
+                      ? selectedRecord.fullName
+                      : records.find(r => r.patientId === det.patientId)?.fullName;
+                  const named = preservePatientName(det, knownName);
+                  setSelectedRecord(named);
+                  setRecordDetail(named);
                 })
                 .catch(() => {});
             }
           }}
         />
       )}
+
+      {showCatalogs && <CatalogsModal onClose={() => setShowCatalogs(false)} />}
 
       {showAccount && <AccountModal onClose={() => setShowAccount(false)} />}
 

@@ -1,12 +1,14 @@
 import * as Notifications from 'expo-notifications';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { BackHandler, Platform, StyleSheet, View } from 'react-native';
+import { BackHandler, type HostInstance, Platform, Pressable, StyleSheet, View } from 'react-native';
 
 import type { createClient } from '@/core/http/client';
 import { RequestError } from '@/core/http/contracts/decode';
 import { Icon } from '@/design/icons/Icon';
 import { colors, radius, space } from '@/design/tokens';
 import { PressableScale } from '@/shared/motion/PressableScale';
+import { ActionButton } from '@/shared/ui/ActionButton';
+import { ConfirmDialog } from '@/shared/ui/ConfirmDialog';
 import { ResourceList } from '@/shared/ui/ResourceList';
 import { ScreenFrame } from '@/shared/ui/ScreenFrame';
 import { StatusPanel } from '@/shared/ui/StatusPanel';
@@ -27,6 +29,23 @@ import {
 import { SwipeableNotificationRow } from './SwipeableNotificationRow';
 import { setUnreadNotificationsCount } from './unreadStore';
 
+type NotificationFilter = 'all' | 'reminder' | 'doctor';
+
+const FILTER_CHIPS: readonly { id: NotificationFilter; label: string }[] = [
+  { id: 'all', label: 'Tất cả' },
+  { id: 'reminder', label: 'Nhắc nhập' },
+  { id: 'doctor', label: 'Từ bác sĩ' },
+];
+
+function isReminderNotification(item: NotificationItem): boolean {
+  const t = item.type.trim().toLowerCase();
+  if (t.includes('remind') || t.includes('uas7') || t.includes('aas7') || t.includes('diary') || t.includes('daily')) {
+    return true;
+  }
+  const text = `${item.title} ${item.body}`.toLowerCase();
+  return text.includes('nhắc nhập') || text.includes('nhật ký');
+}
+
 type Props = {
   client: ReturnType<typeof createClient>;
   owner?: number | null;
@@ -35,7 +54,9 @@ type Props = {
 
 export function NotificationsScreen({ client, owner = null, onBack }: Props) {
   const [rows, setRows] = useState<NotificationItem[]>([]);
+  const [filter, setFilter] = useState<NotificationFilter>('all');
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
   const [error, setError] = useState('');
   const [moreError, setMoreError] = useState('');
@@ -43,6 +64,10 @@ export function NotificationsScreen({ client, owner = null, onBack }: Props) {
   const [nextPage, setNextPage] = useState<number | null>(null);
   const [tick, setTick] = useState(0);
   const [deletingAll, setDeletingAll] = useState(false);
+  const [markingAllRead, setMarkingAllRead] = useState(false);
+  const [confirmDeleteRow, setConfirmDeleteRow] = useState<NotificationItem | null>(null);
+  const [deletingRow, setDeletingRow] = useState(false);
+  const deleteTriggerRef = useRef<HostInstance>(null);
   const tokenSyncedRef = useRef(false);
   const seqRef = useRef(0);
 
@@ -88,6 +113,7 @@ export function NotificationsScreen({ client, owner = null, onBack }: Props) {
         setMoreError('');
         setActionError('');
         setLoading(false);
+        setRefreshing(false);
       })
       .catch(err => {
         if (!live || seq !== seqRef.current) return;
@@ -98,6 +124,7 @@ export function NotificationsScreen({ client, owner = null, onBack }: Props) {
             : 'Không tải được hộp thư thông báo.',
         );
         setLoading(false);
+        setRefreshing(false);
       });
     return () => {
       live = false;
@@ -140,16 +167,50 @@ export function NotificationsScreen({ client, owner = null, onBack }: Props) {
     }
   }
 
-  async function removeItem(id: number): Promise<boolean> {
+  async function markAllRead() {
+    const unreadItems = rows.filter(r => !r.isRead);
+    if (markingAllRead || unreadItems.length === 0) return;
+    setMarkingAllRead(true);
     setActionError('');
     try {
-      await client.write('N03', { path: { id: String(id) } }, () => undefined);
+      const results = await Promise.allSettled(
+        unreadItems.map(item =>
+          client.write('N02', { path: { id: String(item.id) } }, decodeNotification),
+        ),
+      );
+      const updatedMap = new Map<number, NotificationItem>();
+      let anyFailed = false;
+      results.forEach(res => {
+        if (res.status === 'fulfilled') updatedMap.set(res.value.id, res.value);
+        else anyFailed = true;
+      });
       client.invalidate('N01');
-      setRows(cur => cur.filter(r => r.id !== id));
-      return true;
+      if (updatedMap.size > 0) {
+        setRows(cur => cur.map(r => updatedMap.get(r.id) ?? r));
+      }
+      if (anyFailed) {
+        setActionError('Một số thông báo chưa thể đánh dấu đã đọc. Vui lòng thử lại.');
+      }
+    } finally {
+      setMarkingAllRead(false);
+    }
+  }
+
+  async function confirmDeleteSingleRow() {
+    if (!confirmDeleteRow || deletingRow) return;
+    const targetId = confirmDeleteRow.id;
+    setDeletingRow(true);
+    setActionError('');
+    try {
+      await client.write('N03', { path: { id: String(targetId) } }, () => undefined);
+      client.invalidate('N01');
+      setRows(cur => cur.filter(r => r.id !== targetId));
+      setConfirmDeleteRow(null);
     } catch {
+      setConfirmDeleteRow(null);
       setActionError('Không xóa được thông báo. Vui lòng thử lại.');
-      return false;
+    } finally {
+      setDeletingRow(false);
     }
   }
 
@@ -207,93 +268,179 @@ export function NotificationsScreen({ client, owner = null, onBack }: Props) {
   }
 
   const unread = countUnread(rows);
+  const filteredRows = rows.filter(item => {
+    if (filter === 'all') return true;
+    if (filter === 'reminder') return isReminderNotification(item);
+    return !isReminderNotification(item);
+  });
 
   useEffect(() => {
-    if (!loading && owner !== null) {
+    if (!loading && !refreshing && owner !== null) {
       setUnreadNotificationsCount(owner, unread);
     }
-  }, [loading, owner, unread]);
+  }, [loading, refreshing, owner, unread]);
 
-  const reloadAll = useCallback(() => {
+  const refreshList = useCallback(() => {
     client.invalidate('N01');
-    setLoading(true);
+    setRefreshing(true);
     setError('');
     setActionError('');
     setTick(n => n + 1);
   }, [client]);
 
+  const retryLoad = useCallback(() => {
+    client.invalidate('N01');
+    if (rows.length > 0) {
+      setRefreshing(true);
+    } else {
+      setLoading(true);
+    }
+    setError('');
+    setActionError('');
+    setTick(n => n + 1);
+  }, [client, rows.length]);
+
   return (
-    <ScreenFrame
-      title={unread > 0 ? `Thông báo (${unread} chưa đọc)` : 'Thông báo'}
-      safeInsets={{ bottom: 0 }}
-      onBack={onBack}
-      scroll={false}
-    >
-      {!loading && rows.length > 0 && (
-        <View style={styles.topAction}>
-          <HoldToDeleteButton
-            busy={deletingAll}
-            disabled={loading}
-            onDeleteAll={removeAll}
+    <View style={{ flex: 1 }}>
+      <ScreenFrame
+        title={unread > 0 ? `Thông báo (${unread} chưa đọc)` : 'Thông báo'}
+        safeInsets={{ bottom: 0 }}
+        onBack={onBack}
+        scroll={false}
+      >
+        {!loading && rows.length > 0 && (
+          <View style={styles.topStack}>
+            <View style={styles.filterRow}>
+              {FILTER_CHIPS.map(chip => {
+                const active = filter === chip.id;
+                return (
+                  <Pressable
+                    key={chip.id}
+                    accessibilityRole="button"
+                    accessibilityState={{ selected: active }}
+                    hitSlop={4}
+                    onPress={() => setFilter(chip.id)}
+                    style={[styles.filterChip, active && styles.filterChipActive]}
+                  >
+                    <TextBlock variant="caption" tone={active ? 'onStrong' : 'primary'} text={chip.label} />
+                  </Pressable>
+                );
+              })}
+            </View>
+            {unread > 0 && (
+              <ActionButton
+                variant="secondary"
+                icon="check"
+                label="Đánh dấu tất cả đã đọc"
+                busy={markingAllRead}
+                disabled={refreshing || deletingAll || deletingRow}
+                onPress={() => { void markAllRead(); }}
+              />
+            )}
+            <HoldToDeleteButton
+              busy={deletingAll}
+              disabled={loading || refreshing || markingAllRead || deletingRow}
+              onDeleteAll={removeAll}
+            />
+          </View>
+        )}
+        {!!actionError && (
+          <View style={styles.topAction}>
+            <StatusPanel state="error" message={actionError} />
+          </View>
+        )}
+        <View ref={deleteTriggerRef} style={{ flex: 1 }}>
+          <ResourceList
+            rows={loading ? [] : filteredRows}
+            keyOf={item => String(item.id)}
+            emptyMessage={
+              rows.length === 0
+                ? 'Bạn chưa có thông báo nào.'
+                : 'Không có thông báo nào trong mục lọc này.'
+            }
+            loading={loading}
+            error={error || undefined}
+            itemGap={0}
+            refresh={refreshList}
+            refreshing={refreshing}
+            retry={retryLoad}
+            loadMore={nextPage ? loadMore : undefined}
+            loadingMore={loadingMore}
+            moreError={moreError || undefined}
+            renderRow={item => (
+              <SwipeableNotificationRow
+                testID={`notification-row-${item.id}`}
+                disabled={deletingAll || deletingRow}
+                onDelete={async () => {
+                  setConfirmDeleteRow(item);
+                  return false;
+                }}
+              >
+                <PressableScale
+                  scaleTo={0.985}
+                  onPress={() => { void markRead(item); }}
+                  style={[styles.card, !item.isRead && styles.unreadCard]}
+                >
+                  <View style={styles.rowTop}>
+                    <View style={styles.titleRow}>
+                      <Icon
+                        name={item.type === 'appointment' ? 'calendar' : item.type === 'lab_result' ? 'flask' : 'info'}
+                        color={colors.primary}
+                        size={18}
+                      />
+                      <TextBlock variant="caption" tone="primary" text={notificationTypeLabel(item.type)} />
+                    </View>
+                  </View>
+                  <TextBlock variant="action" text={item.title} />
+                  <TextBlock text={item.body} />
+                  <TextBlock
+                    variant="caption"
+                    text={`${formatDateTimeVn(item.createdAt)}${item.isRead ? ' · Đã đọc' : ' · Mới'}`}
+                  />
+                </PressableScale>
+              </SwipeableNotificationRow>
+            )}
           />
         </View>
-      )}
-      {!!actionError && (
-        <View style={styles.topAction}>
-          <StatusPanel state="error" message={actionError} />
-        </View>
-      )}
-      <View style={{ flex: 1 }}>
-        <ResourceList
-          rows={loading ? [] : rows}
-          keyOf={item => String(item.id)}
-          emptyMessage="Bạn chưa có thông báo nào."
-          loading={loading}
-          error={error || undefined}
-          itemGap={0}
-          refresh={reloadAll}
-          refreshing={loading}
-          retry={reloadAll}
-          loadMore={nextPage ? loadMore : undefined}
-          loadingMore={loadingMore}
-          moreError={moreError || undefined}
-          renderRow={item => (
-            <SwipeableNotificationRow
-              testID={`notification-row-${item.id}`}
-              disabled={deletingAll}
-              onDelete={() => removeItem(item.id)}
-            >
-              <PressableScale
-                scaleTo={0.985}
-                onPress={() => { void markRead(item); }}
-                style={[styles.card, !item.isRead && styles.unreadCard]}
-              >
-                <View style={styles.rowTop}>
-                  <View style={styles.titleRow}>
-                    <Icon
-                      name={item.type === 'appointment' ? 'calendar' : item.type === 'lab_result' ? 'flask' : 'info'}
-                      color={colors.primary}
-                      size={18}
-                    />
-                    <TextBlock variant="caption" tone="primary" text={notificationTypeLabel(item.type)} />
-                  </View>
-                </View>
-                <TextBlock variant="action" text={item.title} />
-                <TextBlock text={item.body} />
-                <TextBlock
-                  variant="caption"
-                  text={`${formatDateTimeVn(item.createdAt)}${item.isRead ? ' · Đã đọc' : ' · Mới'}`}
-                />
-              </PressableScale>
-            </SwipeableNotificationRow>
-          )}
-        />
-      </View>
-    </ScreenFrame>
+      </ScreenFrame>
+      <ConfirmDialog
+        visible={confirmDeleteRow !== null}
+        summary="Xóa thông báo này?"
+        detail={confirmDeleteRow ? confirmDeleteRow.title : ''}
+        confirmLabel="Xóa"
+        danger
+        busy={deletingRow}
+        trigger={deleteTriggerRef}
+        cancel={() => setConfirmDeleteRow(null)}
+        confirm={() => { void confirmDeleteSingleRow(); }}
+      />
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
+  topStack: {
+    paddingTop: space.gap,
+    gap: space.gap,
+  },
+  filterRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: space.gap,
+  },
+  filterChip: {
+    minHeight: 48,
+    justifyContent: 'center',
+    paddingHorizontal: space.padding,
+    paddingVertical: space.gap,
+    borderRadius: radius.pill,
+    borderWidth: 1.5,
+    borderColor: colors.primary,
+    backgroundColor: colors.surface,
+  },
+  filterChipActive: {
+    backgroundColor: colors.primary,
+  },
   topAction: {
     paddingTop: space.gap,
   },

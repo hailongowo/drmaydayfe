@@ -11,6 +11,7 @@ import { ScoreSlider } from '@/shared/forms/ScoreSlider';
 import { calendarDay } from '@/shared/forms/values';
 import { StatusPanel } from '@/shared/ui/StatusPanel';
 import { TextBlock } from '@/shared/ui/TextBlock';
+import { formatDateVn } from '@/shared/utils/dates';
 
 import {
   decodeScoreLog,
@@ -27,6 +28,9 @@ type Props = {
   scoreId?: string;
   initialHss?: number;
   initialIss?: number;
+  initialMedicationAdherence?: string | null;
+  initialDailyStatus?: string | null;
+  targetDate?: string;
   openedDay: string;
   onBack: () => void;
   onSaved: (message: string) => void;
@@ -40,6 +44,9 @@ export function DailyEntryScreen({
   scoreId,
   initialHss,
   initialIss,
+  initialMedicationAdherence = null,
+  initialDailyStatus = null,
+  targetDate,
   openedDay,
   onBack,
   onSaved,
@@ -103,6 +110,7 @@ export function DailyEntryScreen({
               record_id: Number(recordId),
               hss_score: hssNum,
               iss_score: issNum,
+              ...(targetDate ? { date: targetDate } : {}),
             },
           },
           decodeScoreLog,
@@ -111,7 +119,8 @@ export function DailyEntryScreen({
         client.invalidate('A87');
         client.invalidate('A86');
         client.invalidate('A88');
-        onSaved(`Đã ghi điểm hôm nay (Tổng: ${created.totalScore}).`);
+        client.invalidate('A89');
+        onSaved(`Đã ghi điểm ${targetDate ? formatDateVn(targetDate) : 'hôm nay'} (Tổng: ${created.totalScore}).`);
       } else {
         if (!scoreId || !/^\d+$/.test(scoreId)) {
           throw new RequestError('malformed');
@@ -123,6 +132,8 @@ export function DailyEntryScreen({
             body: {
               hss_score: hssNum,
               iss_score: issNum,
+              medication_adherence_status: initialMedicationAdherence ?? null,
+              daily_status: initialDailyStatus ?? null,
             },
           },
           decodeUpdatedScore,
@@ -131,7 +142,8 @@ export function DailyEntryScreen({
         client.invalidate('A87');
         client.invalidate('A86');
         client.invalidate('A88');
-        onSaved(`Đã cập nhật điểm hôm nay (Tổng: ${updated.dailyUasScore}).`);
+        client.invalidate('A89');
+        onSaved(`Đã cập nhật điểm ${targetDate ? formatDateVn(targetDate) : 'hôm nay'} (Tổng: ${updated.dailyUasScore}).`);
       }
     } catch (err) {
       if (!live.current) return;
@@ -159,13 +171,18 @@ export function DailyEntryScreen({
         ? 'Chọn đủ cả mức độ sẩn phù và mức độ ngứa.'
         : undefined;
 
+  const isBackfill = Boolean(targetDate && targetDate !== openedDay);
+  const heading = mode === 'create'
+    ? (isBackfill ? `Ghi bổ sung (${formatDateVn(targetDate!)})` : 'Ghi điểm hôm nay')
+    : (isBackfill ? `Sửa điểm (${formatDateVn(targetDate!)})` : 'Sửa điểm hôm nay');
+
   return (
     <FormSheet
       visible
-      heading={mode === 'create' ? 'Ghi điểm hôm nay' : 'Sửa điểm hôm nay'}
+      heading={heading}
       dirty={dirty}
       submitting={saving}
-      saveLabel={mode === 'create' ? 'Lưu điểm hôm nay' : 'Cập nhật điểm'}
+      saveLabel={mode === 'create' ? (isBackfill ? 'Lưu điểm bổ sung' : 'Lưu điểm hôm nay') : 'Cập nhật điểm'}
       disabledReason={disabledReason}
       onSave={() => { void save(); }}
       onCancel={onBack}

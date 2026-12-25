@@ -12,6 +12,7 @@ const fields = {
   provinceCity: 'province_city',
   wardCommune: 'ward_commune',
   streetAddress: 'street_address',
+  hisCode: 'his_code',
 } as const;
 
 export type RegisterField = keyof typeof fields;
@@ -29,6 +30,7 @@ export type RegisterPayload = {
   province_city?: string;
   ward_commune?: string;
   street_address?: string;
+  his_code?: string;
 };
 
 export type RegisteredPatient = {
@@ -53,6 +55,7 @@ export const emptyRegisterDraft: RegisterDraft = {
   provinceCity: '',
   wardCommune: '',
   streetAddress: '',
+  hisCode: '',
 };
 
 const keys = Object.keys(fields) as RegisterField[];
@@ -69,6 +72,7 @@ export function validateRegister(draft: RegisterDraft, today = calendarDay(new D
   const provinceCity = draft.provinceCity.trim();
   const wardCommune = draft.wardCommune.trim();
   const streetAddress = draft.streetAddress.trim();
+  const hisCode = (draft.hisCode ?? '').trim();
 
   if (!fullName || /[\r\n\u0085\u2028\u2029]/.test(fullName)) {
     errors.fullName = 'Nhập họ và tên trên một dòng.';
@@ -107,6 +111,7 @@ export function validateRegister(draft: RegisterDraft, today = calendarDay(new D
   if (provinceCity.length > 100) errors.provinceCity = 'Nhập tối đa 100 ký tự.';
   if (wardCommune.length > 100) errors.wardCommune = 'Nhập tối đa 100 ký tự.';
   if (streetAddress.length > 255) errors.streetAddress = 'Nhập tối đa 255 ký tự.';
+  if (hisCode.length > 50) errors.hisCode = 'Mã bệnh nhân HIS tối đa 50 ký tự.';
 
   const valid = Object.keys(errors).length === 0;
   const payload: RegisterPayload | undefined = valid
@@ -121,6 +126,7 @@ export function validateRegister(draft: RegisterDraft, today = calendarDay(new D
       ...(provinceCity ? { province_city: provinceCity } : {}),
       ...(wardCommune ? { ward_commune: wardCommune } : {}),
       ...(streetAddress ? { street_address: streetAddress } : {}),
+      ...(hisCode ? { his_code: hisCode } : {}),
     }
     : undefined;
 

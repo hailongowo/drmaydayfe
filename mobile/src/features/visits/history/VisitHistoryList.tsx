@@ -126,7 +126,7 @@ export function VisitHistoryList({
                   <ActionButton variant="text" icon="pill" label="Đơn thuốc" onPress={() => onOpenPrescriptions(recordId)} />
                 )}
                 {onOpenGallery && group.recordType === 'MAN' && (
-                  <ActionButton variant="text" icon="image" label="Ảnh MAN" onPress={() => onOpenGallery(recordId)} />
+                  <ActionButton variant="text" icon="image" label="Ảnh tổn thương" onPress={() => onOpenGallery(recordId)} />
                 )}
               </View>
             </View>

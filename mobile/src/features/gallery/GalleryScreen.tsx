@@ -7,17 +7,28 @@ import type { createClient } from '@/core/http/client';
 import { RequestError } from '@/core/http/contracts/decode';
 import { Icon } from '@/design/icons/Icon';
 import { colors, radius, space } from '@/design/tokens';
+import { ChoiceGroup } from '@/shared/forms/ChoiceGroup';
+import { DateField } from '@/shared/forms/DateField';
 import { Field } from '@/shared/forms/Field';
 import { FormSheet } from '@/shared/forms/FormSheet';
+import { SelectField } from '@/shared/forms/SelectField';
 import { ActionButton } from '@/shared/ui/ActionButton';
 import { ConfirmDialog } from '@/shared/ui/ConfirmDialog';
 import { IconButton } from '@/shared/ui/IconButton';
 import { ScreenFrame } from '@/shared/ui/ScreenFrame';
 import { StatusPanel } from '@/shared/ui/StatusPanel';
 import { TextBlock } from '@/shared/ui/TextBlock';
-import { formatDateTimeVn } from '@/shared/utils/dates';
+import { formatDateTimeVn, formatDateVn, toOffsetIso } from '@/shared/utils/dates';
 import { withMinDelay } from '@/shared/utils/reloadDelay';
 
+import {
+  BODY_SIDE_ITEMS,
+  bodyLocationName,
+  bodyRegionOptions,
+  type BodySide,
+  CUSTOM_REGION_ID,
+  parseBodyLocation,
+} from './bodyRegions';
 import { CaptureScreen } from './CaptureScreen';
 import {
   type AttachmentItem,
@@ -29,12 +40,18 @@ import {
   decodeLesionPhotoList,
   decodeLocation,
   decodeLocationList,
+  EPISODE_CONTEXT_OPTIONS,
+  EPISODE_TIME_UNIT_OPTIONS,
+  type EpisodeDraft,
+  findFirstAndLatestPhotos,
+  hasDuplicateBodyLocation,
   type LesionEpisode,
   type LesionLocation,
   type LesionPhoto,
+  occurrenceContextLabel,
+  OTHER_OCCURRENCE_CONTEXT,
   validateComparisonPair,
-  validateEpisodeName,
-  validateEpisodeRename,
+  validateEpisodeDraft,
   validateLocationName,
   validateLocationRename,
   validatePhotoUpdate,
@@ -42,7 +59,7 @@ import {
 
 type Props = {
   client: ReturnType<typeof createClient>;
-  role: 'PATIENT' | 'DOCTOR';
+  role?: 'PATIENT';
   recordId: number;
   onBack: () => void;
 };
@@ -55,7 +72,7 @@ function readError(error: unknown, label: string) {
   return `Không tải được ${label}.`;
 }
 
-export function GalleryScreen({ client, role, recordId, onBack }: Props) {
+export function GalleryScreen({ client, role = 'PATIENT', recordId, onBack }: Props) {
   const isPatient = role === 'PATIENT';
   const [episodes, setEpisodes] = useState<LesionEpisode[] | undefined>(undefined);
   const [selectedEpisode, setSelectedEpisode] = useState<LesionEpisode | null>(null);
@@ -64,6 +81,8 @@ export function GalleryScreen({ client, role, recordId, onBack }: Props) {
   const [photos, setPhotos] = useState<LesionPhoto[] | undefined>(undefined);
   const [attachments, setAttachments] = useState<AttachmentItem[]>([]);
   const [error, setError] = useState('');
+  const [locationsError, setLocationsError] = useState('');
+  const [photosError, setPhotosError] = useState('');
 
   // Viewer & comparison (P626 & P627)
   const [viewerPhoto, setViewerPhoto] = useState<LesionPhoto | null>(null);
@@ -76,7 +95,20 @@ export function GalleryScreen({ client, role, recordId, onBack }: Props) {
 
   // Create / Edit Episode, Location, Photo sheets (P628 & P803) & Capture (P629)
   const [sheet, setSheet] = useState<'none' | 'episode' | 'location' | 'editEpisode' | 'editLocation' | 'editPhoto'>('none');
-  const [nameDraft, setNameDraft] = useState('');
+  const [episodeDraft, setEpisodeDraft] = useState<EpisodeDraft>({
+    name: '',
+    onsetAt: toOffsetIso(),
+    occurrenceContext: '',
+    otherOccurrenceContext: '',
+    medicationUsedNearOnset: '',
+    medicationDurationBeforeOnset: '',
+    timeUnit: 'day',
+    details: '',
+  });
+  const [bodySide, setBodySide] = useState<BodySide>('front');
+  const [selectedRegion, setSelectedRegion] = useState<string>('');
+  const [legacyCustomLocation, setLegacyCustomLocation] = useState<string>('');
+  const [customLocationInput, setCustomLocationInput] = useState<string>('');
   const [editingPhoto, setEditingPhoto] = useState<LesionPhoto | null>(null);
   const [stageDraft, setStageDraft] = useState('');
   const [itchDraft, setItchDraft] = useState('');
@@ -101,6 +133,7 @@ export function GalleryScreen({ client, role, recordId, onBack }: Props) {
 
   useEffect(() => {
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      if (confirmDelete) { setConfirmDelete(null); return true; }
       if (viewerPhoto) { setViewerPhoto(null); return true; }
       if (compareOpen) { setCompareOpen(false); return true; }
       if (sheet !== 'none' || captureOpen) return false;
@@ -108,7 +141,7 @@ export function GalleryScreen({ client, role, recordId, onBack }: Props) {
       return true;
     });
     return () => sub.remove();
-  }, [viewerPhoto, compareOpen, sheet, captureOpen, onBack]);
+  }, [confirmDelete, viewerPhoto, compareOpen, sheet, captureOpen, onBack]);
 
   // Load episodes (A115) & attachments (A101)
   useEffect(() => {
@@ -150,10 +183,11 @@ export function GalleryScreen({ client, role, recordId, onBack }: Props) {
     let live = true;
     const epId = selectedEpisode.episodeId;
     const q = client.get('A113', { query: { episode_id: String(epId) } }, decodeLocationList(epId));
-    void q.promise
+    void withMinDelay(q.promise)
       .then(locList => {
         if (!live) return;
         setLocations(locList);
+        setLocationsError('');
         setSelectedLocation(cur => {
           if (cur && locList.some(l => l.locationId === cur.locationId)) return cur;
           return locList[0] ?? null;
@@ -161,7 +195,8 @@ export function GalleryScreen({ client, role, recordId, onBack }: Props) {
       })
       .catch(err => {
         if (!live) return;
-        setError(readError(err, 'danh sách vị trí'));
+        client.invalidate('A113');
+        setLocationsError(readError(err, 'danh sách vị trí'));
       });
     return () => {
       live = false;
@@ -182,16 +217,18 @@ export function GalleryScreen({ client, role, recordId, onBack }: Props) {
       { query: { location_id: String(locId), episode_id: String(epId) } },
       decodeLesionPhotoList(locId),
     );
-    void q.promise
+    void withMinDelay(q.promise)
       .then(photoList => {
         if (!live) return;
         setPhotos(bindPhotoUrls(photoList, attachments));
+        setPhotosError('');
         setCompareIds([]);
         setCompareError('');
       })
       .catch(err => {
         if (!live) return;
-        setError(readError(err, 'danh sách ảnh'));
+        client.invalidate('A114');
+        setPhotosError(readError(err, 'danh sách ảnh'));
       });
     return () => {
       live = false;
@@ -213,10 +250,72 @@ export function GalleryScreen({ client, role, recordId, onBack }: Props) {
     [client, recordId],
   );
 
+  function openCreateEpisodeSheet() {
+    setEpisodeDraft({
+      name: '',
+      onsetAt: toOffsetIso(),
+      occurrenceContext: '',
+      otherOccurrenceContext: '',
+      medicationUsedNearOnset: '',
+      medicationDurationBeforeOnset: '',
+      timeUnit: 'day',
+      details: '',
+    });
+    setSheetError('');
+    setSheet('episode');
+  }
+
+  function openEditEpisodeSheet(ep: LesionEpisode) {
+    setEpisodeDraft({
+      name: ep.name,
+      onsetAt: ep.onsetAt ?? '',
+      occurrenceContext: ep.occurrenceContext ?? '',
+      otherOccurrenceContext: ep.otherOccurrenceContext ?? '',
+      medicationUsedNearOnset: ep.medicationUsedNearOnset ?? '',
+      medicationDurationBeforeOnset: ep.medicationDurationBeforeOnset ?? '',
+      timeUnit: ep.timeUnit ?? 'day',
+      details: ep.details ?? '',
+    });
+    setSheetError('');
+    setSheet('editEpisode');
+  }
+
+  function openCreateLocationSheet() {
+    setBodySide('front');
+    setSelectedRegion('');
+    setLegacyCustomLocation('');
+    setCustomLocationInput('');
+    setSheetError('');
+    setSheet('location');
+  }
+
+  function openEditLocationSheet(loc: LesionLocation) {
+    const parsed = parseBodyLocation(loc.bodyLocation);
+    if (parsed) {
+      setBodySide(parsed.side);
+      setSelectedRegion(parsed.label);
+      setLegacyCustomLocation('');
+      setCustomLocationInput('');
+    } else {
+      setBodySide('front');
+      setSelectedRegion(CUSTOM_REGION_ID);
+      setLegacyCustomLocation(loc.bodyLocation);
+      setCustomLocationInput(loc.bodyLocation);
+    }
+    setSheetError('');
+    setSheet('editLocation');
+  }
+
+  function resolvedBodyLocation(): string {
+    if (selectedRegion === CUSTOM_REGION_ID) return customLocationInput.trim();
+    if (!selectedRegion.trim()) return '';
+    return bodyLocationName(selectedRegion, bodySide);
+  }
+
   async function saveSheet() {
     if (sheetSaving || offline) return;
     if (sheet === 'episode') {
-      const check = validateEpisodeName(nameDraft, recordId);
+      const check = validateEpisodeDraft(episodeDraft, 'create', recordId);
       if (!check.valid) { setSheetError(check.error); return; }
       setSheetSaving(true);
       setSheetError('');
@@ -236,7 +335,16 @@ export function GalleryScreen({ client, role, recordId, onBack }: Props) {
         setSheetSaving(false);
       }
     } else if (sheet === 'location' && selectedEpisode) {
-      const check = validateLocationName(nameDraft, selectedEpisode.episodeId);
+      const candidate = resolvedBodyLocation();
+      if (!candidate) {
+        setSheetError('Vui lòng chọn vùng cơ thể.');
+        return;
+      }
+      if (hasDuplicateBodyLocation(candidate, locations ?? [])) {
+        setSheetError(`Vị trí "${candidate}" đã tồn tại trong đợt này.`);
+        return;
+      }
+      const check = validateLocationName(candidate, selectedEpisode.episodeId);
       if (!check.valid) { setSheetError(check.error); return; }
       setSheetSaving(true);
       setSheetError('');
@@ -254,7 +362,7 @@ export function GalleryScreen({ client, role, recordId, onBack }: Props) {
         setSheetSaving(false);
       }
     } else if (sheet === 'editEpisode' && selectedEpisode) {
-      const check = validateEpisodeRename(nameDraft);
+      const check = validateEpisodeDraft(episodeDraft, 'edit');
       if (!check.valid) { setSheetError(check.error); return; }
       setSheetSaving(true);
       setSheetError('');
@@ -267,7 +375,7 @@ export function GalleryScreen({ client, role, recordId, onBack }: Props) {
         client.invalidate('A115');
         setSelectedEpisode(updated);
         setSheet('none');
-        setBanner(`Đã đổi tên đợt thành "${updated.name}".`);
+        setBanner(`Đã cập nhật đợt "${updated.name}".`);
         reload();
       } catch (err) {
         setSheetError(readError(err, 'cập nhật đợt tổn thương'));
@@ -275,7 +383,16 @@ export function GalleryScreen({ client, role, recordId, onBack }: Props) {
         setSheetSaving(false);
       }
     } else if (sheet === 'editLocation' && selectedEpisode && selectedLocation) {
-      const check = validateLocationRename(nameDraft);
+      const candidate = resolvedBodyLocation();
+      if (!candidate) {
+        setSheetError('Vui lòng chọn vùng cơ thể.');
+        return;
+      }
+      if (hasDuplicateBodyLocation(candidate, locations ?? [], selectedLocation.locationId)) {
+        setSheetError(`Vị trí "${candidate}" đã tồn tại trong đợt này.`);
+        return;
+      }
+      const check = validateLocationRename(candidate);
       if (!check.valid) { setSheetError(check.error); return; }
       setSheetSaving(true);
       setSheetError('');
@@ -288,7 +405,7 @@ export function GalleryScreen({ client, role, recordId, onBack }: Props) {
         client.invalidate('A113');
         setSelectedLocation(updated);
         setSheet('none');
-        setBanner(`Đã đổi tên vị trí thành "${updated.bodyLocation}".`);
+        setBanner(`Đã đổi vị trí thành "${updated.bodyLocation}".`);
         reload();
       } catch (err) {
         setSheetError(readError(err, 'cập nhật vị trí tổn thương'));
@@ -418,9 +535,14 @@ export function GalleryScreen({ client, role, recordId, onBack }: Props) {
     );
   }
 
+  const firstLatest = findFirstAndLatestPhotos(photos ?? []);
+
   const visiblePhotos = (photos ?? []).filter(p => {
-    if (!dateFilter.trim()) return true;
-    return (p.capturedAt ?? '').includes(dateFilter.trim());
+    const query = dateFilter.trim();
+    if (!query) return true;
+    const raw = p.capturedAt ?? '';
+    const vn = raw ? formatDateVn(raw) : '';
+    return raw.includes(query) || vn.includes(query);
   });
 
   const pairResult =
@@ -475,13 +597,9 @@ export function GalleryScreen({ client, role, recordId, onBack }: Props) {
                     <>
                       <IconButton
                         icon="edit"
-                        label="Đổi tên đợt"
+                        label="Sửa đợt tổn thương"
                         variant="tinted"
-                        onPress={() => {
-                          setNameDraft(selectedEpisode.name);
-                          setSheetError('');
-                          setSheet('editEpisode');
-                        }}
+                        onPress={() => openEditEpisodeSheet(selectedEpisode)}
                       />
                       <IconButton
                         icon="trash"
@@ -495,11 +613,7 @@ export function GalleryScreen({ client, role, recordId, onBack }: Props) {
                     icon="plus"
                     label="Tạo đợt tổn thương"
                     variant="tinted"
-                    onPress={() => {
-                      setNameDraft('');
-                      setSheetError('');
-                      setSheet('episode');
-                    }}
+                    onPress={openCreateEpisodeSheet}
                   />
                 </View>
               )}
@@ -530,6 +644,28 @@ export function GalleryScreen({ client, role, recordId, onBack }: Props) {
                 })}
               </ScrollView>
             )}
+            {selectedEpisode && (
+              <View style={styles.episodeMetaBox}>
+                {!!selectedEpisode.onsetAt && (
+                  <TextBlock variant="caption" text={`Khởi phát: ${formatDateTimeVn(selectedEpisode.onsetAt)}`} />
+                )}
+                {!!selectedEpisode.occurrenceContext && (
+                  <TextBlock
+                    variant="caption"
+                    text={`Hoàn cảnh: ${occurrenceContextLabel(selectedEpisode.occurrenceContext)}${selectedEpisode.otherOccurrenceContext ? ` (${selectedEpisode.otherOccurrenceContext})` : ''}`}
+                  />
+                )}
+                {!!selectedEpisode.medicationUsedNearOnset && (
+                  <TextBlock
+                    variant="caption"
+                    text={`Thuốc dùng gần lúc nổi: ${selectedEpisode.medicationUsedNearOnset}${selectedEpisode.medicationDurationBeforeOnset ? ` (${selectedEpisode.medicationDurationBeforeOnset} ${selectedEpisode.timeUnit === 'hour' ? 'giờ' : 'ngày'})` : ''}`}
+                  />
+                )}
+                {!!selectedEpisode.details && (
+                  <TextBlock variant="caption" text={`Ghi chú: ${selectedEpisode.details}`} />
+                )}
+              </View>
+            )}
           </View>
 
           {selectedEpisode && (
@@ -545,13 +681,9 @@ export function GalleryScreen({ client, role, recordId, onBack }: Props) {
                       <>
                         <IconButton
                           icon="edit"
-                          label="Đổi tên vị trí"
+                          label="Đổi vị trí tổn thương"
                           variant="tinted"
-                          onPress={() => {
-                            setNameDraft(selectedLocation.bodyLocation);
-                            setSheetError('');
-                            setSheet('editLocation');
-                          }}
+                          onPress={() => openEditLocationSheet(selectedLocation)}
                         />
                         <IconButton
                           icon="trash"
@@ -565,16 +697,23 @@ export function GalleryScreen({ client, role, recordId, onBack }: Props) {
                       icon="plus"
                       label="Tạo vị trí tổn thương"
                       variant="tinted"
-                      onPress={() => {
-                        setNameDraft('');
-                        setSheetError('');
-                        setSheet('location');
-                      }}
+                      onPress={openCreateLocationSheet}
                     />
                   </View>
                 )}
               </View>
-              {locations === undefined ? (
+              {locationsError ? (
+                <StatusPanel
+                  state="error"
+                  message={locationsError}
+                  retry={() => {
+                    client.invalidate('A113');
+                    setLocations(undefined);
+                    setLocationsError('');
+                    reload();
+                  }}
+                />
+              ) : locations === undefined ? (
                 <StatusPanel state="loading" skeleton="inline" message="Đang tải vị trí…" />
               ) : locations.length === 0 ? (
                 <StatusPanel
@@ -615,8 +754,73 @@ export function GalleryScreen({ client, role, recordId, onBack }: Props) {
                 )}
               </View>
 
+              {firstLatest && (
+                <View style={styles.firstLatestCard}>
+                  <View style={styles.sectionHeader}>
+                    <TextBlock variant="action" tone="primary" text="So sánh đầu tiên & mới nhất" />
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityLabel="Mở so sánh ảnh đầu tiên và mới nhất"
+                      onPress={() => {
+                        setCompareError('');
+                        setCompareIds([firstLatest.first.photoId, firstLatest.latest.photoId]);
+                        setCompareOpen(true);
+                      }}
+                    >
+                      <TextBlock variant="caption" tone="primary" text="Xem lớn" />
+                    </Pressable>
+                  </View>
+                  <View style={styles.compareGrid}>
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityLabel="Xem ảnh đầu tiên"
+                      onPress={() => {
+                        setZoom(1);
+                        setViewerPhoto(firstLatest.first);
+                      }}
+                      style={styles.compareCard}
+                    >
+                      <View style={styles.stagePill}>
+                        <TextBlock variant="caption" tone="primary" text="Đầu tiên" />
+                      </View>
+                      {firstLatest.first.fileUrl && (
+                        <Image
+                          source={{ uri: firstLatest.first.fileUrl, cache: 'reload' }}
+                          style={styles.firstLatestImg}
+                          resizeMode="contain"
+                          onError={() => refreshSignedUrlsOnce(firstLatest.first.attachmentId)}
+                        />
+                      )}
+                      <TextBlock variant="caption" text={formatDateTimeVn(firstLatest.first.capturedAt)} />
+                    </Pressable>
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityLabel="Xem ảnh mới nhất"
+                      onPress={() => {
+                        setZoom(1);
+                        setViewerPhoto(firstLatest.latest);
+                      }}
+                      style={styles.compareCard}
+                    >
+                      <View style={styles.stagePill}>
+                        <TextBlock variant="caption" tone="primary" text="Mới nhất" />
+                      </View>
+                      {firstLatest.latest.fileUrl && (
+                        <Image
+                          source={{ uri: firstLatest.latest.fileUrl, cache: 'reload' }}
+                          style={styles.firstLatestImg}
+                          resizeMode="contain"
+                          onError={() => refreshSignedUrlsOnce(firstLatest.latest.attachmentId)}
+                        />
+                      )}
+                      <TextBlock variant="caption" text={formatDateTimeVn(firstLatest.latest.capturedAt)} />
+                    </Pressable>
+                  </View>
+                </View>
+              )}
+
               <Field
-                label="Lọc theo ngày chụp (vd: 2026-12-21)"
+                label="Lọc theo ngày chụp (vd: 21/12/2026)"
                 icon="calendar"
                 value={dateFilter}
                 onChange={setDateFilter}
@@ -632,7 +836,18 @@ export function GalleryScreen({ client, role, recordId, onBack }: Props) {
               )}
               {!!compareError && <TextBlock role="alert" tone="danger" text={compareError} />}
 
-              {photos === undefined ? (
+              {photosError ? (
+                <StatusPanel
+                  state="error"
+                  message={photosError}
+                  retry={() => {
+                    client.invalidate('A114');
+                    setPhotos(undefined);
+                    setPhotosError('');
+                    reload();
+                  }}
+                />
+              ) : photos === undefined ? (
                 <StatusPanel state="loading" skeleton="inline" message="Đang tải ảnh…" />
               ) : visiblePhotos.length === 0 ? (
                 <StatusPanel state="empty" message="Chưa có ảnh nào ở vị trí này." />
@@ -682,6 +897,16 @@ export function GalleryScreen({ client, role, recordId, onBack }: Props) {
                           <View style={styles.stagePill}>
                             <TextBlock variant="caption" tone="primary" text={photo.progressionStage} />
                           </View>
+                        )}
+                        {(photo.itchNrs != null || photo.painNrs != null || photo.burningNrs != null) && (
+                          <TextBlock
+                            variant="caption"
+                            text={[
+                              photo.itchNrs != null ? `Ngứa ${photo.itchNrs}` : null,
+                              photo.painNrs != null ? `Đau ${photo.painNrs}` : null,
+                              photo.burningNrs != null ? `Rát ${photo.burningNrs}` : null,
+                            ].filter(Boolean).join(' · ')}
+                          />
                         )}
                         {isPatient && (
                           <View style={styles.actionRow}>
@@ -737,16 +962,20 @@ export function GalleryScreen({ client, role, recordId, onBack }: Props) {
               <ScrollView
                 style={{ flex: 1 }}
                 contentContainerStyle={styles.viewerCanvas}
-                horizontal
               >
-                {viewerPhoto.fileUrl && (
-                  <Image
-                    source={{ uri: viewerPhoto.fileUrl, cache: 'reload' }}
-                    style={{ width: 320 * zoom, height: 320 * zoom }}
-                    resizeMode="contain"
-                    onError={() => refreshSignedUrlsOnce(viewerPhoto.attachmentId)}
-                  />
-                )}
+                <ScrollView
+                  horizontal
+                  contentContainerStyle={styles.viewerCanvas}
+                >
+                  {viewerPhoto.fileUrl && (
+                    <Image
+                      source={{ uri: viewerPhoto.fileUrl, cache: 'reload' }}
+                      style={{ width: 320 * zoom, height: 320 * zoom }}
+                      resizeMode="contain"
+                      onError={() => refreshSignedUrlsOnce(viewerPhoto.attachmentId)}
+                    />
+                  )}
+                </ScrollView>
               </ScrollView>
             )}
             <View style={styles.zoomBar}>
@@ -779,30 +1008,32 @@ export function GalleryScreen({ client, role, recordId, onBack }: Props) {
 
       {/* Compare Modal (P627) */}
       <Modal visible={compareOpen && !!pairResult?.valid} animationType="slide" onRequestClose={() => setCompareOpen(false)}>
-        <ScreenFrame title="So sánh trước / sau" onBack={() => setCompareOpen(false)}>
-          {pairResult?.valid && (
-            <View style={styles.compareGrid}>
-              <View style={styles.compareCard}>
-                <View style={styles.stagePill}>
-                  <TextBlock variant="caption" tone="primary" text="Trước" />
+        <SafeAreaProvider>
+          <ScreenFrame title="So sánh trước / sau" onBack={() => setCompareOpen(false)}>
+            {pairResult?.valid && (
+              <View style={styles.compareGrid}>
+                <View style={styles.compareCard}>
+                  <View style={styles.stagePill}>
+                    <TextBlock variant="caption" tone="primary" text="Trước" />
+                  </View>
+                  <TextBlock variant="caption" text={formatDateTimeVn(pairResult.before.capturedAt)} />
+                  {pairResult.before.fileUrl && (
+                    <Image source={{ uri: pairResult.before.fileUrl, cache: 'reload' }} style={styles.compareImg} resizeMode="contain" />
+                  )}
                 </View>
-                <TextBlock variant="caption" text={formatDateTimeVn(pairResult.before.capturedAt)} />
-                {pairResult.before.fileUrl && (
-                  <Image source={{ uri: pairResult.before.fileUrl, cache: 'reload' }} style={styles.compareImg} resizeMode="contain" />
-                )}
-              </View>
-              <View style={styles.compareCard}>
-                <View style={styles.stagePill}>
-                  <TextBlock variant="caption" tone="primary" text="Sau" />
+                <View style={styles.compareCard}>
+                  <View style={styles.stagePill}>
+                    <TextBlock variant="caption" tone="primary" text="Sau" />
+                  </View>
+                  <TextBlock variant="caption" text={formatDateTimeVn(pairResult.after.capturedAt)} />
+                  {pairResult.after.fileUrl && (
+                    <Image source={{ uri: pairResult.after.fileUrl, cache: 'reload' }} style={styles.compareImg} resizeMode="contain" />
+                  )}
                 </View>
-                <TextBlock variant="caption" text={formatDateTimeVn(pairResult.after.capturedAt)} />
-                {pairResult.after.fileUrl && (
-                  <Image source={{ uri: pairResult.after.fileUrl, cache: 'reload' }} style={styles.compareImg} resizeMode="contain" />
-                )}
               </View>
-            </View>
-          )}
-        </ScreenFrame>
+            )}
+          </ScreenFrame>
+        </SafeAreaProvider>
       </Modal>
     </ScreenFrame>
   );
@@ -811,17 +1042,44 @@ export function GalleryScreen({ client, role, recordId, onBack }: Props) {
     sheet === 'episode'
       ? 'Tạo đợt tổn thương'
       : sheet === 'location'
-        ? 'Tạo vị trí tổn thương'
+        ? 'Chọn vị trí trên cơ thể'
         : sheet === 'editEpisode'
-          ? 'Đổi tên đợt tổn thương'
+          ? 'Sửa đợt tổn thương'
           : sheet === 'editLocation'
-            ? 'Đổi tên vị trí tổn thương'
+            ? 'Đổi vị trí trên cơ thể'
             : 'Cập nhật thông tin ảnh';
 
   const sheetDirty =
+    sheet === 'editPhoto' && editingPhoto
+      ? stageDraft !== (editingPhoto.progressionStage ?? '') ||
+      itchDraft !== (editingPhoto.itchNrs != null ? String(editingPhoto.itchNrs) : '') ||
+      painDraft !== (editingPhoto.painNrs != null ? String(editingPhoto.painNrs) : '') ||
+      burningDraft !== (editingPhoto.burningNrs != null ? String(editingPhoto.burningNrs) : '')
+      : sheet === 'editEpisode' && selectedEpisode
+        ? episodeDraft.name !== selectedEpisode.name ||
+        episodeDraft.onsetAt !== (selectedEpisode.onsetAt ?? '') ||
+        episodeDraft.occurrenceContext !== (selectedEpisode.occurrenceContext ?? '') ||
+        episodeDraft.otherOccurrenceContext !== (selectedEpisode.otherOccurrenceContext ?? '') ||
+        episodeDraft.medicationUsedNearOnset !== (selectedEpisode.medicationUsedNearOnset ?? '') ||
+        episodeDraft.medicationDurationBeforeOnset !== (selectedEpisode.medicationDurationBeforeOnset ?? '') ||
+        episodeDraft.timeUnit !== (selectedEpisode.timeUnit ?? 'day') ||
+        episodeDraft.details !== (selectedEpisode.details ?? '')
+        : sheet === 'editLocation' && selectedLocation
+          ? resolvedBodyLocation() !== selectedLocation.bodyLocation
+          : sheet === 'episode'
+            ? episodeDraft.name.trim().length > 0 || episodeDraft.details.trim().length > 0
+            : sheet === 'location'
+              ? resolvedBodyLocation().length > 0
+              : false;
+
+  const sheetCanSave =
     sheet === 'editPhoto'
-      ? Boolean(stageDraft.trim() || itchDraft.trim() || painDraft.trim() || burningDraft.trim())
-      : nameDraft.trim().length > 0;
+      ? sheetDirty
+      : sheet === 'episode' || sheet === 'editEpisode'
+        ? episodeDraft.name.trim().length > 0
+        : resolvedBodyLocation().length > 0;
+
+  const regionItems = bodyRegionOptions(bodySide, legacyCustomLocation);
 
   return (
     <>
@@ -832,13 +1090,21 @@ export function GalleryScreen({ client, role, recordId, onBack }: Props) {
         submitting={sheetSaving}
         onCancel={() => setSheet('none')}
         onSave={() => { void saveSheet(); }}
-        disabledReason={offline ? 'Kết nối mạng để lưu.' : !sheetDirty ? 'Nhập thông tin không để trống.' : undefined}
+        disabledReason={offline ? 'Kết nối mạng để lưu.' : !sheetCanSave ? 'Nhập thông tin không để trống.' : undefined}
         background={main}
       >
         {sheet === 'editPhoto' ? (
           <>
-            <Field
+            <ChoiceGroup
               label="Giai đoạn tiến triển"
+              mode="single"
+              layout="grid"
+              items={[
+                { id: '', label: 'Không chọn' },
+                { id: 'start', label: 'Khởi phát' },
+                { id: 'peak', label: 'Đỉnh điểm' },
+                { id: 'normal', label: 'Bình thường' },
+              ]}
               value={stageDraft}
               disabled={sheetSaving}
               onChange={v => { setStageDraft(v); if (sheetError) setSheetError(''); }}
@@ -865,17 +1131,134 @@ export function GalleryScreen({ client, role, recordId, onBack }: Props) {
               onChange={v => { setBurningDraft(v); if (sheetError) setSheetError(''); }}
             />
           </>
+        ) : sheet === 'episode' || sheet === 'editEpisode' ? (
+          <>
+            <Field
+              label="Tên đợt tổn thương"
+              required
+              value={episodeDraft.name}
+              disabled={sheetSaving}
+              onChange={v => {
+                setEpisodeDraft(cur => ({ ...cur, name: v }));
+                if (sheetError) setSheetError('');
+              }}
+            />
+            <DateField
+              label="Thời điểm khởi phát"
+              mode="datetime"
+              value={episodeDraft.onsetAt || null}
+              disabled={sheetSaving}
+              onChange={v => setEpisodeDraft(cur => ({ ...cur, onsetAt: v }))}
+            />
+            <SelectField
+              label="Hoàn cảnh xuất hiện"
+              value={episodeDraft.occurrenceContext}
+              items={EPISODE_CONTEXT_OPTIONS}
+              disabled={sheetSaving}
+              onChange={v => {
+                setEpisodeDraft(cur => ({
+                  ...cur,
+                  occurrenceContext: v,
+                  otherOccurrenceContext: v === OTHER_OCCURRENCE_CONTEXT ? cur.otherOccurrenceContext : '',
+                }));
+                if (sheetError) setSheetError('');
+              }}
+            />
+            {episodeDraft.occurrenceContext === OTHER_OCCURRENCE_CONTEXT && (
+              <Field
+                label="Mô tả hoàn cảnh khác"
+                required
+                value={episodeDraft.otherOccurrenceContext}
+                disabled={sheetSaving}
+                onChange={v => {
+                  setEpisodeDraft(cur => ({ ...cur, otherOccurrenceContext: v }));
+                  if (sheetError) setSheetError('');
+                }}
+              />
+            )}
+            <Field
+              label="Thuốc đã dùng gần lúc khởi phát"
+              value={episodeDraft.medicationUsedNearOnset}
+              disabled={sheetSaving}
+              onChange={v => setEpisodeDraft(cur => ({ ...cur, medicationUsedNearOnset: v }))}
+            />
+            <Field
+              label="Thời gian dùng thuốc trước khi nổi"
+              keyboardType="number-pad"
+              value={episodeDraft.medicationDurationBeforeOnset}
+              disabled={sheetSaving}
+              onChange={v => setEpisodeDraft(cur => ({ ...cur, medicationDurationBeforeOnset: v }))}
+            />
+            <ChoiceGroup
+              label="Đơn vị thời gian dùng thuốc"
+              mode="single"
+              layout="row"
+              items={[...EPISODE_TIME_UNIT_OPTIONS]}
+              value={episodeDraft.timeUnit}
+              disabled={sheetSaving}
+              onChange={v => setEpisodeDraft(cur => ({ ...cur, timeUnit: v as 'hour' | 'day' }))}
+            />
+            <Field
+              label="Ghi chú chi tiết đợt tổn thương"
+              multiline
+              value={episodeDraft.details}
+              disabled={sheetSaving}
+              onChange={v => setEpisodeDraft(cur => ({ ...cur, details: v }))}
+            />
+          </>
         ) : (
-          <Field
-            label={sheet === 'episode' || sheet === 'editEpisode' ? 'Tên đợt tổn thương' : 'Vị trí trên cơ thể'}
-            required
-            value={nameDraft}
-            disabled={sheetSaving}
-            onChange={v => {
-              setNameDraft(v);
-              if (sheetError) setSheetError('');
-            }}
-          />
+          <>
+            <ChoiceGroup
+              label="Mặt cơ thể"
+              required
+              mode="single"
+              layout="row"
+              items={[...BODY_SIDE_ITEMS]}
+              value={bodySide}
+              disabled={sheetSaving}
+              onChange={v => {
+                const nextSide = v as BodySide;
+                setBodySide(nextSide);
+                if (selectedRegion !== CUSTOM_REGION_ID) {
+                  setSelectedRegion('');
+                }
+                if (sheetError) setSheetError('');
+              }}
+            />
+            <SelectField
+              label="Vùng cơ thể"
+              required
+              searchable
+              icon="map-pin"
+              placeholder="Chọn vùng cơ thể…"
+              value={selectedRegion || null}
+              items={regionItems}
+              disabled={sheetSaving}
+              onChange={v => {
+                setSelectedRegion(v);
+                if (sheetError) setSheetError('');
+              }}
+            />
+            {selectedRegion === CUSTOM_REGION_ID && (
+              <Field
+                label="Tên vị trí tùy chỉnh"
+                required
+                value={customLocationInput}
+                disabled={sheetSaving}
+                onChange={v => {
+                  setCustomLocationInput(v);
+                  if (sheetError) setSheetError('');
+                }}
+              />
+            )}
+            {!!resolvedBodyLocation() && (
+              <TextBlock
+                variant="caption"
+                tone="primary"
+                text={`Vị trí sẽ lưu: ${resolvedBodyLocation()}`}
+              />
+            )}
+          </>
         )}
         {!!sheetError && <TextBlock role="alert" tone="danger" text={sheetError} />}
       </FormSheet>
@@ -915,6 +1298,8 @@ const styles = StyleSheet.create({
   sectionTitle: { flexDirection: 'row', alignItems: 'center', gap: space.gap, flex: 1 },
   chipRow: { flexDirection: 'row', gap: space.gap, paddingVertical: space.gap },
   chip: {
+    minHeight: 48,
+    justifyContent: 'center',
     paddingHorizontal: space.padding,
     paddingVertical: space.gap,
     borderRadius: radius.pill,
@@ -923,6 +1308,12 @@ const styles = StyleSheet.create({
     backgroundColor: colors.surface,
   },
   chipActive: { backgroundColor: colors.primary },
+  episodeMetaBox: {
+    gap: 4,
+    paddingTop: space.gap,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: colors.divider,
+  },
   grid: {
     flexDirection: 'row',
     flexWrap: 'wrap',
@@ -945,8 +1336,8 @@ const styles = StyleSheet.create({
     position: 'absolute',
     top: space.gap,
     right: space.gap,
-    width: 34,
-    height: 34,
+    width: 44,
+    height: 44,
     borderRadius: radius.pill,
     backgroundColor: colors.surface,
     borderWidth: 1.5,
@@ -1006,4 +1397,13 @@ const styles = StyleSheet.create({
     backgroundColor: colors.surface,
   },
   compareImg: { width: '100%', height: 220, borderRadius: radius.control, backgroundColor: colors.selected },
+  firstLatestCard: {
+    gap: space.gap,
+    padding: space.padding,
+    borderRadius: radius.card,
+    borderWidth: 1,
+    borderColor: colors.primary,
+    backgroundColor: colors.selected,
+  },
+  firstLatestImg: { width: '100%', height: 130, borderRadius: radius.control, backgroundColor: colors.surface },
 });

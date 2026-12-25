@@ -18,6 +18,7 @@ export type ExamHistoryItem = {
   examId: number;
   visitNumber: number;
   examDate: string;
+  status: string | null;
   doctorId: number | null;
   doctor: ExamDoctor | null;
   clinic: ExamClinic | null;
@@ -29,6 +30,7 @@ export type ExamDetail = {
   examId: number;
   recordId: number;
   recordType: string;
+  status: string | null;
   doctorId: number | null;
   doctor: ExamDoctor | null;
   clinic: ExamClinic | null;
@@ -42,7 +44,77 @@ export type ExamDetail = {
   visitSummary: string | null;
   nextVisitPlan: string | null;
   instructions: string | null;
+  clinicalFindings: Record<string, unknown> | null;
 };
+
+export type VitalSignItem = {
+  vitalSignId: number;
+  examId: number;
+  measuredAt: string | null;
+  consciousnessLevel: string | null;
+  temperature: number | null;
+  heartRate: number | null;
+  systolicBp: number | null;
+  diastolicBp: number | null;
+  respiratoryRate: number | null;
+  oxygenSaturation: number | null;
+};
+
+export type ExamLesionDetailItem = {
+  lesionDetailId: number;
+  examId: number;
+  recordType: string | null;
+  location: string | null;
+  lesionType: string | null;
+  otherLesionType: string | null;
+  maximumSizeMm: number | null;
+  minimumSizeMm: number | null;
+  uniformSizeMm: number | null;
+  averageDuration: number | null;
+  specialLocationDetails: string | null;
+  whealCharacteristicName: string | null;
+  progression: string | null;
+  whealCount: number | null;
+  associatedAngioedema: boolean | null;
+  size: number | null;
+  duration: number | null;
+  medicationStatus: string | null;
+  quantity: number | null;
+};
+
+export type StimulationTestResultItem = {
+  resultId: number;
+  testTypeName: string | null;
+  result: string | null;
+  otherTriggerName: string | null;
+  numericThreshold: number | null;
+  textThreshold: string | null;
+  unit: string | null;
+  itchNrsScore: number | null;
+  painNrsScore: number | null;
+  burningNrsScore: number | null;
+};
+
+export type StimulationSessionData = {
+  sessionId: number;
+  examId: number;
+  antihistamineDiscontinued: boolean | null;
+  antihistamineDiscontinuationDays: number | null;
+  corticosteroidDiscontinued: boolean | null;
+  corticosteroidDiscontinuationDays: number | null;
+  results: StimulationTestResultItem[];
+};
+
+export function examStatusLabel(status: string | null | undefined): string {
+  switch ((status ?? '').toLowerCase()) {
+    case 'draft':
+      return 'Đang khám';
+    case 'completed':
+      return 'Đã hoàn tất';
+    default:
+      return status?.trim() || 'Đã ghi nhận';
+  }
+}
 
 export type VisitFormDraft = {
   examDate: string;
@@ -110,6 +182,7 @@ export function decodeExamHistoryItem(data: unknown): ExamHistoryItem {
     examId,
     visitNumber: data.visit_number,
     examDate: data.exam_date,
+    status: optStr(data.status),
     doctorId,
     doctor,
     clinic: decodeClinic(data.clinic),
@@ -148,6 +221,7 @@ export function decodeExamDetail(expectedRecordId?: number) {
       examId,
       recordId,
       recordType: data.record_type.trim(),
+      status: optStr(data.status),
       doctorId,
       doctor,
       clinic: decodeClinic(data.clinic),
@@ -161,8 +235,185 @@ export function decodeExamDetail(expectedRecordId?: number) {
       visitSummary: optStr(data.visit_summary),
       nextVisitPlan: optStr(data.next_visit_plan),
       instructions: optStr(data.instructions),
+      clinicalFindings: object(data.clinical_findings) ? data.clinical_findings : null,
     };
   };
+}
+
+function looseNum(v: unknown): number | null {
+  if (v == null) return null;
+  if (typeof v === 'number' && Number.isFinite(v)) return v;
+  if (typeof v === 'string' && v.trim() && Number.isFinite(Number(v))) return Number(v);
+  return null;
+}
+
+function looseStr(v: unknown): string | null {
+  if (v == null) return null;
+  if (typeof v === 'string') return v.trim() || null;
+  return String(v);
+}
+
+export function decodeVitalSignsList(expectedExamId?: number) {
+  return (data: unknown): VitalSignItem[] => {
+    if (!Array.isArray(data)) throw new RequestError('malformed');
+    return data.map(row => {
+      if (!object(row)) throw new RequestError('malformed');
+      const vitalSignId = positiveInt(row.vital_sign_id);
+      const examId = positiveInt(row.exam_id);
+      if (!vitalSignId || !examId || (expectedExamId !== undefined && examId !== expectedExamId)) {
+        throw new RequestError('malformed');
+      }
+      return {
+        vitalSignId,
+        examId,
+        measuredAt: looseStr(row.measured_at),
+        consciousnessLevel: looseStr(row.consciousness_level),
+        temperature: looseNum(row.temperature),
+        heartRate: looseNum(row.heart_rate),
+        systolicBp: looseNum(row.systolic_blood_pressure),
+        diastolicBp: looseNum(row.diastolic_blood_pressure),
+        respiratoryRate: looseNum(row.respiratory_rate),
+        oxygenSaturation: looseNum(row.oxygen_saturation),
+      };
+    });
+  };
+}
+
+export function decodeExamLesionDetailsList(expectedExamId?: number) {
+  return (data: unknown): ExamLesionDetailItem[] => {
+    if (!Array.isArray(data)) throw new RequestError('malformed');
+    return data.map(row => {
+      if (!object(row)) throw new RequestError('malformed');
+      const lesionDetailId = positiveInt(row.lesion_detail_id);
+      const examId = positiveInt(row.exam_id);
+      if (!lesionDetailId || !examId || (expectedExamId !== undefined && examId !== expectedExamId)) {
+        throw new RequestError('malformed');
+      }
+      return {
+        lesionDetailId,
+        examId,
+        recordType: looseStr(row.record_type),
+        location: looseStr(row.location),
+        lesionType: looseStr(row.lesion_type),
+        otherLesionType: looseStr(row.other_lesion_type),
+        maximumSizeMm: looseNum(row.maximum_size_mm),
+        minimumSizeMm: looseNum(row.minimum_size_mm),
+        uniformSizeMm: looseNum(row.uniform_size_mm),
+        averageDuration: looseNum(row.average_duration),
+        specialLocationDetails: looseStr(row.special_location_details),
+        whealCharacteristicName: looseStr(row.wheal_characteristic_name),
+        progression: looseStr(row.progression),
+        whealCount: looseNum(row.wheal_count),
+        associatedAngioedema: typeof row.associated_angioedema === 'boolean' ? row.associated_angioedema : null,
+        size: looseNum(row.size),
+        duration: looseNum(row.duration),
+        medicationStatus: looseStr(row.medication_status),
+        quantity: looseNum(row.quantity),
+      };
+    });
+  };
+}
+
+export function decodeStimulationSession(expectedExamId?: number) {
+  return (data: unknown): StimulationSessionData => {
+    if (!object(data)) throw new RequestError('malformed');
+    const sessionId = positiveInt(data.stimulation_test_session_id);
+    const examId = positiveInt(data.exam_id);
+    if (!sessionId || !examId || (expectedExamId !== undefined && examId !== expectedExamId)) {
+      throw new RequestError('malformed');
+    }
+    const rawResults = Array.isArray(data.results) ? data.results : [];
+    const results: StimulationTestResultItem[] = rawResults
+      .filter(object)
+      .map((r, idx) => ({
+        resultId: positiveInt(r.stimulation_test_result_id) ?? idx + 1,
+        testTypeName: looseStr(r.test_type_name),
+        result: looseStr(r.result),
+        otherTriggerName: looseStr(r.other_trigger_name),
+        numericThreshold: looseNum(r.numeric_threshold),
+        textThreshold: looseStr(r.text_threshold),
+        unit: looseStr(r.unit),
+        itchNrsScore: looseNum(r.itch_nrs_score),
+        painNrsScore: looseNum(r.pain_nrs_score),
+        burningNrsScore: looseNum(r.burning_nrs_score),
+      }));
+    return {
+      sessionId,
+      examId,
+      antihistamineDiscontinued: typeof data.antihistamine_discontinued === 'boolean' ? data.antihistamine_discontinued : null,
+      antihistamineDiscontinuationDays: looseNum(data.antihistamine_discontinuation_days),
+      corticosteroidDiscontinued: typeof data.corticosteroid_discontinued === 'boolean' ? data.corticosteroid_discontinued : null,
+      corticosteroidDiscontinuationDays: looseNum(data.corticosteroid_discontinuation_days),
+      results,
+    };
+  };
+}
+
+const CLINICAL_FINDING_LABELS: Record<string, string> = {
+  has_wheals: 'Có sẩn phù',
+  has_wheal_photos: 'Có ảnh sẩn phù',
+  skin_symptoms: 'Triệu chứng da / niêm mạc',
+  respiratory_symptoms: 'Triệu chứng hô hấp',
+  cardiovascular_symptoms: 'Triệu chứng tuần hoàn',
+  gastrointestinal_symptoms: 'Triệu chứng tiêu hóa',
+  vomiting_count: 'Số lần nôn',
+  respiratory_symptoms_vs_usual: 'Hô hấp so với bình thường',
+  cardiovascular_symptoms_vs_usual: 'Tuần hoàn so với bình thường',
+  gastrointestinal_symptoms_vs_usual: 'Tiêu hóa so với bình thường',
+  currently_has_wheals: 'Hiện tại có sẩn phù',
+  spontaneous_urticaria_predominant: 'Mày đay tự phát chiếm ưu thế',
+  inducible_urticaria_predominant: 'Mày đay kích thích chiếm ưu thế',
+  angioedema_during_episode: 'Có phù mạch trong đợt',
+  currently_has_angioedema: 'Hiện tại có phù mạch',
+  eyelid_swelling: 'Phù mi mắt',
+  lip_swelling: 'Phù môi',
+  tongue_swelling: 'Phù lưỡi',
+  laryngeal_swelling: 'Phù thanh quản',
+  genital_swelling: 'Phù bộ phận sinh dục',
+  hand_swelling: 'Phù bàn tay',
+  foot_swelling: 'Phù bàn chân',
+  other_facial_swelling: 'Phù vị trí khác vùng mặt',
+  swelling_at_other_sites: 'Phù vị trí khác',
+  other_swelling_site_details: 'Chi tiết vị trí phù khác',
+  angioedema_duration_without_medication: 'Thời gian tồn tại phù mạch (không thuốc)',
+  angioedema_duration_with_medication: 'Thời gian tồn tại phù mạch (có thuốc)',
+  aas7_score: 'Điểm AAS7',
+  follow_up_diagnosis: 'Chẩn đoán tái khám',
+  wheal_locations: 'Vị trí sẩn phù',
+  wheal_exacerbating_factors: 'Yếu tố làm nặng sẩn phù',
+  wheal_occurrence_context: 'Hoàn cảnh xuất hiện sẩn phù',
+  angioedema_episode_count: 'Số đợt phù mạch',
+  angioedema_occurrence_context: 'Hoàn cảnh xuất hiện phù mạch',
+  severe_angioedema_hospitalization_count: 'Số lần nhập viện do phù mạch nặng',
+  other_organ_abnormalities: 'Bất thường cơ quan khác',
+  other_organ_abnormality_details: 'Chi tiết bất thường cơ quan khác',
+};
+
+export function formatClinicalFindingsRows(
+  findings: Record<string, unknown> | null | undefined,
+): { label: string; value: string }[] {
+  if (!findings) return [];
+  const skip = new Set(['exam_id', 'record_type']);
+  const rows: { label: string; value: string }[] = [];
+  for (const [key, raw] of Object.entries(findings)) {
+    if (skip.has(key) || raw == null) continue;
+    let formatted: string;
+    if (typeof raw === 'boolean') {
+      formatted = raw ? 'Có' : 'Không';
+    } else if (typeof raw === 'number') {
+      formatted = String(raw);
+    } else if (typeof raw === 'string') {
+      if (!raw.trim()) continue;
+      formatted = raw.trim();
+    } else {
+      continue;
+    }
+    rows.push({
+      label: CLINICAL_FINDING_LABELS[key] ?? key.replace(/_/g, ' '),
+      value: formatted,
+    });
+  }
+  return rows;
 }
 
 export function parseDecimalNumber(raw: string): number | undefined {

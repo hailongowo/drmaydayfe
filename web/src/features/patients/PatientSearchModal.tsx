@@ -1,6 +1,6 @@
-import { type FormEvent, useState } from 'react';
+import { type FormEvent, useEffect, useState } from 'react';
 
-import { describeError } from '@/core/http/decode';
+import { describeError, isRecord, RequestError } from '@/core/http/decode';
 import { useSession } from '@/core/session/SessionContext';
 import {
   decodeMedicalRecord,
@@ -9,11 +9,13 @@ import {
   type DoctorPatientDetail,
   type DoctorPatientListItem,
   type MedicalRecordItem,
+  occupationLabel,
+  preservePatientName,
 } from '@/features/records/types';
 import { Icon } from '@/features/shared/Icon';
 import { SkeletonPlaceholder } from '@/features/shared/Skeleton';
 import { useToast } from '@/features/shared/ToastContext';
-import { ageFromYearOrDate, formatDateVn } from '@/shared/dates';
+import { ageFromYearOrDate, formatDateVn, todayIso } from '@/shared/dates';
 
 type Props = {
   onClose: () => void;
@@ -31,6 +33,30 @@ export function PatientSearchModal({ onClose, onRecordCreated, onSelectRecordId 
   const [selected, setSelected] = useState<DoctorPatientDetail | null>(null);
   const [detailLoading, setDetailLoading] = useState(false);
   const [creatingType, setCreatingType] = useState<'CAP' | 'MAN' | null>(null);
+  const [templates, setTemplates] = useState<Array<{ code: string; name: string }>>([]);
+  const [selectedTemplateId, setSelectedTemplateId] = useState('');
+  const [onsetWeeks, setOnsetWeeks] = useState('');
+  const [referralDiagnosis, setReferralDiagnosis] = useState('');
+  const [initialClinicDiagnosis, setInitialClinicDiagnosis] = useState('');
+
+  useEffect(() => {
+    let active = true;
+    void client
+      .get('FB05', { query: { is_active: true, page: 1, limit: 50 } }, data => {
+        const content = isRecord(data) && Array.isArray(data.content) ? data.content : [];
+        return content
+          .filter(isRecord)
+          .filter(t => typeof t.code_template === 'string' && typeof t.name === 'string')
+          .map(t => ({ code: String(t.code_template), name: String(t.name) }));
+      })
+      .then(list => {
+        if (active) setTemplates(list);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [client]);
 
   async function runSearch(q: string) {
     const trimmed = q.trim();
@@ -57,6 +83,9 @@ export function PatientSearchModal({ onClose, onRecordCreated, onSelectRecordId 
     try {
       const detail = await client.get('DP02', { path: { patient_id: patientId } }, decodePatientDetail);
       setSelected(detail);
+      setOnsetWeeks('');
+      setReferralDiagnosis('');
+      setInitialClinicDiagnosis('');
     } catch (err) {
       setError(describeError(err, 'Không tải được thông tin hành chính bệnh nhân.'));
     } finally {
@@ -64,21 +93,56 @@ export function PatientSearchModal({ onClose, onRecordCreated, onSelectRecordId 
     }
   }
 
+  const parsedWeeks = onsetWeeks.trim() === '' ? null : Number(onsetWeeks);
+  const validWeeks = parsedWeeks !== null && Number.isFinite(parsedWeeks) && parsedWeeks >= 0 ? parsedWeeks : null;
+  const suggestedType: 'CAP' | 'MAN' | null = validWeeks === null ? null : validWeeks < 6 ? 'CAP' : 'MAN';
+
   async function createRecord(patientId: number, type: 'CAP' | 'MAN') {
     if (creatingType) return;
+    if (onsetWeeks.trim() !== '' && validWeeks === null) {
+      setError('Thời gian khởi phát (tuần) phải là số không âm.');
+      return;
+    }
     setCreatingType(type);
     setError('');
     try {
-      const created = await client.write(
-        'A61',
-        { path: { patient_id: patientId }, body: { loai_benh_an: type } },
-        decodeMedicalRecord,
-      );
-      pushToast(`Đã tạo bệnh án ${type} #${created.recordId} cho ${created.fullName}`, 'ok');
-      onRecordCreated(created);
+      let created: MedicalRecordItem;
+      if (selectedTemplateId) {
+        created = await client.write(
+          'FB02',
+          {
+            body: {
+              patient_id: patientId,
+              loai_benh_an: type,
+              template_id: selectedTemplateId,
+              answers: [],
+            },
+          },
+          decodeMedicalRecord,
+        );
+      } else {
+        const body: Record<string, unknown> = { loai_benh_an: type };
+        if (validWeeks !== null) body.onset_duration_weeks = validWeeks;
+        if (referralDiagnosis.trim()) body.referral_diagnosis = referralDiagnosis.trim();
+        if (initialClinicDiagnosis.trim()) body.initial_clinic_diagnosis = initialClinicDiagnosis.trim();
+        created = await client.write(
+          'A61',
+          { path: { patient_id: patientId }, body },
+          decodeMedicalRecord,
+        );
+      }
+      const namedCreated = preservePatientName(created, selected?.fullName);
+      pushToast(`Đã tạo bệnh án ${type} #${namedCreated.recordId} cho ${namedCreated.fullName}`, 'ok');
+      onRecordCreated(namedCreated);
       onClose();
     } catch (err) {
-      setError(describeError(err, `Không thể tạo bệnh án ${type}.`));
+      if (err instanceof RequestError && (err.code === '1005' || err.status === 409)) {
+        setError(
+          'Bệnh nhân hiện đã có bệnh án đang mở (chưa hoàn tất hoặc chưa hủy). Vui lòng mở bệnh án hiện tại hoặc đóng hồ sơ cũ trước khi tạo mới.',
+        );
+      } else {
+        setError(describeError(err, `Không thể tạo bệnh án ${type}.`));
+      }
     } finally {
       setCreatingType(null);
     }
@@ -88,6 +152,9 @@ export function PatientSearchModal({ onClose, onRecordCreated, onSelectRecordId 
     e.preventDefault();
     void runSearch(query);
   }
+
+  const bhytExpired =
+    selected?.healthInsuranceExpiryDate && selected.healthInsuranceExpiryDate.slice(0, 10) < todayIso();
 
   return (
     <div
@@ -99,7 +166,7 @@ export function PatientSearchModal({ onClose, onRecordCreated, onSelectRecordId 
         if (!creatingType) onClose();
       }}
     >
-      <div className="modal" style={{ maxWidth: 820 }} onClick={e => e.stopPropagation()}>
+      <div className="modal" style={{ maxWidth: 880 }} onClick={e => e.stopPropagation()}>
         <div className="row" style={{ justifyContent: 'space-between', marginBottom: 12 }}>
           <h3 style={{ margin: 0 }}>Danh bạ bệnh nhân &amp; Tạo bệnh án mới</h3>
           <button type="button" className="btn ghost sm" onClick={onClose}>
@@ -130,7 +197,7 @@ export function PatientSearchModal({ onClose, onRecordCreated, onSelectRecordId 
         )}
 
         <div className="grid-2" style={{ alignItems: 'start' }}>
-          <div className="tblwrap" style={{ maxHeight: 380 }}>
+          <div className="tblwrap" style={{ maxHeight: 460 }}>
             <table className="tbl">
               <thead>
                 <tr>
@@ -175,20 +242,37 @@ export function PatientSearchModal({ onClose, onRecordCreated, onSelectRecordId 
               <div className="empty">Chọn một bệnh nhân bên trái để xem hành chính hoặc tạo bệnh án mới.</div>
             ) : (
               <div>
-                <h4 style={{ margin: '0 0 8px', color: 'var(--pri)' }}>{selected.fullName}</h4>
+                <div className="row" style={{ justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
+                  <h4 style={{ margin: 0, color: 'var(--pri)' }}>{selected.fullName}</h4>
+                  {selected.hisCode && <span className="src his">HIS: {selected.hisCode}</span>}
+                </div>
                 <dl className="kv" style={{ marginBottom: 14 }}>
                   <dt>Mã bệnh nhân</dt>
-                  <dd>#{selected.patientId}</dd>
+                  <dd>
+                    #{selected.patientId}
+                    {selected.hisCode ? ` · Mã HIS: ${selected.hisCode}` : ''}
+                  </dd>
                   <dt>Giới tính / Năm sinh</dt>
                   <dd>
-                    {selected.gender ?? '—'} · {selected.yearOfBirth ?? '—'}
+                    {selected.gender ?? '—'} · {selected.yearOfBirth ?? '—'}{' '}
+                    {selected.yearOfBirth ? `(${ageFromYearOrDate(selected.yearOfBirth)})` : ''}
                   </dd>
                   <dt>Số điện thoại</dt>
                   <dd>{selected.phone ?? '—'}</dd>
+                  <dt>Nghề nghiệp</dt>
+                  <dd>{occupationLabel(selected.occupation) ?? '—'}</dd>
                   <dt>BHYT</dt>
                   <dd>
-                    {selected.healthInsuranceNumber ?? 'Chưa có'}{' '}
-                    {selected.healthInsuranceExpiryDate ? `(đến ${formatDateVn(selected.healthInsuranceExpiryDate)})` : ''}
+                    {selected.healthInsuranceNumber ?? 'Chưa có'}
+                    {selected.healthInsuranceExpiryDate && (
+                      <>
+                        {' '}
+                        · Hạn: {formatDateVn(selected.healthInsuranceExpiryDate)}{' '}
+                        <span className={`sev ${bhytExpired ? 'r' : 'g'}`}>
+                          {bhytExpired ? 'Hết hạn' : 'Còn hạn'}
+                        </span>
+                      </>
+                    )}
                   </dd>
                   <dt>Địa chỉ</dt>
                   <dd>
@@ -196,15 +280,36 @@ export function PatientSearchModal({ onClose, onRecordCreated, onSelectRecordId 
                   </dd>
                   <dt>Người nhà</dt>
                   <dd>
-                    {selected.emergencyContactName ?? '—'} {selected.emergencyContactPhone ? `(${selected.emergencyContactPhone})` : ''}
+                    {selected.emergencyContactName ?? '—'}{' '}
+                    {selected.emergencyContactPhone ? `(${selected.emergencyContactPhone})` : ''}
                   </dd>
                 </dl>
 
                 {selected.currentRecord && (
                   <div className="alert info" style={{ marginBottom: 12 }}>
-                    <div>
-                      Đang có bệnh án <b>#{selected.currentRecord.recordId}</b> ({selected.currentRecord.recordType}) ·{' '}
-                      {selected.currentRecord.status}
+                    <div style={{ width: '100%' }}>
+                      <div>
+                        Đang có bệnh án <b>#{selected.currentRecord.recordId}</b> ({selected.currentRecord.recordType}) ·{' '}
+                        <b>{selected.currentRecord.status}</b>
+                      </div>
+                      {selected.currentRecord.primaryDiagnosis && (
+                        <div className="sm" style={{ marginTop: 2 }}>
+                          Chẩn đoán: <b>{selected.currentRecord.primaryDiagnosis}</b>
+                        </div>
+                      )}
+                      {(selected.currentRecord.latestExamNumber != null ||
+                        selected.currentRecord.latestUas7 != null ||
+                        selected.currentRecord.latestUct != null ||
+                        selected.currentRecord.latestDlqi != null) && (
+                        <div className="sm muted" style={{ marginTop: 2 }}>
+                          {selected.currentRecord.latestExamNumber != null
+                            ? `Khám gần nhất: Lần ${selected.currentRecord.latestExamNumber} (${formatDateVn(selected.currentRecord.latestExamDate)})`
+                            : ''}
+                          {selected.currentRecord.latestUas7 != null ? ` · UAS7: ${selected.currentRecord.latestUas7}` : ''}
+                          {selected.currentRecord.latestUct != null ? ` · UCT: ${selected.currentRecord.latestUct}` : ''}
+                          {selected.currentRecord.latestDlqi != null ? ` · DLQI: ${selected.currentRecord.latestDlqi}` : ''}
+                        </div>
+                      )}
                       <div style={{ marginTop: 6 }}>
                         <button
                           type="button"
@@ -221,10 +326,82 @@ export function PatientSearchModal({ onClose, onRecordCreated, onSelectRecordId 
                   </div>
                 )}
 
-                <div className="row">
+                {templates.length > 0 && (
+                  <div className="fld" style={{ marginBottom: 10 }}>
+                    <label className="lbl" htmlFor="new-rec-tpl">
+                      <span>Biểu mẫu động (tùy chọn)</span>
+                    </label>
+                    <select
+                      id="new-rec-tpl"
+                      value={selectedTemplateId}
+                      onChange={e => setSelectedTemplateId(e.target.value)}
+                    >
+                      <option value="">Không dùng biểu mẫu (A61)</option>
+                      {templates.map(t => (
+                        <option key={t.code} value={t.code}>
+                          {t.name} ({t.code})
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                )}
+
+                <div className="fld" style={{ marginBottom: 10 }}>
+                  <label className="lbl" htmlFor="new-rec-weeks">
+                    <span>Thời gian khởi phát (tuần)</span>
+                    {suggestedType && (
+                      <span className={`st ${suggestedType === 'MAN' ? 'man' : 'cap'}`}>
+                        Gợi ý: {suggestedType === 'CAP' ? 'CẤP (< 6 tuần)' : 'MẠN (≥ 6 tuần)'}
+                      </span>
+                    )}
+                  </label>
+                  <div className="ig">
+                    <input
+                      id="new-rec-weeks"
+                      type="number"
+                      min={0}
+                      step="0.5"
+                      value={onsetWeeks}
+                      onChange={e => setOnsetWeeks(e.target.value)}
+                      placeholder="Nhập số tuần (< 6 tuần → CẤP, ≥ 6 tuần → MẠN)…"
+                    />
+                    <span className="sfx">tuần</span>
+                  </div>
+                </div>
+
+                {!selectedTemplateId && (
+                  <div className="grid-2" style={{ gap: 8, marginBottom: 12 }}>
+                    <div className="fld">
+                      <label className="lbl" htmlFor="new-rec-ref">
+                        <span>Chẩn đoán tuyến trước (tùy chọn)</span>
+                      </label>
+                      <input
+                        id="new-rec-ref"
+                        type="text"
+                        value={referralDiagnosis}
+                        onChange={e => setReferralDiagnosis(e.target.value)}
+                        placeholder="Nếu có…"
+                      />
+                    </div>
+                    <div className="fld">
+                      <label className="lbl" htmlFor="new-rec-init">
+                        <span>Chẩn đoán ban đầu PK (tùy chọn)</span>
+                      </label>
+                      <input
+                        id="new-rec-init"
+                        type="text"
+                        value={initialClinicDiagnosis}
+                        onChange={e => setInitialClinicDiagnosis(e.target.value)}
+                        placeholder="Nếu có…"
+                      />
+                    </div>
+                  </div>
+                )}
+
+                <div className="row" style={{ gap: 8 }}>
                   <button
                     type="button"
-                    className="btn ok sm"
+                    className={`btn sm ${suggestedType === 'MAN' || !suggestedType ? 'ok' : 'sec'}`}
                     disabled={!!creatingType}
                     onClick={() => void createRecord(selected.patientId, 'MAN')}
                   >
@@ -232,7 +409,7 @@ export function PatientSearchModal({ onClose, onRecordCreated, onSelectRecordId 
                   </button>
                   <button
                     type="button"
-                    className="btn sec sm"
+                    className={`btn sm ${suggestedType === 'CAP' ? 'ok' : 'sec'}`}
                     disabled={!!creatingType}
                     onClick={() => void createRecord(selected.patientId, 'CAP')}
                   >

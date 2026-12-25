@@ -1,12 +1,14 @@
 import { isRecord } from '@/core/http/decode';
 
+export type WebRole = 'DOCTOR' | 'ADMIN';
+
 export type DoctorUser = {
   userId: number;
   personId: number;
   username: string;
   fullName: string;
   phoneNumber: string;
-  roleName: 'DOCTOR';
+  roleName: WebRole;
   isActive: boolean;
 };
 
@@ -20,10 +22,11 @@ export type DoctorSession = {
 
 const STORAGE_KEY = 'drmayday.doctor.session.v1';
 
-export function normalizeRole(raw: unknown): 'DOCTOR' | 'PATIENT' | 'OTHER' {
+export function normalizeRole(raw: unknown): 'DOCTOR' | 'ADMIN' | 'PATIENT' | 'OTHER' {
   if (typeof raw !== 'string') return 'OTHER';
   const upper = raw.trim().toUpperCase().replace(/^ROLE_/, '');
   if (upper === 'DOCTOR' || upper === 'BAC_SI') return 'DOCTOR';
+  if (upper === 'ADMIN' || upper === 'QUAN_TRI' || upper === 'ADMINISTRATOR') return 'ADMIN';
   if (upper === 'PATIENT' || upper === 'BENH_NHAN') return 'PATIENT';
   return 'OTHER';
 }
@@ -34,7 +37,7 @@ export class RoleRejectedError extends Error {
     super(
       role === 'PATIENT'
         ? 'Tài khoản bệnh nhân vui lòng sử dụng ứng dụng di động DrMayDay.'
-        : 'Tài khoản này không có quyền truy cập Cổng Bác sĩ.',
+        : 'Tài khoản này không có quyền truy cập Cổng Bác sĩ & Quản trị.',
     );
   }
 }
@@ -49,7 +52,7 @@ export function decodeDoctorSession(data: unknown): DoctorSession {
   if (!accessToken || !refreshToken || !userObj) throw new Error('Missing auth tokens');
 
   const role = normalizeRole(userObj.role_name);
-  if (role !== 'DOCTOR') {
+  if (role !== 'DOCTOR' && role !== 'ADMIN') {
     throw new RoleRejectedError(role);
   }
   if (userObj.is_active !== true) {
@@ -72,9 +75,9 @@ export function decodeDoctorSession(data: unknown): DoctorSession {
       userId,
       personId,
       username: typeof userObj.username === 'string' ? userObj.username : '',
-      fullName: typeof userObj.full_name === 'string' ? userObj.full_name : 'Bác sĩ',
+      fullName: typeof userObj.full_name === 'string' ? userObj.full_name : role === 'ADMIN' ? 'Quản trị viên' : 'Bác sĩ',
       phoneNumber: typeof userObj.phone_number === 'string' ? userObj.phone_number : '',
-      roleName: 'DOCTOR',
+      roleName: role,
       isActive: true,
     },
   };
@@ -85,7 +88,11 @@ export function loadStoredSession(): DoctorSession | null {
     const raw = window.sessionStorage.getItem(STORAGE_KEY);
     if (!raw) return null;
     const parsed = JSON.parse(raw) as DoctorSession;
-    if (!parsed?.accessToken || !parsed?.refreshToken || parsed?.user?.roleName !== 'DOCTOR') {
+    if (
+      !parsed?.accessToken ||
+      !parsed?.refreshToken ||
+      (parsed?.user?.roleName !== 'DOCTOR' && parsed?.user?.roleName !== 'ADMIN')
+    ) {
       return null;
     }
     return parsed;

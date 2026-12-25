@@ -14,11 +14,22 @@ import { formatDateVn } from '@/shared/utils/dates';
 import { withMinDelay } from '@/shared/utils/reloadDelay';
 
 import {
+  decodeMedicineList,
   decodePrescriptionList,
   decodeStopMedication,
+  PRESCRIPTION_STATUSES,
   type PrescriptionItem,
+  STOP_PURPOSES,
   type StopMedicationData,
 } from '../prescriptions';
+
+function prescriptionStatusLabel(status: string): string {
+  return PRESCRIPTION_STATUSES.find(s => s.id === status)?.label ?? status;
+}
+
+function stopPurposeLabel(purpose: string): string {
+  return STOP_PURPOSES.find(p => p.id === purpose)?.label ?? purpose;
+}
 
 type Props = {
   client: ReturnType<typeof createClient>;
@@ -37,6 +48,7 @@ function readError(error: unknown) {
 
 export function PrescriptionsScreen({ client, recordId, onBack }: Props) {
   const [rows, setRows] = useState<PrescriptionItem[]>([]);
+  const [medicineMap, setMedicineMap] = useState<Record<string, string>>({});
   const [loading, setLoading] = useState(true);
   const [loadingMore, setLoadingMore] = useState(false);
   const [error, setError] = useState('');
@@ -48,6 +60,12 @@ export function PrescriptionsScreen({ client, recordId, onBack }: Props) {
 
   const seqRef = useRef(0);
   const stopSeqRef = useRef(0);
+  const liveRef = useRef(true);
+
+  useEffect(() => {
+    liveRef.current = true;
+    return () => { liveRef.current = false; };
+  }, []);
 
   useEffect(() => {
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
@@ -65,6 +83,18 @@ export function PrescriptionsScreen({ client, recordId, onBack }: Props) {
       { query: { record_id: recordId, page: 1, page_size: 20 } },
       decodePrescriptionList(recordId),
     );
+    const medQ = client.get('A129', {}, decodeMedicineList);
+
+    void medQ.promise
+      .then(meds => {
+        if (!live) return;
+        const map: Record<string, string> = {};
+        for (const m of meds) map[m.medicineId] = m.medicineName;
+        setMedicineMap(map);
+      })
+      .catch(() => {
+        // Fallback catalog is best-effort; ignore if unavailable.
+      });
 
     void withMinDelay(q.promise)
       .then(list => {
@@ -85,6 +115,7 @@ export function PrescriptionsScreen({ client, recordId, onBack }: Props) {
     return () => {
       live = false;
       q.release();
+      medQ.release();
     };
   }, [client, recordId, refreshTick]);
 
@@ -125,13 +156,14 @@ export function PrescriptionsScreen({ client, recordId, onBack }: Props) {
         { query: { prescription_id: prescriptionId } },
         decodeStopMedication(prescriptionId),
       );
-      void q.promise
+      void withMinDelay(q.promise)
         .then(data => {
-          if (stopSeq !== stopSeqRef.current) return;
+          if (!liveRef.current || stopSeq !== stopSeqRef.current) return;
           setStopMap(cur => ({ ...cur, [prescriptionId]: { data } }));
         })
         .catch(err => {
-          if (stopSeq !== stopSeqRef.current) return;
+          if (!liveRef.current || stopSeq !== stopSeqRef.current) return;
+          client.invalidate('A96');
           setStopMap(cur => ({
             ...cur,
             [prescriptionId]: {
@@ -210,7 +242,7 @@ export function PrescriptionsScreen({ client, recordId, onBack }: Props) {
                         <TextBlock
                           variant="caption"
                           tone="primary"
-                          text={`${item.prescriptionStatus} · ${item.items.length} thuốc`}
+                          text={`${prescriptionStatusLabel(item.prescriptionStatus)} · ${item.items.length} thuốc`}
                         />
                       </View>
                     </>
@@ -222,7 +254,12 @@ export function PrescriptionsScreen({ client, recordId, onBack }: Props) {
                         <View key={drug.prescriptionItemId ?? String(idx)} style={styles.drugRow}>
                           <TextBlock
                             variant="action"
-                            text={drug.medicineName || drug.customMedicineName || `Thuốc #${drug.medicineId}`}
+                            text={
+                              drug.medicineName ||
+                              (drug.medicineId ? medicineMap[drug.medicineId] : undefined) ||
+                              drug.customMedicineName ||
+                              `Thuốc #${drug.medicineId}`
+                            }
                           />
                           <TextBlock variant="caption" text={`Liều dùng: ${drug.dosage || '—'}`} />
                           <TextBlock variant="caption" text={`Thời gian: ${drug.duration || '—'}`} />
@@ -257,7 +294,7 @@ export function PrescriptionsScreen({ client, recordId, onBack }: Props) {
                             <TextBlock variant="action" text={s.medicationToStop} />
                             <TextBlock
                               variant="caption"
-                              text={`Mục đích: ${s.purpose}${s.otherPurposeDetails ? ` (${s.otherPurposeDetails})` : ''}`}
+                              text={`Mục đích: ${stopPurposeLabel(s.purpose)}${s.otherPurposeDetails ? ` (${s.otherPurposeDetails})` : ''}`}
                             />
                             <TextBlock
                               variant="caption"

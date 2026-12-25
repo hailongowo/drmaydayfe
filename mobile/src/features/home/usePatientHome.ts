@@ -9,6 +9,8 @@ import {
   type NotificationItem,
 } from '@/features/notifications/notifications';
 import { setUnreadNotificationsCount } from '@/features/notifications/unreadStore';
+import { decodeRedAlertHistory, type RedAlertHistoryItem } from '@/features/triage/redAlertHistory';
+import { decodePatientRecordPage, isRecordClosed } from '@/features/visits/records';
 import { decodeExamHistoryList, type ExamHistoryItem } from '@/features/visits/visits';
 import { calendarDay } from '@/shared/forms/values';
 import { waitMinDelay } from '@/shared/utils/reloadDelay';
@@ -19,6 +21,8 @@ export type PatientHomeData = {
   eligibility: Uas7Eligibility | null;
   upcomingFollowUp: ExamHistoryItem | null;
   latestVisit: ExamHistoryItem | null;
+  latestRedAlert: RedAlertHistoryItem | null;
+  hasOpenRecord: boolean | null;
   recentNotifications: NotificationItem[];
   unreadCount: number;
   error: string;
@@ -31,6 +35,8 @@ export function usePatientHome(client: ReturnType<typeof createClient>, owner: n
     eligibility: null,
     upcomingFollowUp: null,
     latestVisit: null,
+    latestRedAlert: null,
+    hasOpenRecord: null,
     recentNotifications: [],
     unreadCount: 0,
     error: '',
@@ -41,6 +47,8 @@ export function usePatientHome(client: ReturnType<typeof createClient>, owner: n
     client.invalidate('A12');
     client.invalidate('A87');
     client.invalidate('A70');
+    client.invalidate('A71');
+    client.invalidate('A55');
     client.invalidate('N01');
     setState(cur => ({ ...cur, loading: true, error: '' }));
     reload();
@@ -54,13 +62,21 @@ export function usePatientHome(client: ReturnType<typeof createClient>, owner: n
     const qEligibility = client.get('A87', {}, decodeEligibility);
     const qVisits = client.get('A70', { path: { patient_id: String(owner) } }, decodeExamHistoryList());
     const qNotifs = client.get('N01', { query: { page: 1, page_size: 20 } }, decodeNotificationPage);
+    const qRecords = client.get('A71', { query: { page: 1 } }, decodePatientRecordPage);
+    const qAlerts = client.get(
+      'A55',
+      { query: { patient_id: String(owner), has_anaphylaxis_risk: true } },
+      decodeRedAlertHistory,
+    );
 
     void Promise.allSettled([
       qPerson.promise,
       qEligibility.promise,
       qVisits.promise,
       qNotifs.promise,
-    ]).then(async ([personRes, eligRes, visitsRes, notifsRes]) => {
+      qRecords.promise,
+      qAlerts.promise,
+    ]).then(async ([personRes, eligRes, visitsRes, notifsRes, recordsRes, alertsRes]) => {
       await waitMinDelay(startedAt);
       if (!live) return;
 
@@ -72,6 +88,11 @@ export function usePatientHome(client: ReturnType<typeof createClient>, owner: n
       if (notifsRes.status === 'fulfilled') {
         setUnreadNotificationsCount(owner, unread);
       }
+
+      const records = recordsRes.status === 'fulfilled' ? recordsRes.value : null;
+      const hasOpenRecord = records === null ? null : records.some(r => !isRecordClosed(r.status));
+      const alerts = alertsRes.status === 'fulfilled' ? alertsRes.value : [];
+      const latestRedAlert = alerts.find(a => a.hasAnaphylaxisRisk) ?? null;
 
       const todayIso = calendarDay(new Date());
       const upcoming = visits
@@ -91,6 +112,8 @@ export function usePatientHome(client: ReturnType<typeof createClient>, owner: n
         eligibility,
         upcomingFollowUp: upcoming,
         latestVisit,
+        latestRedAlert,
+        hasOpenRecord,
         recentNotifications: notifs.slice(0, 2),
         unreadCount: countUnread(notifs),
         error: allFailed ? 'Không thể tải dữ liệu trang chủ. Vui lòng kiểm tra mạng và thử lại.' : '',
@@ -103,6 +126,8 @@ export function usePatientHome(client: ReturnType<typeof createClient>, owner: n
       qEligibility.release();
       qVisits.release();
       qNotifs.release();
+      qRecords.release();
+      qAlerts.release();
     };
   }, [client, owner, tick]);
 

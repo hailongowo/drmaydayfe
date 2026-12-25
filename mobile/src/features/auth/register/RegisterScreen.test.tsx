@@ -47,10 +47,12 @@ describe('RegisterScreen', () => {
 
     await fireEvent.press(screen.getByRole('button', { name: 'Tạo tài khoản' }));
     expect(screen.getByText(/đã được sử dụng/)).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Đi đến Đăng nhập' })).toBeVisible();
     expect(onSuccess).not.toHaveBeenCalled();
 
     // Update phone/username and submit twice rapidly
     await fireEvent.changeText(screen.getByLabelText('Số điện thoại'), '0987654321');
+    expect(screen.queryByRole('button', { name: 'Đi đến Đăng nhập' })).toBeNull();
     await fireEvent.changeText(screen.getByLabelText('Tên đăng nhập'), 'nguyenvana2');
     const submitBtn = screen.getByRole('button', { name: 'Tạo tài khoản' });
     await fireEvent.press(submitBtn);

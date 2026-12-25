@@ -92,9 +92,58 @@ describe('DailyEntryScreen (P608 create & P609 edit)', () => {
 
     expect(write).toHaveBeenCalledWith(
       'A91',
-      { path: { uas7_score_id: '88' }, body: { hss_score: 2, iss_score: 1 } },
+      {
+        path: { uas7_score_id: '88' },
+        body: {
+          hss_score: 2,
+          iss_score: 1,
+          medication_adherence_status: null,
+          daily_status: null,
+        },
+      },
       expect.any(Function),
     );
     expect(onSaved).toHaveBeenCalledWith(expect.stringMatching(/Tổng: 3/));
+  });
+
+  test('sends date (not score_date) when backfilling a past day on A85', async () => {
+    const client = makeClient();
+    const write = jest.spyOn(client, 'write').mockResolvedValueOnce({
+      uas7Id: '100',
+      recordId: '15',
+      cycleId: '22',
+      hssScore: 1,
+      issScore: 2,
+      totalScore: 3,
+      scoreDate: '2026-12-12',
+      cycleDayNumber: 2,
+      dailyStatus: 'HOP_LE',
+      medicationAdherenceStatus: null,
+      createdAt: null,
+    });
+    const onSaved = jest.fn();
+
+    await render(
+      <DailyEntryScreen
+        client={client}
+        mode="create"
+        recordId="15"
+        targetDate="2026-12-12"
+        openedDay={calendarDay(new Date())}
+        onBack={jest.fn()}
+        onSaved={onSaved}
+        onRequireRecheck={jest.fn()}
+      />,
+    );
+
+    await fireEvent.press(screen.getByText('1 — Nhẹ (dưới 20 sẩn phù / 24 giờ)'));
+    await fireEvent.press(screen.getByText('2 — Trung bình (ngứa nhiều, chưa ảnh hưởng sinh hoạt hoặc ngủ)'));
+    await fireEvent.press(screen.getByRole('button', { name: 'Lưu điểm bổ sung' }));
+
+    expect(write).toHaveBeenCalledWith(
+      'A85',
+      { body: { record_id: 15, hss_score: 1, iss_score: 2, date: '2026-12-12' } },
+      expect.any(Function),
+    );
   });
 });

@@ -27,7 +27,7 @@ type Props = {
 
 function readError(err: unknown) {
   if (err instanceof RequestError) {
-    if (err.status === 403) return 'Bạn không có quyền xem nhật ký phù mạch của bệnh nhân này.';
+    if (err.status === 403) return 'Bạn không có quyền xem nhật ký phù mạch này.';
     if (err.kind === 'network' || err.kind === 'timeout') return 'Không thể kết nối. Hãy kiểm tra mạng.';
   }
   return 'Không tải được nhật ký sưng phù.';
@@ -139,7 +139,7 @@ export function Aas7Section({
           {logs.length === 0 ? (
             <StatusPanel
               state="empty"
-              message={readOnly ? 'Bệnh nhân chưa có bản ghi nhật ký phù mạch (AAS7).' : 'Chưa có bản ghi phù mạch nào.'}
+              message="Chưa có bản ghi phù mạch nào."
             />
           ) : (
             <View style={styles.list}>
@@ -163,7 +163,7 @@ export function Aas7Section({
                     {!readOnly && onEditLog && (
                       <IconButton
                         icon="edit"
-                        label={`Sửa ghi nhận ngày ${item.trackingDate}`}
+                        label={`Sửa ghi nhận ngày ${formatDateVn(item.trackingDate)}`}
                         variant="tinted"
                         onPress={() => onEditLog(item)}
                       />

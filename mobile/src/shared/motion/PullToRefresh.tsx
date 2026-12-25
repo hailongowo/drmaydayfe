@@ -77,6 +77,8 @@ export function PullToRefresh({ onRefresh, refreshing = false, children }: PullT
   }, [onRefresh]);
 
   const scrollY = useSharedValue(0);
+  const touchStartY = useSharedValue(0);
+  const touchStartX = useSharedValue(0);
   // Live pull distance (px) used for indicator opacity & SVG ring fill.
   const pullY = useSharedValue(0);
   // GPU translateY applied to the content wrapper (Android pull + both platforms' refreshing hold).
@@ -213,15 +215,34 @@ export function PullToRefresh({ onRefresh, refreshing = false, children }: PullT
     [contentShiftY, isIOS, isRefreshingSV, phaseSV, pullY, reduced, triggerRefresh, updatePullPhase],
   );
 
-  // Android: compose Pan + Native scroll and shift content via GPU translateY.
-  const nativeScroll = useMemo(() => Gesture.Native(), []);
-
+  // Android: only activate Pan when scrolled to top and dragging downward; fail immediately for normal scrolling.
   const panGesture = useMemo(
     () =>
       Gesture.Pan()
         .enabled(!isIOS)
-        .activeOffsetY(6)
-        .failOffsetX([-24, 24])
+        .manualActivation(true)
+        .onTouchesDown(event => {
+          const touch = event.allTouches[0];
+          if (touch) {
+            touchStartY.set(touch.absoluteY);
+            touchStartX.set(touch.absoluteX);
+          }
+        })
+        .onTouchesMove((event, stateManager) => {
+          if (isRefreshingSV.get() === 1 || scrollY.get() > 2) {
+            stateManager.fail();
+            return;
+          }
+          const touch = event.allTouches[0];
+          if (!touch) return;
+          const dy = touch.absoluteY - touchStartY.get();
+          const dx = Math.abs(touch.absoluteX - touchStartX.get());
+          if (dx > 20 || dy < -6) {
+            stateManager.fail();
+          } else if (dy > 10 && dy > dx) {
+            stateManager.activate();
+          }
+        })
         .onBegin(() => {
           if (isRefreshingSV.get() === 1) return;
           phaseSV.set(0);
@@ -290,14 +311,11 @@ export function PullToRefresh({ onRefresh, refreshing = false, children }: PullT
       pullY,
       reduced,
       scrollY,
+      touchStartX,
+      touchStartY,
       triggerRefresh,
       updatePullPhase,
     ],
-  );
-
-  const composedGesture = useMemo(
-    () => Gesture.Simultaneous(panGesture, nativeScroll),
-    [nativeScroll, panGesture],
   );
 
   const indicatorStyle = useAnimatedStyle(() => {
@@ -386,7 +404,7 @@ export function PullToRefresh({ onRefresh, refreshing = false, children }: PullT
           {children(scrollProps)}
         </Animated.View>
       ) : (
-        <GestureDetector gesture={composedGesture}>
+        <GestureDetector gesture={panGesture}>
           <Animated.View style={[styles.content, contentStyle]}>
             {children(scrollProps)}
           </Animated.View>

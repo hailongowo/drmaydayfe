@@ -17,6 +17,7 @@ import { formatDateVn, todayIso } from '@/shared/dates';
 type Props = {
   recordId: number;
   examId: number | null;
+  isClosed?: boolean;
 };
 
 type DrugRow = {
@@ -44,7 +45,7 @@ const emptyStop = (): StopRow => ({
   otherPurposeDetails: '',
 });
 
-export function StepPrescriptions({ recordId, examId }: Props) {
+export function StepPrescriptions({ recordId, examId, isClosed = false }: Props) {
   const { client } = useSession();
   const { pushToast } = useToast();
 
@@ -61,6 +62,7 @@ export function StepPrescriptions({ recordId, examId }: Props) {
   const [drugs, setDrugs] = useState<DrugRow[]>([emptyDrug()]);
   const [stops, setStops] = useState<StopRow[]>([]);
   const [saving, setSaving] = useState(false);
+  const [savingStops, setSavingStops] = useState(false);
   const [error, setError] = useState('');
 
   async function loadAll() {
@@ -129,8 +131,72 @@ export function StepPrescriptions({ recordId, examId }: Props) {
     setError('');
   }
 
+  function buildValidatedStopInstructions():
+    | { ok: true; instructions: Record<string, unknown>[] }
+    | { ok: false; message: string } {
+    if (!stopNext) return { ok: true, instructions: [] };
+    const filled = stops.filter(s => s.medicationToStop.trim());
+    for (let idx = 0; idx < filled.length; idx++) {
+      const s = filled[idx]!;
+      if (s.purpose === 'Khac' && !s.otherPurposeDetails.trim()) {
+        return {
+          ok: false,
+          message: `Dòng ngừng thuốc #${idx + 1}: khi chọn mục đích "Khác", vui lòng nhập lý do chi tiết.`,
+        };
+      }
+    }
+    return {
+      ok: true,
+      instructions: filled.map(s => ({
+        medication_to_stop: s.medicationToStop.trim(),
+        stop_from_date: s.stopFromDate || undefined,
+        duration_off_days: s.durationOffDays.trim() ? Number(s.durationOffDays) : undefined,
+        purpose: s.purpose,
+        other_purpose_details: s.purpose === 'Khac' ? s.otherPurposeDetails.trim() : undefined,
+      })),
+    };
+  }
+
+  async function saveStopInstructionsOnly(clearAll = false) {
+    if (!editingId || savingStops || isClosed) return;
+    setError('');
+    let instructions: Record<string, unknown>[] = [];
+    if (!clearAll) {
+      const check = buildValidatedStopInstructions();
+      if (!check.ok) {
+        setError(check.message);
+        return;
+      }
+      instructions = check.instructions;
+    }
+
+    setSavingStops(true);
+    try {
+      const updatedStop = await client.write(
+        'A98',
+        { body: { prescription_id: Number(editingId), instructions } },
+        decodeStopMedication,
+      );
+      setStopMap(prev => ({ ...prev, [editingId]: updatedStop }));
+      if (instructions.length === 0) {
+        setStopNext(false);
+        setMedsToStop('');
+        setStops([]);
+        pushToast('Đã xóa toàn bộ chỉ dẫn ngừng thuốc của đơn #' + editingId + '.', 'ok');
+      } else {
+        setStopNext(true);
+        pushToast('Đã lưu chỉ dẫn ngừng thuốc (A98) cho đơn #' + editingId + '.', 'ok');
+      }
+      await loadAll();
+    } catch (err) {
+      setError(describeError(err, 'Không lưu được chỉ dẫn ngừng thuốc.'));
+    } finally {
+      setSavingStops(false);
+    }
+  }
+
   async function savePrescription() {
-    if (saving) return;
+    if (saving || isClosed) return;
     if (!editingId && !examId) {
       setError('Cần chọn hoặc tạo một lần khám ở mục 1 trước khi kê đơn thuốc mới.');
       return;
@@ -139,13 +205,32 @@ export function StepPrescriptions({ recordId, examId }: Props) {
     const mappedItems = drugs
       .filter(d => (d.mode === 'catalog' ? d.medicineId : d.customMedicineName.trim()))
       .map(d => ({
-        ...(d.mode === 'catalog' ? { medicine_id: Number(d.medicineId) } : { custom_medicine_name: d.customMedicineName.trim() }),
+        ...(d.mode === 'catalog'
+          ? { medicine_id: Number(d.medicineId) }
+          : { custom_medicine_name: d.customMedicineName.trim() }),
         dosage: d.dosage.trim(),
         duration: d.duration.trim(),
       }));
 
     if (mappedItems.length === 0 || mappedItems.some(i => !i.dosage || !i.duration)) {
       setError('Mỗi dòng thuốc cần chọn thuốc (hoặc nhập tên thuốc), liều dùng và thời gian dùng.');
+      return;
+    }
+
+    const stopCheck = buildValidatedStopInstructions();
+    if (!stopCheck.ok) {
+      setError(stopCheck.message);
+      return;
+    }
+
+    const computedSummary =
+      medsToStop.trim() ||
+      stops
+        .map(s => s.medicationToStop.trim())
+        .filter(Boolean)
+        .join(', ');
+    if (stopNext && !computedSummary) {
+      setError('Khi chọn cần ngừng thuốc lần sau, vui lòng nhập tóm tắt thuốc cần ngừng hoặc thêm dòng ngừng thuốc.');
       return;
     }
 
@@ -162,7 +247,7 @@ export function StepPrescriptions({ recordId, examId }: Props) {
               prescription_status: status,
               treatment_notes: notes.trim() || undefined,
               stop_medication_next_time: stopNext,
-              medications_to_stop_before_follow_up: stopNext ? medsToStop.trim() || undefined : undefined,
+              medications_to_stop_before_follow_up: stopNext ? computedSummary : undefined,
               items: mappedItems,
             },
           },
@@ -179,7 +264,7 @@ export function StepPrescriptions({ recordId, examId }: Props) {
               prescription_status: status,
               treatment_notes: notes.trim() || undefined,
               stop_medication_next_time: stopNext,
-              medications_to_stop_before_follow_up: stopNext ? medsToStop.trim() || undefined : undefined,
+              medications_to_stop_before_follow_up: stopNext ? computedSummary : undefined,
               items: mappedItems,
             },
           },
@@ -187,19 +272,17 @@ export function StepPrescriptions({ recordId, examId }: Props) {
         );
       }
 
-      if (stopNext && stops.some(s => s.medicationToStop.trim())) {
-        const instructions = stops
-          .filter(s => s.medicationToStop.trim())
-          .map(s => ({
-            medication_to_stop: s.medicationToStop.trim(),
-            stop_from_date: s.stopFromDate || undefined,
-            duration_off_days: s.durationOffDays.trim() ? Number(s.durationOffDays) : undefined,
-            purpose: s.purpose,
-            other_purpose_details: s.purpose === 'Khac' ? s.otherPurposeDetails.trim() || undefined : undefined,
-          }));
+      if (stopNext && stopCheck.instructions.length > 0) {
         await client.write(
           'A98',
-          { body: { prescription_id: Number(saved.prescriptionId), instructions } },
+          { body: { prescription_id: Number(saved.prescriptionId), instructions: stopCheck.instructions } },
+          decodeStopMedication,
+        );
+      } else if (!stopNext && editingId && (stopMap[editingId]?.instructions.length ?? 0) > 0) {
+        // Clear existing stop instructions on BE as well
+        await client.write(
+          'A98',
+          { body: { prescription_id: Number(saved.prescriptionId), instructions: [] } },
           decodeStopMedication,
         );
       }
@@ -259,11 +342,24 @@ export function StepPrescriptions({ recordId, examId }: Props) {
                       ))}
                       {rx.treatmentNotes && <div className="muted sm">Ghi chú: {rx.treatmentNotes}</div>}
                     </td>
-                    <td>{rx.stopMedicationNextTime ? <span className="sev y">Có ngừng thuốc</span> : 'Không'}</td>
                     <td>
-                      <button type="button" className="btn sec sm" onClick={() => startEdit(rx)}>
-                        Chỉnh sửa
-                      </button>
+                      {rx.stopMedicationNextTime ? (
+                        <div>
+                          <span className="sev y">Có ngừng thuốc</span>
+                          {rx.medicationsToStopBeforeFollowUp && (
+                            <div className="muted sm">{rx.medicationsToStopBeforeFollowUp}</div>
+                          )}
+                        </div>
+                      ) : (
+                        'Không'
+                      )}
+                    </td>
+                    <td>
+                      {!isClosed && (
+                        <button type="button" className="btn sec sm" onClick={() => startEdit(rx)}>
+                          Chỉnh sửa
+                        </button>
+                      )}
                     </td>
                   </tr>
                 ))}
@@ -274,227 +370,286 @@ export function StepPrescriptions({ recordId, examId }: Props) {
       </section>
 
       {/* Prescription create/edit form (A94 / A97 / A98) */}
-      <section className="card">
-        <header className="card-h">
-          <h3>
-            <span className="no">7.1</span>
-            {editingId ? `Cập nhật đơn thuốc #${editingId} (A97)` : 'Kê đơn thuốc mới (A94)'}
-          </h3>
-          <div className="row">
-            {editingId && (
-              <button type="button" className="btn sec sm" onClick={resetForm}>
-                Hủy sửa
+      {!isClosed && (
+        <section className="card">
+          <header className="card-h">
+            <h3>
+              <span className="no">7.1</span>
+              {editingId ? `Cập nhật đơn thuốc #${editingId} (A97)` : 'Kê đơn thuốc mới (A94)'}
+            </h3>
+            <div className="row">
+              {editingId && (
+                <button type="button" className="btn sec sm" onClick={resetForm}>
+                  Hủy sửa
+                </button>
+              )}
+              <button type="button" className="btn ok sm" disabled={saving} onClick={() => void savePrescription()}>
+                {saving ? 'Đang lưu…' : editingId ? 'Lưu cập nhật đơn' : 'Lưu đơn thuốc mới'}
               </button>
-            )}
-            <button type="button" className="btn ok sm" disabled={saving} onClick={() => void savePrescription()}>
-              {saving ? 'Đang lưu…' : editingId ? 'Lưu cập nhật đơn' : 'Lưu đơn thuốc mới'}
-            </button>
-          </div>
-        </header>
+            </div>
+          </header>
 
-        <div className="grid" style={{ marginBottom: 14 }}>
-          <div className="fld">
-            <label className="lbl" htmlFor="rx-date"><span>Ngày kê đơn</span></label>
-            <input id="rx-date" type="date" value={prescribedDate} disabled={!!editingId} onChange={e => setPrescribedDate(e.target.value)} />
+          <div className="grid" style={{ marginBottom: 14 }}>
+            <div className="fld">
+              <label className="lbl" htmlFor="rx-date"><span>Ngày kê đơn</span></label>
+              <input id="rx-date" type="date" value={prescribedDate} disabled={!!editingId} onChange={e => setPrescribedDate(e.target.value)} />
+            </div>
+            <div className="fld">
+              <label className="lbl" htmlFor="rx-st"><span>Trạng thái đơn</span></label>
+              <select id="rx-st" value={status} onChange={e => setStatus(e.target.value)}>
+                <option value="DANG_DIEU_TRI">Đang điều trị</option>
+                <option value="HOAN_THANH">Hoàn thành</option>
+                <option value="HUY">Hủy</option>
+              </select>
+            </div>
+            <div className="fld full">
+              <label className="lbl" htmlFor="rx-notes"><span>Ghi chú điều trị</span></label>
+              <textarea id="rx-notes" rows={2} value={notes} onChange={e => setNotes(e.target.value)} placeholder="Hướng dẫn dùng thuốc, theo dõi tác dụng phụ…" />
+            </div>
           </div>
-          <div className="fld">
-            <label className="lbl" htmlFor="rx-st"><span>Trạng thái đơn</span></label>
-            <select id="rx-st" value={status} onChange={e => setStatus(e.target.value)}>
-              <option value="DANG_DIEU_TRI">Đang điều trị</option>
-              <option value="HOAN_THANH">Hoàn thành</option>
-              <option value="HUY">Hủy</option>
-            </select>
-          </div>
-          <div className="fld full">
-            <label className="lbl" htmlFor="rx-notes"><span>Ghi chú điều trị</span></label>
-            <textarea id="rx-notes" rows={2} value={notes} onChange={e => setNotes(e.target.value)} placeholder="Hướng dẫn dùng thuốc, theo dõi tác dụng phụ…" />
-          </div>
-        </div>
 
-        <div className="tblwrap">
-          <table className="tbl">
-            <thead>
-              <tr>
-                <th>Nguồn</th>
-                <th>Tên thuốc</th>
-                <th>Liều dùng</th>
-                <th>Thời gian dùng</th>
-                <th style={{ width: 44 }}></th>
-              </tr>
-            </thead>
-            <tbody>
-              {drugs.map((row, idx) => (
-                <tr key={idx}>
-                  <td style={{ width: 120 }}>
-                    <select
-                      value={row.mode}
-                      onChange={e =>
-                        setDrugs(prev =>
-                          prev.map((r, i) => (i === idx ? { ...r, mode: e.target.value as 'catalog' | 'custom' } : r)),
-                        )
-                      }
-                    >
-                      <option value="catalog">Danh mục</option>
-                      <option value="custom">Tự nhập</option>
-                    </select>
-                  </td>
-                  <td>
-                    {row.mode === 'catalog' ? (
+          <div className="tblwrap">
+            <table className="tbl">
+              <thead>
+                <tr>
+                  <th>Nguồn</th>
+                  <th>Tên thuốc</th>
+                  <th>Liều dùng</th>
+                  <th>Thời gian dùng</th>
+                  <th style={{ width: 44 }}></th>
+                </tr>
+              </thead>
+              <tbody>
+                {drugs.map((row, idx) => (
+                  <tr key={idx}>
+                    <td style={{ width: 120 }}>
                       <select
-                        value={row.medicineId}
-                        onChange={e =>
-                          setDrugs(prev => prev.map((r, i) => (i === idx ? { ...r, medicineId: e.target.value } : r)))
-                        }
-                      >
-                        <option value="">— Chọn thuốc —</option>
-                        {medicines.map(m => (
-                          <option key={m.medicineId} value={m.medicineId}>
-                            {m.medicineName}
-                            {m.treatmentGroup ? ` (${m.treatmentGroup})` : ''}
-                          </option>
-                        ))}
-                      </select>
-                    ) : (
-                      <input
-                        type="text"
-                        value={row.customMedicineName}
+                        value={row.mode}
                         onChange={e =>
                           setDrugs(prev =>
-                            prev.map((r, i) => (i === idx ? { ...r, customMedicineName: e.target.value } : r)),
+                            prev.map((r, i) => (i === idx ? { ...r, mode: e.target.value as 'catalog' | 'custom' } : r)),
                           )
                         }
-                        placeholder="Tên thuốc ngoài danh mục…"
-                      />
-                    )}
-                  </td>
-                  <td>
-                    <input
-                      type="text"
-                      value={row.dosage}
-                      onChange={e => setDrugs(prev => prev.map((r, i) => (i === idx ? { ...r, dosage: e.target.value } : r)))}
-                      placeholder="VD: 1 viên/ngày"
-                    />
-                  </td>
-                  <td>
-                    <input
-                      type="text"
-                      value={row.duration}
-                      onChange={e => setDrugs(prev => prev.map((r, i) => (i === idx ? { ...r, duration: e.target.value } : r)))}
-                      placeholder="VD: 4 tuần"
-                    />
-                  </td>
-                  <td>
-                    {drugs.length > 1 && (
-                      <button
-                        type="button"
-                        className="btn ghost sm"
-                        onClick={() => setDrugs(prev => prev.filter((_, i) => i !== idx))}
                       >
-                        ✕
-                      </button>
-                    )}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-        <button type="button" className="btn ghost sm" onClick={() => setDrugs(prev => [...prev, emptyDrug()])}>
-          ＋ Thêm thuốc
-        </button>
-
-        {/* 7.2 Stop medication before next visit (A98) */}
-        <div className="subh">7.2 Ngừng thuốc trước lần khám tiếp theo (A98)</div>
-        <div className="chips" style={{ marginBottom: 12 }}>
-          <button type="button" className={`chip-btn ${!stopNext ? 'on' : ''}`} onClick={() => setStopNext(false)}>
-            Không
-          </button>
-          <button
-            type="button"
-            className={`chip-btn ${stopNext ? 'on' : ''}`}
-            onClick={() => {
-              setStopNext(true);
-              if (stops.length === 0) setStops([emptyStop()]);
-            }}
-          >
-            Có – cần ngừng thuốc
-          </button>
-        </div>
-
-        {stopNext && (
-          <div>
-            <div className="fld" style={{ marginBottom: 10 }}>
-              <label className="lbl" htmlFor="rx-stop-sum"><span>Tóm tắt thuốc cần ngừng</span></label>
-              <input id="rx-stop-sum" type="text" value={medsToStop} onChange={e => setMedsToStop(e.target.value)} placeholder="VD: Ngừng kháng H1 5 ngày trước test kích thích" />
-            </div>
-            <div className="tblwrap">
-              <table className="tbl">
-                <thead>
-                  <tr>
-                    <th>Thuốc cần ngừng</th>
-                    <th>Ngừng từ ngày</th>
-                    <th>Số ngày</th>
-                    <th>Mục đích</th>
-                    <th></th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {stops.map((s, idx) => (
-                    <tr key={idx}>
-                      <td>
+                        <option value="catalog">Danh mục</option>
+                        <option value="custom">Tự nhập</option>
+                      </select>
+                    </td>
+                    <td>
+                      {row.mode === 'catalog' ? (
+                        <select
+                          value={row.medicineId}
+                          onChange={e =>
+                            setDrugs(prev => prev.map((r, i) => (i === idx ? { ...r, medicineId: e.target.value } : r)))
+                          }
+                        >
+                          <option value="">— Chọn thuốc —</option>
+                          {medicines.map(m => (
+                            <option key={m.medicineId} value={m.medicineId}>
+                              {m.medicineName}
+                              {m.activeIngredient ? ` (${m.activeIngredient})` : ''}
+                              {m.treatmentGroup ? ` · ${m.treatmentGroup}` : ''}
+                            </option>
+                          ))}
+                        </select>
+                      ) : (
                         <input
                           type="text"
-                          value={s.medicationToStop}
+                          value={row.customMedicineName}
                           onChange={e =>
-                            setStops(prev => prev.map((r, i) => (i === idx ? { ...r, medicationToStop: e.target.value } : r)))
+                            setDrugs(prev =>
+                              prev.map((r, i) => (i === idx ? { ...r, customMedicineName: e.target.value } : r)),
+                            )
                           }
+                          placeholder="Tên thuốc ngoài danh mục…"
                         />
-                      </td>
-                      <td>
-                        <input
-                          type="date"
-                          value={s.stopFromDate}
-                          onChange={e =>
-                            setStops(prev => prev.map((r, i) => (i === idx ? { ...r, stopFromDate: e.target.value } : r)))
-                          }
-                        />
-                      </td>
-                      <td style={{ width: 95 }}>
-                        <input
-                          type="number"
-                          min={0}
-                          value={s.durationOffDays}
-                          onChange={e =>
-                            setStops(prev => prev.map((r, i) => (i === idx ? { ...r, durationOffDays: e.target.value } : r)))
-                          }
-                        />
-                      </td>
-                      <td>
-                        <select
-                          value={s.purpose}
-                          onChange={e => setStops(prev => prev.map((r, i) => (i === idx ? { ...r, purpose: e.target.value } : r)))}
+                      )}
+                    </td>
+                    <td>
+                      <input
+                        type="text"
+                        value={row.dosage}
+                        onChange={e => setDrugs(prev => prev.map((r, i) => (i === idx ? { ...r, dosage: e.target.value } : r)))}
+                        placeholder="VD: 1 viên/ngày"
+                      />
+                    </td>
+                    <td>
+                      <input
+                        type="text"
+                        value={row.duration}
+                        onChange={e => setDrugs(prev => prev.map((r, i) => (i === idx ? { ...r, duration: e.target.value } : r)))}
+                        placeholder="VD: 4 tuần"
+                      />
+                    </td>
+                    <td>
+                      {drugs.length > 1 && (
+                        <button
+                          type="button"
+                          className="btn ghost sm"
+                          onClick={() => setDrugs(prev => prev.filter((_, i) => i !== idx))}
                         >
-                          <option value="Test huyet thanh tu than">Test huyết thanh tự thân</option>
-                          <option value="Test kich thich">Test kích thích</option>
-                          <option value="Khac">Khác</option>
-                        </select>
-                      </td>
-                      <td>
-                        <button type="button" className="btn ghost sm" onClick={() => setStops(prev => prev.filter((_, i) => i !== idx))}>
                           ✕
                         </button>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-            <button type="button" className="btn ghost sm" onClick={() => setStops(prev => [...prev, emptyStop()])}>
-              ＋ Thêm dòng ngừng thuốc
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <button type="button" className="btn ghost sm" onClick={() => setDrugs(prev => [...prev, emptyDrug()])}>
+            ＋ Thêm thuốc
+          </button>
+
+          {/* 7.2 Stop medication before next visit (A98) */}
+          <div className="row" style={{ justifyContent: 'space-between', alignItems: 'center', marginTop: 14 }}>
+            <div className="subh" style={{ margin: 0 }}>7.2 Ngừng thuốc trước lần khám tiếp theo (A98)</div>
+            {editingId && (
+              <div className="row" style={{ gap: 6 }}>
+                <button
+                  type="button"
+                  className="btn sec sm"
+                  disabled={savingStops}
+                  onClick={() => void saveStopInstructionsOnly(false)}
+                >
+                  {savingStops ? 'Đang lưu…' : 'Lưu riêng chỉ dẫn ngừng thuốc'}
+                </button>
+                <button
+                  type="button"
+                  className="btn ghost sm"
+                  style={{ color: 'var(--err)' }}
+                  disabled={savingStops}
+                  onClick={() => void saveStopInstructionsOnly(true)}
+                >
+                  Xóa hết chỉ dẫn ngừng thuốc
+                </button>
+              </div>
+            )}
+          </div>
+
+          <div className="chips" style={{ margin: '10px 0 12px' }}>
+            <button type="button" className={`chip-btn ${!stopNext ? 'on' : ''}`} onClick={() => setStopNext(false)}>
+              Không
+            </button>
+            <button
+              type="button"
+              className={`chip-btn ${stopNext ? 'on' : ''}`}
+              onClick={() => {
+                setStopNext(true);
+                if (stops.length === 0) setStops([emptyStop()]);
+              }}
+            >
+              Có – cần ngừng thuốc
             </button>
           </div>
-        )}
-      </section>
+
+          {stopNext && (
+            <div>
+              <div className="fld" style={{ marginBottom: 10 }}>
+                <label className="lbl" htmlFor="rx-stop-sum"><span>Tóm tắt thuốc cần ngừng</span></label>
+                <input
+                  id="rx-stop-sum"
+                  type="text"
+                  value={medsToStop}
+                  onChange={e => setMedsToStop(e.target.value)}
+                  placeholder="VD: Ngừng kháng H1 5 ngày trước test kích thích"
+                />
+              </div>
+              <div className="tblwrap">
+                <table className="tbl">
+                  <thead>
+                    <tr>
+                      <th>Thuốc cần ngừng</th>
+                      <th>Ngừng từ ngày</th>
+                      <th>Số ngày</th>
+                      <th>Mục đích</th>
+                      <th></th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {stops.map((s, idx) => (
+                      <tr key={idx}>
+                        <td>
+                          <input
+                            type="text"
+                            value={s.medicationToStop}
+                            onChange={e =>
+                              setStops(prev => prev.map((r, i) => (i === idx ? { ...r, medicationToStop: e.target.value } : r)))
+                            }
+                            placeholder="Tên thuốc…"
+                          />
+                        </td>
+                        <td>
+                          <input
+                            type="date"
+                            value={s.stopFromDate}
+                            onChange={e =>
+                              setStops(prev => prev.map((r, i) => (i === idx ? { ...r, stopFromDate: e.target.value } : r)))
+                            }
+                          />
+                        </td>
+                        <td style={{ width: 95 }}>
+                          <input
+                            type="number"
+                            min={0}
+                            value={s.durationOffDays}
+                            onChange={e =>
+                              setStops(prev => prev.map((r, i) => (i === idx ? { ...r, durationOffDays: e.target.value } : r)))
+                            }
+                          />
+                        </td>
+                        <td>
+                          <select
+                            value={s.purpose}
+                            onChange={e =>
+                              setStops(prev =>
+                                prev.map((r, i) =>
+                                  i === idx
+                                    ? {
+                                        ...r,
+                                        purpose: e.target.value,
+                                        otherPurposeDetails: e.target.value === 'Khac' ? r.otherPurposeDetails : '',
+                                      }
+                                    : r,
+                                ),
+                              )
+                            }
+                          >
+                            <option value="Test huyet thanh tu than">Test huyết thanh tự thân</option>
+                            <option value="Test kich thich">Test kích thích</option>
+                            <option value="Khac">Khác</option>
+                          </select>
+                          {s.purpose === 'Khac' && (
+                            <input
+                              type="text"
+                              style={{ marginTop: 6 }}
+                              value={s.otherPurposeDetails}
+                              onChange={e =>
+                                setStops(prev =>
+                                  prev.map((r, i) => (i === idx ? { ...r, otherPurposeDetails: e.target.value } : r)),
+                                )
+                              }
+                              placeholder="Ghi rõ mục đích khác (*)"
+                            />
+                          )}
+                        </td>
+                        <td>
+                          <button type="button" className="btn ghost sm" onClick={() => setStops(prev => prev.filter((_, i) => i !== idx))}>
+                            ✕
+                          </button>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              <button type="button" className="btn ghost sm" onClick={() => setStops(prev => [...prev, emptyStop()])}>
+                ＋ Thêm dòng ngừng thuốc
+              </button>
+            </div>
+          )}
+        </section>
+      )}
     </div>
   );
 }

@@ -1,4 +1,4 @@
-import { useSyncExternalStore } from 'react';
+import { useState, useSyncExternalStore } from 'react';
 
 import { ScreenFrame } from '@/shared/ui/ScreenFrame';
 import { StatusPanel } from '@/shared/ui/StatusPanel';
@@ -17,11 +17,12 @@ const messages = {
 };
 
 export default function BootstrapScreen({ gate, children }: { gate?: Gate; children?: React.ReactNode }) {
+  const [retryKey, setRetryKey] = useState(0);
   const config = readEnvironment(
     process.env.EXPO_PUBLIC_APP_ENV,
     process.env.EXPO_PUBLIC_API_BASE_URL,
   );
-  const status = useConfigStatus(config, gate);
+  const status = useConfigStatus(config, gate, retryKey);
   const pack = useSyncExternalStore(gate?.subscribe ?? (() => () => { }), () => gate?.pack);
   const online = !!config.origin && status === 'ready' && !!gate?.canSubmit();
   if (gate && pack) return <Questionnaire gate={gate} pack={pack}
@@ -30,11 +31,16 @@ export default function BootstrapScreen({ gate, children }: { gate?: Gate; child
       ? 'Bộ câu hỏi sàng lọc đã thay đổi. Vui lòng tải lại trước khi gửi kết quả.'
       : status === 'offline' || status === 'error' ? '' : messages[status]}>{config.origin ? children : null}</Questionnaire>;
 
+  const panelState = !config.origin || status === 'invalid' || status === 'offline' ? 'error' : status === 'ready' ? 'success' : status;
+
   return (
     <ScreenFrame centered>
       <TextBlock role="header" variant="question" tone="primary" text="DrMayDay" />
-      <StatusPanel state={!config.origin || status === 'invalid' || status === 'offline' ? 'error' : status === 'ready' ? 'success' : status}
-        message={config.origin ? messages[status] : 'Ứng dụng chưa được kết nối hệ thống.'} />
+      <StatusPanel
+        state={panelState}
+        message={config.origin ? messages[status] : 'Ứng dụng chưa được kết nối hệ thống.'}
+        retry={config.origin && panelState === 'error' ? () => setRetryKey(k => k + 1) : undefined}
+      />
       <TextBlock text="Chưa có bộ câu hỏi được phê duyệt trên thiết bị." />
       {config.origin ? children : null}
     </ScreenFrame>

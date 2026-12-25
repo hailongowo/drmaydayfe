@@ -30,7 +30,7 @@ export default function Account() {
   const logout = <Logout onPress={signOut} />;
   if (!personId || !validOwner) return logout;
 
-  const renderPersonScreen = (extraSections: ReactNode) => (
+  const renderPersonScreen = (extraSections: ReactNode, onRefreshExtra?: () => void) => (
     <PersonScreen
       key={generation}
       owner={personId}
@@ -39,6 +39,7 @@ export default function Account() {
       savedAt={snapshot?.syncedAt ? formatSyncTime(snapshot.syncedAt) : undefined}
       onSynced={person => persist({ person })}
       extraSections={extraSections}
+      onRefreshExtra={onRefreshExtra}
       onOpenPassword={() => setPasswordOpen(true)}
       logout={logout}
     />
@@ -51,7 +52,7 @@ export default function Account() {
       client={client}
       fallback={snapshot?.patient}
       onSynced={patient => persist({ patient })}
-      renderBackground={card => renderPersonScreen(card)}
+      renderBackground={(card, refreshPatient) => renderPersonScreen(card, refreshPatient)}
     />
   );
 

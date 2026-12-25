@@ -72,6 +72,13 @@ export function initialPatientDraft(profile: PatientProfile): PatientDraft {
   };
 }
 
+const nonClearableFields = new Set<PatientField>([
+  'occupation',
+  'healthInsuranceNumber',
+  'healthInsuranceValidUntil',
+  'emergencyContactPhoneNumber',
+]);
+
 export function patientChanges(profile: PatientProfile, draft: PatientDraft) {
   const base = initialPatientDraft(profile);
   const body: UpdatePatientPayload = { person_id: profile.personId };
@@ -82,6 +89,20 @@ export function patientChanges(profile: PatientProfile, draft: PatientDraft) {
     const value = draft[key].trim();
     if (value === base[key]) continue;
     changedCount++;
+
+    if (!value && nonClearableFields.has(key)) {
+      if (key === 'occupation') {
+        errors[key] = 'Nghề nghiệp không được để trống sau khi đã lưu.';
+      } else if (key === 'healthInsuranceNumber') {
+        errors[key] = 'Số thẻ BHYT không được để trống sau khi đã lưu.';
+      } else if (key === 'healthInsuranceValidUntil') {
+        errors[key] = 'Không thể xóa trống hạn thẻ BHYT sau khi đã lưu.';
+      } else if (key === 'emergencyContactPhoneNumber') {
+        errors[key] = 'Số điện thoại khẩn cấp không được để trống sau khi đã lưu (cần đủ 10 chữ số).';
+      }
+      continue;
+    }
+
     body[fields[key]] = value;
 
     if (key === 'occupation' && value && !occupationSet.has(value)) {

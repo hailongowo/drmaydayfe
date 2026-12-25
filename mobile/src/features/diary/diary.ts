@@ -45,6 +45,7 @@ export type Uas7CycleSummary = {
   endDate: string;
   cycleStatus: string;
   eligibleDayCount: number;
+  uas7Total?: number | null;
   createdAt: string | null;
 };
 
@@ -159,6 +160,12 @@ export function decodeCycleSummary(expectedPatientId?: number) {
       endDate: data.end_date,
       cycleStatus: data.cycle_status,
       eligibleDayCount: data.eligible_day_count,
+      uas7Total:
+        typeof data.uas7_total === 'number'
+          ? data.uas7_total
+          : typeof data.total_score === 'number'
+            ? data.total_score
+            : null,
       createdAt: typeof data.created_at === 'string' ? data.created_at : null,
     };
   };
@@ -222,4 +229,124 @@ export function decodeUpdatedScore(data: unknown): Uas7UpdatedScore {
 export function parseScoreChoice(raw: string): number | undefined {
   if (raw === '0' || raw === '1' || raw === '2' || raw === '3') return Number(raw);
   return undefined;
+}
+
+export function decodeScoreLogList(data: unknown): Uas7ScoreLog[] {
+  if (!Array.isArray(data)) throw new RequestError('malformed');
+  return data.map(decodeScoreLog);
+}
+
+export function cycleStatusLabel(status: string): string {
+  switch (status.trim().toUpperCase()) {
+    case 'DANG_THEO_DOI':
+      return 'Đang theo dõi';
+    case 'HOAN_THANH':
+      return 'Hoàn thành';
+    case 'HUY':
+      return 'Đã hủy';
+    default:
+      return status;
+  }
+}
+
+export function addDaysIso(isoDate: string, deltaDays: number): string {
+  const [y, m, d] = isoDate.slice(0, 10).split('-').map(Number);
+  const dt = new Date(y, m - 1, d + deltaDays);
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${dt.getFullYear()}-${pad(dt.getMonth() + 1)}-${pad(dt.getDate())}`;
+}
+
+function diffDaysIso(startIso: string, targetIso: string): number {
+  const [sy, sm, sd] = startIso.slice(0, 10).split('-').map(Number);
+  const [ty, tm, td] = targetIso.slice(0, 10).split('-').map(Number);
+  return Math.round((Date.UTC(ty, tm - 1, td) - Date.UTC(sy, sm - 1, sd)) / 86_400_000);
+}
+
+/**
+ * Merges patient daily scores from A89 that fall inside `cycle`'s date range but belong to an earlier
+ * cancelled/completed cycle (BE-14), so they display in the week strip and open in edit mode (A91)
+ * instead of triggering 409 conflicts on A85.
+ */
+export function mergeCycleLogsWithPatientScores(
+  cycle: Uas7CycleDetail,
+  allScores: readonly Uas7ScoreLog[],
+): Uas7CycleDetail {
+  const start = cycle.startDate.slice(0, 10);
+  const end = cycle.endDate.slice(0, 10);
+  const seenDates = new Set(cycle.logs.map(l => l.scoreDate.slice(0, 10)));
+  const merged = [...cycle.logs];
+
+  for (const score of allScores) {
+    const date = score.scoreDate.slice(0, 10);
+    if (date < start || date > end || seenDates.has(date)) continue;
+    const dayNumber = diffDaysIso(start, date) + 1;
+    if (dayNumber < 1 || dayNumber > 7) continue;
+    seenDates.add(date);
+    merged.push({ ...score, cycleDayNumber: dayNumber });
+  }
+
+  merged.sort((a, b) => a.cycleDayNumber - b.cycleDayNumber);
+  const eligibleFromLogs = merged.filter(l => l.dailyStatus === 'HOP_LE').length;
+  return {
+    ...cycle,
+    logs: merged,
+    eligibleDayCount: Math.min(7, Math.max(cycle.eligibleDayCount, eligibleFromLogs)),
+  };
+}
+
+export function getMissingPastDaysInCycle(
+  cycle: Uas7CycleDetail,
+  todayIso: string,
+): { dayNumber: number; date: string }[] {
+  const loggedDates = new Set(cycle.logs.map(l => l.scoreDate.slice(0, 10)));
+  const start = cycle.startDate.slice(0, 10);
+  const end = cycle.endDate.slice(0, 10);
+  const missing: { dayNumber: number; date: string }[] = [];
+  for (let i = 0; i < 7; i += 1) {
+    const dayStr = addDaysIso(start, i);
+    if (dayStr > end) break;
+    if (dayStr >= todayIso) break;
+    if (!loggedDates.has(dayStr)) {
+      missing.push({ dayNumber: i + 1, date: dayStr });
+    }
+  }
+  return missing;
+}
+
+export function filterLast28DaysScores(scores: readonly Uas7ScoreLog[], todayIso: string): Uas7ScoreLog[] {
+  const cutoff = addDaysIso(todayIso, -27);
+  return scores
+    .filter(s => {
+      const d = s.scoreDate.slice(0, 10);
+      return d >= cutoff && d <= todayIso;
+    })
+    .sort((a, b) => a.scoreDate.localeCompare(b.scoreDate));
+}
+
+export type Uas7Severity = {
+  band: 'none' | 'well_controlled' | 'mild' | 'moderate' | 'severe';
+  label: string;
+  tone: 'online' | 'primary' | 'danger';
+};
+
+export function classifyUas7Severity(score: number): Uas7Severity {
+  const clamped = Math.max(0, Math.min(42, Math.round(score)));
+  if (clamped === 0) return { band: 'none', label: 'Không có triệu chứng', tone: 'online' };
+  if (clamped <= 6) return { band: 'well_controlled', label: 'Kiểm soát tốt', tone: 'online' };
+  if (clamped <= 15) return { band: 'mild', label: 'Mức độ nhẹ', tone: 'primary' };
+  if (clamped <= 27) return { band: 'moderate', label: 'Mức độ trung bình', tone: 'primary' };
+  return { band: 'severe', label: 'Mức độ nặng', tone: 'danger' };
+}
+
+export function uas7WeeklySummary(cycle: Uas7CycleDetail) {
+  const summed = cycle.logs.reduce((acc, log) => acc + log.totalScore, 0);
+  const total = typeof cycle.uas7Total === 'number' ? cycle.uas7Total : summed;
+  const daysLogged = cycle.logs.length;
+  const severity = classifyUas7Severity(total);
+  return {
+    total,
+    daysLogged,
+    isComplete: cycle.eligibleDayCount >= 7 || daysLogged >= 7,
+    severity,
+  };
 }

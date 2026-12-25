@@ -20,9 +20,11 @@ afterEach(() => {
 
 test('renders patient home overview and routes quick actions', async () => {
   const onOpenDiary = jest.fn();
+  const onOpenGallery = jest.fn();
   const onOpenHistory = jest.fn();
   const onOpenNotifications = jest.fn();
   const onOpenAccount = jest.fn();
+  const client = makeClient();
 
   jest.spyOn(global, 'fetch').mockImplementation(async url => {
     const u = String(url);
@@ -68,11 +70,12 @@ test('renders patient home overview and routes quick actions', async () => {
     return ok({});
   });
 
-  await render(
+  const view = await render(
     <PatientHomeScreen
-      client={makeClient()}
+      client={client}
       owner={2}
       onOpenDiary={onOpenDiary}
+      onOpenGallery={onOpenGallery}
       onOpenHistory={onOpenHistory}
       onOpenNotifications={onOpenNotifications}
       onOpenAccount={onOpenAccount}
@@ -80,13 +83,26 @@ test('renders patient home overview and routes quick actions', async () => {
   );
 
   expect(await screen.findByText(/Nguyễn Văn A/)).toBeVisible();
+  expect(screen.getByTestId('home-hero-banner')).toBeVisible();
+  expect(screen.getByText('Hành động nhanh')).toBeVisible();
   expect(screen.getByText(/chưa ghi điểm triệu chứng hôm nay \(Ngày 3\/7\)/)).toBeVisible();
   expect(screen.getByText('30/12/2026')).toBeVisible();
   expect(screen.getByText('Nhắc tái khám')).toBeVisible();
   expect(screen.getByText('1 chưa đọc')).toBeVisible();
 
-  await fireEvent.press(screen.getByRole('button', { name: 'Ghi điểm hôm nay' }));
+  await fireEvent.press(screen.getByRole('button', { name: 'Nhật ký' }));
   expect(onOpenDiary).toHaveBeenCalledTimes(1);
+
+  await fireEvent.press(screen.getByRole('button', { name: 'Ghi điểm hôm nay' }));
+  expect(onOpenDiary).toHaveBeenCalledTimes(2);
+
+  await fireEvent.press(screen.getByRole('button', { name: 'Kho ảnh' }));
+  expect(onOpenGallery).toHaveBeenCalledWith('10');
+
+  await fireEvent.press(screen.getByRole('button', { name: 'Cấp cứu' }));
+  expect(screen.getByText('Hướng dẫn sơ cứu & Gọi cấp cứu')).toBeVisible();
+  expect(screen.getByText('4 bước sơ cứu trong lúc chờ hỗ trợ')).toBeVisible();
+  await fireEvent.press(screen.getByRole('button', { name: 'Đóng' }));
 
   await fireEvent.press(screen.getByRole('button', { name: 'Xem lịch sử khám' }));
   expect(onOpenHistory).toHaveBeenCalledTimes(1);
@@ -96,4 +112,7 @@ test('renders patient home overview and routes quick actions', async () => {
 
   await fireEvent.press(screen.getByRole('button', { name: 'Mở hồ sơ tài khoản' }));
   expect(onOpenAccount).toHaveBeenCalledTimes(1);
+
+  await view.unmount();
+  client.clear();
 });

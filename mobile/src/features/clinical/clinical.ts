@@ -9,12 +9,21 @@ export type PromsData = {
   actLegacyScore: number | null;
   dlqiScore: number | null;
   cuQ2olScore: number | null;
+  updatedAt: string | null;
 };
 
 export type ActivityAssessmentData = {
   assessmentId: number;
   examId: number;
   hasSevenDaysData: boolean | null;
+  assessorName: string | null;
+  assessedAt: string | null;
+  hss7WithoutMed: number | null;
+  hss7RegularMed: number | null;
+  hss7IrregularMed: number | null;
+  iss7WithoutMed: number | null;
+  iss7RegularMed: number | null;
+  iss7IrregularMed: number | null;
   uas7WithoutMed: number | null;
   uas7RegularMed: number | null;
   uas7IrregularMed: number | null;
@@ -73,6 +82,7 @@ export function decodeProms(expectedExamId: number) {
       actLegacyScore: optNum(data.act_legacy_score),
       dlqiScore: optNum(data.dlqi_score),
       cuQ2olScore: optNum(data.cu_q2ol_score),
+      updatedAt: optStr(data.updated_at),
     };
   };
 }
@@ -87,6 +97,14 @@ export function decodeActivityAssessment(expectedExamId: number) {
       assessmentId,
       examId,
       hasSevenDaysData: typeof data.has_seven_days_data === 'boolean' ? data.has_seven_days_data : null,
+      assessorName: optStr(data.assessor_name),
+      assessedAt: optStr(data.assessed_at),
+      hss7WithoutMed: optNum(data.hss7_wheal_without_medication),
+      hss7RegularMed: optNum(data.hss7_wheal_with_regular_medication),
+      hss7IrregularMed: optNum(data.hss7_wheal_with_irregular_medication),
+      iss7WithoutMed: optNum(data.iss7_itch_without_medication),
+      iss7RegularMed: optNum(data.iss7_itch_with_regular_medication),
+      iss7IrregularMed: optNum(data.iss7_itch_with_irregular_medication),
       uas7WithoutMed: optNum(data.uas7_total_without_medication),
       uas7RegularMed: optNum(data.uas7_total_with_regular_medication),
       uas7IrregularMed: optNum(data.uas7_total_with_irregular_medication),

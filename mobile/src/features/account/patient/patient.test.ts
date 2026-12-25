@@ -46,4 +46,35 @@ describe('patient administrative profile', () => {
       patientFieldProblems(new RequestError('api', 400, '1001', [{ field: 'occupation', reason: 'invalid' }])),
     ).toEqual({ occupation: 'Kiểm tra lại giá trị này.' });
   });
+
+  test('blocks clearing non-clearable BE fields to empty string while allowing ethnicity/contact clear', () => {
+    const profile = decodePatientProfile(42)(wire);
+    const draft = initialPatientDraft(profile);
+
+    const cleared = patientChanges(profile, {
+      ...draft,
+      occupation: '',
+      healthInsuranceNumber: '   ',
+      healthInsuranceValidUntil: '',
+      emergencyContactPhoneNumber: '',
+    });
+    expect(cleared.valid).toBe(false);
+    expect(cleared.body).toEqual({ person_id: 42 });
+    expect(cleared.errors.occupation).toBeTruthy();
+    expect(cleared.errors.healthInsuranceNumber).toBeTruthy();
+    expect(cleared.errors.healthInsuranceValidUntil).toBeTruthy();
+    expect(cleared.errors.emergencyContactPhoneNumber).toBeTruthy();
+
+    const clearable = patientChanges(profile, {
+      ...draft,
+      ethnicity: '',
+      emergencyContactNameAndAddress: '',
+    });
+    expect(clearable.valid).toBe(true);
+    expect(clearable.body).toEqual({
+      person_id: 42,
+      ethnicity: '',
+      emergency_contact_name_and_address: '',
+    });
+  });
 });

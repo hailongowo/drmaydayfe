@@ -1,4 +1,4 @@
-import { type ChangeEvent, useEffect, useRef, useState } from 'react';
+import { type ChangeEvent, useEffect, useMemo, useRef, useState } from 'react';
 
 import { describeError } from '@/core/http/decode';
 import { useSession } from '@/core/session/SessionContext';
@@ -23,10 +23,19 @@ import { formatDateTimeVn, formatDateVn } from '@/shared/dates';
 type Props = {
   recordId: number;
   recordType: 'CAP' | 'MAN';
+  isClosed?: boolean;
   onZoomImage: (url: string, caption: string) => void;
 };
 
-export function TabGallery({ recordId, recordType, onZoomImage }: Props) {
+function formatNrsSummary(p: LesionPhotoItem): string | null {
+  const parts: string[] = [];
+  if (p.itchNrs != null) parts.push(`Ngứa ${p.itchNrs}/10`);
+  if (p.painNrs != null) parts.push(`Đau ${p.painNrs}/10`);
+  if (p.burningNrs != null) parts.push(`Bỏng rát ${p.burningNrs}/10`);
+  return parts.length > 0 ? parts.join(' · ') : null;
+}
+
+export function TabGallery({ recordId, recordType, isClosed = false, onZoomImage }: Props) {
   const { client } = useSession();
   const { pushToast } = useToast();
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -122,12 +131,23 @@ export function TabGallery({ recordId, recordType, onZoomImage }: Props) {
     };
   }, [client, selectedEpisodeId]);
 
+  const locationMap = useMemo(() => {
+    const map = new Map<number, string>();
+    for (const loc of locations) map.set(loc.locationId, loc.bodyPart);
+    return map;
+  }, [locations]);
+
+  const selectedEpisode = useMemo(
+    () => episodes.find(e => e.episodeId === selectedEpisodeId) ?? null,
+    [episodes, selectedEpisodeId],
+  );
+
   async function handleFileChange(e: ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
     e.target.value = '';
-    if (!file || uploading) return;
+    if (!file || uploading || isClosed) return;
     if (file.size > 5 * 1024 * 1024) {
-      setError('Tệp vượt quá 5 MB. Hãy chọn ảnh nhỏ hơn.');
+      setError('Tệp vượt quá 5 MB. Hãy chọn ảnh hoặc PDF nhỏ hơn.');
       return;
     }
 
@@ -152,7 +172,7 @@ export function TabGallery({ recordId, recordType, onZoomImage }: Props) {
   }
 
   async function confirmDeleteAttachment() {
-    if (!pendingDeleteAtt || deletingAtt) return;
+    if (!pendingDeleteAtt || deletingAtt || isClosed) return;
     const att = pendingDeleteAtt;
     setDeletingAtt(true);
     setError('');
@@ -185,6 +205,13 @@ export function TabGallery({ recordId, recordType, onZoomImage }: Props) {
 
   return (
     <div className="pane">
+      {isClosed && (
+        <div className="alert warn" style={{ marginBottom: 12 }}>
+          <span>🔒</span>
+          <div>Hồ sơ bệnh án đã đóng. Tải lên và xóa tệp đính kèm phòng khám đã bị khóa.</div>
+        </div>
+      )}
+
       {error && (
         <div className="alert err">
           <Icon name="alert-circle" size={18} />
@@ -199,11 +226,12 @@ export function TabGallery({ recordId, recordType, onZoomImage }: Props) {
             <Icon name="image" size={18} />
             Ảnh chụp tại phòng khám &amp; Tệp đính kèm (A101 / A99 / A100)
           </h3>
-          <div className="row" style={{ gap: 8 }}>
+          <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
             <select
               aria-label="Phân loại tệp"
               style={{ width: 'auto', minHeight: 36, padding: '4px 10px' }}
               value={purpose}
+              disabled={isClosed}
               onChange={e => setPurpose(e.target.value)}
             >
               <option value="TON_THUONG_DA">Tổn thương da</option>
@@ -215,6 +243,7 @@ export function TabGallery({ recordId, recordType, onZoomImage }: Props) {
               type="text"
               style={{ width: 190, minHeight: 36, padding: '4px 10px' }}
               value={description}
+              disabled={isClosed}
               onChange={e => setDescription(e.target.value)}
               placeholder="Mô tả ảnh/tệp…"
             />
@@ -223,16 +252,17 @@ export function TabGallery({ recordId, recordType, onZoomImage }: Props) {
               type="file"
               accept="image/*,.pdf"
               hidden
+              disabled={isClosed}
               onChange={e => void handleFileChange(e)}
             />
             <button
               type="button"
               className="btn sm"
-              disabled={uploading}
+              disabled={uploading || isClosed}
               onClick={() => fileInputRef.current?.click()}
             >
               <Icon name="plus" size={15} />
-              {uploading ? 'Đang tải lên…' : 'Tải ảnh / tệp'}
+              {uploading ? 'Đang tải lên…' : 'Tải ảnh / PDF'}
             </button>
           </div>
         </header>
@@ -245,20 +275,24 @@ export function TabGallery({ recordId, recordType, onZoomImage }: Props) {
           <div className="gallery">
             {attachments.map(att => {
               const url = client.resolveMediaUrl(att.fileUrl);
-              const isImg = (att.mediaType ?? '').startsWith('image/') || /\.(png|jpe?g|webp|gif)$/i.test(att.originalFileName);
+              const isImg =
+                (att.mediaType ?? '').startsWith('image/') ||
+                /\.(png|jpe?g|webp|gif)$/i.test(att.originalFileName);
               return (
                 <div key={att.attachmentId} className="gitem">
                   {url && isImg ? (
                     <img
                       src={url}
                       alt={att.fileDescription ?? att.originalFileName}
-                      onClick={() => onZoomImage(url, `${att.fileDescription ?? att.originalFileName} · ${formatDateTimeVn(att.createdAt)}`)}
+                      onClick={() =>
+                        onZoomImage(url, `${att.fileDescription ?? att.originalFileName} · ${formatDateTimeVn(att.createdAt)}`)
+                      }
                     />
                   ) : (
                     <div className="empty" style={{ border: 0, borderRadius: 0 }}>
                       {url ? (
                         <a href={url} target="_blank" rel="noreferrer" className="btn sec sm">
-                          Mở tệp ({att.fileFormat ?? 'File'})
+                          Mở tệp ({att.fileFormat ?? 'PDF/File'})
                         </a>
                       ) : (
                         att.originalFileName
@@ -272,14 +306,16 @@ export function TabGallery({ recordId, recordType, onZoomImage }: Props) {
                       </b>
                       <div className="sm muted">{formatDateTimeVn(att.createdAt)}</div>
                     </div>
-                    <button
-                      type="button"
-                      className="btn ghost sm"
-                      aria-label="Xóa tệp"
-                      onClick={() => setPendingDeleteAtt(att)}
-                    >
-                      <Icon name="trash" size={15} />
-                    </button>
+                    {!isClosed && (
+                      <button
+                        type="button"
+                        className="btn ghost sm"
+                        aria-label="Xóa tệp"
+                        onClick={() => setPendingDeleteAtt(att)}
+                      >
+                        <Icon name="trash" size={15} />
+                      </button>
+                    )}
                   </div>
                 </div>
               );
@@ -311,7 +347,7 @@ export function TabGallery({ recordId, recordType, onZoomImage }: Props) {
             <div className="empty">Bệnh nhân chưa tải lên đợt ảnh tổn thương nào.</div>
           ) : (
             <>
-              <div className="row" style={{ marginBottom: 14, justifyContent: 'space-between' }}>
+              <div className="row" style={{ marginBottom: 12, justifyContent: 'space-between', flexWrap: 'wrap', gap: 10 }}>
                 <div className="row" style={{ gap: 8 }}>
                   <label className="sm muted" htmlFor="gal-ep">
                     Đợt tổn thương:
@@ -324,7 +360,8 @@ export function TabGallery({ recordId, recordType, onZoomImage }: Props) {
                   >
                     {episodes.map(ep => (
                       <option key={ep.episodeId} value={ep.episodeId}>
-                        Đợt #{ep.episodeId} · {formatDateVn(ep.startDate)}
+                        {ep.name ? `${ep.name} (#${ep.episodeId})` : `Đợt #${ep.episodeId}`} · Khởi phát{' '}
+                        {formatDateTimeVn(ep.startDate)}
                         {ep.endDate ? ` – ${formatDateVn(ep.endDate)}` : ''}
                       </option>
                     ))}
@@ -354,6 +391,38 @@ export function TabGallery({ recordId, recordType, onZoomImage }: Props) {
                 </div>
               </div>
 
+              {selectedEpisode && (
+                <div className="card" style={{ background: 'var(--surface-tint)', marginBottom: 14, padding: '12px 14px' }}>
+                  <dl className="kv">
+                    <dt>Tên đợt</dt>
+                    <dd><b>{selectedEpisode.name ?? `Đợt #${selectedEpisode.episodeId}`}</b></dd>
+                    <dt>Khởi phát</dt>
+                    <dd>{formatDateTimeVn(selectedEpisode.startDate)}</dd>
+                    {selectedEpisode.occurrenceContext && (
+                      <>
+                        <dt>Hoàn cảnh xuất hiện</dt>
+                        <dd>
+                          {selectedEpisode.occurrenceContext}
+                          {selectedEpisode.otherOccurrenceContext ? ` (${selectedEpisode.otherOccurrenceContext})` : ''}
+                        </dd>
+                      </>
+                    )}
+                    {selectedEpisode.medicationUsedNearOnset && (
+                      <>
+                        <dt>Thuốc dùng gần khởi phát</dt>
+                        <dd>{selectedEpisode.medicationUsedNearOnset}</dd>
+                      </>
+                    )}
+                    {selectedEpisode.notes && (
+                      <>
+                        <dt>Mô tả / Ghi chú</dt>
+                        <dd>{selectedEpisode.notes}</dd>
+                      </>
+                    )}
+                  </dl>
+                </div>
+              )}
+
               {comparedPhotos.length === 2 && (
                 <div className="card" style={{ background: 'var(--surface-tint)', marginBottom: 16 }}>
                   <div className="subh" style={{ marginTop: 0 }}>
@@ -362,20 +431,29 @@ export function TabGallery({ recordId, recordType, onZoomImage }: Props) {
                   <div className="grid-2">
                     {comparedPhotos.map(p => {
                       const url = client.resolveMediaUrl(p.fileUrl);
+                      const bodyPart = p.locationId ? locationMap.get(p.locationId) : undefined;
+                      const nrs = formatNrsSummary(p);
+                      const title = p.progressionStage ?? p.caption ?? `Ảnh #${p.photoId}`;
                       return (
                         <div key={p.photoId} className="gitem">
                           {url ? (
                             <img
                               src={url}
-                              alt={p.caption ?? 'Ảnh tổn thương'}
-                              onClick={() => onZoomImage(url, `${p.caption ?? 'Ảnh'} · ${formatDateTimeVn(p.capturedAt)}`)}
+                              alt={title}
+                              onClick={() =>
+                                onZoomImage(url, `${title}${bodyPart ? ` · ${bodyPart}` : ''} · ${formatDateTimeVn(p.capturedAt)}`)
+                              }
                             />
                           ) : (
                             <div className="empty">Không có URL ảnh</div>
                           )}
                           <div className="gi">
-                            <b>{p.caption ?? `Ảnh #${p.photoId}`}</b>
-                            <span>{formatDateTimeVn(p.capturedAt)}</span>
+                            <div>
+                              <b>{title}</b>
+                              {bodyPart && <span className="src auto" style={{ marginLeft: 6 }}>{bodyPart}</span>}
+                              <div className="sm muted">{formatDateTimeVn(p.capturedAt)}</div>
+                              {nrs && <div className="sm" style={{ marginTop: 2 }}>NRS: {nrs}</div>}
+                            </div>
                           </div>
                         </div>
                       );
@@ -391,25 +469,39 @@ export function TabGallery({ recordId, recordType, onZoomImage }: Props) {
                   {visiblePhotos.map(p => {
                     const url = client.resolveMediaUrl(p.fileUrl);
                     const isCmp = compareIds.includes(p.photoId);
+                    const bodyPart = p.locationId ? locationMap.get(p.locationId) : undefined;
+                    const nrs = formatNrsSummary(p);
+                    const title = p.progressionStage ?? p.caption ?? `Ảnh #${p.photoId}`;
                     return (
                       <div
                         key={p.photoId}
                         className="gitem"
-                        style={{ borderColor: isCmp ? 'var(--pri)' : undefined, boxShadow: isCmp ? '0 0 0 2px var(--pri-50)' : undefined }}
+                        style={{
+                          borderColor: isCmp ? 'var(--pri)' : undefined,
+                          boxShadow: isCmp ? '0 0 0 2px var(--pri-50)' : undefined,
+                        }}
                       >
                         {url ? (
                           <img
                             src={url}
-                            alt={p.caption ?? `Ảnh #${p.photoId}`}
-                            onClick={() => onZoomImage(url, `${p.caption ?? 'Ảnh tổn thương'} · ${formatDateTimeVn(p.capturedAt)}`)}
+                            alt={title}
+                            onClick={() =>
+                              onZoomImage(url, `${title}${bodyPart ? ` · ${bodyPart}` : ''} · ${formatDateTimeVn(p.capturedAt)}`)
+                            }
                           />
                         ) : (
                           <div className="empty">Chưa có đường dẫn ảnh</div>
                         )}
                         <div className="gi">
-                          <div>
-                            <b>{p.caption ?? `Ảnh #${p.photoId}`}</b>
+                          <div style={{ minWidth: 0 }}>
+                            <b>{title}</b>
+                            {bodyPart && (
+                              <div className="sm">
+                                <span className="src auto">{bodyPart}</span>
+                              </div>
+                            )}
                             <div className="sm muted">{formatDateTimeVn(p.capturedAt)}</div>
+                            {nrs && <div className="sm" style={{ marginTop: 2 }}>{nrs}</div>}
                           </div>
                           <button
                             type="button"

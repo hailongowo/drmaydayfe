@@ -164,10 +164,11 @@ function Editor({ form, year }: { form: ReturnType<typeof useUpdatePerson>; year
   </>;
 }
 
-export function PersonScreen({ logout, extraSections, onOpenPassword, savedAt, ...scope }: Scope & {
+export function PersonScreen({ logout, extraSections, onOpenPassword, onRefreshExtra, savedAt, ...scope }: Scope & {
   logout: ReactNode;
   extraSections?: ReactNode;
   onOpenPassword?: () => void;
+  onRefreshExtra?: () => void;
   savedAt?: string;
 }) {
   const { person, error, notice, refresh, blocked, offlineFallback } = usePerson(scope);
@@ -183,20 +184,37 @@ export function PersonScreen({ logout, extraSections, onOpenPassword, savedAt, .
   const disabledReason = offline ? 'Kết nối mạng để lưu.' : form.dirty && !form.valid ?
     'Kiểm tra các trường đã sửa.' : undefined;
 
-  async function pickAndUploadAvatar() {
+  async function pickAndUploadAvatar(source: 'library' | 'camera' = 'library') {
     if (avatarBusy || offline) return;
     setAvatarNotice(null);
-    const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
+    const perm =
+      source === 'camera'
+        ? await ImagePicker.requestCameraPermissionsAsync()
+        : await ImagePicker.requestMediaLibraryPermissionsAsync();
     if (!perm.granted) {
-      setAvatarNotice({ state: 'error', message: 'Cần cấp quyền thư viện ảnh để đổi ảnh đại diện.' });
+      setAvatarNotice({
+        state: 'error',
+        message:
+          source === 'camera'
+            ? 'Cần cấp quyền máy ảnh để chụp ảnh đại diện.'
+            : 'Cần cấp quyền thư viện ảnh để đổi ảnh đại diện.',
+      });
       return;
     }
-    const result = await ImagePicker.launchImageLibraryAsync({
-      mediaTypes: ['images'],
-      allowsEditing: true,
-      aspect: [1, 1],
-      quality: 0.85,
-    });
+    const result =
+      source === 'camera'
+        ? await ImagePicker.launchCameraAsync({
+          mediaTypes: ['images'],
+          allowsEditing: true,
+          aspect: [1, 1],
+          quality: 0.85,
+        })
+        : await ImagePicker.launchImageLibraryAsync({
+          mediaTypes: ['images'],
+          allowsEditing: true,
+          aspect: [1, 1],
+          quality: 0.85,
+        });
     if (result.canceled || !result.assets[0]) return;
     const asset = result.assets[0];
     const normalizedMime = inferAvatarMime(asset);
@@ -270,7 +288,7 @@ export function PersonScreen({ logout, extraSections, onOpenPassword, savedAt, .
   return <>
     <FormSheet heading="Sửa thông tin cá nhân" visible={!!form.draft} dirty={form.dirty}
       onCancel={form.cancel} submitting={!!form.saving} onSave={form.save} disabledReason={disabledReason}
-      background={<ScreenFrame overlay="calm" safeInsets={{ bottom: 0 }} onRefresh={() => refresh()} refreshing={!person && !error}>
+      background={<ScreenFrame overlay="calm" safeInsets={{ bottom: 0 }} onRefresh={() => { refresh(); onRefreshExtra?.(); }} refreshing={!person && !error}>
         <View style={styles.pageHeader}>
           <Icon name="person" color={colors.primary} size={22} />
           <TextBlock role="header" variant="action" tone="primary" text="Hồ sơ của tôi" />
@@ -311,8 +329,13 @@ export function PersonScreen({ logout, extraSections, onOpenPassword, savedAt, .
         setAvatarNotice(null);
         setAvatarViewerOpen(false);
       }}
-      onChangeAvatar={() => { void pickAndUploadAvatar(); }}
-      onDeleteAvatar={() => setConfirmDeleteAvatar(true)}
+      onChangeAvatar={() => { void pickAndUploadAvatar('library'); }}
+      onTakeAvatarPhoto={() => { void pickAndUploadAvatar('camera'); }}
+      onDeleteAvatar={() => {
+        // Close viewer modal first so iOS never stacks two <Modal> instances simultaneously.
+        setAvatarViewerOpen(false);
+        setTimeout(() => setConfirmDeleteAvatar(true), 120);
+      }}
     />
     <ConfirmDialog
       visible={confirmDeleteAvatar}
@@ -337,7 +360,7 @@ const styles = StyleSheet.create({
   },
   heroTop: { flexDirection: 'row', alignItems: 'center', gap: space.padding },
   avatar: {
-    width: 48, height: 48, borderRadius: radius.pill, backgroundColor: colors.surface,
+    width: 52, height: 52, borderRadius: radius.pill, backgroundColor: colors.surface,
     borderWidth: 1.5, borderColor: colors.primary, alignItems: 'center', justifyContent: 'center',
     overflow: 'hidden',
   },

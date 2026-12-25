@@ -38,6 +38,17 @@ export function ConfirmDialog({ visible, summary, detail, confirmLabel, cancelLa
     if (trigger.current) AccessibilityInfo.sendAccessibilityEvent(trigger.current, 'focus');
   }, [trigger]);
 
+  const prevBusy = useRef(busy);
+
+  useEffect(() => {
+    if (!visible) {
+      acted.current = false;
+    } else if (prevBusy.current && !busy) {
+      acted.current = false;
+    }
+    prevBusy.current = busy;
+  }, [visible, busy]);
+
   useEffect(() => {
     if (visible) {
       acted.current = false;
@@ -61,7 +72,7 @@ export function ConfirmDialog({ visible, summary, detail, confirmLabel, cancelLa
       const frame = requestAnimationFrame(restore);
       return () => cancelAnimationFrame(frame);
     }
-  }, [enter, reduced, visible, busy, restore]);
+  }, [enter, reduced, visible, restore]);
 
   function choose(action: () => void) {
     if (busy || acted.current || !visible) return;

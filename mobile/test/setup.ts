@@ -14,6 +14,8 @@ jest.mock('expo-notifications', () => ({
   scheduleNotificationAsync: jest.fn(async () => 'mock-notif-id'),
   cancelScheduledNotificationAsync: jest.fn(async () => { }),
   cancelAllScheduledNotificationsAsync: jest.fn(async () => { }),
+  getLastNotificationResponseAsync: jest.fn(async () => null),
+  addNotificationResponseReceivedListener: jest.fn(() => ({ remove: jest.fn() })),
 }));
 jest.mock('expo-location', () => ({
   __esModule: true,
@@ -42,7 +44,8 @@ jest.mock('react-native-gesture-handler', () => {
   const makeGesture = () => {
     const g: Record<string, unknown> = {};
     for (const method of [
-      'enabled', 'activeOffsetX', 'activeOffsetY', 'failOffsetX', 'failOffsetY',
+      'enabled', 'manualActivation', 'activeOffsetX', 'activeOffsetY', 'failOffsetX', 'failOffsetY',
+      'onTouchesDown', 'onTouchesMove', 'onTouchesUp', 'onTouchesCancelled',
       'onBegin', 'onStart', 'onUpdate', 'onEnd', 'onFinalize',
     ]) {
       g[method] = () => g;

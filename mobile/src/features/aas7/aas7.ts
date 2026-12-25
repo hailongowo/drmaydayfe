@@ -234,8 +234,6 @@ export function validateAas7Update(
       body.appearance_impact = p;
       body.overall_severity = s;
     }
-  } else {
-    body.onset_at = '';
   }
 
   const valid = Object.keys(errors).length === 0;

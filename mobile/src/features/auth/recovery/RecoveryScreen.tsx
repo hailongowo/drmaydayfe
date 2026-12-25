@@ -5,6 +5,7 @@ import type { createClient } from '@/core/http/client';
 import { Icon } from '@/design/icons/Icon';
 import { colors, radius, space } from '@/design/tokens';
 import { Field } from '@/shared/forms/Field';
+import { PasswordChecklist } from '@/shared/forms/PasswordChecklist';
 import { SecretField } from '@/shared/forms/SecretField';
 import { ActionButton } from '@/shared/ui/ActionButton';
 import { ScreenFrame } from '@/shared/ui/ScreenFrame';
@@ -23,6 +24,7 @@ import {
 
 const CONFIRM_SENT_MESSAGE =
   'Nếu số điện thoại đã được đăng ký, mã khôi phục đã được gửi qua SMS. Vui lòng kiểm tra tin nhắn và nhập mã bên dưới.';
+const RESEND_COOLDOWN_SECONDS = 45;
 
 type Props = {
   client: ReturnType<typeof createClient>;
@@ -41,7 +43,9 @@ export function RecoveryScreen({ client, onBack, onSuccess }: Props) {
   const [statusMessage, setStatusMessage] = useState('');
   const [errorMessage, setErrorMessage] = useState('');
   const [rateLimited, setRateLimited] = useState(false);
-  const [busy, setBusy] = useState(false);
+  const [resendLeft, setResendLeft] = useState(0);
+  const [busyAction, setBusyAction] = useState<'none' | 'send' | 'reset'>('none');
+  const busy = busyAction !== 'none';
 
   const locked = useRef(false);
   const live = useRef(false);
@@ -57,6 +61,14 @@ export function RecoveryScreen({ client, onBack, onSuccess }: Props) {
     };
   }, []);
 
+  useEffect(() => {
+    if (resendLeft <= 0) return;
+    const timer = setTimeout(() => {
+      setResendLeft(cur => Math.max(0, cur - 1));
+    }, 1000);
+    return () => clearTimeout(timer);
+  }, [resendLeft]);
+
   const changePhone = useCallback(() => {
     if (busy) return;
     setStep('phone');
@@ -66,6 +78,7 @@ export function RecoveryScreen({ client, onBack, onSuccess }: Props) {
     setErrors({});
     setStatusMessage('');
     setErrorMessage('');
+    setResendLeft(0);
   }, [busy]);
 
   const handleBack = useCallback(() => {
@@ -86,7 +99,7 @@ export function RecoveryScreen({ client, onBack, onSuccess }: Props) {
   }, [handleBack]);
 
   async function requestCode(isResend = false) {
-    if (locked.current || busy || rateLimited) return;
+    if (locked.current || busy || rateLimited || (isResend && resendLeft > 0)) return;
     const check = validateRecoveryPhone(phone);
     if (!check.valid) {
       setPhoneError(check.error);
@@ -96,13 +109,14 @@ export function RecoveryScreen({ client, onBack, onSuccess }: Props) {
     setErrorMessage('');
     locked.current = true;
     Keyboard.dismiss();
-    setBusy(true);
+    setBusyAction('send');
 
     try {
       await client.write('A02', { body: check.payload }, decodeVoid);
       if (!live.current) return;
       setPhone(check.payload.phone_number);
       setStep('reset');
+      setResendLeft(RESEND_COOLDOWN_SECONDS);
       setStatusMessage(isResend ? 'Đã gửi lại yêu cầu mã khôi phục. ' + CONFIRM_SENT_MESSAGE : CONFIRM_SENT_MESSAGE);
     } catch (error) {
       if (!live.current) return;
@@ -114,7 +128,7 @@ export function RecoveryScreen({ client, onBack, onSuccess }: Props) {
       }
     } finally {
       locked.current = false;
-      if (live.current) setBusy(false);
+      if (live.current) setBusyAction('none');
     }
   }
 
@@ -134,7 +148,7 @@ export function RecoveryScreen({ client, onBack, onSuccess }: Props) {
     setErrorMessage('');
     locked.current = true;
     Keyboard.dismiss();
-    setBusy(true);
+    setBusyAction('reset');
 
     try {
       await client.write('A07', { body: check.payload }, decodeReset);
@@ -153,7 +167,7 @@ export function RecoveryScreen({ client, onBack, onSuccess }: Props) {
       }
     } finally {
       locked.current = false;
-      if (live.current) setBusy(false);
+      if (live.current) setBusyAction('none');
     }
   }
 
@@ -167,7 +181,7 @@ export function RecoveryScreen({ client, onBack, onSuccess }: Props) {
             trailingIcon="arrow-right"
             label="Gửi mã khôi phục"
             busyLabel="Đang gửi mã…"
-            busy={busy}
+            busy={busyAction === 'send'}
             disabled={rateLimited}
             disabledReason={rateLimited ? 'Đã đạt giới hạn yêu cầu. Vui lòng thử lại sau.' : undefined}
             onPress={() => { void requestCode(false); }}
@@ -177,7 +191,8 @@ export function RecoveryScreen({ client, onBack, onSuccess }: Props) {
             icon="check"
             label="Đặt lại mật khẩu"
             busyLabel="Đang đặt lại mật khẩu…"
-            busy={busy}
+            busy={busyAction === 'reset'}
+            disabled={busyAction === 'send'}
             onPress={() => { void submitReset(); }}
           />
         )
@@ -235,7 +250,7 @@ export function RecoveryScreen({ client, onBack, onSuccess }: Props) {
             error={errors.resetToken}
             disabled={busy}
             autoCapitalize="none"
-            keyboardType="number-pad"
+            keyboardType="default"
             returnKeyType="next"
             onChange={v => {
               setResetToken(v);
@@ -258,6 +273,7 @@ export function RecoveryScreen({ client, onBack, onSuccess }: Props) {
             }}
             onSubmitEditing={() => confirmRef.current?.focus()}
           />
+          <PasswordChecklist password={newPassword} />
           <SecretField
             ref={confirmRef}
             label="Xác nhận mật khẩu mới"
@@ -276,10 +292,16 @@ export function RecoveryScreen({ client, onBack, onSuccess }: Props) {
             <ActionButton
               variant="secondary"
               icon="refresh"
-              label="Gửi lại mã"
-              busy={busy}
-              disabled={rateLimited}
-              disabledReason={rateLimited ? 'Đã đạt giới hạn 5 lần/15 phút.' : undefined}
+              label={resendLeft > 0 ? `Gửi lại mã (${resendLeft}s)` : 'Gửi lại mã'}
+              busy={busyAction === 'send'}
+              disabled={busyAction === 'reset' || rateLimited || resendLeft > 0}
+              disabledReason={
+                rateLimited
+                  ? 'Đã đạt giới hạn 5 lần/15 phút.'
+                  : resendLeft > 0
+                    ? `Vui lòng chờ ${resendLeft} giây trước khi gửi lại.`
+                    : undefined
+              }
               onPress={() => { void requestCode(true); }}
             />
             <ActionButton

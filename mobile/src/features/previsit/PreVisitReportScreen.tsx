@@ -1,5 +1,5 @@
 import { useNetworkState } from 'expo-network';
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { BackHandler, Keyboard, StyleSheet, View } from 'react-native';
 
 import type { createClient } from '@/core/http/client';
@@ -13,7 +13,8 @@ import { ScreenFrame } from '@/shared/ui/ScreenFrame';
 import { SourceValue } from '@/shared/ui/SourceValue';
 import { StatusPanel } from '@/shared/ui/StatusPanel';
 import { TextBlock } from '@/shared/ui/TextBlock';
-import { formatDateVn } from '@/shared/utils/dates';
+import { formatDateTimeVn, formatDateVn } from '@/shared/utils/dates';
+import { withMinDelay } from '@/shared/utils/reloadDelay';
 
 import {
   ADHERENCE_OPTIONS,
@@ -32,14 +33,13 @@ import {
 
 type Props = {
   client: ReturnType<typeof createClient>;
-  role: 'PATIENT' | 'DOCTOR';
+  role?: 'PATIENT';
   examId: number;
   followUpDate?: string | null;
   onBack: () => void;
 };
 
-export function PreVisitReportScreen({ client, role, examId, followUpDate, onBack }: Props) {
-  const isPatient = role === 'PATIENT';
+export function PreVisitReportScreen({ client, examId, followUpDate, onBack }: Props) {
   const [report, setReport] = useState<PreVisitReport | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState('');
@@ -47,6 +47,14 @@ export function PreVisitReportScreen({ client, role, examId, followUpDate, onBac
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState('');
   const [banner, setBanner] = useState('');
+  const [tick, setTick] = useState(0);
+
+  const reload = useCallback(() => {
+    client.invalidate('B01');
+    setLoading(true);
+    setLoadError('');
+    setTick(n => n + 1);
+  }, [client]);
 
   const live = useRef(true);
   const lockedRef = useRef(false);
@@ -69,7 +77,7 @@ export function PreVisitReportScreen({ client, role, examId, followUpDate, onBac
   useEffect(() => {
     let active = true;
     const q = client.get('B01', { path: { exam_id: String(examId) } }, decodePreVisitReport(examId));
-    void q.promise
+    void withMinDelay(q.promise)
       .then(data => {
         if (!active) return;
         setReport(data);
@@ -91,6 +99,7 @@ export function PreVisitReportScreen({ client, role, examId, followUpDate, onBac
           setReport(null);
           setLoadError('');
         } else {
+          client.invalidate('B01');
           setLoadError('Không tải được báo cáo trước tái khám.');
         }
         setLoading(false);
@@ -99,9 +108,9 @@ export function PreVisitReportScreen({ client, role, examId, followUpDate, onBac
       active = false;
       q.release();
     };
-  }, [client, examId]);
+  }, [client, examId, tick]);
 
-  const readOnly = !isPatient || Boolean(report?.locked);
+  const readOnly = Boolean(report?.locked);
 
   async function save() {
     if (readOnly || lockedRef.current || saving || offline) return;
@@ -128,7 +137,34 @@ export function PreVisitReportScreen({ client, role, examId, followUpDate, onBac
     } catch (err) {
       if (!live.current) return;
       if (err instanceof RequestError && (err.status === 409 || err.code === '1005')) {
-        setSaveError('Báo cáo đã khóa hoặc phiên khám chưa đủ điều kiện hẹn tái khám.');
+        // Re-fetch B01 so if the report was just locked by a new exam we immediately show read-only locked state.
+        client.invalidate('B01');
+        const refetch = client.get('B01', { path: { exam_id: String(examId) } }, decodePreVisitReport(examId));
+        try {
+          const fresh = await refetch.promise;
+          if (!live.current) return;
+          setReport(fresh);
+          setDraft({
+            medicationAdherence: fresh.medicationAdherence,
+            nonAdherenceReasons: fresh.nonAdherenceReasons,
+            nonAdherenceOtherReason: fresh.nonAdherenceOtherReason ?? '',
+            hasSideEffects: fresh.hasSideEffects ? 'true' : 'false',
+            sideEffectsDescription: fresh.sideEffectsDescription ?? '',
+            treatmentResponse: fresh.treatmentResponse,
+            questionForDoctor: fresh.questionForDoctor ?? '',
+          });
+          if (fresh.locked) {
+            setSaveError('');
+          } else {
+            setSaveError('Báo cáo đã khóa hoặc phiên khám chưa đủ điều kiện hẹn tái khám.');
+          }
+        } catch {
+          if (live.current) {
+            setSaveError('Báo cáo đã khóa hoặc phiên khám chưa đủ điều kiện hẹn tái khám.');
+          }
+        } finally {
+          refetch.release();
+        }
       } else if (err instanceof RequestError && (err.kind === 'network' || err.kind === 'timeout')) {
         setSaveError('Lỗi kết nối. Chưa xác nhận lưu báo cáo.');
       } else {
@@ -145,11 +181,13 @@ export function PreVisitReportScreen({ client, role, examId, followUpDate, onBac
       title="Tự đánh giá trước tái khám"
       safeInsets={{ bottom: 0 }}
       onBack={saving ? undefined : onBack}
+      onRefresh={saving ? undefined : reload}
+      refreshing={loading}
       footer={
         !readOnly && !loading && !loadError ? (
           <ActionButton
             icon="save"
-            label={report ? 'Cập nhật báo cáo B.9' : 'Gửi báo cáo B.9'}
+            label={report ? 'Cập nhật báo cáo' : 'Gửi báo cáo'}
             busyLabel="Đang lưu báo cáo…"
             busy={saving}
             disabled={offline}
@@ -172,7 +210,7 @@ export function PreVisitReportScreen({ client, role, examId, followUpDate, onBac
       {report?.locked && (
         <StatusPanel
           state="saved"
-          updatedAt={report.updatedAt ?? ''}
+          updatedAt={report.updatedAt ? formatDateTimeVn(report.updatedAt) : ''}
           message="Báo cáo đã khóa vì bác sĩ đã mở phiên tái khám tiếp theo (chỉ đọc)."
         />
       )}
@@ -180,7 +218,7 @@ export function PreVisitReportScreen({ client, role, examId, followUpDate, onBac
       {loading ? (
         <StatusPanel state="loading" skeleton="detail" message="Đang tải báo cáo trước tái khám…" />
       ) : loadError ? (
-        <StatusPanel state="error" message={loadError} />
+        <StatusPanel state="error" message={loadError} retry={reload} />
       ) : readOnly ? (
         report ? (
           <View style={styles.card}>
