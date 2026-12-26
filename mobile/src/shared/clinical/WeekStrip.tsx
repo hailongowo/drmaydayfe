@@ -1,8 +1,10 @@
 import { useEffect, useState } from 'react';
-import { Animated, Pressable, StyleSheet, View } from 'react-native';
+import { Animated, StyleSheet, View } from 'react-native';
 
 import { Icon } from '@/design/icons/Icon';
-import { colors, radius, space } from '@/design/tokens';
+import { colors, radius, shadows, space } from '@/design/tokens';
+import { haptics } from '@/shared/motion/haptics';
+import { PressableScale } from '@/shared/motion/PressableScale';
 import { SPRINGS } from '@/shared/motion/springs';
 import { useReduceMotion } from '@/shared/motion/useReduceMotion';
 import { TextBlock } from '@/shared/ui/TextBlock';
@@ -27,9 +29,20 @@ type Props = {
   weeklyTotal?: number;
   severityLabel?: string;
   severityTone?: 'online' | 'primary' | 'danger';
+  todayDayNumber?: number;
+  missingCount?: number;
   onPressDay?: (dayNumber: number, entry?: WeekStripDay) => void;
   isDaySelectable?: (dayNumber: number, entry?: WeekStripDay) => boolean;
 };
+
+function addDaysToIso(iso: string | undefined, offsetDays: number): string | undefined {
+  if (!iso || iso.length < 10) return undefined;
+  const parts = iso.slice(0, 10).split('-').map(Number);
+  if (parts.length !== 3 || parts.some(Number.isNaN)) return undefined;
+  const dt = new Date(parts[0], parts[1] - 1, parts[2] + offsetDays);
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${dt.getFullYear()}-${pad(dt.getMonth() + 1)}-${pad(dt.getDate())}`;
+}
 
 function statusLabel(status?: string): string {
   switch (status) {
@@ -53,6 +66,8 @@ export function WeekStrip({
   weeklyTotal,
   severityLabel,
   severityTone = 'primary',
+  todayDayNumber,
+  missingCount = 0,
   onPressDay,
   isDaySelectable,
 }: Props) {
@@ -83,6 +98,8 @@ export function WeekStrip({
     outputRange: [-Math.max(trackWidth, 1), 0],
   });
 
+  const interactive = Boolean(onPressDay);
+
   return (
     <View style={styles.container}>
       {(startDate || endDate || cycleStatus) && (
@@ -97,7 +114,7 @@ export function WeekStrip({
               />
             </View>
             <View style={styles.countBadge}>
-              <TextBlock variant="caption" tone="primary" tabular text={`${completed}/7 ngày`} />
+              <TextBlock variant="caption" tone="primary" tabular text={`${completed}/7 ngày`} style={styles.countText} />
             </View>
           </View>
           <View
@@ -116,11 +133,11 @@ export function WeekStrip({
               ]}
             />
           </View>
-          <TextBlock variant="caption" text={`Trạng thái: ${statusLabel(cycleStatus)}`} />
+          <TextBlock variant="caption" tone="inkMuted" text={`Trạng thái: ${statusLabel(cycleStatus)}`} />
           {weeklyTotal !== undefined && (
             <View style={styles.weeklyRow}>
               <View style={styles.weeklyScoreBox}>
-                <TextBlock variant="caption" text="Tổng điểm tuần" />
+                <TextBlock variant="caption" tone="inkMuted" text="Tổng điểm tuần" />
                 <TextBlock variant="question" tone="primary" tabular text={`${weeklyTotal}/42`} />
               </View>
               {!!severityLabel && (
@@ -134,103 +151,167 @@ export function WeekStrip({
                         : styles.severityPrimary,
                   ]}
                 >
-                  <TextBlock variant="caption" tone={severityTone} text={severityLabel} />
+                  <TextBlock variant="caption" tone={severityTone} text={severityLabel} style={styles.severityTitle} />
                   {completed < 7 && (
-                    <TextBlock variant="caption" text={`Tạm tính (${completed}/7 ngày)`} />
+                    <TextBlock variant="caption" tone="inkMuted" text={`Tạm tính (${completed}/7 ngày)`} style={styles.severitySub} />
                   )}
                 </View>
               )}
             </View>
           )}
-        </View>
-      )}
-      <View style={styles.grid}>
-        {[1, 2, 3, 4, 5, 6, 7].map(day => {
-          const entry = byDay.get(day);
-          const hasData = entry !== undefined && entry.totalScore !== undefined;
-          const clickable = Boolean(onPressDay) && (isDaySelectable ? isDaySelectable(day, entry) : true);
-          const label = hasData
-            ? `Ngày ${day}: HSS ${entry.hssScore}, ISS ${entry.issScore}, Tổng ${entry.totalScore}`
-            : `Ngày ${day}: Chưa ghi điểm`;
-          const inner = (
-            <>
-              <View style={styles.cellTop}>
-                <TextBlock variant="caption" tone="primary" text={`N${day}`} />
-                {hasData && <Icon name="check-circle" color={colors.primary} size={14} />}
-              </View>
-              <TextBlock
-                variant="action"
-                tone={hasData ? 'ink' : 'primary'}
-                tabular
-                text={hasData ? String(entry.totalScore) : '—'}
-              />
+
+          <View style={styles.stripSection}>
+            <View style={styles.stripRow}>
+              {[1, 2, 3, 4, 5, 6, 7].map(day => {
+                const entry = byDay.get(day);
+                const hasData = entry !== undefined && entry.totalScore !== undefined;
+                const isToday = Boolean(entry?.isToday) || (todayDayNumber !== undefined && day === todayDayNumber);
+                const clickable = interactive && (isDaySelectable ? isDaySelectable(day, entry) : true);
+                const isMissed = !hasData && clickable && !isToday;
+                const dateIso = entry?.scoreDate ?? addDaysToIso(startDate, day - 1);
+                const shortDate = dateIso ? formatDateVn(dateIso).slice(0, 5) : '';
+                const score = entry?.totalScore ?? 0;
+                const scoreTone = !hasData
+                  ? isToday
+                    ? 'primary'
+                    : 'inkMuted'
+                  : score >= 5
+                    ? 'danger'
+                    : score <= 1
+                      ? 'online'
+                      : 'primary';
+                const pillBg = !hasData
+                  ? isToday
+                    ? colors.selected
+                    : clickable
+                      ? colors.surfaceMuted
+                      : colors.canvas
+                  : score >= 5
+                    ? colors.offlineSurface
+                    : score <= 1
+                      ? colors.onlineSurface
+                      : colors.selected;
+
+                const label = hasData
+                  ? `Ngày ${day}: HSS ${entry.hssScore}, ISS ${entry.issScore}, Tổng ${entry.totalScore}`
+                  : isToday
+                    ? `Ngày ${day} (Hôm nay): Chưa ghi điểm`
+                    : `Ngày ${day}: Chưa ghi điểm`;
+
+                const columnContent = (
+                  <View style={styles.dayColInner}>
+                    <TextBlock
+                      variant="caption"
+                      tone={isToday ? 'primary' : 'inkMuted'}
+                      text={`N${day}`}
+                      style={[styles.dayLabel, isToday && styles.dayLabelToday]}
+                    />
+                    <View
+                      style={[
+                        styles.scoreCircle,
+                        { backgroundColor: pillBg },
+                        hasData && styles.scoreCircleFilled,
+                        isToday && styles.scoreCircleToday,
+                      ]}
+                    >
+                      <TextBlock
+                        variant="action"
+                        tone={scoreTone}
+                        tabular
+                        text={hasData ? String(entry.totalScore) : '—'}
+                        style={styles.scoreNum}
+                      />
+                    </View>
+                    {isMissed ? (
+                      <View style={styles.missedRow}>
+                        <View style={styles.missedDot} />
+                        {!!shortDate && (
+                          <TextBlock variant="caption" tone="danger" tabular text={shortDate} style={styles.daySub} />
+                        )}
+                      </View>
+                    ) : (
+                      <TextBlock
+                        variant="caption"
+                        tone={isToday ? 'primary' : 'inkMuted'}
+                        tabular
+                        text={shortDate || ' '}
+                        style={[styles.daySub, isToday && styles.dayLabelToday]}
+                      />
+                    )}
+                  </View>
+                );
+
+                if (clickable && onPressDay) {
+                  return (
+                    <PressableScale
+                      key={day}
+                      scaleTo={0.92}
+                      containerStyle={styles.daySlot}
+                      accessibilityRole="button"
+                      accessibilityLabel={label}
+                      accessibilityHint={hasData ? 'Chạm để sửa điểm ngày này' : 'Chạm để ghi điểm ngày này'}
+                      onPress={() => {
+                        haptics.selection();
+                        onPressDay(day, entry);
+                      }}
+                      style={styles.dayPressable}
+                    >
+                      {columnContent}
+                    </PressableScale>
+                  );
+                }
+
+                return (
+                  <View
+                    key={day}
+                    style={[styles.daySlot, styles.dayPressable, !hasData && styles.dayFuture]}
+                    accessible
+                    accessibilityLabel={label}
+                  >
+                    {columnContent}
+                  </View>
+                );
+              })}
+            </View>
+
+            {interactive && (
               <TextBlock
                 variant="caption"
-                tabular
-                text={hasData ? `H:${entry.hssScore} · I:${entry.issScore}` : 'Thiếu'}
+                tone="inkMuted"
+                text={
+                  missingCount > 0
+                    ? `Còn ${missingCount} ngày trước chưa ghi (chấm màu). Chạm trực tiếp vào từng ngày để ghi hoặc sửa.`
+                    : 'Chạm vào từng ngày trên dải 7 ngày để xem hoặc chỉnh sửa điểm.'
+                }
+                style={styles.stripHint}
               />
-              {entry?.scoreDate && (
-                <TextBlock variant="caption" text={formatDateVn(entry.scoreDate).slice(0, 5)} />
-              )}
-            </>
-          );
-          if (clickable && onPressDay) {
-            return (
-              <Pressable
-                key={day}
-                accessibilityRole="button"
-                accessibilityLabel={label}
-                accessibilityHint={hasData ? 'Chạm để sửa điểm ngày này' : 'Chạm để ghi điểm ngày này'}
-                onPress={() => onPressDay(day, entry)}
-                style={({ pressed }) => [
-                  styles.cell,
-                  hasData && styles.cellFilled,
-                  entry?.isToday && styles.cellToday,
-                  pressed && styles.cellPressed,
-                ]}
-              >
-                {inner}
-              </Pressable>
-            );
-          }
-          return (
-            <View
-              key={day}
-              style={[
-                styles.cell,
-                hasData && styles.cellFilled,
-                entry?.isToday && styles.cellToday,
-              ]}
-              accessible
-              accessibilityLabel={label}
-            >
-              {inner}
-            </View>
-          );
-        })}
-      </View>
+            )}
+          </View>
+        </View>
+      )}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
   container: {
-    gap: space.padding,
+    gap: space.gap,
   },
   metaCard: {
     padding: space.padding,
-    borderRadius: radius.control,
-    borderWidth: 1,
+    borderRadius: radius.card,
+    borderWidth: StyleSheet.hairlineWidth,
     borderColor: colors.divider,
     backgroundColor: colors.surface,
-    gap: space.gap,
+    gap: 10,
+    ...shadows.card,
   },
   weeklyRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     gap: space.gap,
-    paddingTop: space.gap,
+    paddingTop: 10,
     borderTopWidth: StyleSheet.hairlineWidth,
     borderTopColor: colors.divider,
   },
@@ -238,8 +319,8 @@ const styles = StyleSheet.create({
     gap: 2,
   },
   severityBadge: {
-    paddingHorizontal: space.padding,
-    paddingVertical: space.gap,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
     borderRadius: radius.control,
     alignItems: 'flex-end',
     gap: 2,
@@ -253,8 +334,12 @@ const styles = StyleSheet.create({
   severityDanger: {
     backgroundColor: colors.offlineSurface,
   },
-  cellPressed: {
-    opacity: 0.75,
+  severityTitle: {
+    fontWeight: '600',
+  },
+  severitySub: {
+    fontSize: 13,
+    lineHeight: 18,
   },
   metaHeader: {
     flexDirection: 'row',
@@ -269,15 +354,20 @@ const styles = StyleSheet.create({
     flexShrink: 1,
   },
   countBadge: {
-    paddingHorizontal: space.padding,
-    paddingVertical: space.gap,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
     borderRadius: radius.pill,
     backgroundColor: colors.selected,
+  },
+  countText: {
+    fontSize: 13,
+    lineHeight: 18,
+    fontWeight: '600',
   },
   progressTrack: {
     height: 6,
     borderRadius: radius.pill,
-    backgroundColor: colors.divider,
+    backgroundColor: colors.surfaceMuted,
     overflow: 'hidden',
   },
   progressFill: {
@@ -285,32 +375,82 @@ const styles = StyleSheet.create({
     borderRadius: radius.pill,
     backgroundColor: colors.primary,
   },
-  grid: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: space.gap,
+  stripSection: {
+    paddingTop: 10,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: colors.divider,
+    gap: 10,
   },
-  cell: {
-    minWidth: 82,
-    flexGrow: 1,
-    padding: space.padding,
-    borderRadius: radius.control,
-    borderWidth: 1,
-    borderColor: colors.divider,
-    backgroundColor: colors.surface,
-    gap: space.gap,
-  },
-  cellTop: {
+  stripRow: {
     flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 4,
+  },
+  daySlot: {
+    flex: 1,
+    minWidth: 0,
+  },
+  dayPressable: {
+    minHeight: 74,
     alignItems: 'center',
-    justifyContent: 'space-between',
+    justifyContent: 'flex-start',
+    paddingVertical: 4,
   },
-  cellFilled: {
-    backgroundColor: colors.selected,
+  dayFuture: {
+    opacity: 0.55,
+  },
+  dayColInner: {
+    alignItems: 'center',
+    gap: 4,
+    width: '100%',
+  },
+  dayLabel: {
+    fontSize: 12,
+    lineHeight: 16,
+    textAlign: 'center',
+  },
+  dayLabelToday: {
+    fontWeight: '700',
+  },
+  scoreCircle: {
+    width: 38,
+    height: 38,
+    borderRadius: radius.control,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  scoreCircleFilled: {
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: 'rgba(0, 110, 105, 0.25)',
+  },
+  scoreCircleToday: {
+    borderWidth: 2,
     borderColor: colors.primary,
   },
-  cellToday: {
-    borderWidth: 2,
-    borderColor: colors.ink,
+  scoreNum: {
+    fontSize: 15,
+    lineHeight: 20,
+    textAlign: 'center',
+  },
+  daySub: {
+    fontSize: 11,
+    lineHeight: 14,
+    textAlign: 'center',
+  },
+  missedRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 2,
+  },
+  missedDot: {
+    width: 5,
+    height: 5,
+    borderRadius: radius.pill,
+    backgroundColor: colors.danger,
+  },
+  stripHint: {
+    fontSize: 13,
+    lineHeight: 18,
   },
 });

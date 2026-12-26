@@ -8,7 +8,7 @@ import { Animated, Platform, StyleSheet, Text, useWindowDimensions, View } from 
 import { permits } from '@/core/policy/access';
 import { family, FontsReady } from '@/design/Fonts';
 import { Icon, type IconName } from '@/design/icons/Icon';
-import { colors, radius, sizes, space, typography } from '@/design/tokens';
+import { colors, radius, typography } from '@/design/tokens';
 import { countUnread, decodeNotificationPage } from '@/features/notifications/notifications';
 import {
   clearUnreadNotificationsCount,
@@ -67,7 +67,7 @@ export function TabBar({
     }).start();
   }, [indicatorX, reduced, slotWidth, state.index]);
 
-  const bottomPad = Math.max(insets.bottom, space.gap);
+  const bottomPad = Math.max(insets.bottom, 10);
   const useBlur = Platform.OS === 'ios' && !reduceTransparency;
 
   return (
@@ -80,7 +80,7 @@ export function TabBar({
     >
       {useBlur && (
         <BlurView
-          intensity={72}
+          intensity={82}
           tint="light"
           pointerEvents="none"
           style={StyleSheet.absoluteFill}
@@ -101,7 +101,7 @@ export function TabBar({
               { width: slotWidth, transform: [{ translateX: indicatorX }] },
             ]}
           >
-            <View style={styles.topAccent} />
+            <View style={styles.activePill} />
           </Animated.View>
         )}
         {state.routes.map((route, index) => {
@@ -128,13 +128,11 @@ export function TabBar({
               onLongPress={() => emitter.emit({ type: 'tabLongPress', target: route.key })}
               style={({ pressed }) => [
                 styles.tab,
-                selected && slotWidth <= 0 && styles.tabSelectedFallback,
                 pressed && styles.pressed,
               ]}
             >
-              {selected && slotWidth <= 0 && <View pointerEvents="none" style={styles.topAccent} />}
-              <View style={styles.iconBox}>
-                <Icon name={iconName} color={selected ? colors.primary : colors.ink} size={22} />
+              <View style={[styles.iconBox, selected && slotWidth <= 0 && styles.iconBoxSelectedFallback]}>
+                <Icon name={iconName} color={selected ? colors.primary : colors.inkMuted} size={22} />
                 {badgeText !== null && (
                   <View testID="notifications-tab-badge" style={styles.badge}>
                     <Text
@@ -157,7 +155,7 @@ export function TabBar({
                 style={[
                   styles.tabLabel,
                   fontsLoaded && { fontFamily: selected ? family[600] : family[400] },
-                  { color: selected ? colors.primary : colors.ink },
+                  { color: selected ? colors.primary : colors.inkMuted },
                 ]}
               >
                 {title}
@@ -253,7 +251,7 @@ export function RootTabs() {
           key={tree}
           backBehavior="initialRoute"
           tabBar={props => <TabBar {...props} unreadCount={unreadCount} />}
-          screenOptions={{ headerShown: false, sceneStyle: { backgroundColor: colors.surface } }}
+          screenOptions={{ headerShown: false, sceneStyle: { backgroundColor: colors.canvas } }}
         >
           <Tabs.Protected guard={permits(tree, 'HOME')}>
             <Tabs.Screen name="home" options={{ title: 'Trang chủ' }} />
@@ -277,17 +275,18 @@ export function RootTabs() {
 const styles = StyleSheet.create({
   sceneHost: {
     flex: 1,
-    backgroundColor: colors.surface,
+    backgroundColor: colors.canvas,
   },
   bar: {
-    backgroundColor: Platform.OS === 'ios' ? 'rgba(255, 255, 255, 0.78)' : 'rgba(255, 255, 255, 0.96)',
+    backgroundColor: Platform.OS === 'ios' ? 'rgba(255, 255, 255, 0.72)' : 'rgba(255, 255, 255, 0.96)',
     borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: colors.divider,
+    borderTopColor: 'rgba(218, 231, 229, 0.9)',
     overflow: 'hidden',
   },
   barSolid: {
     backgroundColor: colors.surface,
     borderTopWidth: 1,
+    borderTopColor: colors.divider,
   },
   row: {
     flexDirection: 'row',
@@ -295,18 +294,17 @@ const styles = StyleSheet.create({
   },
   sliderTrack: {
     position: 'absolute',
-    top: 0,
-    bottom: 0,
+    top: 8,
     left: 0,
-    backgroundColor: colors.selected,
+    height: 30,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
-  topAccent: {
-    position: 'absolute',
-    top: 0,
-    left: 0,
-    right: 0,
-    height: 3,
-    backgroundColor: colors.primary,
+  activePill: {
+    width: 52,
+    height: 30,
+    borderRadius: radius.pill,
+    backgroundColor: colors.selected,
   },
   tabSlot: {
     flex: 1,
@@ -316,10 +314,11 @@ const styles = StyleSheet.create({
     width: '100%',
     justifyContent: 'center',
     alignItems: 'center',
-    minHeight: sizes.target,
-    paddingTop: space.gap,
+    minHeight: 54,
+    paddingTop: 8,
+    paddingBottom: 2,
     paddingHorizontal: 4,
-    gap: 2,
+    gap: 3,
   },
   tabLabel: {
     ...typography.caption,
@@ -328,21 +327,22 @@ const styles = StyleSheet.create({
     letterSpacing: 0.2,
     textAlign: 'center',
   },
-  tabSelectedFallback: {
+  iconBoxSelectedFallback: {
     backgroundColor: colors.selected,
+    borderRadius: radius.pill,
   },
   pressed: { opacity: 0.85 },
   iconBox: {
-    height: 24,
-    minWidth: 28,
+    height: 30,
+    minWidth: 52,
     alignItems: 'center',
     justifyContent: 'center',
     position: 'relative',
   },
   badge: {
     position: 'absolute',
-    top: -4,
-    right: -10,
+    top: 0,
+    right: 6,
     minWidth: 18,
     height: 18,
     paddingHorizontal: 4,

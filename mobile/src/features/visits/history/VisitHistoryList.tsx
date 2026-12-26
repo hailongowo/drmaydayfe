@@ -119,7 +119,11 @@ export function VisitHistoryList({
             <View style={styles.groupHeader}>
               <View style={styles.groupTitle}>
                 <Icon name="folder" color={colors.primary} size={18} />
-                <TextBlock variant="action" tone="primary" text={`Hồ sơ #${recordId} (${group.recordType})`} />
+                <TextBlock
+                  variant="action"
+                  tone="primary"
+                  text={`Hồ sơ #${recordId} · ${group.recordType === 'MAN' ? 'Mày đay mạn' : group.recordType === 'CAP' ? 'Mày đay cấp' : group.recordType}`}
+                />
               </View>
               <View style={styles.groupLinks}>
                 {onOpenPrescriptions && (

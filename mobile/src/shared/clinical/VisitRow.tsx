@@ -1,7 +1,7 @@
 import { StyleSheet, View } from 'react-native';
 
 import { Icon } from '@/design/icons/Icon';
-import { colors, radius, space } from '@/design/tokens';
+import { colors, radius, shadows, space } from '@/design/tokens';
 import { PressableScale } from '@/shared/motion/PressableScale';
 import { TextBlock } from '@/shared/ui/TextBlock';
 import { formatDateVn } from '@/shared/utils/dates';
@@ -15,6 +15,12 @@ type Props = {
   doctorName?: string | null;
   onPress: () => void;
 };
+
+function recordTypeShortLabel(recordType: string): string {
+  if (recordType === 'MAN') return 'Mạn';
+  if (recordType === 'CAP') return 'Cấp';
+  return recordType;
+}
 
 export function VisitRow({
   visitNumber,
@@ -36,23 +42,26 @@ export function VisitRow({
         <View style={styles.top}>
           <View style={styles.titleRow}>
             <Icon name="stethoscope" color={colors.primary} size={18} />
-            <TextBlock variant="action" tabular text={`Lần khám #${visitNumber} · ${formatDateVn(examDate)}`} />
+            <View style={{ flex: 1 }}>
+              <TextBlock variant="action" tabular text={`Lần khám #${visitNumber} · ${formatDateVn(examDate)}`} />
+            </View>
           </View>
           <View style={styles.badge}>
-            <TextBlock variant="caption" tone="primary" text={recordType} />
+            <TextBlock variant="caption" tone="primary" text={recordTypeShortLabel(recordType)} style={styles.badgeText} />
           </View>
         </View>
-        <TextBlock variant="caption" tabular text={`Hồ sơ #${recordId}${doctorName ? ` · BS: ${doctorName}` : ''}`} />
+        <TextBlock variant="caption" tone="inkMuted" tabular text={`Hồ sơ #${recordId}${doctorName ? ` · BS: ${doctorName}` : ''}`} />
         <View style={styles.metaRow}>
           <Icon name="calendar" color={colors.primary} size={15} />
           <TextBlock
             variant="caption"
+            tone="inkMuted"
             tabular
             text={`Tái khám: ${followUpDate ? formatDateVn(followUpDate) : 'Chưa có lịch hẹn'}`}
           />
         </View>
       </View>
-      <Icon name="chevron-right" color={colors.primary} size={20} />
+      <Icon name="chevron-right" color={colors.inkMuted} size={18} />
     </PressableScale>
   );
 }
@@ -63,14 +72,15 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     padding: space.padding,
     borderRadius: radius.card,
-    borderWidth: 1,
+    borderWidth: StyleSheet.hairlineWidth,
     borderColor: colors.divider,
     backgroundColor: colors.surface,
-    gap: space.padding,
+    gap: 12,
+    ...shadows.card,
   },
   main: {
     flex: 1,
-    gap: space.gap,
+    gap: 6,
   },
   pressed: {
     backgroundColor: colors.selected,
@@ -86,19 +96,23 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: space.gap,
-    flexShrink: 1,
+    flex: 1,
   },
   badge: {
-    paddingHorizontal: space.padding,
-    paddingVertical: space.gap,
+    paddingHorizontal: 10,
+    paddingVertical: 3,
     borderRadius: radius.pill,
     backgroundColor: colors.selected,
-    borderWidth: 1,
-    borderColor: colors.primary,
+    flexShrink: 0,
+  },
+  badgeText: {
+    fontSize: 13,
+    lineHeight: 18,
+    fontWeight: '600',
   },
   metaRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: space.gap,
+    gap: 6,
   },
 });

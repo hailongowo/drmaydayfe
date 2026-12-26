@@ -98,5 +98,5 @@ export default function Diary() {
     </View>
   );
 
-  return <SlideStack base={base} layers={layers} />;
+  return <SlideStack base={base} layers={layers} onPop={() => setGalleryRecordId(null)} />;
 }

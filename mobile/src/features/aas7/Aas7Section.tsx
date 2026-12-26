@@ -4,7 +4,7 @@ import { StyleSheet, View } from 'react-native';
 import type { createClient } from '@/core/http/client';
 import { RequestError } from '@/core/http/contracts/decode';
 import { Icon } from '@/design/icons/Icon';
-import { colors, radius, space } from '@/design/tokens';
+import { colors, radius, shadows, space } from '@/design/tokens';
 import { calendarDay } from '@/shared/forms/values';
 import { ActionButton } from '@/shared/ui/ActionButton';
 import { IconButton } from '@/shared/ui/IconButton';
@@ -150,6 +150,7 @@ export function Aas7Section({
                       <TextBlock variant="action" text={formatDateVn(item.trackingDate)} />
                       <TextBlock
                         variant="caption"
+                        tone="inkMuted"
                         text={
                           item.hasSwellingEpisode
                             ? `Có sưng phù${item.onsetTime ? ` (${item.onsetTime})` : ''}`
@@ -184,9 +185,10 @@ const styles = StyleSheet.create({
     gap: space.padding,
     padding: space.padding,
     borderRadius: radius.card,
-    borderWidth: 1,
+    borderWidth: StyleSheet.hairlineWidth,
     borderColor: colors.divider,
     backgroundColor: colors.surface,
+    ...shadows.card,
   },
   header: {
     flexDirection: 'row',

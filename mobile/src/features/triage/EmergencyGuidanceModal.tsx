@@ -136,17 +136,39 @@ export function EmergencyGuidanceModal({
     >
       <SafeAreaProvider>
         <View style={{ flex: 1 }} accessibilityViewIsModal onAccessibilityEscape={handleRequestClose}>
-          <ScreenFrame centered overlay="none">
-            <TextBlock ref={headingRef} variant="question" role="header" tone="danger" text={heading} />
-            {!!prompt && <TextBlock variant="action" text={prompt} />}
-            <View style={styles.phoneRow}>
-              <TextBlock tone="danger" variant="question" text={phone} />
-              {callStartedAt !== null && (
-                <View style={styles.timerPill}>
-                  <Icon name="clock" color={colors.danger} size={14} />
-                  <TextBlock variant="caption" tone="danger" tabular text={formatElapsedSeconds(elapsedSec)} />
+          <ScreenFrame
+            surface="white"
+            overlay="none"
+            footer={
+              <View style={styles.pinnedFooter}>
+                <ActionButton
+                  icon="phone"
+                  variant="danger"
+                  label={dialLabel}
+                  busy={dialing}
+                  onPress={() => { void handleDial(); }}
+                />
+                <ActionButton variant="text" label={closeLabel} onPress={handleClose} />
+                {unavailable && <TextBlock role="alert" tone="danger" text="Không mở được trình gọi trên thiết bị này." />}
+                {footerExtra}
+              </View>
+            }
+          >
+            <View style={styles.heroHeader}>
+              <TextBlock ref={headingRef} variant="question" role="header" tone="danger" text={heading} />
+              {!!prompt && <TextBlock variant="action" text={prompt} />}
+              <View style={styles.phoneRow}>
+                <View style={styles.phoneBadge}>
+                  <Icon name="phone" color={colors.danger} size={22} />
+                  <TextBlock tone="danger" variant="question" tabular text={phone} />
                 </View>
-              )}
+                {callStartedAt !== null && (
+                  <View style={styles.timerPill}>
+                    <Icon name="clock" color={colors.danger} size={14} />
+                    <TextBlock variant="caption" tone="danger" tabular text={formatElapsedSeconds(elapsedSec)} />
+                  </View>
+                )}
+              </View>
             </View>
 
             <View style={styles.stepsCard}>
@@ -157,7 +179,7 @@ export function EmergencyGuidanceModal({
               {FIRST_AID_STEPS.map((step, index) => (
                 <View key={String(index)} style={styles.stepRow}>
                   <View style={styles.stepBadge}>
-                    <TextBlock variant="caption" tone="onStrong" text={String(index + 1)} />
+                    <TextBlock variant="caption" tone="onStrong" text={String(index + 1)} style={styles.stepNum} />
                   </View>
                   <View style={{ flex: 1 }}>
                     <TextBlock variant="caption" text={step} />
@@ -166,33 +188,30 @@ export function EmergencyGuidanceModal({
               ))}
             </View>
 
-            <ActionButton
-              icon="phone"
-              variant="danger"
-              label={dialLabel}
-              busy={dialing}
-              onPress={() => { void handleDial(); }}
-            />
-            <ActionButton
-              variant="secondary"
-              icon="map-pin"
-              label="Xem cơ sở y tế gần nhất"
-              busy={locBusy === 'map'}
-              busyLabel="Đang mở bản đồ…"
-              onPress={() => { void findHospital(); }}
-            />
-            <ActionButton
-              variant="secondary"
-              icon="info"
-              label="Chia sẻ vị trí khẩn cấp"
-              busy={locBusy === 'share'}
-              busyLabel="Đang lấy vị trí…"
-              onPress={() => { void shareLocation(); }}
-            />
-            <ActionButton variant="secondary" label={closeLabel} onPress={handleClose} />
-            {!!locNote && <TextBlock role="alert" variant="caption" text={locNote} />}
-            {unavailable && <TextBlock role="alert" text="Không mở được trình gọi trên thiết bị này." />}
-            {footerExtra}
+            <View style={styles.supportSection}>
+              <TextBlock variant="caption" tone="inkMuted" text="Hỗ trợ định vị khẩn cấp" />
+              <View style={styles.supportRow}>
+                <View style={{ flex: 1 }}>
+                  <ActionButton
+                    variant="secondary"
+                    icon="map-pin"
+                    label="Xem cơ sở y tế gần nhất"
+                    busy={locBusy === 'map'}
+                    busyLabel="Đang mở bản đồ…"
+                    onPress={() => { void findHospital(); }}
+                  />
+                </View>
+              </View>
+              <ActionButton
+                variant="secondary"
+                icon="info"
+                label="Chia sẻ vị trí khẩn cấp"
+                busy={locBusy === 'share'}
+                busyLabel="Đang lấy vị trí…"
+                onPress={() => { void shareLocation(); }}
+              />
+              {!!locNote && <TextBlock role="alert" variant="caption" tone="danger" text={locNote} />}
+            </View>
           </ScreenFrame>
         </View>
       </SafeAreaProvider>
@@ -201,29 +220,41 @@ export function EmergencyGuidanceModal({
 }
 
 const styles = StyleSheet.create({
+  heroHeader: {
+    gap: 10,
+  },
   phoneRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     gap: space.gap,
   },
+  phoneBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    paddingHorizontal: 14,
+    paddingVertical: 6,
+    borderRadius: radius.control,
+    backgroundColor: colors.offlineSurface,
+  },
   timerPill: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
-    paddingHorizontal: space.padding,
-    paddingVertical: space.gap,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
     borderRadius: radius.pill,
     backgroundColor: colors.offlineSurface,
     borderWidth: 1,
     borderColor: colors.danger,
   },
   stepsCard: {
-    gap: space.gap,
+    gap: 10,
     padding: space.padding,
     borderRadius: radius.card,
     borderWidth: 1,
-    borderColor: colors.danger,
+    borderColor: 'rgba(183, 41, 54, 0.35)',
     backgroundColor: colors.offlineSurface,
   },
   stepsHeader: {
@@ -234,7 +265,7 @@ const styles = StyleSheet.create({
   stepRow: {
     flexDirection: 'row',
     alignItems: 'flex-start',
-    gap: space.gap,
+    gap: 10,
   },
   stepBadge: {
     width: 22,
@@ -244,5 +275,20 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     marginTop: 2,
+  },
+  stepNum: {
+    fontSize: 12,
+    lineHeight: 16,
+    fontWeight: '700',
+  },
+  supportSection: {
+    gap: space.gap,
+  },
+  supportRow: {
+    flexDirection: 'row',
+    gap: space.gap,
+  },
+  pinnedFooter: {
+    gap: space.gap,
   },
 });

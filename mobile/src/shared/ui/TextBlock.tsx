@@ -7,7 +7,7 @@ import { colors, typography } from '@/design/tokens';
 export type TextBlockProps = {
   text: string;
   variant?: keyof typeof typography;
-  tone?: 'ink' | 'primary' | 'danger' | 'onStrong' | 'online' | 'disabled';
+  tone?: 'ink' | 'inkMuted' | 'primary' | 'danger' | 'onStrong' | 'online' | 'disabled';
   role?: 'text' | 'header' | 'alert';
   announce?: boolean;
   tabular?: boolean;

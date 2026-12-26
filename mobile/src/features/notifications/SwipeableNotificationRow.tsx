@@ -63,9 +63,22 @@ export function SwipeableNotificationRow({
     void Promise.resolve(onDelete()).then(result => {
       if (result === false) {
         restoreRow();
+        return;
       }
+      const offscreenX = -Math.max(rowWidth.get(), 360);
+      if (reduced) {
+        translateX.set(offscreenX);
+        collapse.set(0);
+        return;
+      }
+      translateX.set(
+        withSpring(offscreenX, SPRINGS.ui, finished => {
+          if (!finished) return;
+          collapse.set(withTiming(0, { duration: 220, easing: Easing.out(Easing.cubic) }));
+        }),
+      );
     });
-  }, [onDelete, restoreRow]);
+  }, [collapse, onDelete, reduced, restoreRow, rowWidth, translateX]);
 
   const panGesture = useMemo(
     () =>
@@ -103,31 +116,16 @@ export function SwipeableNotificationRow({
 
           if (currentX < -36 && projectedX <= releaseThreshold) {
             deleting.set(true);
-            const offscreenX = -Math.max(width, 360);
+            const revealX = -88;
             if (reduced) {
-              translateX.set(offscreenX);
-              collapse.set(0);
+              translateX.set(revealX);
               scheduleOnRN(commitDelete);
               return;
             }
             translateX.set(
-              withSpring(
-                offscreenX,
-                { ...SPRINGS.ui, velocity: Math.min(event.velocityX, -500) },
-                finished => {
-                  if (!finished) return;
-                  collapse.set(
-                    withTiming(
-                      0,
-                      { duration: 220, easing: Easing.out(Easing.cubic) },
-                      collapsed => {
-                        if (collapsed) scheduleOnRN(commitDelete);
-                      },
-                    ),
-                  );
-                },
-              ),
+              withSpring(revealX, { ...SPRINGS.ui, velocity: event.velocityX }),
             );
+            scheduleOnRN(commitDelete);
           } else {
             if (reduced) {
               translateX.set(0);
@@ -142,7 +140,6 @@ export function SwipeableNotificationRow({
           }
         }),
     [
-      collapse,
       commitDelete,
       crossedThreshold,
       deleting,

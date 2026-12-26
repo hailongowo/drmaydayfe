@@ -4,15 +4,17 @@ import { type HostInstance, StyleSheet, View } from 'react-native';
 
 import { RequestError } from '@/core/http/contracts/decode';
 import { Icon } from '@/design/icons/Icon';
-import { colors, radius, space } from '@/design/tokens';
+import { colors, radius, shadows, space } from '@/design/tokens';
 import {
   cancelDailyDiaryReminder,
   getDailyDiaryReminderSchedule,
   scheduleDailyDiaryReminder,
 } from '@/platform/notifications/reminders';
+import { SectionTabs, type SectionTabItem } from '@/shared/clinical/SectionTabs';
 import { WeekStrip } from '@/shared/clinical/WeekStrip';
 import { ChoiceGroup } from '@/shared/forms/ChoiceGroup';
 import { DateField } from '@/shared/forms/DateField';
+import { ExpandableCard } from '@/shared/motion/ExpandableCard';
 import { ActionButton } from '@/shared/ui/ActionButton';
 import { ConfirmDialog } from '@/shared/ui/ConfirmDialog';
 import { ScreenFrame } from '@/shared/ui/ScreenFrame';
@@ -28,6 +30,8 @@ import {
 } from '../diary';
 import { DailyEntryScreen } from '../entry/DailyEntryScreen';
 import { type DiaryScope, useDiaryToday } from './useDiaryToday';
+
+type DiaryTab = 'uas7' | 'aas7' | 'history';
 
 const REMINDER_HOUR_OPTIONS = [
   { id: '19', label: '19:00' },
@@ -61,12 +65,15 @@ type Props = DiaryScope & {
 export function DiaryScreen({ client, owner, historySection, aas7Section, externalBanner, onOpenGallery, onCyclesMutated, onRefreshAll }: Props) {
   const { loading, eligibility, cycle, allScores, error, cycleError, blocked, todayLog, editIntegrityError, dayStamp, refresh } =
     useDiaryToday({ client, owner });
+  const [activeTab, setActiveTab] = useState<DiaryTab>('uas7');
   const [entry, setEntry] = useState<EntryMode | null>(null);
   const [banner, setBanner] = useState('');
   const [reminderOn, setReminderOn] = useState(false);
   const [reminderHour, setReminderHour] = useState(20);
   const [reminderBusy, setReminderBusy] = useState(false);
   const [reminderNote, setReminderNote] = useState('');
+  const [reminderExpanded, setReminderExpanded] = useState(false);
+  const [cycleToolsExpanded, setCycleToolsExpanded] = useState(false);
 
   // Cycle management (A84 create, A90 complete/cancel)
   const [newStartDate, setNewStartDate] = useState<string | null>(null);
@@ -78,6 +85,12 @@ export function DiaryScreen({ client, owner, historySection, aas7Section, extern
   const network = useNetworkState();
   const offline = network.isConnected === false || network.isInternetReachable === false;
   const effectiveStartDate = newStartDate ?? dayStamp;
+
+  const tabs: SectionTabItem<DiaryTab>[] = [
+    { id: 'uas7', label: 'Hôm nay', icon: 'journal' },
+    ...(aas7Section ? [{ id: 'aas7' as const, label: 'Sưng phù', icon: 'activity' as const }] : []),
+    ...(historySection ? [{ id: 'history' as const, label: 'Lịch sử', icon: 'clock' as const }] : []),
+  ];
 
   useEffect(() => {
     let live = true;
@@ -183,6 +196,7 @@ export function DiaryScreen({ client, owner, historySection, aas7Section, extern
       client.invalidate('A88');
       client.invalidate('A89');
       setConfirmCycleStatus(null);
+      setCycleToolsExpanded(false);
       setBanner(nextStatus === 'HOAN_THANH' ? 'Đã hoàn thành chu kỳ theo dõi 7 ngày.' : 'Đã hủy chu kỳ theo dõi hiện tại.');
       refresh();
       onCyclesMutated?.();
@@ -219,10 +233,13 @@ export function DiaryScreen({ client, owner, historySection, aas7Section, extern
     return new Date(y, m - 1, d);
   })();
 
+  const formattedHour = `${String(reminderHour).padStart(2, '0')}:00`;
+
   return (
     <View style={{ flex: 1 }}>
       <ScreenFrame
-        overlay="calm"
+        title="Nhật ký"
+        overlay="none"
         safeInsets={{ bottom: 0 }}
         onRefresh={() => {
           setBanner('');
@@ -232,332 +249,294 @@ export function DiaryScreen({ client, owner, historySection, aas7Section, extern
         }}
         refreshing={loading}
       >
-        <View style={styles.headerRow}>
-          <View style={styles.headerTitle}>
-            <Icon name="journal" color={colors.primary} size={22} />
-            <TextBlock role="header" variant="action" tone="primary" text="Nhật ký sẩn phù & ngứa (7 ngày)" />
-          </View>
-        </View>
+        {tabs.length > 1 && (
+          <SectionTabs tabs={tabs} active={activeTab} onChange={setActiveTab} />
+        )}
 
         {!!(banner || externalBanner) && <StatusPanel state="success" message={banner || externalBanner || ''} />}
         {!!cycleActionError && <StatusPanel state="error" message={cycleActionError} />}
 
-        {loading ? (
-          <StatusPanel state="loading" skeleton="detail" message="Đang kiểm tra điều kiện nhật ký hôm nay…" />
-        ) : error ? (
-          <StatusPanel state="error" message={error} retry={blocked ? undefined : refresh} />
-        ) : eligibility ? (
-          <View style={styles.content}>
-            {!hasActiveRecord ? (
-              <StatusPanel
-                state="empty"
-                message="Bạn chưa có hồ sơ mạn tính đang theo dõi hoặc chưa đủ điều kiện ghi nhật ký hôm nay."
-              />
-            ) : (
-              <>
-                <View style={styles.statusCard}>
-                  <View style={styles.statusHeader}>
-                    <Icon
-                      name={eligibility.scoredToday ? 'check-circle' : 'edit'}
-                      color={eligibility.scoredToday ? colors.online : colors.primary}
-                      size={22}
-                    />
-                    <View style={{ flex: 1 }}>
-                      <TextBlock
-                        variant="action"
-                        text={
-                          eligibility.scoredToday
-                            ? `Hôm nay đã ghi điểm${eligibility.currentDayInCycle ? ` (Ngày ${eligibility.currentDayInCycle}/7)` : ''}.`
-                            : `Chưa ghi điểm hôm nay${eligibility.currentDayInCycle ? ` (Ngày ${eligibility.currentDayInCycle}/7)` : ''}.`
-                        }
-                      />
-                    </View>
-                  </View>
-                  {editIntegrityError && (
-                    <StatusPanel
-                      state="error"
-                      message="Dữ liệu điểm hôm nay chưa đồng bộ hoặc thiếu mã điểm. Vui lòng tải lại trước khi sửa."
-                      retry={refresh}
-                    />
-                  )}
-                  {canCreate && eligibility.activeRecordId && (
-                    <ActionButton
-                      icon="plus"
-                      label="Ghi điểm hôm nay"
-                      onPress={() => {
-                        setBanner('');
-                        setEntry({ mode: 'create', recordId: eligibility.activeRecordId! });
-                      }}
-                    />
-                  )}
-                  {canEdit && eligibility.activeRecordId && todayLog && (
-                    <ActionButton
-                      variant="secondary"
-                      icon="edit"
-                      label="Sửa điểm hôm nay"
-                      onPress={() => {
-                        setBanner('');
-                        setEntry({
-                          mode: 'edit',
-                          recordId: eligibility.activeRecordId!,
-                          scoreId: todayLog.uas7Id,
-                          hss: todayLog.hssScore,
-                          iss: todayLog.issScore,
-                          medicationAdherence: todayLog.medicationAdherenceStatus,
-                          dailyStatus: todayLog.dailyStatus,
-                        });
-                      }}
-                    />
-                  )}
-                </View>
-
-                {cycleError ? (
-                  <StatusPanel state="error" message={cycleError} retry={refresh} />
-                ) : cycle ? (
-                  <View style={{ gap: space.gap }}>
-                    {(() => {
-                      const summary = uas7WeeklySummary(cycle);
-                      const logsByDay = new Map(cycle.logs.map(l => [l.cycleDayNumber, l]));
-                      return (
-                        <WeekStrip
-                          startDate={cycle.startDate}
-                          endDate={cycle.endDate}
-                          cycleStatus={cycle.cycleStatus}
-                          eligibleDayCount={cycle.eligibleDayCount}
-                          weeklyTotal={summary.total}
-                          severityLabel={summary.severity.label}
-                          severityTone={summary.severity.tone}
-                          days={cycle.logs.map(log => ({
-                            dayNumber: log.cycleDayNumber,
-                            scoreDate: log.scoreDate,
-                            hssScore: log.hssScore,
-                            issScore: log.issScore,
-                            totalScore: log.totalScore,
-                            dailyStatus: log.dailyStatus,
-                            isToday: eligibility.todayScoreId === log.uas7Id || eligibility.currentDayInCycle === log.cycleDayNumber,
-                          }))}
-                          isDaySelectable={dayNum => {
-                            if (!eligibility.activeRecordId || cycle.cycleStatus !== 'DANG_THEO_DOI') return false;
-                            const dayIso = addDaysIso(cycle.startDate, dayNum - 1);
-                            return dayIso <= dayStamp && dayIso <= cycle.endDate.slice(0, 10);
-                          }}
-                          onPressDay={dayNum => {
-                            if (!eligibility.activeRecordId) return;
-                            const dayIso = addDaysIso(cycle.startDate, dayNum - 1);
-                            if (dayIso > dayStamp) return;
-                            const existing = logsByDay.get(dayNum) ?? allScoresByDate.get(dayIso);
-                            setBanner('');
-                            if (existing) {
-                              setEntry({
-                                mode: 'edit',
-                                recordId: eligibility.activeRecordId,
-                                scoreId: existing.uas7Id,
-                                hss: existing.hssScore,
-                                iss: existing.issScore,
-                                medicationAdherence: existing.medicationAdherenceStatus,
-                                dailyStatus: existing.dailyStatus,
-                                targetDate: dayIso === dayStamp ? undefined : dayIso,
-                              });
-                            } else {
-                              setEntry({
-                                mode: 'create',
-                                recordId: eligibility.activeRecordId,
-                                targetDate: dayIso === dayStamp ? undefined : dayIso,
-                              });
-                            }
-                          }}
-                        />
-                      );
-                    })()}
-
-                    {missingPastDays.length > 0 && eligibility.activeRecordId && (
-                      <View style={styles.editDaysCard}>
-                        <TextBlock
-                          variant="caption"
-                          tone="primary"
-                          text={`Bổ sung điểm các ngày trước chưa ghi (${missingPastDays.length} ngày)`}
-                        />
-                        {missingPastDays.map(day => {
-                          const existing = allScoresByDate.get(day.date);
-                          return (
-                            <View key={day.date} style={styles.editDayRow}>
-                              <View style={{ flex: 1 }}>
-                                <TextBlock variant="action" text={`Ngày ${day.dayNumber} (${formatDateVn(day.date)})`} />
-                                <TextBlock variant="caption" text={existing ? `Đã ghi (Tổng: ${existing.totalScore})` : 'Chưa ghi điểm'} />
+        {activeTab === 'uas7' && (
+          <>
+            {loading ? (
+              <StatusPanel state="loading" skeleton="detail" message="Đang kiểm tra điều kiện nhật ký hôm nay…" />
+            ) : error ? (
+              <StatusPanel state="error" message={error} retry={blocked ? undefined : refresh} />
+            ) : eligibility ? (
+              <View style={styles.content}>
+                {!hasActiveRecord ? (
+                  <StatusPanel
+                    state="empty"
+                    message="Bạn chưa có hồ sơ mạn tính đang theo dõi hoặc chưa đủ điều kiện ghi nhật ký hôm nay."
+                  />
+                ) : (
+                  <>
+                    <View style={[styles.statusCard, eligibility.scoredToday && styles.statusCardDone]}>
+                      <View style={styles.statusHeader}>
+                        <View style={[styles.statusIconWrap, eligibility.scoredToday && styles.statusIconDone]}>
+                          <Icon
+                            name={eligibility.scoredToday ? 'check-circle' : 'edit'}
+                            color={eligibility.scoredToday ? colors.online : colors.primary}
+                            size={20}
+                          />
+                        </View>
+                        <View style={{ flex: 1, gap: 4 }}>
+                          <View style={styles.statusTitleRow}>
+                            <TextBlock
+                              variant="action"
+                              text={eligibility.scoredToday ? 'Hôm nay đã ghi điểm' : 'Chưa ghi điểm hôm nay'}
+                            />
+                            {eligibility.currentDayInCycle ? (
+                              <View style={[styles.dayBadge, eligibility.scoredToday && styles.dayBadgeDone]}>
+                                <TextBlock
+                                  variant="caption"
+                                  tone={eligibility.scoredToday ? 'online' : 'primary'}
+                                  tabular
+                                  text={`Ngày ${eligibility.currentDayInCycle}/7`}
+                                  style={styles.dayBadgeText}
+                                />
                               </View>
-                              <ActionButton
-                                variant="secondary"
-                                icon={existing ? 'edit' : 'plus'}
-                                label={existing ? 'Sửa điểm' : 'Ghi bổ sung'}
-                                onPress={() => {
-                                  setBanner('');
-                                  if (existing) {
-                                    setEntry({
-                                      mode: 'edit',
-                                      recordId: eligibility.activeRecordId!,
-                                      scoreId: existing.uas7Id,
-                                      hss: existing.hssScore,
-                                      iss: existing.issScore,
-                                      medicationAdherence: existing.medicationAdherenceStatus,
-                                      dailyStatus: existing.dailyStatus,
-                                      targetDate: day.date,
-                                    });
-                                  } else {
-                                    setEntry({
-                                      mode: 'create',
-                                      recordId: eligibility.activeRecordId!,
-                                      targetDate: day.date,
-                                    });
-                                  }
-                                }}
-                              />
-                            </View>
-                          );
-                        })}
-                      </View>
-                    )}
-
-                    {cycle.logs.length > 0 && eligibility.activeRecordId && (
-                      <View style={styles.editDaysCard}>
-                        <TextBlock variant="caption" tone="primary" text="Chỉnh sửa điểm các ngày trong chu kỳ" />
-                        {cycle.logs.map(log => (
-                          <View key={log.uas7Id} style={styles.editDayRow}>
-                            <View style={{ flex: 1 }}>
-                              <TextBlock variant="action" text={`Ngày ${log.cycleDayNumber} (${formatDateVn(log.scoreDate)})`} />
-                              <TextBlock
-                                variant="caption"
-                                text={`Sẩn phù: ${log.hssScore} · Ngứa: ${log.issScore} · Tổng: ${log.totalScore}`}
-                              />
-                            </View>
-                            <ActionButton
-                              variant="secondary"
-                              icon="edit"
-                              label="Sửa"
-                              onPress={() => {
-                                setBanner('');
-                                setEntry({
-                                  mode: 'edit',
-                                  recordId: eligibility.activeRecordId!,
-                                  scoreId: log.uas7Id,
-                                  hss: log.hssScore,
-                                  iss: log.issScore,
-                                  medicationAdherence: log.medicationAdherenceStatus,
-                                  dailyStatus: log.dailyStatus,
-                                  targetDate: log.scoreDate,
-                                });
-                              }}
-                            />
+                            ) : null}
                           </View>
-                        ))}
-                      </View>
-                    )}
-
-                    {cycle.cycleStatus === 'DANG_THEO_DOI' && (
-                      <View ref={cycleTriggerRef} style={styles.cycleManageCard}>
-                        <TextBlock variant="caption" tone="primary" text="Quản lý chu kỳ hiện tại" />
-                        <View style={styles.cycleActionRow}>
-                          <View style={{ flex: 1 }}>
-                            <ActionButton
-                              variant="secondary"
-                              icon="check"
-                              label="Hoàn thành chu kỳ"
-                              disabled={cycleBusy || offline}
-                              onPress={() => setConfirmCycleStatus('HOAN_THANH')}
+                          {todayLog ? (
+                            <TextBlock
+                              variant="caption"
+                              tone="inkMuted"
+                              tabular
+                              text={`Sẩn phù: ${todayLog.hssScore} · Ngứa: ${todayLog.issScore} · Tổng: ${todayLog.totalScore}/6`}
                             />
-                          </View>
-                          <View style={{ flex: 1 }}>
-                            <ActionButton
-                              variant="danger"
-                              icon="close"
-                              label="Hủy chu kỳ"
-                              disabled={cycleBusy || offline}
-                              onPress={() => setConfirmCycleStatus('HUY')}
+                          ) : (
+                            <TextBlock
+                              variant="caption"
+                              tone="inkMuted"
+                              text="Chỉ mất vài giây để ghi nhận mức độ sẩn phù và ngứa."
                             />
-                          </View>
+                          )}
                         </View>
                       </View>
+                      {editIntegrityError && (
+                        <StatusPanel
+                          state="error"
+                          message="Dữ liệu điểm hôm nay chưa đồng bộ hoặc thiếu mã điểm. Vui lòng tải lại trước khi sửa."
+                          retry={refresh}
+                        />
+                      )}
+                      {canCreate && eligibility.activeRecordId && (
+                        <ActionButton
+                          icon="plus"
+                          label="Ghi điểm hôm nay"
+                          onPress={() => {
+                            setBanner('');
+                            setEntry({ mode: 'create', recordId: eligibility.activeRecordId! });
+                          }}
+                        />
+                      )}
+                      {canEdit && eligibility.activeRecordId && todayLog && (
+                        <ActionButton
+                          variant="secondary"
+                          icon="edit"
+                          label="Sửa điểm hôm nay"
+                          onPress={() => {
+                            setBanner('');
+                            setEntry({
+                              mode: 'edit',
+                              recordId: eligibility.activeRecordId!,
+                              scoreId: todayLog.uas7Id,
+                              hss: todayLog.hssScore,
+                              iss: todayLog.issScore,
+                              medicationAdherence: todayLog.medicationAdherenceStatus,
+                              dailyStatus: todayLog.dailyStatus,
+                            });
+                          }}
+                        />
+                      )}
+                    </View>
+
+                    {cycleError ? (
+                      <StatusPanel state="error" message={cycleError} retry={refresh} />
+                    ) : cycle ? (
+                      <View style={{ gap: space.padding }}>
+                        {(() => {
+                          const summary = uas7WeeklySummary(cycle);
+                          const logsByDay = new Map(cycle.logs.map(l => [l.cycleDayNumber, l]));
+                          return (
+                            <WeekStrip
+                              startDate={cycle.startDate}
+                              endDate={cycle.endDate}
+                              cycleStatus={cycle.cycleStatus}
+                              eligibleDayCount={cycle.eligibleDayCount}
+                              weeklyTotal={summary.total}
+                              severityLabel={summary.severity.label}
+                              severityTone={summary.severity.tone}
+                              todayDayNumber={eligibility.currentDayInCycle ?? undefined}
+                              missingCount={missingPastDays.length}
+                              days={cycle.logs.map(log => ({
+                                dayNumber: log.cycleDayNumber,
+                                scoreDate: log.scoreDate,
+                                hssScore: log.hssScore,
+                                issScore: log.issScore,
+                                totalScore: log.totalScore,
+                                dailyStatus: log.dailyStatus,
+                                isToday: eligibility.todayScoreId === log.uas7Id || eligibility.currentDayInCycle === log.cycleDayNumber,
+                              }))}
+                              isDaySelectable={dayNum => {
+                                if (!eligibility.activeRecordId || cycle.cycleStatus !== 'DANG_THEO_DOI') return false;
+                                const dayIso = addDaysIso(cycle.startDate, dayNum - 1);
+                                return dayIso <= dayStamp && dayIso <= cycle.endDate.slice(0, 10);
+                              }}
+                              onPressDay={dayNum => {
+                                if (!eligibility.activeRecordId) return;
+                                const dayIso = addDaysIso(cycle.startDate, dayNum - 1);
+                                if (dayIso > dayStamp) return;
+                                const existing = logsByDay.get(dayNum) ?? allScoresByDate.get(dayIso);
+                                setBanner('');
+                                if (existing) {
+                                  setEntry({
+                                    mode: 'edit',
+                                    recordId: eligibility.activeRecordId,
+                                    scoreId: existing.uas7Id,
+                                    hss: existing.hssScore,
+                                    iss: existing.issScore,
+                                    medicationAdherence: existing.medicationAdherenceStatus,
+                                    dailyStatus: existing.dailyStatus,
+                                    targetDate: dayIso === dayStamp ? undefined : dayIso,
+                                  });
+                                } else {
+                                  setEntry({
+                                    mode: 'create',
+                                    recordId: eligibility.activeRecordId,
+                                    targetDate: dayIso === dayStamp ? undefined : dayIso,
+                                  });
+                                }
+                              }}
+                            />
+                          );
+                        })()}
+
+                        {onOpenGallery && eligibility.activeRecordId && (
+                          <ActionButton
+                            variant="secondary"
+                            icon="image"
+                            trailingIcon="chevron-right"
+                            label="Xem album ảnh tổn thương"
+                            onPress={() => onOpenGallery(eligibility.activeRecordId!)}
+                          />
+                        )}
+
+                        {cycle.cycleStatus === 'DANG_THEO_DOI' && (
+                          <View ref={cycleTriggerRef}>
+                            <ExpandableCard
+                              expanded={cycleToolsExpanded}
+                              onToggle={() => setCycleToolsExpanded(v => !v)}
+                              accessibilityLabel="Quản lý chu kỳ hiện tại"
+                              header={
+                                <>
+                                  <Icon name="sliders" color={colors.primary} size={20} />
+                                  <View style={{ flex: 1, gap: 2 }}>
+                                    <TextBlock variant="action" text="Quản lý chu kỳ hiện tại" />
+                                    <TextBlock variant="caption" tone="inkMuted" text="Hoàn thành hoặc hủy chu kỳ đang theo dõi" />
+                                  </View>
+                                </>
+                              }
+                            >
+                              <View style={styles.cycleManageBody}>
+                                <ActionButton
+                                  variant="secondary"
+                                  icon="check"
+                                  label="Hoàn thành chu kỳ"
+                                  disabled={cycleBusy || offline}
+                                  onPress={() => setConfirmCycleStatus('HOAN_THANH')}
+                                />
+                                <ActionButton
+                                  variant="danger"
+                                  icon="close"
+                                  label="Hủy chu kỳ"
+                                  disabled={cycleBusy || offline}
+                                  onPress={() => setConfirmCycleStatus('HUY')}
+                                />
+                              </View>
+                            </ExpandableCard>
+                          </View>
+                        )}
+                      </View>
+                    ) : (
+                      <View style={styles.cycleManageCard}>
+                        <TextBlock role="header" variant="action" tone="primary" text="Bắt đầu chu kỳ 7 ngày mới" />
+                        <TextBlock
+                          variant="caption"
+                          tone="inkMuted"
+                          text="Chưa có chu kỳ đang hoạt động. Bạn có thể chọn ngày bắt đầu (trong 7 ngày gần nhất) để tạo chu kỳ mới, hoặc ghi điểm hôm nay."
+                        />
+                        <DateField
+                          label="Ngày bắt đầu chu kỳ"
+                          mode="date"
+                          value={effectiveStartDate}
+                          minimumDate={minCycleDate}
+                          maximumDate={maxCycleDate}
+                          disabled={cycleBusy}
+                          onChange={v => {
+                            setNewStartDate(v);
+                            if (cycleActionError) setCycleActionError('');
+                          }}
+                        />
+                        <ActionButton
+                          icon="plus"
+                          label="Tạo chu kỳ mới"
+                          busy={cycleBusy}
+                          disabled={offline}
+                          onPress={() => { void createNewCycle(); }}
+                        />
+                      </View>
                     )}
-                  </View>
-                ) : (
-                  <View style={styles.cycleManageCard}>
-                    <TextBlock role="header" variant="action" tone="primary" text="Bắt đầu chu kỳ 7 ngày mới" />
+                  </>
+                )}
+              </View>
+            ) : null}
+
+            <ExpandableCard
+              expanded={reminderExpanded}
+              onToggle={() => setReminderExpanded(v => !v)}
+              accessibilityLabel={`Nhắc ghi nhật ký mỗi tối (${formattedHour})`}
+              header={
+                <>
+                  <Icon name="clock" color={colors.primary} size={20} />
+                  <View style={{ flex: 1, gap: 2 }}>
+                    <TextBlock variant="action" text="Nhắc ghi nhật ký mỗi tối" />
                     <TextBlock
                       variant="caption"
-                      text="Chưa có chu kỳ đang hoạt động. Bạn có thể chọn ngày bắt đầu (trong 7 ngày gần nhất) để tạo chu kỳ mới, hoặc ghi điểm hôm nay."
-                    />
-                    <DateField
-                      label="Ngày bắt đầu chu kỳ"
-                      mode="date"
-                      value={effectiveStartDate}
-                      minimumDate={minCycleDate}
-                      maximumDate={maxCycleDate}
-                      disabled={cycleBusy}
-                      onChange={v => {
-                        setNewStartDate(v);
-                        if (cycleActionError) setCycleActionError('');
-                      }}
-                    />
-                    <ActionButton
-                      icon="plus"
-                      label="Tạo chu kỳ mới"
-                      busy={cycleBusy}
-                      disabled={offline}
-                      onPress={() => { void createNewCycle(); }}
+                      tone={reminderOn ? 'primary' : 'inkMuted'}
+                      text={reminderOn ? `Đang bật lúc ${formattedHour} hằng ngày` : 'Đang tắt · Chạm để cài giờ nhắc'}
                     />
                   </View>
-                )}
+                </>
+              }
+            >
+              <View style={styles.reminderBody}>
+                <ChoiceGroup
+                  label="Giờ nhắc hằng ngày"
+                  mode="single"
+                  layout="row"
+                  items={[...REMINDER_HOUR_OPTIONS]}
+                  value={String(reminderHour)}
+                  disabled={reminderBusy}
+                  onChange={v => { void selectReminderHour(Number(v)); }}
+                />
+                <ActionButton
+                  variant={reminderOn ? 'secondary' : 'primary'}
+                  icon={reminderOn ? 'close' : 'check'}
+                  label={reminderOn ? 'Tắt nhắc mỗi tối' : `Bật nhắc lúc ${formattedHour}`}
+                  busy={reminderBusy}
+                  onPress={() => { void toggleReminder(); }}
+                />
+                {!!reminderNote && <TextBlock variant="caption" tone="primary" text={reminderNote} />}
+              </View>
+            </ExpandableCard>
+          </>
+        )}
 
-                {onOpenGallery && eligibility.activeRecordId && (
-                  <ActionButton
-                    variant="secondary"
-                    icon="image"
-                    trailingIcon="chevron-right"
-                    label="Xem album ảnh tổn thương"
-                    onPress={() => onOpenGallery(eligibility.activeRecordId!)}
-                  />
-                )}
-              </>
-            )}
-          </View>
-        ) : null}
+        {activeTab === 'aas7' && aas7Section}
 
-        <View style={styles.reminderCard}>
-          <View style={styles.statusHeader}>
-            <Icon name="clock" color={colors.primary} size={20} />
-            <View style={{ flex: 1 }}>
-              <TextBlock variant="action" text={`Nhắc ghi nhật ký mỗi tối (${String(reminderHour).padStart(2, '0')}:00)`} />
-              <TextBlock
-                variant="caption"
-                text={
-                  reminderOn
-                    ? `Đang bật nhắc cục bộ lúc ${String(reminderHour).padStart(2, '0')}:00 hằng ngày.`
-                    : 'Chọn giờ nhắc phù hợp và bật để nhận nhắc ghi nhật ký triệu chứng mỗi tối.'
-                }
-              />
-            </View>
-          </View>
-          <ChoiceGroup
-            label="Giờ nhắc hằng ngày"
-            mode="single"
-            layout="row"
-            items={[...REMINDER_HOUR_OPTIONS]}
-            value={String(reminderHour)}
-            disabled={reminderBusy}
-            onChange={v => { void selectReminderHour(Number(v)); }}
-          />
-          <ActionButton
-            variant={reminderOn ? 'secondary' : 'primary'}
-            icon={reminderOn ? 'close' : 'check'}
-            label={reminderOn ? 'Tắt nhắc mỗi tối' : `Bật nhắc lúc ${String(reminderHour).padStart(2, '0')}:00`}
-            busy={reminderBusy}
-            onPress={() => { void toggleReminder(); }}
-          />
-          {!!reminderNote && <TextBlock variant="caption" tone="primary" text={reminderNote} />}
-        </View>
-
-        {aas7Section}
-
-        {historySection}
+        {activeTab === 'history' && historySection}
       </ScreenFrame>
       {entry && (
         <DailyEntryScreen
@@ -606,69 +585,71 @@ export function DiaryScreen({ client, owner, historySection, aas7Section, extern
 }
 
 const styles = StyleSheet.create({
-  reminderCard: {
-    gap: space.gap,
-    padding: space.padding,
-    borderRadius: radius.card,
-    borderWidth: 1,
-    borderColor: colors.divider,
-    backgroundColor: colors.surface,
-  },
-  headerRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: space.gap,
-  },
-  headerTitle: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: space.gap,
-    flex: 1,
-  },
   content: {
     gap: space.padding,
   },
   statusCard: {
-    gap: space.padding,
+    gap: 12,
     padding: space.padding,
     borderRadius: radius.card,
-    backgroundColor: colors.selected,
-    borderLeftWidth: 4,
-    borderLeftColor: colors.primary,
+    backgroundColor: colors.surface,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.divider,
+    ...shadows.card,
+  },
+  statusCardDone: {
+    backgroundColor: '#F3FCF6',
+    borderColor: 'rgba(21, 116, 61, 0.25)',
   },
   statusHeader: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: space.gap,
+    gap: 12,
   },
-  editDaysCard: {
-    gap: space.gap,
-    padding: space.padding,
-    borderRadius: radius.card,
-    borderWidth: 1,
-    borderColor: colors.divider,
-    backgroundColor: colors.surface,
+  statusIconWrap: {
+    width: 40,
+    height: 40,
+    borderRadius: radius.pill,
+    backgroundColor: colors.selected,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
-  editDayRow: {
+  statusIconDone: {
+    backgroundColor: colors.onlineSurface,
+  },
+  statusTitleRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: space.gap,
-    paddingTop: space.gap,
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: colors.divider,
+    flexWrap: 'wrap',
+    gap: 8,
+  },
+  dayBadge: {
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+    borderRadius: radius.pill,
+    backgroundColor: colors.selected,
+  },
+  dayBadgeDone: {
+    backgroundColor: colors.onlineSurface,
+  },
+  dayBadgeText: {
+    fontSize: 13,
+    lineHeight: 18,
+    fontWeight: '600',
   },
   cycleManageCard: {
-    gap: space.gap,
+    gap: 12,
     padding: space.padding,
     borderRadius: radius.card,
-    borderWidth: 1,
+    borderWidth: StyleSheet.hairlineWidth,
     borderColor: colors.divider,
     backgroundColor: colors.surface,
+    ...shadows.card,
   },
-  cycleActionRow: {
-    flexDirection: 'row',
+  cycleManageBody: {
     gap: space.gap,
+  },
+  reminderBody: {
+    gap: 12,
   },
 });

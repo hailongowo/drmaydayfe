@@ -2,7 +2,8 @@ import { useEffect, useRef, useState } from 'react';
 import { Animated, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 
 import { Icon, type IconName } from '@/design/icons/Icon';
-import { colors, radius, sizes, space } from '@/design/tokens';
+import { colors, radius, shadows, sizes, space } from '@/design/tokens';
+import { haptics } from '@/shared/motion/haptics';
 import { PressableScale } from '@/shared/motion/PressableScale';
 import { SPRINGS } from '@/shared/motion/springs';
 import { useReduceMotion } from '@/shared/motion/useReduceMotion';
@@ -20,7 +21,7 @@ type Props<T extends string> = {
   onChange: (id: T) => void;
 };
 
-const BAR_PADDING = space.gap;
+const BAR_PADDING = 4;
 const MIN_PILL_HEIGHT = 44;
 
 export function SectionTabs<T extends string>({ tabs, active, onChange }: Props<T>) {
@@ -69,7 +70,7 @@ export function SectionTabs<T extends string>({ tabs, active, onChange }: Props<
               {
                 width: activeLayout.width,
                 height: activeLayout.height,
-                borderRadius: activeLayout.height / 2,
+                borderRadius: radius.control,
                 transform: [{ translateX: indicatorX }],
               },
             ]}
@@ -103,7 +104,10 @@ export function SectionTabs<T extends string>({ tabs, active, onChange }: Props<
                 accessibilityLabel={tab.label}
                 accessibilityState={{ selected }}
                 onPress={() => {
-                  if (tab.id !== active) onChange(tab.id);
+                  if (tab.id !== active) {
+                    haptics.selection();
+                    onChange(tab.id);
+                  }
                 }}
                 style={[
                   styles.tabButton,
@@ -113,14 +117,15 @@ export function SectionTabs<T extends string>({ tabs, active, onChange }: Props<
                 {tab.icon && (
                   <Icon
                     name={tab.icon}
-                    color={selected ? colors.onStrong : colors.primary}
-                    size={20}
+                    color={selected ? colors.primary : colors.inkMuted}
+                    size={18}
                   />
                 )}
                 <TextBlock
-                  variant="caption"
-                  tone={selected ? 'onStrong' : 'ink'}
+                  variant={selected ? 'action' : 'caption'}
+                  tone={selected ? 'primary' : 'inkMuted'}
                   text={tab.label}
+                  style={styles.tabLabel}
                 />
               </PressableScale>
             </View>
@@ -134,9 +139,7 @@ export function SectionTabs<T extends string>({ tabs, active, onChange }: Props<
 const styles = StyleSheet.create({
   bar: {
     borderRadius: radius.card,
-    borderWidth: 1.5,
-    borderColor: colors.ink,
-    backgroundColor: colors.surface,
+    backgroundColor: colors.surfaceMuted,
     padding: BAR_PADDING,
     minHeight: sizes.target,
     justifyContent: 'center',
@@ -145,7 +148,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     position: 'relative',
     alignItems: 'stretch',
-    gap: space.gap,
+    gap: 4,
   },
   trackFill: {
     flexGrow: 1,
@@ -154,7 +157,8 @@ const styles = StyleSheet.create({
     position: 'absolute',
     left: 0,
     top: 0,
-    backgroundColor: colors.primary,
+    backgroundColor: colors.surface,
+    ...shadows.pill,
   },
   slotFill: {
     flex: 1,
@@ -165,14 +169,19 @@ const styles = StyleSheet.create({
   tabButton: {
     flexDirection: 'row',
     minHeight: MIN_PILL_HEIGHT,
-    borderRadius: radius.pill,
+    borderRadius: radius.control,
     justifyContent: 'center',
     alignItems: 'center',
-    paddingHorizontal: space.padding,
+    paddingHorizontal: 12,
     paddingVertical: space.gap,
-    gap: space.gap,
+    gap: 6,
+  },
+  tabLabel: {
+    fontSize: 15,
+    lineHeight: 20,
   },
   tabSelectedFallback: {
-    backgroundColor: colors.primary,
+    backgroundColor: colors.surface,
+    ...shadows.pill,
   },
 });

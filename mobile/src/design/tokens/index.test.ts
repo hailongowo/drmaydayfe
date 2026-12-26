@@ -8,8 +8,8 @@ function luminance(hex: string) {
   return 0.2126 * red + 0.7152 * green + 0.0722 * blue;
 }
 
-test.each([colors.primary, colors.danger, colors.ink, colors.disabled])('%s meets text and outline contrast', tone => {
-  for (const surface of [colors.surface, colors.onStrong, colors.selected]) {
+test.each([colors.primary, colors.danger, colors.ink, colors.inkMuted, colors.disabled])('%s meets text and outline contrast', tone => {
+  for (const surface of [colors.surface, colors.canvas, colors.onStrong, colors.selected]) {
     expect((luminance(surface) + 0.05) / (luminance(tone) + 0.05)).toBeGreaterThanOrEqual(4.5);
   }
 });

@@ -1,14 +1,15 @@
 import * as Notifications from 'expo-notifications';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { BackHandler, type HostInstance, Platform, Pressable, StyleSheet, View } from 'react-native';
+import { BackHandler, type HostInstance, Platform, StyleSheet, View } from 'react-native';
 
 import type { createClient } from '@/core/http/client';
 import { RequestError } from '@/core/http/contracts/decode';
 import { Icon } from '@/design/icons/Icon';
-import { colors, radius, space } from '@/design/tokens';
+import { colors, radius, shadows, space } from '@/design/tokens';
+import { SectionTabs, type SectionTabItem } from '@/shared/clinical/SectionTabs';
 import { PressableScale } from '@/shared/motion/PressableScale';
-import { ActionButton } from '@/shared/ui/ActionButton';
 import { ConfirmDialog } from '@/shared/ui/ConfirmDialog';
+import { IconButton } from '@/shared/ui/IconButton';
 import { ResourceList } from '@/shared/ui/ResourceList';
 import { ScreenFrame } from '@/shared/ui/ScreenFrame';
 import { StatusPanel } from '@/shared/ui/StatusPanel';
@@ -31,7 +32,7 @@ import { setUnreadNotificationsCount } from './unreadStore';
 
 type NotificationFilter = 'all' | 'reminder' | 'doctor';
 
-const FILTER_CHIPS: readonly { id: NotificationFilter; label: string }[] = [
+const FILTER_CHIPS: readonly SectionTabItem<NotificationFilter>[] = [
   { id: 'all', label: 'Tất cả' },
   { id: 'reminder', label: 'Nhắc nhập' },
   { id: 'doctor', label: 'Từ bác sĩ' },
@@ -303,40 +304,26 @@ export function NotificationsScreen({ client, owner = null, onBack }: Props) {
   return (
     <View style={{ flex: 1 }}>
       <ScreenFrame
-        title={unread > 0 ? `Thông báo (${unread} chưa đọc)` : 'Thông báo'}
+        title={unread > 0 ? `Thông báo (${unread})` : 'Thông báo'}
+        overlay="none"
+        headerRight={
+          !loading && unread > 0 ? (
+            <IconButton
+              icon="check"
+              label="Đánh dấu tất cả đã đọc"
+              variant="tinted"
+              disabled={markingAllRead || refreshing || deletingAll || deletingRow}
+              onPress={() => { void markAllRead(); }}
+            />
+          ) : undefined
+        }
         safeInsets={{ bottom: 0 }}
         onBack={onBack}
         scroll={false}
       >
         {!loading && rows.length > 0 && (
           <View style={styles.topStack}>
-            <View style={styles.filterRow}>
-              {FILTER_CHIPS.map(chip => {
-                const active = filter === chip.id;
-                return (
-                  <Pressable
-                    key={chip.id}
-                    accessibilityRole="button"
-                    accessibilityState={{ selected: active }}
-                    hitSlop={4}
-                    onPress={() => setFilter(chip.id)}
-                    style={[styles.filterChip, active && styles.filterChipActive]}
-                  >
-                    <TextBlock variant="caption" tone={active ? 'onStrong' : 'primary'} text={chip.label} />
-                  </Pressable>
-                );
-              })}
-            </View>
-            {unread > 0 && (
-              <ActionButton
-                variant="secondary"
-                icon="check"
-                label="Đánh dấu tất cả đã đọc"
-                busy={markingAllRead}
-                disabled={refreshing || deletingAll || deletingRow}
-                onPress={() => { void markAllRead(); }}
-              />
-            )}
+            <SectionTabs tabs={FILTER_CHIPS} active={filter} onChange={setFilter} />
             <HoldToDeleteButton
               busy={deletingAll}
               disabled={loading || refreshing || markingAllRead || deletingRow}
@@ -383,20 +370,24 @@ export function NotificationsScreen({ client, owner = null, onBack }: Props) {
                 >
                   <View style={styles.rowTop}>
                     <View style={styles.titleRow}>
+                      {!item.isRead && <View style={styles.unreadDot} />}
                       <Icon
                         name={item.type === 'appointment' ? 'calendar' : item.type === 'lab_result' ? 'flask' : 'info'}
                         color={colors.primary}
-                        size={18}
+                        size={17}
                       />
-                      <TextBlock variant="caption" tone="primary" text={notificationTypeLabel(item.type)} />
+                      <TextBlock variant="caption" tone="primary" text={notificationTypeLabel(item.type)} style={styles.typeLabel} />
                     </View>
+                    <TextBlock
+                      variant="caption"
+                      tone="inkMuted"
+                      tabular
+                      text={formatDateTimeVn(item.createdAt)}
+                      style={styles.timeText}
+                    />
                   </View>
                   <TextBlock variant="action" text={item.title} />
-                  <TextBlock text={item.body} />
-                  <TextBlock
-                    variant="caption"
-                    text={`${formatDateTimeVn(item.createdAt)}${item.isRead ? ' · Đã đọc' : ' · Mới'}`}
-                  />
+                  <TextBlock tone="inkMuted" text={item.body} />
                 </PressableScale>
               </SwipeableNotificationRow>
             )}
@@ -421,25 +412,8 @@ export function NotificationsScreen({ client, owner = null, onBack }: Props) {
 const styles = StyleSheet.create({
   topStack: {
     paddingTop: space.gap,
-    gap: space.gap,
-  },
-  filterRow: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: space.gap,
-  },
-  filterChip: {
-    minHeight: 48,
-    justifyContent: 'center',
-    paddingHorizontal: space.padding,
-    paddingVertical: space.gap,
-    borderRadius: radius.pill,
-    borderWidth: 1.5,
-    borderColor: colors.primary,
-    backgroundColor: colors.surface,
-  },
-  filterChipActive: {
-    backgroundColor: colors.primary,
+    paddingBottom: 4,
+    gap: 10,
   },
   topAction: {
     paddingTop: space.gap,
@@ -447,14 +421,15 @@ const styles = StyleSheet.create({
   card: {
     padding: space.padding,
     borderRadius: radius.card,
-    borderWidth: 1,
+    borderWidth: StyleSheet.hairlineWidth,
     borderColor: colors.divider,
     backgroundColor: colors.surface,
-    gap: space.gap,
+    gap: 6,
+    ...shadows.card,
   },
   unreadCard: {
-    backgroundColor: colors.selected,
-    borderColor: colors.primary,
+    backgroundColor: '#F1FBF8',
+    borderColor: 'rgba(0, 110, 105, 0.35)',
   },
   rowTop: {
     flexDirection: 'row',
@@ -465,6 +440,22 @@ const styles = StyleSheet.create({
   titleRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: space.gap,
+    gap: 6,
+    flexShrink: 1,
+  },
+  unreadDot: {
+    width: 8,
+    height: 8,
+    borderRadius: radius.pill,
+    backgroundColor: colors.primary,
+  },
+  typeLabel: {
+    fontSize: 13,
+    lineHeight: 18,
+    fontWeight: '600',
+  },
+  timeText: {
+    fontSize: 13,
+    lineHeight: 18,
   },
 });

@@ -8,7 +8,7 @@ import Animated, {
 } from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
 
-import { colors, radius, space } from '@/design/tokens';
+import { colors, radius, shadows, space } from '@/design/tokens';
 import { ChevronMorphIcon } from './MorphingIcons';
 import { PressableScale } from './PressableScale';
 import { SPRINGS } from './springs';
@@ -125,13 +125,14 @@ export function ExpandableCard({
 const styles = StyleSheet.create({
   card: {
     borderRadius: radius.card,
-    borderWidth: 1,
+    borderWidth: StyleSheet.hairlineWidth,
     borderColor: colors.divider,
     backgroundColor: colors.surface,
     overflow: 'hidden',
+    ...shadows.card,
   },
   cardExpanded: {
-    borderColor: colors.primary,
+    borderColor: 'rgba(0, 110, 105, 0.4)',
   },
   cardHeader: {
     padding: space.padding,
@@ -154,7 +155,7 @@ const styles = StyleSheet.create({
   },
   bodyInner: {
     padding: space.padding,
-    paddingTop: 0,
+    paddingTop: space.gap,
   },
   bodyMeasured: {
     position: 'absolute',

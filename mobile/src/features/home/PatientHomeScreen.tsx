@@ -1,14 +1,15 @@
 import { useState } from 'react';
 import { Image, StyleSheet, View } from 'react-native';
-import Svg, { Circle, Defs, LinearGradient, Path, Rect, Stop } from 'react-native-svg';
+import Svg, { Circle, Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 
 import type { createClient } from '@/core/http/client';
 import { Icon } from '@/design/icons/Icon';
-import { colors, radius, space } from '@/design/tokens';
+import { colors, radius, shadows, space } from '@/design/tokens';
 import { notificationTypeLabel } from '@/features/notifications/notifications';
 import { approvedPack } from '@/features/triage/api/config';
 import { EmergencyGuidanceModal } from '@/features/triage/EmergencyGuidanceModal';
 import { openDialer } from '@/platform/dialer/open';
+import { haptics } from '@/shared/motion/haptics';
 import { PressableScale } from '@/shared/motion/PressableScale';
 import { ActionButton } from '@/shared/ui/ActionButton';
 import { ScreenFrame } from '@/shared/ui/ScreenFrame';
@@ -76,7 +77,7 @@ export function PatientHomeScreen({
 
   return (
     <View style={{ flex: 1 }}>
-      <ScreenFrame overlay="calm" safeInsets={{ bottom: 0 }} onRefresh={refresh} refreshing={loading}>
+      <ScreenFrame overlay="none" safeInsets={{ bottom: 0 }} onRefresh={refresh} refreshing={loading}>
         <View style={styles.bannerCard} testID="home-hero-banner">
           <Svg
             accessible={false}
@@ -85,47 +86,20 @@ export function PatientHomeScreen({
             pointerEvents="none"
             width="100%"
             height="100%"
-            viewBox="0 0 360 172"
+            viewBox="0 0 360 128"
             preserveAspectRatio="xMidYMid slice"
             style={StyleSheet.absoluteFill}
           >
             <Defs>
               <LinearGradient id="homeBannerGrad" x1="0" y1="0" x2="1" y2="1">
                 <Stop offset="0" stopColor="#005551" />
-                <Stop offset="0.58" stopColor="#006E69" />
-                <Stop offset="1" stopColor="#16938B" />
+                <Stop offset="0.6" stopColor="#006E69" />
+                <Stop offset="1" stopColor="#128A83" />
               </LinearGradient>
             </Defs>
-            <Rect x="0" y="0" width="360" height="172" fill="url(#homeBannerGrad)" />
-            <Circle cx="310" cy="36" r="68" fill="#FFFFFF" fillOpacity={0.08} />
-            <Circle cx="268" cy="144" r="54" fill="#E1F7F2" fillOpacity={0.1} />
-            <Path
-              d="M0 124 Q88 92 178 122 T360 104 L360 172 L0 172 Z"
-              fill="#FFFFFF"
-              fillOpacity={0.08}
-            />
-            <Path
-              d="M170 172 Q245 126 360 138 L360 172 Z"
-              fill="#004440"
-              fillOpacity={0.22}
-            />
-            <Path
-              d="M274 44 L298 54 V72 C298 88 286 98 274 103 C262 98 250 88 250 72 V54 Z"
-              fill="#FFFFFF"
-              fillOpacity={0.14}
-              stroke="#E1F7F2"
-              strokeOpacity={0.38}
-              strokeWidth={1.6}
-            />
-            <Path
-              d="M259 73 H267 L271 64 L276 82 L280 73 H289"
-              fill="none"
-              stroke="#E1F7F2"
-              strokeOpacity={0.78}
-              strokeWidth={2}
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            />
+            <Rect x="0" y="0" width="360" height="128" fill="url(#homeBannerGrad)" />
+            <Circle cx="322" cy="18" r="64" fill="#FFFFFF" fillOpacity={0.08} />
+            <Circle cx="276" cy="116" r="44" fill="#E1F7F2" fillOpacity={0.09} />
           </Svg>
 
           <View style={styles.bannerTopRow}>
@@ -134,7 +108,7 @@ export function PatientHomeScreen({
               <TextBlock variant="caption" tone="onStrong" text="DrMayDay" style={styles.brandTagText} />
             </View>
             <PressableScale
-              scaleTo={0.95}
+              scaleTo={0.94}
               accessibilityRole="button"
               accessibilityLabel="Mở hồ sơ tài khoản"
               onPress={onOpenAccount}
@@ -147,72 +121,20 @@ export function PatientHomeScreen({
                   resizeMode="cover"
                 />
               ) : (
-                <Icon name="person" color={colors.primary} size={22} />
+                <Icon name="person" color={colors.primary} size={20} />
               )}
             </PressableScale>
           </View>
 
-          <View style={styles.greetingBadge}>
-            <TextBlock variant="caption" tone="primary" text={todayLabel} style={styles.greetingDate} />
+          <View style={styles.greetingBlock}>
+            <TextBlock variant="caption" tone="onStrong" text={todayLabel} style={styles.greetingDate} />
             <TextBlock
               role="header"
-              variant="action"
+              variant="heading"
+              tone="onStrong"
               text={`${greeting}, ${displayName}`}
               style={styles.greetingTitle}
             />
-          </View>
-        </View>
-
-        <View style={styles.section}>
-          <TextBlock role="header" variant="action" tone="primary" text="Hành động nhanh" />
-          <View style={styles.quickGrid}>
-            <PressableScale
-              scaleTo={0.96}
-              containerStyle={styles.quickTileWrap}
-              accessibilityRole="button"
-              accessibilityLabel="Nhật ký"
-              onPress={onOpenDiary}
-              style={styles.quickTile}
-            >
-              <View style={styles.quickIconCircle}>
-                <Icon name="journal" color={colors.primary} size={22} />
-              </View>
-              <TextBlock variant="caption" tone="ink" text="Nhật ký" style={styles.quickTileLabel} />
-            </PressableScale>
-
-            <PressableScale
-              scaleTo={0.96}
-              containerStyle={styles.quickTileWrap}
-              accessibilityRole="button"
-              accessibilityLabel="Kho ảnh"
-              onPress={() => {
-                if (eligibility?.activeRecordId && onOpenGallery) {
-                  onOpenGallery(eligibility.activeRecordId);
-                } else {
-                  onOpenDiary();
-                }
-              }}
-              style={styles.quickTile}
-            >
-              <View style={styles.quickIconCircle}>
-                <Icon name="image" color={colors.primary} size={22} />
-              </View>
-              <TextBlock variant="caption" tone="ink" text="Kho ảnh" style={styles.quickTileLabel} />
-            </PressableScale>
-
-            <PressableScale
-              scaleTo={0.96}
-              containerStyle={styles.quickTileWrap}
-              accessibilityRole="button"
-              accessibilityLabel="Cấp cứu"
-              onPress={() => setConfirmEmergency(true)}
-              style={[styles.quickTile, styles.quickTileDanger]}
-            >
-              <View style={[styles.quickIconCircle, styles.quickIconCircleDanger]}>
-                <Icon name="phone" color={colors.danger} size={22} />
-              </View>
-              <TextBlock variant="caption" tone="danger" text="Cấp cứu" style={styles.quickTileLabel} />
-            </PressableScale>
           </View>
         </View>
 
@@ -225,7 +147,9 @@ export function PatientHomeScreen({
             {latestRedAlert && (
               <View style={styles.alertCard}>
                 <View style={styles.rowHeader}>
-                  <Icon name="alert-circle" color={colors.danger} size={22} />
+                  <View style={styles.alertIconWrap}>
+                    <Icon name="alert-circle" color={colors.danger} size={20} />
+                  </View>
                   <View style={{ flex: 1 }}>
                     <TextBlock variant="action" tone="danger" text="Cảnh báo sàng lọc báo động đỏ gần nhất" />
                   </View>
@@ -244,12 +168,16 @@ export function PatientHomeScreen({
             )}
 
             {hasOpenRecord === false && (
-              <View style={styles.infoCard}>
+              <View style={styles.card}>
                 <View style={styles.rowHeader}>
-                  <Icon name="clipboard" color={colors.primary} size={20} />
-                  <TextBlock variant="action" tone="primary" text="Khai báo bệnh & Tạo hồ sơ mới" />
+                  <View style={styles.iconCircle}>
+                    <Icon name="clipboard" color={colors.primary} size={20} />
+                  </View>
+                  <View style={{ flex: 1 }}>
+                    <TextBlock variant="action" tone="primary" text="Khai báo bệnh & Tạo hồ sơ mới" />
+                  </View>
                 </View>
-                <TextBlock text="Bạn chưa có hồ sơ bệnh án nào đang theo dõi. Hãy bắt đầu khai báo triệu chứng để tạo hồ sơ cấp tính hoặc mạn tính." />
+                <TextBlock tone="inkMuted" text="Bạn chưa có hồ sơ bệnh án nào đang theo dõi. Hãy bắt đầu khai báo triệu chứng để tạo hồ sơ cấp tính hoặc mạn tính." />
                 <ActionButton
                   variant="primary"
                   icon="plus"
@@ -262,25 +190,46 @@ export function PatientHomeScreen({
 
             <View
               style={[
-                styles.diaryCard,
-                eligibility?.scoredToday ? styles.diaryCardDone : styles.diaryCardPending,
+                styles.card,
+                eligibility?.scoredToday && styles.diaryCardDone,
               ]}
             >
               <View style={styles.rowHeader}>
-                <Icon
-                  name={eligibility?.scoredToday ? 'check-circle' : 'journal'}
-                  color={eligibility?.scoredToday ? colors.online : colors.primary}
-                  size={22}
-                />
-                <View style={{ flex: 1 }}>
+                <View style={[styles.iconCircle, eligibility?.scoredToday && styles.iconCircleDone]}>
+                  <Icon
+                    name={eligibility?.scoredToday ? 'check-circle' : 'journal'}
+                    color={eligibility?.scoredToday ? colors.online : colors.primary}
+                    size={20}
+                  />
+                </View>
+                <View style={{ flex: 1, gap: 4 }}>
                   <TextBlock
                     variant="action"
-                    tone={eligibility?.scoredToday ? 'online' : 'primary'}
+                    tone={eligibility?.scoredToday ? 'online' : 'ink'}
                     text="Nhật ký triệu chứng hôm nay"
                   />
+                  <View style={styles.diaryMetaRow}>
+                    <View style={[styles.statusBadge, eligibility?.scoredToday ? styles.statusBadgeDone : styles.statusBadgePending]}>
+                      <TextBlock
+                        variant="caption"
+                        tone={eligibility?.scoredToday ? 'online' : 'primary'}
+                        text={eligibility?.scoredToday ? 'Đã ghi' : 'Chưa ghi'}
+                        style={styles.statusBadgeText}
+                      />
+                    </View>
+                    {eligibility?.isEligible && eligibility.currentDayInCycle ? (
+                      <TextBlock
+                        variant="caption"
+                        tone="inkMuted"
+                        tabular
+                        text={`Ngày ${eligibility.currentDayInCycle}/7`}
+                      />
+                    ) : null}
+                  </View>
                 </View>
               </View>
               <TextBlock
+                tone="inkMuted"
                 text={
                   eligibility?.isEligible
                     ? eligibility.scoredToday
@@ -305,17 +254,82 @@ export function PatientHomeScreen({
             </View>
 
             <View style={styles.section}>
-              <TextBlock role="header" variant="action" tone="primary" text="Theo dõi khám bệnh" />
-              {upcomingFollowUp ? (
-                <View style={styles.infoCard}>
-                  <View style={styles.rowHeader}>
-                    <Icon name="calendar" color={colors.primary} size={20} />
-                    <TextBlock variant="action" tone="primary" text="Lịch hẹn tái khám sắp tới" />
+              <TextBlock role="header" variant="action" tone="inkMuted" text="Hành động nhanh" style={styles.sectionKicker} />
+              <View style={styles.quickGrid}>
+                <PressableScale
+                  scaleTo={0.96}
+                  containerStyle={styles.quickTileWrap}
+                  accessibilityRole="button"
+                  accessibilityLabel="Nhật ký"
+                  onPress={() => {
+                    haptics.selection();
+                    onOpenDiary();
+                  }}
+                  style={styles.quickTile}
+                >
+                  <View style={styles.quickIconCircle}>
+                    <Icon name="journal" color={colors.primary} size={22} />
                   </View>
-                  <TextBlock variant="compact" text={formatDateVn(upcomingFollowUp.followUpDate)} />
+                  <TextBlock variant="caption" tone="ink" text="Nhật ký" style={styles.quickTileLabel} />
+                </PressableScale>
+
+                <PressableScale
+                  scaleTo={0.96}
+                  containerStyle={styles.quickTileWrap}
+                  accessibilityRole="button"
+                  accessibilityLabel="Kho ảnh"
+                  onPress={() => {
+                    haptics.selection();
+                    if (eligibility?.activeRecordId && onOpenGallery) {
+                      onOpenGallery(eligibility.activeRecordId);
+                    } else {
+                      onOpenDiary();
+                    }
+                  }}
+                  style={styles.quickTile}
+                >
+                  <View style={styles.quickIconCircle}>
+                    <Icon name="image" color={colors.primary} size={22} />
+                  </View>
+                  <TextBlock variant="caption" tone="ink" text="Kho ảnh" style={styles.quickTileLabel} />
+                </PressableScale>
+
+                <PressableScale
+                  scaleTo={0.96}
+                  containerStyle={styles.quickTileWrap}
+                  accessibilityRole="button"
+                  accessibilityLabel="Cấp cứu"
+                  onPress={() => {
+                    haptics.impact('light');
+                    setConfirmEmergency(true);
+                  }}
+                  style={styles.quickTile}
+                >
+                  <View style={[styles.quickIconCircle, styles.quickIconCircleDanger]}>
+                    <Icon name="phone" color={colors.danger} size={22} />
+                  </View>
+                  <TextBlock variant="caption" tone="danger" text="Cấp cứu" style={styles.quickTileLabel} />
+                </PressableScale>
+              </View>
+            </View>
+
+            <View style={styles.section}>
+              <TextBlock role="header" variant="action" tone="inkMuted" text="Theo dõi khám bệnh" style={styles.sectionKicker} />
+              {upcomingFollowUp ? (
+                <View style={styles.card}>
+                  <View style={styles.rowHeader}>
+                    <View style={styles.iconCircle}>
+                      <Icon name="calendar" color={colors.primary} size={20} />
+                    </View>
+                    <View style={{ flex: 1, gap: 2 }}>
+                      <TextBlock variant="caption" tone="primary" text="Lịch hẹn tái khám sắp tới" />
+                      <TextBlock variant="compact" tabular text={formatDateVn(upcomingFollowUp.followUpDate)} />
+                    </View>
+                  </View>
                   {(upcomingFollowUp.doctor?.doctorName || upcomingFollowUp.clinic?.clinicName) && (
                     <TextBlock
                       variant="caption"
+                      tone="inkMuted"
                       text={[
                         upcomingFollowUp.doctor?.doctorName ? `BS. ${upcomingFollowUp.doctor.doctorName}` : null,
                         upcomingFollowUp.clinic?.clinicName ?? null,
@@ -331,12 +345,16 @@ export function PatientHomeScreen({
                   />
                 </View>
               ) : latestVisit ? (
-                <View style={styles.infoCard}>
+                <View style={styles.card}>
                   <View style={styles.rowHeader}>
-                    <Icon name="stethoscope" color={colors.primary} size={20} />
-                    <TextBlock variant="action" text={`Lần khám gần nhất (#${latestVisit.visitNumber})`} />
+                    <View style={styles.iconCircle}>
+                      <Icon name="stethoscope" color={colors.primary} size={20} />
+                    </View>
+                    <View style={{ flex: 1, gap: 2 }}>
+                      <TextBlock variant="action" text={`Lần khám gần nhất (#${latestVisit.visitNumber})`} />
+                      <TextBlock variant="caption" tone="inkMuted" text={`Ngày khám: ${formatDateVn(latestVisit.examDate)}`} />
+                    </View>
                   </View>
-                  <TextBlock variant="caption" text={`Ngày khám: ${formatDateVn(latestVisit.examDate)}`} />
                   <ActionButton
                     variant="secondary"
                     icon="clock"
@@ -346,8 +364,8 @@ export function PatientHomeScreen({
                   />
                 </View>
               ) : (
-                <View style={styles.infoCard}>
-                  <TextBlock text="Chưa có lịch hẹn tái khám hoặc lần khám nào được ghi nhận." />
+                <View style={styles.card}>
+                  <TextBlock tone="inkMuted" text="Chưa có lịch hẹn tái khám hoặc lần khám nào được ghi nhận." />
                   <ActionButton
                     variant="secondary"
                     icon="clipboard"
@@ -363,10 +381,10 @@ export function PatientHomeScreen({
               <View style={styles.section}>
                 <View style={styles.sectionHeader}>
                   <View style={styles.sectionTitleGroup}>
-                    <TextBlock role="header" variant="action" tone="primary" text="Thông báo gần đây" />
+                    <TextBlock role="header" variant="action" tone="inkMuted" text="Thông báo gần đây" style={styles.sectionKicker} />
                     {unreadCount > 0 && (
                       <View style={styles.unreadPill}>
-                        <TextBlock variant="caption" tone="onStrong" text={`${unreadCount} chưa đọc`} />
+                        <TextBlock variant="caption" tone="onStrong" text={`${unreadCount} chưa đọc`} style={styles.unreadPillText} />
                       </View>
                     )}
                   </View>
@@ -379,25 +397,30 @@ export function PatientHomeScreen({
                     <TextBlock variant="caption" tone="primary" text="Xem tất cả" />
                   </PressableScale>
                 </View>
-                <View style={styles.notifStack}>
-                  {recentNotifications.map(item => (
-                    <PressableScale
-                      key={item.id}
-                      scaleTo={0.985}
-                      onPress={onOpenNotifications}
-                      style={[styles.notifCard, !item.isRead && styles.notifUnread]}
-                    >
-                      <View style={styles.rowHeader}>
-                        <Icon
-                          name={item.type === 'appointment' ? 'calendar' : item.type === 'lab_result' ? 'flask' : 'bell'}
-                          color={colors.primary}
-                          size={16}
-                        />
-                        <TextBlock variant="caption" tone="primary" text={notificationTypeLabel(item.type)} />
-                      </View>
-                      <TextBlock variant="action" text={item.title} />
-                      <TextBlock variant="caption" text={formatDateTimeVn(item.createdAt)} />
-                    </PressableScale>
+                <View style={styles.notifGroupCard}>
+                  {recentNotifications.map((item, idx) => (
+                    <View key={item.id}>
+                      {idx > 0 && <View style={styles.notifDivider} />}
+                      <PressableScale
+                        scaleTo={0.985}
+                        onPress={onOpenNotifications}
+                        style={[styles.notifRow, !item.isRead && styles.notifUnread]}
+                      >
+                        <View style={styles.notifHeader}>
+                          <View style={styles.rowHeader}>
+                            {!item.isRead && <View style={styles.unreadDot} />}
+                            <Icon
+                              name={item.type === 'appointment' ? 'calendar' : item.type === 'lab_result' ? 'flask' : 'bell'}
+                              color={colors.primary}
+                              size={16}
+                            />
+                            <TextBlock variant="caption" tone="primary" text={notificationTypeLabel(item.type)} />
+                          </View>
+                          <TextBlock variant="caption" tone="inkMuted" tabular text={formatDateTimeVn(item.createdAt)} style={styles.notifTime} />
+                        </View>
+                        <TextBlock variant="action" text={item.title} />
+                      </PressableScale>
+                    </View>
                   ))}
                 </View>
               </View>
@@ -433,13 +456,14 @@ export function PatientHomeScreen({
 
 const styles = StyleSheet.create({
   bannerCard: {
-    minHeight: 168,
+    minHeight: 120,
     padding: space.padding,
     borderRadius: radius.card,
     backgroundColor: colors.primary,
     overflow: 'hidden',
     justifyContent: 'space-between',
-    gap: space.padding,
+    gap: 12,
+    ...shadows.card,
   },
   bannerTopRow: {
     flexDirection: 'row',
@@ -452,43 +476,31 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 6,
     paddingHorizontal: 10,
-    paddingVertical: 5,
+    paddingVertical: 4,
     borderRadius: radius.pill,
     backgroundColor: 'rgba(255, 255, 255, 0.16)',
   },
   brandTagText: {
-    fontSize: 12,
-    lineHeight: 16,
+    fontSize: 13,
+    lineHeight: 18,
     fontWeight: '600',
   },
-  greetingBadge: {
-    alignSelf: 'flex-start',
-    maxWidth: '88%',
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    borderRadius: radius.control,
-    backgroundColor: 'rgba(255, 255, 255, 0.94)',
+  greetingBlock: {
     gap: 2,
   },
   greetingDate: {
-    fontSize: 12,
-    lineHeight: 16,
+    fontSize: 13,
+    lineHeight: 18,
+    opacity: 0.88,
   },
   greetingTitle: {
-    fontSize: 16,
-    lineHeight: 22,
-  },
-  alertCard: {
-    padding: space.padding,
-    borderRadius: radius.card,
-    borderWidth: 1,
-    borderColor: colors.danger,
-    backgroundColor: colors.offlineSurface,
-    gap: space.gap,
+    fontSize: 20,
+    lineHeight: 28,
+    fontWeight: '700',
   },
   avatar: {
-    width: 44,
-    height: 44,
+    width: 40,
+    height: 40,
     borderRadius: radius.pill,
     backgroundColor: colors.surface,
     borderWidth: 2,
@@ -498,9 +510,71 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
   },
   avatarImg: {
-    width: 44,
-    height: 44,
+    width: 40,
+    height: 40,
     borderRadius: radius.pill,
+  },
+  card: {
+    padding: space.padding,
+    borderRadius: radius.card,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.divider,
+    backgroundColor: colors.surface,
+    gap: 12,
+    ...shadows.card,
+  },
+  diaryCardDone: {
+    backgroundColor: '#F3FCF6',
+    borderColor: 'rgba(21, 116, 61, 0.25)',
+  },
+  alertCard: {
+    padding: space.padding,
+    borderRadius: radius.card,
+    borderWidth: 1,
+    borderColor: colors.danger,
+    backgroundColor: colors.offlineSurface,
+    gap: 12,
+    ...shadows.card,
+  },
+  alertIconWrap: {
+    width: 36,
+    height: 36,
+    borderRadius: radius.pill,
+    backgroundColor: colors.surface,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  iconCircle: {
+    width: 38,
+    height: 38,
+    borderRadius: radius.pill,
+    backgroundColor: colors.selected,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  iconCircleDone: {
+    backgroundColor: colors.onlineSurface,
+  },
+  diaryMetaRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  statusBadge: {
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: radius.pill,
+  },
+  statusBadgePending: {
+    backgroundColor: colors.selected,
+  },
+  statusBadgeDone: {
+    backgroundColor: colors.onlineSurface,
+  },
+  statusBadgeText: {
+    fontSize: 13,
+    lineHeight: 18,
+    fontWeight: '600',
   },
   quickGrid: {
     flexDirection: 'row',
@@ -510,24 +584,21 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   quickTile: {
-    minHeight: 88,
+    minHeight: 84,
     paddingVertical: 12,
     paddingHorizontal: space.gap,
     borderRadius: radius.card,
-    borderWidth: 1,
+    borderWidth: StyleSheet.hairlineWidth,
     borderColor: colors.divider,
     backgroundColor: colors.surface,
     alignItems: 'center',
     justifyContent: 'center',
     gap: space.gap,
-  },
-  quickTileDanger: {
-    borderColor: '#F3C1C6',
-    backgroundColor: '#FFF9FA',
+    ...shadows.card,
   },
   quickIconCircle: {
-    width: 44,
-    height: 44,
+    width: 42,
+    height: 42,
     borderRadius: radius.pill,
     backgroundColor: colors.selected,
     alignItems: 'center',
@@ -537,38 +608,23 @@ const styles = StyleSheet.create({
     backgroundColor: colors.offlineSurface,
   },
   quickTileLabel: {
-    fontSize: 13,
+    fontSize: 14,
     lineHeight: 18,
     fontWeight: '600',
     textAlign: 'center',
   },
-  diaryCard: {
-    padding: space.padding,
-    borderRadius: radius.card,
-    borderLeftWidth: 4,
-    gap: space.gap,
-  },
-  diaryCardPending: {
-    backgroundColor: colors.surface,
-    borderWidth: 1,
-    borderColor: colors.divider,
-    borderLeftWidth: 4,
-    borderLeftColor: colors.primary,
-  },
-  diaryCardDone: {
-    backgroundColor: colors.onlineSurface,
-    borderWidth: 1,
-    borderColor: colors.online,
-    borderLeftWidth: 4,
-    borderLeftColor: colors.online,
-  },
   rowHeader: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: space.gap,
+    gap: 10,
   },
   section: {
     gap: space.gap,
+  },
+  sectionKicker: {
+    fontSize: 15,
+    lineHeight: 20,
+    letterSpacing: 0.1,
   },
   sectionHeader: {
     flexDirection: 'row',
@@ -584,37 +640,56 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   unreadPill: {
-    paddingHorizontal: space.gap,
+    paddingHorizontal: 8,
     paddingVertical: 2,
     borderRadius: radius.pill,
     backgroundColor: colors.danger,
   },
+  unreadPillText: {
+    fontSize: 12,
+    lineHeight: 16,
+    fontWeight: '600',
+  },
   sectionAction: {
-    minHeight: 44,
+    minHeight: 40,
     paddingHorizontal: space.gap,
     justifyContent: 'center',
   },
-  infoCard: {
-    padding: space.padding,
+  notifGroupCard: {
     borderRadius: radius.card,
-    borderWidth: 1,
+    borderWidth: StyleSheet.hairlineWidth,
     borderColor: colors.divider,
     backgroundColor: colors.surface,
-    gap: space.gap,
+    overflow: 'hidden',
+    ...shadows.card,
   },
-  notifStack: {
-    gap: space.gap,
+  notifDivider: {
+    height: StyleSheet.hairlineWidth,
+    backgroundColor: colors.divider,
+    marginLeft: space.padding,
   },
-  notifCard: {
+  notifRow: {
     padding: space.padding,
-    borderRadius: radius.card,
-    borderWidth: 1,
-    borderColor: colors.divider,
     backgroundColor: colors.surface,
     gap: 4,
   },
   notifUnread: {
-    backgroundColor: colors.selected,
-    borderColor: colors.primary,
+    backgroundColor: '#F1FBF8',
+  },
+  notifHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: space.gap,
+  },
+  unreadDot: {
+    width: 8,
+    height: 8,
+    borderRadius: radius.pill,
+    backgroundColor: colors.primary,
+  },
+  notifTime: {
+    fontSize: 13,
+    lineHeight: 18,
   },
 });

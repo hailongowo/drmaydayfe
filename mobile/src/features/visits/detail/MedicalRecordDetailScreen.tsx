@@ -7,7 +7,7 @@ import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import type { createClient } from '@/core/http/client';
 import { RequestError } from '@/core/http/contracts/decode';
 import { Icon } from '@/design/icons/Icon';
-import { colors, radius, space } from '@/design/tokens';
+import { colors, radius, shadows, space } from '@/design/tokens';
 import {
   type AttachmentItem,
   decodeAttachment,
@@ -16,6 +16,7 @@ import {
 } from '@/features/gallery/gallery';
 import { createMultipartFile } from '@/platform/media/multipart';
 import { Field } from '@/shared/forms/Field';
+import { SwipeDownDismiss } from '@/shared/motion/SwipeDownDismiss';
 import { ActionButton } from '@/shared/ui/ActionButton';
 import { ConfirmDialog } from '@/shared/ui/ConfirmDialog';
 import { IconButton } from '@/shared/ui/IconButton';
@@ -224,6 +225,7 @@ export function MedicalRecordDetailScreen({
     <View style={{ flex: 1 }}>
       <ScreenFrame
         title={`Hồ sơ #${recordId}`}
+        overlay="none"
         safeInsets={{ bottom: 0 }}
         onBack={onBack}
         onRefresh={refreshAll}
@@ -461,15 +463,17 @@ export function MedicalRecordDetailScreen({
 
       <Modal visible={Boolean(viewerAtt)} transparent animationType="fade" onRequestClose={() => setViewerAtt(null)}>
         <SafeAreaProvider>
-          <SafeAreaView style={styles.modalOverlay}>
-            <View style={styles.modalHeader}>
-              <TextBlock variant="action" tone="onStrong" text={viewerAtt?.originalFileName ?? 'Xem ảnh đính kèm'} />
-              <IconButton icon="close" label="Đóng ảnh" onPress={() => setViewerAtt(null)} />
-            </View>
-            {viewerAtt && (
-              <Image source={{ uri: viewerAtt.fileUrl, cache: 'reload' }} style={styles.modalImg} resizeMode="contain" />
-            )}
-          </SafeAreaView>
+          <SwipeDownDismiss onDismiss={() => setViewerAtt(null)}>
+            <SafeAreaView style={styles.modalOverlay}>
+              <View style={styles.modalHeader}>
+                <TextBlock variant="action" tone="onStrong" text={viewerAtt?.originalFileName ?? 'Xem ảnh đính kèm'} />
+                <IconButton icon="close" label="Đóng ảnh" variant="dark" onPress={() => setViewerAtt(null)} />
+              </View>
+              {viewerAtt && (
+                <Image source={{ uri: viewerAtt.fileUrl, cache: 'reload' }} style={styles.modalImg} resizeMode="contain" />
+              )}
+            </SafeAreaView>
+          </SwipeDownDismiss>
         </SafeAreaProvider>
       </Modal>
 
@@ -494,9 +498,10 @@ const styles = StyleSheet.create({
     gap: space.padding,
     padding: space.padding,
     borderRadius: radius.card,
-    borderWidth: 1,
+    borderWidth: StyleSheet.hairlineWidth,
     borderColor: colors.divider,
     backgroundColor: colors.surface,
+    ...shadows.card,
   },
   sectionHeader: {
     flexDirection: 'row',
@@ -534,7 +539,6 @@ const styles = StyleSheet.create({
   },
   modalOverlay: {
     flex: 1,
-    backgroundColor: 'rgba(15, 23, 42, 0.94)',
     padding: space.padding,
     justifyContent: 'space-between',
   },

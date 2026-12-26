@@ -79,5 +79,5 @@ export default function HomeTab() {
     />
   );
 
-  return <SlideStack base={base} layers={layers} />;
+  return <SlideStack base={base} layers={layers} onPop={pop} />;
 }

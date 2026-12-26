@@ -4,7 +4,7 @@ import { StyleSheet, View } from 'react-native';
 
 import { permits } from '@/core/policy/access';
 import { Icon } from '@/design/icons/Icon';
-import { colors, radius, space } from '@/design/tokens';
+import { colors, radius, shadows, space } from '@/design/tokens';
 import { GalleryScreen } from '@/features/gallery/GalleryScreen';
 import { IntakeFlowScreen } from '@/features/intake/IntakeFlowScreen';
 import { PrescriptionsScreen } from '@/features/prescriptions/list/PrescriptionsScreen';
@@ -22,14 +22,23 @@ import { useActions, useSession } from '@/navigation/providers/SessionProvider';
 import { href } from '@/navigation/routes';
 import { useTabMounted } from '@/navigation/useTabMounted';
 import { computeFollowUpSlots, syncFollowUpReminders } from '@/platform/notifications/reminders';
+import { SectionTabs, type SectionTabItem } from '@/shared/clinical/SectionTabs';
 import { PressableScale } from '@/shared/motion/PressableScale';
 import { SlideStack, type SlideLayer } from '@/shared/motion/SlideStack';
 import { ActionButton } from '@/shared/ui/ActionButton';
+import { IconButton } from '@/shared/ui/IconButton';
 import { ScreenFrame } from '@/shared/ui/ScreenFrame';
 import { StatusPanel } from '@/shared/ui/StatusPanel';
 import { TextBlock } from '@/shared/ui/TextBlock';
 import { formatDateVn } from '@/shared/utils/dates';
 import { withMinDelay } from '@/shared/utils/reloadDelay';
+
+type HistoryTab = 'records' | 'visits';
+
+const HISTORY_TABS: readonly SectionTabItem<HistoryTab>[] = [
+  { id: 'records', label: 'Hồ sơ bệnh án', icon: 'clipboard' },
+  { id: 'visits', label: 'Lần khám', icon: 'clock' },
+];
 
 type PushedView =
   | { kind: 'record'; recordId: number }
@@ -48,7 +57,9 @@ export default function History() {
   }));
   const stack = stackState.generation === generation ? stackState.items : [];
   const [records, setRecords] = useState<PatientMedicalRecord[] | null>(null);
-  const [recordsLoading, setRecordsLoading] = useState(false);
+  const [recordsLoading, setRecordsLoading] = useState(true);
+  const [recordsFailed, setRecordsFailed] = useState(false);
+  const [activeTab, setActiveTab] = useState<HistoryTab>('records');
   const [followUpDates, setFollowUpDates] = useState<string[]>([]);
   const [syncing, setSyncing] = useState(false);
   const [reminderMsg, setReminderMsg] = useState('');
@@ -90,11 +101,17 @@ export default function History() {
     const q = client.get('A71', { query: { page: 1 } }, decodePatientRecordPage);
     void withMinDelay(q.promise)
       .then(list => {
-        if (live) setRecords(list);
+        if (live) {
+          setRecords(list);
+          setRecordsFailed(false);
+        }
       })
       .catch(() => {
         // Fallback gracefully to VisitHistoryList when A71 is unavailable
-        if (live) setRecords(null);
+        if (live) {
+          setRecords(null);
+          setRecordsFailed(true);
+        }
       })
       .finally(() => {
         if (live) setRecordsLoading(false);
@@ -228,7 +245,16 @@ export default function History() {
 
   const base = (
     <ScreenFrame
-      overlay="calm"
+      title="Lịch sử"
+      headerRight={
+        <IconButton
+          icon="plus"
+          label="Khai báo triệu chứng / Tạo hồ sơ mới"
+          variant="tinted"
+          onPress={() => pushView({ kind: 'intake' })}
+        />
+      }
+      overlay="none"
       safeInsets={{ bottom: 0 }}
       refreshing={recordsLoading}
       onRefresh={() => {
@@ -238,88 +264,124 @@ export default function History() {
         setHistoryRefreshTick(n => n + 1);
       }}
     >
-      <View style={styles.headerRow}>
-        <Icon name="clock" color={colors.primary} size={22} />
-        <TextBlock role="header" variant="action" tone="primary" text="Hồ sơ & Lịch sử khám" />
-      </View>
-      <ActionButton
-        variant="secondary"
-        icon="clipboard"
-        trailingIcon="chevron-right"
-        label="Khai báo triệu chứng / Tạo hồ sơ mới"
-        onPress={() => pushView({ kind: 'intake' })}
-      />
-      <ActionButton
-        variant="secondary"
-        icon="alert-circle"
-        trailingIcon="chevron-right"
-        label="Lịch sử sàng lọc báo động đỏ"
-        onPress={() => pushView({ kind: 'redAlertHistory' })}
-      />
-      {upcomingCount > 0 && (
-        <ActionButton
-          variant="secondary"
-          icon="calendar"
-          label="Bật nhắc lịch tái khám"
-          busy={syncing}
-          onPress={() => { void enableFollowUpReminders(); }}
-        />
-      )}
+      <SectionTabs tabs={HISTORY_TABS} active={activeTab} onChange={setActiveTab} />
+
       {!!reminderMsg && <StatusPanel state="success" message={reminderMsg} />}
 
-      {records && records.length > 0 && (
-        <View style={styles.recordSection}>
-          <TextBlock variant="caption" tone="primary" text={`Hồ sơ bệnh án của bạn (${records.length})`} />
-          {records.map(rec => (
-            <PressableScale
-              key={rec.recordId}
-              scaleTo={0.98}
-              accessibilityRole="button"
-              accessibilityLabel={`Mở hồ sơ #${rec.recordId}`}
-              onPress={() => pushView({ kind: 'record', recordId: rec.recordId })}
-              style={styles.recordCard}
-            >
-              <View style={{ flex: 1, gap: 4 }}>
-                <TextBlock
-                  variant="action"
-                  tone="primary"
-                  text={`Hồ sơ #${rec.recordId} · ${rec.recordType === 'MAN' ? 'Mày đay mạn' : 'Mày đay cấp'}`}
-                />
-                <TextBlock
-                  variant="caption"
-                  text={`${recordStatusLabel(rec.status)}${rec.createdAt ? ` · ${formatDateVn(rec.createdAt)}` : ''}`}
-                />
-                {!!rec.primaryDiagnosis && <TextBlock variant="caption" text={rec.primaryDiagnosis} />}
-              </View>
-              <Icon name="chevron-right" color={colors.primary} size={18} />
-            </PressableScale>
-          ))}
+      {activeTab === 'records' && (
+        <View style={styles.tabBody}>
+          {recordsLoading && records === null ? (
+            <StatusPanel state="loading" skeleton="list" message="Đang tải hồ sơ bệnh án…" />
+          ) : records && records.length > 0 ? (
+            <View style={styles.recordSection}>
+              <TextBlock variant="caption" tone="inkMuted" text={`Hồ sơ bệnh án của bạn (${records.length})`} />
+              {records.map(rec => (
+                <PressableScale
+                  key={rec.recordId}
+                  scaleTo={0.985}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Mở hồ sơ #${rec.recordId}`}
+                  onPress={() => pushView({ kind: 'record', recordId: rec.recordId })}
+                  style={styles.recordCard}
+                >
+                  <View style={styles.recordIconWrap}>
+                    <Icon name="clipboard" color={colors.primary} size={20} />
+                  </View>
+                  <View style={{ flex: 1, gap: 4 }}>
+                    <TextBlock
+                      variant="action"
+                      tone="ink"
+                      text={`Hồ sơ #${rec.recordId} · ${rec.recordType === 'MAN' ? 'Mày đay mạn' : 'Mày đay cấp'}`}
+                    />
+                    <TextBlock
+                      variant="caption"
+                      tone="inkMuted"
+                      text={`${recordStatusLabel(rec.status)}${rec.createdAt ? ` · ${formatDateVn(rec.createdAt)}` : ''}`}
+                    />
+                    {!!rec.primaryDiagnosis && <TextBlock variant="caption" tone="primary" text={rec.primaryDiagnosis} />}
+                  </View>
+                  <Icon name="chevron-right" color={colors.inkMuted} size={18} />
+                </PressableScale>
+              ))}
+            </View>
+          ) : records !== null ? (
+            <View style={styles.emptyCard}>
+              <StatusPanel state="empty" message="Chưa có hồ sơ bệnh án nào. Hãy bắt đầu khai báo triệu chứng." />
+              <ActionButton
+                variant="primary"
+                icon="plus"
+                label="Khai báo triệu chứng / Tạo hồ sơ mới"
+                onPress={() => pushView({ kind: 'intake' })}
+              />
+            </View>
+          ) : recordsFailed ? (
+            <VisitHistoryList
+              key={`h-fallback-${generation}`}
+              client={client}
+              patientId={personId}
+              refreshSignal={historyRefreshTick}
+              onFollowUpDatesLoaded={onDatesLoaded}
+              onSelectVisit={item => pushView({ kind: 'visit', item })}
+              onOpenPrescriptions={recordId => pushView({ kind: 'prescriptions', recordId })}
+              onOpenGallery={recordId => pushView({ kind: 'gallery', recordId })}
+              onEmptyGoBack={() => router.navigate(href('J'))}
+              emptyGoBackLabel="Về Nhật ký"
+            />
+          ) : null}
+
+          <PressableScale
+            scaleTo={0.985}
+            accessibilityRole="button"
+            accessibilityLabel="Lịch sử sàng lọc báo động đỏ"
+            onPress={() => pushView({ kind: 'redAlertHistory' })}
+            style={styles.utilityRow}
+          >
+            <View style={styles.utilityIconDanger}>
+              <Icon name="alert-circle" color={colors.danger} size={18} />
+            </View>
+            <View style={{ flex: 1, gap: 2 }}>
+              <TextBlock variant="action" text="Lịch sử sàng lọc báo động đỏ" />
+              <TextBlock variant="caption" tone="inkMuted" text="Xem lại các lần đánh giá nguy cơ phản vệ" />
+            </View>
+            <Icon name="chevron-right" color={colors.inkMuted} size={18} />
+          </PressableScale>
         </View>
       )}
 
-      <VisitHistoryList
-        key={`h-${generation}`}
-        client={client}
-        patientId={personId}
-        refreshSignal={historyRefreshTick}
-        onFollowUpDatesLoaded={onDatesLoaded}
-        onSelectVisit={item => pushView({ kind: 'visit', item })}
-        onOpenPrescriptions={recordId => pushView({ kind: 'prescriptions', recordId })}
-        onOpenGallery={recordId => pushView({ kind: 'gallery', recordId })}
-        onEmptyGoBack={() => router.navigate(href('J'))}
-        emptyGoBackLabel="Về Nhật ký"
-      />
+      {activeTab === 'visits' && (
+        <View style={styles.tabBody}>
+          {upcomingCount > 0 && (
+            <ActionButton
+              variant="secondary"
+              icon="calendar"
+              label="Bật nhắc lịch tái khám"
+              busy={syncing}
+              onPress={() => { void enableFollowUpReminders(); }}
+            />
+          )}
+          <VisitHistoryList
+            key={`h-${generation}`}
+            client={client}
+            patientId={personId}
+            refreshSignal={historyRefreshTick}
+            onFollowUpDatesLoaded={onDatesLoaded}
+            onSelectVisit={item => pushView({ kind: 'visit', item })}
+            onOpenPrescriptions={recordId => pushView({ kind: 'prescriptions', recordId })}
+            onOpenGallery={recordId => pushView({ kind: 'gallery', recordId })}
+            onEmptyGoBack={() => router.navigate(href('J'))}
+            emptyGoBackLabel="Về Nhật ký"
+          />
+        </View>
+      )}
     </ScreenFrame>
   );
 
-  return <SlideStack base={base} layers={layers} />;
+  return <SlideStack base={base} layers={layers} onPop={popView} />;
 }
 
 const styles = StyleSheet.create({
-  headerRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: space.gap,
+  tabBody: {
+    gap: space.padding,
   },
   recordSection: {
     gap: space.gap,
@@ -327,11 +389,42 @@ const styles = StyleSheet.create({
   recordCard: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: space.gap,
+    gap: 12,
     padding: space.padding,
     borderRadius: radius.card,
-    borderWidth: 1,
+    borderWidth: StyleSheet.hairlineWidth,
     borderColor: colors.divider,
     backgroundColor: colors.surface,
+    ...shadows.card,
+  },
+  recordIconWrap: {
+    width: 40,
+    height: 40,
+    borderRadius: radius.control,
+    backgroundColor: colors.selected,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  emptyCard: {
+    gap: space.padding,
+  },
+  utilityRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    padding: space.padding,
+    borderRadius: radius.card,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.divider,
+    backgroundColor: colors.surface,
+    ...shadows.card,
+  },
+  utilityIconDanger: {
+    width: 38,
+    height: 38,
+    borderRadius: radius.control,
+    backgroundColor: colors.offlineSurface,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
 });

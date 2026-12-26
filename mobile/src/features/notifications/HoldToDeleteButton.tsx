@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Animated, Easing, Pressable, StyleSheet, View } from 'react-native';
 
 import { Icon } from '@/design/icons/Icon';
-import { colors, radius, sizes, space } from '@/design/tokens';
+import { colors, radius, space } from '@/design/tokens';
 import { haptics } from '@/shared/motion/haptics';
 import { SPRINGS } from '@/shared/motion/springs';
 import { useReduceMotion } from '@/shared/motion/useReduceMotion';
@@ -168,12 +168,14 @@ export function HoldToDeleteButton({
         style={[styles.button, locked && !busy && styles.disabled]}
       >
         <View style={styles.contentRow}>
-          <Icon name="trash" color={colors.danger} size={20} />
-          <TextBlock variant="action" tone="danger" text={label} />
+          <Icon name="trash" color={colors.danger} size={18} />
+          <TextBlock variant="action" tone="danger" text={label} numberOfLines={1} style={styles.labelText} />
         </View>
 
         <Animated.View
           pointerEvents="none"
+          importantForAccessibility="no-hide-descendants"
+          accessibilityElementsHidden
           testID="hold-delete-fill"
           style={[
             styles.fillClip,
@@ -191,8 +193,8 @@ export function HoldToDeleteButton({
               },
             ]}
           >
-            <Icon name="trash" color={colors.onStrong} size={20} />
-            <TextBlock variant="action" tone="onStrong" text={label} />
+            <Icon name="trash" color={colors.onStrong} size={18} />
+            <TextBlock variant="action" tone="onStrong" text={label} numberOfLines={1} style={styles.labelText} />
           </Animated.View>
         </Animated.View>
       </Pressable>
@@ -202,11 +204,11 @@ export function HoldToDeleteButton({
 
 const styles = StyleSheet.create({
   button: {
-    minHeight: sizes.target,
+    minHeight: 44,
     borderRadius: radius.control,
-    borderWidth: 1.5,
-    borderColor: colors.danger,
-    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: 'rgba(183, 41, 54, 0.35)',
+    backgroundColor: '#FFF6F7',
     overflow: 'hidden',
     justifyContent: 'center',
     alignItems: 'center',
@@ -238,5 +240,9 @@ const styles = StyleSheet.create({
     gap: space.gap,
     paddingHorizontal: space.padding,
     paddingVertical: space.gap,
+  },
+  labelText: {
+    fontSize: 15,
+    lineHeight: 20,
   },
 });

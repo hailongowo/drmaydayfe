@@ -3,7 +3,7 @@ import { type ComponentRef, type ReactNode, useRef } from 'react';
 import { StyleSheet, type TextInput, View } from 'react-native';
 
 import { Icon } from '@/design/icons/Icon';
-import { colors, radius, space } from '@/design/tokens';
+import { colors, radius, shadows, space } from '@/design/tokens';
 import { DateField } from '@/shared/forms/DateField';
 import { Field } from '@/shared/forms/Field';
 import { FormSheet } from '@/shared/forms/FormSheet';
@@ -31,13 +31,14 @@ function PatientSummary({ profile }: { profile: PatientProfile }) {
           <TextBlock variant="caption" tone="primary" text="Dân tộc" />
           <TextBlock text={profile.ethnicity || missing} />
         </View>
-        <View style={styles.tile}>
+        <View style={[styles.tile, styles.tileFull]}>
           <TextBlock variant="caption" tone="primary" text="Số thẻ BHYT" />
-          <TextBlock text={profile.healthInsuranceNumber || missing} />
+          <TextBlock tabular text={profile.healthInsuranceNumber || missing} />
         </View>
-        <View style={styles.tile}>
+        <View style={[styles.tile, styles.tileFull]}>
           <TextBlock variant="caption" tone="primary" text="Hạn thẻ BHYT" />
           <TextBlock
+            tabular
             text={
               profile.healthInsuranceValidUntil
                 ? formatDateVn(profile.healthInsuranceValidUntil)
@@ -204,9 +205,10 @@ const styles = StyleSheet.create({
     gap: space.padding,
     padding: space.padding,
     borderRadius: radius.card,
-    borderWidth: 1,
+    borderWidth: StyleSheet.hairlineWidth,
     borderColor: colors.divider,
     backgroundColor: colors.surface,
+    ...shadows.card,
   },
   sectionHeader: {
     flexDirection: 'row',
@@ -231,15 +233,18 @@ const styles = StyleSheet.create({
   tile: {
     flex: 1,
     minWidth: '46%',
-    padding: space.padding,
+    padding: 12,
     borderRadius: radius.control,
-    backgroundColor: colors.selected,
-    gap: space.gap,
+    backgroundColor: colors.surfaceMuted,
+    gap: 4,
+  },
+  tileFull: {
+    minWidth: '100%',
   },
   contactCard: {
-    padding: space.padding,
+    padding: 12,
     borderRadius: radius.control,
-    borderWidth: 1,
+    borderWidth: StyleSheet.hairlineWidth,
     borderColor: colors.divider,
     backgroundColor: colors.surface,
   },

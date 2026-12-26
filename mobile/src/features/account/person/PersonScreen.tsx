@@ -5,7 +5,7 @@ import { AccessibilityInfo, type HostInstance, Image, StyleSheet, type TextInput
 
 import { RequestError } from '@/core/http/contracts/decode';
 import { Icon } from '@/design/icons/Icon';
-import { colors, radius, space } from '@/design/tokens';
+import { colors, radius, shadows, space } from '@/design/tokens';
 import { validateImageAsset } from '@/features/gallery/gallery';
 import { createMultipartFile } from '@/platform/media/multipart';
 import { ChoiceGroup } from '@/shared/forms/ChoiceGroup';
@@ -81,9 +81,9 @@ function Profile({
           <TextBlock role="header" variant="question" text={person.fullName} />
         </View>
         {reload ? (
-          <IconButton icon="refresh" label="Tải lại hồ sơ" variant="outlined" onPress={reload} />
+          <IconButton icon="refresh" label="Tải lại hồ sơ" variant="tinted" onPress={reload} />
         ) : (
-          <IconButton icon="edit" label="Sửa thông tin cá nhân" variant="outlined" onPress={open} />
+          <IconButton icon="edit" label="Sửa thông tin cá nhân" variant="tinted" onPress={open} />
         )}
       </View>
       <View style={styles.metaGrid}>
@@ -288,11 +288,7 @@ export function PersonScreen({ logout, extraSections, onOpenPassword, onRefreshE
   return <>
     <FormSheet heading="Sửa thông tin cá nhân" visible={!!form.draft} dirty={form.dirty}
       onCancel={form.cancel} submitting={!!form.saving} onSave={form.save} disabledReason={disabledReason}
-      background={<ScreenFrame overlay="calm" safeInsets={{ bottom: 0 }} onRefresh={() => { refresh(); onRefreshExtra?.(); }} refreshing={!person && !error}>
-        <View style={styles.pageHeader}>
-          <Icon name="person" color={colors.primary} size={22} />
-          <TextBlock role="header" variant="action" tone="primary" text="Hồ sơ của tôi" />
-        </View>
+      background={<ScreenFrame title="Hồ sơ của tôi" overlay="none" safeInsets={{ bottom: 0 }} onRefresh={() => { refresh(); onRefreshExtra?.(); }} refreshing={!person && !error}>
         {offlineFallback && savedAt && (
           <StatusPanel state="saved" updatedAt={savedAt} message="Đang xem bản lưu ngoại tuyến (chỉ đọc)." />
         )}
@@ -352,35 +348,36 @@ export function PersonScreen({ logout, extraSections, onOpenPassword, onRefreshE
 }
 
 const styles = StyleSheet.create({
-  pageHeader: { flexDirection: 'row', alignItems: 'center', gap: space.gap },
   profile: { gap: space.padding },
   heroCard: {
-    padding: space.padding, borderRadius: radius.card, backgroundColor: colors.selected,
-    borderLeftWidth: 4, borderLeftColor: colors.primary, gap: space.padding,
+    padding: space.padding, borderRadius: radius.card, backgroundColor: colors.surface,
+    borderWidth: StyleSheet.hairlineWidth, borderColor: colors.divider, gap: space.padding,
+    ...shadows.card,
   },
   heroTop: { flexDirection: 'row', alignItems: 'center', gap: space.padding },
   avatar: {
-    width: 52, height: 52, borderRadius: radius.pill, backgroundColor: colors.surface,
+    width: 56, height: 56, borderRadius: radius.pill, backgroundColor: colors.selected,
     borderWidth: 1.5, borderColor: colors.primary, alignItems: 'center', justifyContent: 'center',
     overflow: 'hidden',
   },
   avatarImg: {
-    width: 48, height: 48, borderRadius: radius.pill,
+    width: 52, height: 52, borderRadius: radius.pill,
   },
   metaGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: space.gap },
   metaChip: {
-    flexDirection: 'row', alignItems: 'center', gap: space.gap,
-    paddingHorizontal: space.padding, paddingVertical: space.gap, borderRadius: radius.pill,
-    backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.divider,
+    flexDirection: 'row', alignItems: 'center', gap: 6,
+    paddingHorizontal: 12, paddingVertical: 6, borderRadius: radius.pill,
+    backgroundColor: colors.surfaceMuted,
   },
   infoCard: {
-    padding: space.padding, borderRadius: radius.card, borderWidth: 1,
+    padding: space.padding, borderRadius: radius.card, borderWidth: StyleSheet.hairlineWidth,
     borderColor: colors.divider, backgroundColor: colors.surface, gap: space.padding,
+    ...shadows.card,
   },
   infoRow: { flexDirection: 'row', alignItems: 'flex-start', gap: space.padding },
-  infoDivider: { height: 1, backgroundColor: colors.divider },
+  infoDivider: { height: StyleSheet.hairlineWidth, backgroundColor: colors.divider },
   twoCol: { flexDirection: 'row', gap: space.gap },
   col: { flex: 1 },
   detail: { gap: space.gap },
-  logout: { marginTop: space.gap, paddingTop: space.padding, borderTopWidth: 1, borderColor: colors.divider, gap: space.padding },
+  logout: { marginTop: space.gap, paddingTop: space.padding, borderTopWidth: StyleSheet.hairlineWidth, borderColor: colors.divider, gap: 12 },
 });

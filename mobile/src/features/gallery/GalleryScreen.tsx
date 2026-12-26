@@ -6,12 +6,15 @@ import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import type { createClient } from '@/core/http/client';
 import { RequestError } from '@/core/http/contracts/decode';
 import { Icon } from '@/design/icons/Icon';
-import { colors, radius, space } from '@/design/tokens';
+import { colors, radius, shadows, space } from '@/design/tokens';
 import { ChoiceGroup } from '@/shared/forms/ChoiceGroup';
 import { DateField } from '@/shared/forms/DateField';
 import { Field } from '@/shared/forms/Field';
 import { FormSheet } from '@/shared/forms/FormSheet';
 import { SelectField } from '@/shared/forms/SelectField';
+import { haptics } from '@/shared/motion/haptics';
+import { PressableScale } from '@/shared/motion/PressableScale';
+import { SwipeDownDismiss } from '@/shared/motion/SwipeDownDismiss';
 import { ActionButton } from '@/shared/ui/ActionButton';
 import { ConfirmDialog } from '@/shared/ui/ConfirmDialog';
 import { IconButton } from '@/shared/ui/IconButton';
@@ -557,6 +560,12 @@ export function GalleryScreen({ client, role = 'PATIENT', recordId, onBack }: Pr
   const main = (
     <ScreenFrame
       title={`Album ảnh · #${recordId}`}
+      overlay="none"
+      headerRight={
+        isPatient && selectedEpisode && selectedLocation ? (
+          <IconButton icon="camera" label="Thêm ảnh mới" variant="tinted" onPress={() => setCaptureOpen(true)} />
+        ) : undefined
+      }
       safeInsets={{ bottom: 0 }}
       onBack={onBack}
       onRefresh={() => {
@@ -585,172 +594,206 @@ export function GalleryScreen({ client, role = 'PATIENT', recordId, onBack }: Pr
         <StatusPanel state="loading" skeleton="list" message="Đang tải album ảnh tổn thương…" />
       ) : (
         <View style={styles.container}>
-          <View style={styles.section}>
-            <View style={styles.sectionHeader}>
-              <View style={styles.sectionTitle}>
-                <Icon name="folder" color={colors.primary} size={20} />
-                <TextBlock role="header" variant="action" tone="primary" text="1. Đợt tổn thương" />
-              </View>
-              {isPatient && (
-                <View style={styles.actionRow}>
-                  {selectedEpisode && (
-                    <>
-                      <IconButton
-                        icon="edit"
-                        label="Sửa đợt tổn thương"
-                        variant="tinted"
-                        onPress={() => openEditEpisodeSheet(selectedEpisode)}
-                      />
-                      <IconButton
-                        icon="trash"
-                        label="Xóa đợt"
-                        variant="danger"
-                        onPress={() => setConfirmDelete({ kind: 'episode', item: selectedEpisode })}
-                      />
-                    </>
-                  )}
-                  <IconButton
-                    icon="plus"
-                    label="Tạo đợt tổn thương"
-                    variant="tinted"
-                    onPress={openCreateEpisodeSheet}
-                  />
-                </View>
-              )}
-            </View>
-            {episodes.length === 0 ? (
-              <StatusPanel
-                state="empty"
-                message={isPatient ? 'Chưa có đợt tổn thương. Hãy tạo đợt đầu tiên để bắt đầu.' : 'Bệnh nhân chưa có đợt ảnh nào.'}
-              />
-            ) : (
-              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chipRow}>
-                {episodes.map(ep => {
-                  const active = selectedEpisode?.episodeId === ep.episodeId;
-                  return (
-                    <Pressable
-                      key={ep.episodeId}
-                      onPress={() => {
-                        setSelectedEpisode(ep);
-                        setLocations(undefined);
-                        setSelectedLocation(null);
-                        setPhotos(undefined);
-                      }}
-                      style={[styles.chip, active && styles.chipActive]}
-                    >
-                      <TextBlock variant="caption" tone={active ? 'onStrong' : 'primary'} text={ep.name} />
-                    </Pressable>
-                  );
-                })}
-              </ScrollView>
-            )}
-            {selectedEpisode && (
-              <View style={styles.episodeMetaBox}>
-                {!!selectedEpisode.onsetAt && (
-                  <TextBlock variant="caption" text={`Khởi phát: ${formatDateTimeVn(selectedEpisode.onsetAt)}`} />
-                )}
-                {!!selectedEpisode.occurrenceContext && (
-                  <TextBlock
-                    variant="caption"
-                    text={`Hoàn cảnh: ${occurrenceContextLabel(selectedEpisode.occurrenceContext)}${selectedEpisode.otherOccurrenceContext ? ` (${selectedEpisode.otherOccurrenceContext})` : ''}`}
-                  />
-                )}
-                {!!selectedEpisode.medicationUsedNearOnset && (
-                  <TextBlock
-                    variant="caption"
-                    text={`Thuốc dùng gần lúc nổi: ${selectedEpisode.medicationUsedNearOnset}${selectedEpisode.medicationDurationBeforeOnset ? ` (${selectedEpisode.medicationDurationBeforeOnset} ${selectedEpisode.timeUnit === 'hour' ? 'giờ' : 'ngày'})` : ''}`}
-                  />
-                )}
-                {!!selectedEpisode.details && (
-                  <TextBlock variant="caption" text={`Ghi chú: ${selectedEpisode.details}`} />
-                )}
-              </View>
-            )}
-          </View>
-
-          {selectedEpisode && (
-            <View style={styles.section}>
+          <View style={styles.selectorCard}>
+            <View style={styles.selectorBlock}>
               <View style={styles.sectionHeader}>
                 <View style={styles.sectionTitle}>
-                  <Icon name="map-pin" color={colors.primary} size={20} />
-                  <TextBlock role="header" variant="action" tone="primary" text="2. Vị trí tổn thương" />
+                  <Icon name="folder" color={colors.primary} size={18} />
+                  <TextBlock role="header" variant="action" tone="ink" text="Đợt tổn thương" />
                 </View>
                 {isPatient && (
-                  <View style={styles.actionRow}>
-                    {selectedLocation && (
-                      <>
-                        <IconButton
-                          icon="edit"
-                          label="Đổi vị trí tổn thương"
-                          variant="tinted"
-                          onPress={() => openEditLocationSheet(selectedLocation)}
-                        />
-                        <IconButton
-                          icon="trash"
-                          label="Xóa vị trí"
-                          variant="danger"
-                          onPress={() => setConfirmDelete({ kind: 'location', item: selectedLocation })}
-                        />
-                      </>
-                    )}
-                    <IconButton
-                      icon="plus"
-                      label="Tạo vị trí tổn thương"
-                      variant="tinted"
-                      onPress={openCreateLocationSheet}
-                    />
-                  </View>
+                  <PressableScale
+                    scaleTo={0.95}
+                    accessibilityRole="button"
+                    accessibilityLabel="Tạo đợt tổn thương"
+                    onPress={openCreateEpisodeSheet}
+                    style={styles.addHeaderPill}
+                  >
+                    <Icon name="plus" color={colors.primary} size={16} />
+                    <TextBlock variant="caption" tone="primary" text="Thêm đợt" style={styles.chipTextActive} />
+                  </PressableScale>
                 )}
               </View>
-              {locationsError ? (
-                <StatusPanel
-                  state="error"
-                  message={locationsError}
-                  retry={() => {
-                    client.invalidate('A113');
-                    setLocations(undefined);
-                    setLocationsError('');
-                    reload();
-                  }}
-                />
-              ) : locations === undefined ? (
-                <StatusPanel state="loading" skeleton="inline" message="Đang tải vị trí…" />
-              ) : locations.length === 0 ? (
+              {episodes.length === 0 ? (
                 <StatusPanel
                   state="empty"
-                  message={isPatient ? 'Đợt này chưa có vị trí. Hãy tạo vị trí trước khi thêm ảnh.' : 'Đợt này chưa có vị trí tổn thương.'}
+                  message={isPatient ? 'Chưa có đợt tổn thương. Hãy tạo đợt đầu tiên để bắt đầu.' : 'Bệnh nhân chưa có đợt ảnh nào.'}
                 />
               ) : (
                 <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chipRow}>
-                  {locations.map(loc => {
-                    const active = selectedLocation?.locationId === loc.locationId;
+                  {episodes.map(ep => {
+                    const active = selectedEpisode?.episodeId === ep.episodeId;
                     return (
-                      <Pressable
-                        key={loc.locationId}
+                      <PressableScale
+                        key={ep.episodeId}
+                        scaleTo={0.95}
+                        accessibilityRole="button"
+                        accessibilityState={{ selected: active }}
                         onPress={() => {
-                          setSelectedLocation(loc);
+                          haptics.selection();
+                          setSelectedEpisode(ep);
+                          setLocations(undefined);
+                          setSelectedLocation(null);
                           setPhotos(undefined);
                         }}
                         style={[styles.chip, active && styles.chipActive]}
                       >
-                        <TextBlock variant="caption" tone={active ? 'onStrong' : 'primary'} text={loc.bodyLocation} />
-                      </Pressable>
+                        <TextBlock variant="caption" tone={active ? 'onStrong' : 'ink'} text={ep.name} style={active ? styles.chipTextActive : undefined} />
+                      </PressableScale>
                     );
                   })}
                 </ScrollView>
               )}
+              {selectedEpisode && (
+                <View style={styles.episodeMetaBox}>
+                  {!!selectedEpisode.onsetAt && (
+                    <TextBlock variant="caption" tone="inkMuted" text={`Khởi phát: ${formatDateTimeVn(selectedEpisode.onsetAt)}`} />
+                  )}
+                  {!!selectedEpisode.occurrenceContext && (
+                    <TextBlock
+                      variant="caption"
+                      tone="inkMuted"
+                      text={`Hoàn cảnh: ${occurrenceContextLabel(selectedEpisode.occurrenceContext)}${selectedEpisode.otherOccurrenceContext ? ` (${selectedEpisode.otherOccurrenceContext})` : ''}`}
+                    />
+                  )}
+                  {!!selectedEpisode.medicationUsedNearOnset && (
+                    <TextBlock
+                      variant="caption"
+                      tone="inkMuted"
+                      text={`Thuốc dùng gần lúc nổi: ${selectedEpisode.medicationUsedNearOnset}${selectedEpisode.medicationDurationBeforeOnset ? ` (${selectedEpisode.medicationDurationBeforeOnset} ${selectedEpisode.timeUnit === 'hour' ? 'giờ' : 'ngày'})` : ''}`}
+                    />
+                  )}
+                  {!!selectedEpisode.details && (
+                    <TextBlock variant="caption" tone="inkMuted" text={`Ghi chú: ${selectedEpisode.details}`} />
+                  )}
+                  {isPatient && (
+                    <View style={styles.manageInlineRow}>
+                      <PressableScale
+                        scaleTo={0.96}
+                        accessibilityRole="button"
+                        accessibilityLabel="Sửa đợt tổn thương"
+                        onPress={() => openEditEpisodeSheet(selectedEpisode)}
+                        style={styles.inlineLink}
+                      >
+                        <Icon name="edit" color={colors.primary} size={15} />
+                        <TextBlock variant="caption" tone="primary" text="Sửa đợt" style={styles.chipTextActive} />
+                      </PressableScale>
+                      <PressableScale
+                        scaleTo={0.96}
+                        accessibilityRole="button"
+                        accessibilityLabel="Xóa đợt"
+                        onPress={() => setConfirmDelete({ kind: 'episode', item: selectedEpisode })}
+                        style={styles.inlineLink}
+                      >
+                        <Icon name="trash" color={colors.danger} size={15} />
+                        <TextBlock variant="caption" tone="danger" text="Xóa đợt" style={styles.chipTextActive} />
+                      </PressableScale>
+                    </View>
+                  )}
+                </View>
+              )}
             </View>
-          )}
+
+            {selectedEpisode && (
+              <View style={[styles.selectorBlock, styles.selectorBlockBorder]}>
+                <View style={styles.sectionHeader}>
+                  <View style={styles.sectionTitle}>
+                    <Icon name="map-pin" color={colors.primary} size={18} />
+                    <TextBlock role="header" variant="action" tone="ink" text="Vị trí tổn thương" />
+                  </View>
+                  {isPatient && (
+                    <PressableScale
+                      scaleTo={0.95}
+                      accessibilityRole="button"
+                      accessibilityLabel="Tạo vị trí tổn thương"
+                      onPress={openCreateLocationSheet}
+                      style={styles.addHeaderPill}
+                    >
+                      <Icon name="plus" color={colors.primary} size={16} />
+                      <TextBlock variant="caption" tone="primary" text="Thêm vị trí" style={styles.chipTextActive} />
+                    </PressableScale>
+                  )}
+                </View>
+                {locationsError ? (
+                  <StatusPanel
+                    state="error"
+                    message={locationsError}
+                    retry={() => {
+                      client.invalidate('A113');
+                      setLocations(undefined);
+                      setLocationsError('');
+                      reload();
+                    }}
+                  />
+                ) : locations === undefined ? (
+                  <StatusPanel state="loading" skeleton="inline" message="Đang tải vị trí…" />
+                ) : locations.length === 0 ? (
+                  <StatusPanel
+                    state="empty"
+                    message={isPatient ? 'Đợt này chưa có vị trí. Hãy tạo vị trí trước khi thêm ảnh.' : 'Đợt này chưa có vị trí tổn thương.'}
+                  />
+                ) : (
+                  <>
+                    <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chipRow}>
+                      {locations.map(loc => {
+                        const active = selectedLocation?.locationId === loc.locationId;
+                        return (
+                          <PressableScale
+                            key={loc.locationId}
+                            scaleTo={0.95}
+                            accessibilityRole="button"
+                            accessibilityState={{ selected: active }}
+                            onPress={() => {
+                              haptics.selection();
+                              setSelectedLocation(loc);
+                              setPhotos(undefined);
+                            }}
+                            style={[styles.chip, active && styles.chipActive]}
+                          >
+                            <TextBlock variant="caption" tone={active ? 'onStrong' : 'ink'} text={loc.bodyLocation} style={active ? styles.chipTextActive : undefined} />
+                          </PressableScale>
+                        );
+                      })}
+                    </ScrollView>
+                    {isPatient && selectedLocation && (
+                      <View style={styles.manageInlineRow}>
+                        <PressableScale
+                          scaleTo={0.96}
+                          accessibilityRole="button"
+                          accessibilityLabel="Đổi vị trí tổn thương"
+                          onPress={() => openEditLocationSheet(selectedLocation)}
+                          style={styles.inlineLink}
+                        >
+                          <Icon name="edit" color={colors.primary} size={15} />
+                          <TextBlock variant="caption" tone="primary" text="Đổi vị trí" style={styles.chipTextActive} />
+                        </PressableScale>
+                        <PressableScale
+                          scaleTo={0.96}
+                          accessibilityRole="button"
+                          accessibilityLabel="Xóa vị trí"
+                          onPress={() => setConfirmDelete({ kind: 'location', item: selectedLocation })}
+                          style={styles.inlineLink}
+                        >
+                          <Icon name="trash" color={colors.danger} size={15} />
+                          <TextBlock variant="caption" tone="danger" text="Xóa vị trí" style={styles.chipTextActive} />
+                        </PressableScale>
+                      </View>
+                    )}
+                  </>
+                )}
+              </View>
+            )}
+          </View>
 
           {selectedEpisode && selectedLocation && (
             <View style={styles.section}>
               <View style={styles.sectionHeader}>
                 <View style={styles.sectionTitle}>
                   <Icon name="image" color={colors.primary} size={20} />
-                  <TextBlock role="header" variant="action" tone="primary" text="3. Ảnh theo vị trí" />
+                  <TextBlock role="header" variant="action" tone="ink" text={`Ảnh · ${selectedLocation.bodyLocation}`} />
                 </View>
                 {isPatient && (
-                  <IconButton icon="camera" label="Thêm ảnh mới" variant="tinted" onPress={() => setCaptureOpen(true)} />
+                  <IconButton icon="camera" label="Chụp / chọn ảnh mới" variant="tinted" onPress={() => setCaptureOpen(true)} />
                 )}
               </View>
 
@@ -944,65 +987,67 @@ export function GalleryScreen({ client, role = 'PATIENT', recordId, onBack }: Pr
         </View>
       )}
 
-      {/* PhotoViewer Modal (P626) - Dark immersive overlay */}
-      <Modal visible={!!viewerPhoto} animationType="fade" onRequestClose={() => setViewerPhoto(null)}>
+      {/* PhotoViewer Modal (P626) - Dark immersive overlay with drag-to-dismiss */}
+      <Modal visible={!!viewerPhoto} transparent animationType="fade" onRequestClose={() => setViewerPhoto(null)}>
         <SafeAreaProvider>
-          <SafeAreaView style={styles.viewerOverlay}>
-            <View style={styles.viewerTopBar}>
-              <IconButton icon="close" label="Đóng xem ảnh" variant="dark" onPress={() => setViewerPhoto(null)} />
-              <View style={{ flex: 1 }}>
-                <TextBlock
-                  variant="action"
-                  tone="onStrong"
-                  text={viewerPhoto?.capturedAt ? formatDateTimeVn(viewerPhoto.capturedAt) : 'Xem ảnh tổn thương'}
-                />
+          <SwipeDownDismiss enabled={zoom <= 1} onDismiss={() => setViewerPhoto(null)}>
+            <SafeAreaView style={styles.viewerOverlay}>
+              <View style={styles.viewerTopBar}>
+                <IconButton icon="close" label="Đóng xem ảnh" variant="dark" onPress={() => setViewerPhoto(null)} />
+                <View style={{ flex: 1 }}>
+                  <TextBlock
+                    variant="action"
+                    tone="onStrong"
+                    text={viewerPhoto?.capturedAt ? formatDateTimeVn(viewerPhoto.capturedAt) : 'Xem ảnh tổn thương'}
+                  />
+                </View>
               </View>
-            </View>
-            {viewerPhoto && (
-              <ScrollView
-                style={{ flex: 1 }}
-                contentContainerStyle={styles.viewerCanvas}
-              >
+              {viewerPhoto && (
                 <ScrollView
-                  horizontal
+                  style={{ flex: 1 }}
                   contentContainerStyle={styles.viewerCanvas}
                 >
-                  {viewerPhoto.fileUrl && (
-                    <Image
-                      source={{ uri: viewerPhoto.fileUrl, cache: 'reload' }}
-                      style={{ width: 320 * zoom, height: 320 * zoom }}
-                      resizeMode="contain"
-                      onError={() => refreshSignedUrlsOnce(viewerPhoto.attachmentId)}
-                    />
-                  )}
+                  <ScrollView
+                    horizontal
+                    contentContainerStyle={styles.viewerCanvas}
+                  >
+                    {viewerPhoto.fileUrl && (
+                      <Image
+                        source={{ uri: viewerPhoto.fileUrl, cache: 'reload' }}
+                        style={{ width: 320 * zoom, height: 320 * zoom }}
+                        resizeMode="contain"
+                        onError={() => refreshSignedUrlsOnce(viewerPhoto.attachmentId)}
+                      />
+                    )}
+                  </ScrollView>
                 </ScrollView>
-              </ScrollView>
-            )}
-            <View style={styles.zoomBar}>
-              <IconButton
-                icon="zoom-out"
-                label="Thu nhỏ"
-                variant="dark"
-                disabled={zoom <= 1}
-                onPress={() => setZoom(z => Math.max(1, z - 0.5))}
-              />
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="Đặt lại tỷ lệ 100%"
-                onPress={() => setZoom(1)}
-                style={styles.zoomPill}
-              >
-                <TextBlock variant="action" tone="onStrong" text={`${Math.round(zoom * 100)}%`} />
-              </Pressable>
-              <IconButton
-                icon="zoom-in"
-                label="Phóng to"
-                variant="dark"
-                disabled={zoom >= 3}
-                onPress={() => setZoom(z => Math.min(3, z + 0.5))}
-              />
-            </View>
-          </SafeAreaView>
+              )}
+              <View style={styles.zoomBar}>
+                <IconButton
+                  icon="zoom-out"
+                  label="Thu nhỏ"
+                  variant="dark"
+                  disabled={zoom <= 1}
+                  onPress={() => setZoom(z => Math.max(1, z - 0.5))}
+                />
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Đặt lại tỷ lệ 100%"
+                  onPress={() => setZoom(1)}
+                  style={styles.zoomPill}
+                >
+                  <TextBlock variant="action" tone="onStrong" text={`${Math.round(zoom * 100)}%`} />
+                </Pressable>
+                <IconButton
+                  icon="zoom-in"
+                  label="Phóng to"
+                  variant="dark"
+                  disabled={zoom >= 3}
+                  onPress={() => setZoom(z => Math.min(3, z + 0.5))}
+                />
+              </View>
+            </SafeAreaView>
+          </SwipeDownDismiss>
         </SafeAreaProvider>
       </Modal>
 
@@ -1285,29 +1330,70 @@ export function GalleryScreen({ client, role = 'PATIENT', recordId, onBack }: Pr
 
 const styles = StyleSheet.create({
   actionRow: { flexDirection: 'row', alignItems: 'center', gap: space.gap },
+  subtleActionRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   container: { gap: space.padding },
+  selectorCard: {
+    borderRadius: radius.card,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.divider,
+    backgroundColor: colors.surface,
+    overflow: 'hidden',
+    ...shadows.card,
+  },
+  selectorBlock: {
+    padding: space.padding,
+    gap: 10,
+  },
+  selectorBlockBorder: {
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: colors.divider,
+  },
+  emptyInline: { gap: space.gap },
   section: {
     gap: space.padding,
     padding: space.padding,
     borderRadius: radius.card,
-    borderWidth: 1,
+    borderWidth: StyleSheet.hairlineWidth,
     borderColor: colors.divider,
     backgroundColor: colors.surface,
+    ...shadows.card,
   },
   sectionHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: space.gap },
   sectionTitle: { flexDirection: 'row', alignItems: 'center', gap: space.gap, flex: 1 },
-  chipRow: { flexDirection: 'row', gap: space.gap, paddingVertical: space.gap },
+  chipRow: { flexDirection: 'row', alignItems: 'center', gap: space.gap, paddingVertical: 2 },
   chip: {
-    minHeight: 48,
+    minHeight: 42,
     justifyContent: 'center',
-    paddingHorizontal: space.padding,
-    paddingVertical: space.gap,
+    paddingHorizontal: 14,
+    paddingVertical: 8,
     borderRadius: radius.pill,
-    borderWidth: 1.5,
-    borderColor: colors.primary,
-    backgroundColor: colors.surface,
+    backgroundColor: colors.surfaceMuted,
   },
   chipActive: { backgroundColor: colors.primary },
+  chipTextActive: { fontWeight: '600' },
+  addHeaderPill: {
+    minHeight: 36,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: radius.pill,
+    backgroundColor: colors.selected,
+  },
+  manageInlineRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 16,
+    paddingTop: 4,
+  },
+  inlineLink: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    minHeight: 36,
+    paddingVertical: 4,
+  },
   episodeMetaBox: {
     gap: 4,
     paddingTop: space.gap,
@@ -1322,42 +1408,43 @@ const styles = StyleSheet.create({
   photoCard: {
     width: '48%',
     flexGrow: 1,
-    padding: space.padding,
+    padding: 12,
     borderRadius: radius.card,
-    borderWidth: 1,
+    borderWidth: StyleSheet.hairlineWidth,
     borderColor: colors.divider,
     backgroundColor: colors.surface,
     gap: space.gap,
+    ...shadows.card,
   },
   photoPicked: { borderWidth: 2, borderColor: colors.primary, backgroundColor: colors.selected },
   thumbWrap: { position: 'relative' },
-  thumb: { width: '100%', height: 140, borderRadius: radius.control, backgroundColor: colors.selected },
+  thumb: { width: '100%', height: 140, borderRadius: radius.control, backgroundColor: colors.surfaceMuted },
   compareBadge: {
     position: 'absolute',
     top: space.gap,
     right: space.gap,
-    width: 44,
-    height: 44,
+    width: 40,
+    height: 40,
     borderRadius: radius.pill,
     backgroundColor: colors.surface,
     borderWidth: 1.5,
     borderColor: colors.primary,
     alignItems: 'center',
     justifyContent: 'center',
+    ...shadows.pill,
   },
   compareBadgeActive: {
     backgroundColor: colors.primary,
   },
   stagePill: {
     alignSelf: 'flex-start',
-    paddingHorizontal: space.gap,
-    paddingVertical: space.gap,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
     borderRadius: radius.pill,
     backgroundColor: colors.selected,
   },
   viewerOverlay: {
     flex: 1,
-    backgroundColor: 'rgba(16, 30, 29, 0.96)',
   },
   viewerTopBar: {
     flexDirection: 'row',

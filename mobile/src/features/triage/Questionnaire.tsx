@@ -1,8 +1,10 @@
 import { ReactNode, useCallback, useEffect, useRef, useSyncExternalStore } from 'react';
-import { AccessibilityInfo, HostInstance, Platform, Pressable, StyleSheet, View } from 'react-native';
+import { AccessibilityInfo, HostInstance, Platform, StyleSheet, View } from 'react-native';
 
 import { Icon } from '@/design/icons/Icon';
-import { colors, radius, sizes, space } from '@/design/tokens';
+import { colors, radius, shadows, sizes, space } from '@/design/tokens';
+import { haptics } from '@/shared/motion/haptics';
+import { PressableScale } from '@/shared/motion/PressableScale';
 import { ActionButton } from '@/shared/ui/ActionButton';
 import { ScreenFrame } from '@/shared/ui/ScreenFrame';
 import { TextBlock } from '@/shared/ui/TextBlock';
@@ -42,37 +44,47 @@ export function Questionnaire({ gate, pack, online, message, children }: Props) 
         <ActionButton variant="danger" icon="phone" label={'Gọi ' + phone}
           busy={state.dialing} onPress={() => void gate.dial(online)} /> : undefined}>
         <ScreeningMode online={online} />
-        <TextBlock text={stepZero.prompt} />
+        <TextBlock tone="inkMuted" text={stepZero.prompt} />
         {!online && !state.none && !!message && <TextBlock announce text={message} />}
         {warning && feedback}
-        {pack.questions.map(({ field_key: key, description }) => {
-          const checked = state.selected.includes(key);
-          return <Pressable key={key} ref={node => { if (node) rows.current.set(key, node); else rows.current.delete(key); }}
-            accessibilityRole="checkbox" accessibilityLabel={description}
-            accessibilityState={{ checked, disabled: locked }} disabled={locked}
-            style={({ pressed }) => [styles.row, (checked || pressed) && styles.active]}
-            onPress={() => { trigger.current = rows.current.get(key) ?? null; gate.select(key); }}>
-            <View style={[styles.box, checked && styles.boxChecked]}>
-              {checked && <Icon name="check" color={colors.onStrong} size={16} />}
-            </View>
+        <View style={styles.list}>
+          {pack.questions.map(({ field_key: key, description }) => {
+            const checked = state.selected.includes(key);
+            return <PressableScale key={key} ref={node => { if (node) rows.current.set(key, node); else rows.current.delete(key); }}
+              scaleTo={0.985}
+              accessibilityRole="checkbox" accessibilityLabel={description}
+              accessibilityState={{ checked, disabled: locked }} disabled={locked}
+              style={({ pressed }) => [styles.row, (checked || pressed) && styles.active]}
+              onPress={() => {
+                haptics.impact('medium');
+                trigger.current = rows.current.get(key) ?? null;
+                gate.select(key);
+              }}>
+              <View style={[styles.box, checked && styles.boxChecked]}>
+                {checked && <Icon name="check" color={colors.onStrong} size={16} />}
+              </View>
+              <View style={{ flex: 1 }}>
+                <TextBlock text={description} />
+              </View>
+            </PressableScale>;
+          })}
+          <PressableScale
+            scaleTo={0.985}
+            accessibilityRole="button" accessibilityLabel="Không có dấu hiệu nào"
+            accessibilityState={{ busy: write === 'sending' && !warning, disabled: !!write && !reviewing }}
+            disabled={!!write && !reviewing}
+            style={({ pressed }) => [styles.row, styles.safeRow, (state.none || pressed) && styles.active]}
+            onPress={() => {
+              haptics.selection();
+              if (!gate.snapshot().none) gate.select();
+              if (online) void gate.send();
+            }}>
+            <Icon name={state.none ? 'check-circle' : 'shield-check'} color={colors.primary} size={22} />
             <View style={{ flex: 1 }}>
-              <TextBlock text={description} />
+              <TextBlock variant="action" tone="primary" text="Không có dấu hiệu nào" />
             </View>
-          </Pressable>;
-        })}
-        <Pressable accessibilityRole="button" accessibilityLabel="Không có dấu hiệu nào"
-          accessibilityState={{ busy: write === 'sending' && !warning, disabled: !!write && !reviewing }}
-          disabled={!!write && !reviewing}
-          style={({ pressed }) => [styles.row, (state.none || pressed) && styles.active]}
-          onPress={() => {
-            if (!gate.snapshot().none) gate.select();
-            if (online) void gate.send();
-          }}>
-          <Icon name={state.none ? 'check-circle' : 'shield-check'} color={colors.primary} size={22} />
-          <View style={{ flex: 1 }}>
-            <TextBlock variant="action" tone="primary" text="Không có dấu hiệu nào" />
-          </View>
-        </Pressable>
+          </PressableScale>
+        </View>
         {state.none && !write && <TextBlock announce text={online
           ? 'Nhấn lại “Không có dấu hiệu nào” để gửi.'
           : [message, 'Chưa gửi lựa chọn. Nhấn lại khi ở chế độ Online.'].filter(Boolean).join(' ')} />}
@@ -117,9 +129,20 @@ function EmergencyPanel({ gate, pack, online, restore, children }: Omit<Props, '
 }
 
 const styles = StyleSheet.create({
+  list: {
+    gap: 10,
+  },
   row: {
     flexDirection: 'row', alignItems: 'center', gap: space.padding, padding: space.padding,
-    minHeight: sizes.target, borderRadius: radius.card, borderColor: colors.divider, borderWidth: sizes.focus
+    minHeight: sizes.target, borderRadius: radius.card,
+    backgroundColor: colors.surface,
+    borderColor: colors.divider, borderWidth: 1,
+    ...shadows.card,
+  },
+  safeRow: {
+    marginTop: 4,
+    borderColor: colors.primary,
+    borderWidth: 1.5,
   },
   box: {
     minHeight: sizes.icon, minWidth: sizes.icon, alignItems: 'center', justifyContent: 'center',

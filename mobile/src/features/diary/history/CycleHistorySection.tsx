@@ -5,7 +5,7 @@ import Svg, { Circle, Line, Polyline, Text as SvgText } from 'react-native-svg';
 import type { createClient } from '@/core/http/client';
 import { RequestError } from '@/core/http/contracts/decode';
 import { Icon } from '@/design/icons/Icon';
-import { colors, radius, space } from '@/design/tokens';
+import { colors, radius, shadows, space } from '@/design/tokens';
 import {
   cycleStatusLabel,
   decodeCycleDetail,
@@ -159,8 +159,14 @@ export function CycleHistorySection({ client, patientId, title = 'Lịch sử th
           {dailyScores.length > 0 && (
             <View style={styles.chartCard}>
               <View style={styles.summaryTopRow}>
-                <TextBlock variant="caption" tone="primary" text={`Điểm hằng ngày 28 ngày gần nhất (${dailyScores.length} ngày)`} />
-                {avg28 !== null && <TextBlock variant="caption" text={`TB: ${avg28}/6`} />}
+                <View style={{ flex: 1 }}>
+                  <TextBlock variant="caption" tone="primary" text={`Điểm hằng ngày 28 ngày gần nhất (${dailyScores.length} ngày)`} />
+                </View>
+                {avg28 !== null && (
+                  <View style={styles.avgPill}>
+                    <TextBlock variant="caption" tone="primary" tabular text={`TB: ${avg28}/6`} style={styles.avgPillText} />
+                  </View>
+                )}
               </View>
               <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.barRow}>
                 {dailyScores.map(score => {
@@ -313,11 +319,7 @@ export function CycleHistorySection({ client, patientId, title = 'Lịch sử th
 
 const styles = StyleSheet.create({
   section: {
-    gap: space.padding,
-    marginTop: space.gap,
-    paddingTop: space.padding,
-    borderTopWidth: 1,
-    borderTopColor: colors.divider,
+    gap: 12,
   },
   headerRow: {
     flexDirection: 'row',
@@ -331,15 +333,28 @@ const styles = StyleSheet.create({
     gap: space.gap,
     padding: space.padding,
     borderRadius: radius.card,
-    borderWidth: 1,
+    borderWidth: StyleSheet.hairlineWidth,
     borderColor: colors.divider,
     backgroundColor: colors.surface,
+    ...shadows.card,
   },
   summaryTopRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     gap: space.gap,
+  },
+  avgPill: {
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: radius.pill,
+    backgroundColor: colors.selected,
+    flexShrink: 0,
+  },
+  avgPillText: {
+    fontSize: 13,
+    lineHeight: 18,
+    fontWeight: '600',
   },
   barRow: {
     flexDirection: 'row',

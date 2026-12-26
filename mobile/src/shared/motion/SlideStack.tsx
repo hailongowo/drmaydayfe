@@ -1,8 +1,17 @@
-import { type ReactNode, useEffect, useRef, useState } from 'react';
-import { Animated, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { StyleSheet, useWindowDimensions, View } from 'react-native';
+import { Gesture, GestureDetector } from 'react-native-gesture-handler';
+import Animated, {
+  cancelAnimation,
+  type SharedValue,
+  useAnimatedStyle,
+  useSharedValue,
+  withSpring,
+} from 'react-native-reanimated';
+import { scheduleOnRN } from 'react-native-worklets';
 
 import { colors, shadows } from '@/design/tokens';
-import { SPRINGS } from '@/shared/motion/springs';
+import { projectMomentum, SPRINGS } from '@/shared/motion/springs';
 import { useReduceMotion } from '@/shared/motion/useReduceMotion';
 
 export type SlideLayer = {
@@ -13,6 +22,8 @@ export type SlideLayer = {
 export type SlideStackProps = {
   base: ReactNode;
   layers: readonly SlideLayer[];
+  /** Optional pop callback enabling interactive left-edge swipe-back on the top pushed screen. */
+  onPop?: () => void;
 };
 
 type RenderEntry = SlideLayer & {
@@ -20,78 +31,156 @@ type RenderEntry = SlideLayer & {
 };
 
 const PARALLAX_RATIO = 0.22;
+const EDGE_HIT_WIDTH = 36;
 
 function SlidePane({
   children,
   covered,
+  isTopActive,
   exiting,
   width,
   instant,
+  topDragProgress,
+  isImmediateUnderTop,
+  onPop,
   onExited,
 }: {
   children: ReactNode;
   covered: boolean;
+  isTopActive: boolean;
   exiting: boolean;
   width: number;
   instant: boolean;
+  topDragProgress: SharedValue<number>;
+  isImmediateUnderTop: boolean;
+  onPop?: () => void;
   onExited?: () => void;
 }) {
   const safeWidth = Math.max(width, 320);
-  const [translateX] = useState(() => new Animated.Value(instant ? 0 : safeWidth));
+  const translateX = useSharedValue(instant ? 0 : safeWidth);
+  const edgeEligible = useSharedValue(false);
+  const swiping = useSharedValue(false);
   const onExitedRef = useRef(onExited);
 
   useEffect(() => {
     onExitedRef.current = onExited;
   }, [onExited]);
 
+  const notifyExited = useCallback(() => {
+    onExitedRef.current?.();
+  }, []);
+
+  const notifyPop = useCallback(() => {
+    onPop?.();
+  }, [onPop]);
+
   useEffect(() => {
     const target = exiting ? safeWidth : covered ? -safeWidth * PARALLAX_RATIO : 0;
 
     if (instant) {
-      translateX.setValue(target);
-      if (exiting) onExitedRef.current?.();
+      translateX.set(target);
+      if (exiting) notifyExited();
       return;
     }
 
-    const anim = Animated.spring(translateX, {
-      toValue: target,
-      ...SPRINGS.ui,
-      useNativeDriver: true,
-    });
-    anim.start(({ finished }) => {
-      if (finished && exiting) {
-        onExitedRef.current?.();
-      }
-    });
-    return () => {
-      anim.stop();
+    if (swiping.get() && !exiting) return;
+
+    translateX.set(
+      withSpring(target, SPRINGS.ui, finished => {
+        if (finished && exiting) {
+          scheduleOnRN(notifyExited);
+        }
+      }),
+    );
+  }, [covered, exiting, instant, notifyExited, safeWidth, swiping, translateX]);
+
+  const edgePan = useMemo(
+    () =>
+      Gesture.Pan()
+        .enabled(isTopActive && !exiting && Boolean(onPop) && !instant)
+        .activeOffsetX([10, 999])
+        .failOffsetY([-18, 18])
+        .onBegin(event => {
+          edgeEligible.set(event.x <= EDGE_HIT_WIDTH);
+          if (event.x <= EDGE_HIT_WIDTH) {
+            swiping.set(true);
+            cancelAnimation(translateX);
+          }
+        })
+        .onUpdate(event => {
+          if (!edgeEligible.get()) return;
+          const nextX = Math.max(0, Math.min(safeWidth, event.translationX));
+          translateX.set(nextX);
+          topDragProgress.set(nextX / safeWidth);
+        })
+        .onEnd(event => {
+          if (!edgeEligible.get()) return;
+          const currentX = Math.max(0, event.translationX);
+          const projectedX = currentX + projectMomentum(event.velocityX, 0.992);
+          if (projectedX > safeWidth * 0.35) {
+            topDragProgress.set(withSpring(1, SPRINGS.ui));
+            translateX.set(
+              withSpring(
+                safeWidth,
+                { ...SPRINGS.ui, velocity: Math.max(event.velocityX, 600) },
+                finished => {
+                  swiping.set(false);
+                  if (finished) {
+                    topDragProgress.set(0);
+                    scheduleOnRN(notifyPop);
+                  }
+                },
+              ),
+            );
+          } else {
+            swiping.set(false);
+            topDragProgress.set(withSpring(0, SPRINGS.ui));
+            translateX.set(withSpring(0, { ...SPRINGS.ui, velocity: event.velocityX }));
+          }
+        })
+        .onFinalize(() => {
+          if (!edgeEligible.get()) return;
+          edgeEligible.set(false);
+        }),
+    [edgeEligible, exiting, instant, isTopActive, notifyPop, onPop, safeWidth, swiping, topDragProgress, translateX],
+  );
+
+  const paneStyle = useAnimatedStyle(() => {
+    const parallaxOffset = isImmediateUnderTop
+      ? topDragProgress.value * safeWidth * PARALLAX_RATIO
+      : 0;
+    return {
+      transform: [{ translateX: translateX.value + parallaxOffset }],
     };
-  }, [covered, exiting, instant, safeWidth, translateX]);
+  });
 
   return (
-    <Animated.View
-      pointerEvents={covered || exiting ? 'none' : 'auto'}
-      accessibilityElementsHidden={covered || exiting}
-      importantForAccessibility={covered || exiting ? 'no-hide-descendants' : 'auto'}
-      style={[styles.layer, shadows.overlay, { transform: [{ translateX }] }]}
-    >
-      {children}
-    </Animated.View>
+    <GestureDetector gesture={edgePan}>
+      <Animated.View
+        pointerEvents={covered || exiting ? 'none' : 'auto'}
+        accessibilityElementsHidden={covered || exiting}
+        importantForAccessibility={covered || exiting ? 'no-hide-descendants' : 'auto'}
+        style={[styles.layer, shadows.overlay, paneStyle]}
+      >
+        {children}
+      </Animated.View>
+    </GestureDetector>
   );
 }
 
 /**
  * In-tab slide stack that keeps the base screen and any lower pushed screens mounted
  * while animating pushed screens in from the right and popped screens back to the right.
- * Returning to a previous screen preserves its state without triggering a reload.
+ * Supports interactive left-edge swipe-back when onPop is provided.
  */
-export function SlideStack({ base, layers }: SlideStackProps) {
+export function SlideStack({ base, layers, onPop }: SlideStackProps) {
   const reduced = useReduceMotion();
   const instant = reduced || process.env.NODE_ENV === 'test';
   const { width } = useWindowDimensions();
   const safeWidth = Math.max(width, 320);
 
-  const [baseX] = useState(() => new Animated.Value(0));
+  const baseX = useSharedValue(0);
+  const topDragProgress = useSharedValue(0);
   const [tracked, setTracked] = useState<{
     prevLayers: readonly SlideLayer[];
     exitingLayers: SlideLayer[];
@@ -117,23 +206,29 @@ export function SlideStack({ base, layers }: SlideStackProps) {
   const exitingLayers = instant ? [] : tracked.exitingLayers;
 
   const baseCovered = layers.length > 0;
+  const baseDirectlyUnderTop = layers.length === 1;
+
+  useEffect(() => {
+    topDragProgress.set(0);
+  }, [layers.length, topDragProgress]);
 
   useEffect(() => {
     const target = baseCovered ? -safeWidth * PARALLAX_RATIO : 0;
     if (instant) {
-      baseX.setValue(target);
+      baseX.set(target);
       return;
     }
-    const anim = Animated.spring(baseX, {
-      toValue: target,
-      ...SPRINGS.ui,
-      useNativeDriver: true,
-    });
-    anim.start();
-    return () => {
-      anim.stop();
-    };
+    baseX.set(withSpring(target, SPRINGS.ui));
   }, [baseCovered, baseX, instant, safeWidth]);
+
+  const baseStyle = useAnimatedStyle(() => {
+    const parallaxOffset = baseDirectlyUnderTop
+      ? topDragProgress.value * safeWidth * PARALLAX_RATIO
+      : 0;
+    return {
+      transform: [{ translateX: baseX.value + parallaxOffset }],
+    };
+  });
 
   const entries: RenderEntry[] = [
     ...layers.map(item => ({ ...item, exiting: false })),
@@ -150,28 +245,34 @@ export function SlideStack({ base, layers }: SlideStackProps) {
         pointerEvents={baseCovered ? 'none' : 'auto'}
         accessibilityElementsHidden={baseCovered}
         importantForAccessibility={baseCovered ? 'no-hide-descendants' : 'auto'}
-        style={[styles.base, { transform: [{ translateX: baseX }] }]}
+        style={[styles.base, baseStyle]}
       >
         {base}
       </Animated.View>
 
       {entries.map((entry, idx) => {
         const covered = !entry.exiting && idx < activeCount - 1;
+        const isTopActive = !entry.exiting && idx === activeCount - 1;
+        const isImmediateUnderTop = !entry.exiting && activeCount >= 2 && idx === activeCount - 2;
         return (
           <SlidePane
             key={entry.key}
             covered={covered}
+            isTopActive={isTopActive}
+            isImmediateUnderTop={isImmediateUnderTop}
             exiting={entry.exiting}
             width={safeWidth}
             instant={instant}
+            topDragProgress={topDragProgress}
+            onPop={onPop}
             onExited={
               entry.exiting
                 ? () => {
-                    setTracked(cur => ({
-                      ...cur,
-                      exitingLayers: cur.exitingLayers.filter(item => item.key !== entry.key),
-                    }));
-                  }
+                  setTracked(cur => ({
+                    ...cur,
+                    exitingLayers: cur.exitingLayers.filter(item => item.key !== entry.key),
+                  }));
+                }
                 : undefined
             }
           >
@@ -187,7 +288,7 @@ const styles = StyleSheet.create({
   root: {
     flex: 1,
     overflow: 'hidden',
-    backgroundColor: colors.surface,
+    backgroundColor: colors.canvas,
   },
   base: {
     flex: 1,
@@ -198,6 +299,6 @@ const styles = StyleSheet.create({
     right: 0,
     bottom: 0,
     left: 0,
-    backgroundColor: colors.surface,
+    backgroundColor: colors.canvas,
   },
 });
