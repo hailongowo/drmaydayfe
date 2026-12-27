@@ -1155,6 +1155,8 @@ export type LesionEpisodeItem = {
   occurrenceContext: string | null;
   otherOccurrenceContext: string | null;
   medicationUsedNearOnset: string | null;
+  medicationDurationBeforeOnset: string | null;
+  timeUnit: string | null;
   notes: string | null;
 };
 
@@ -1162,6 +1164,12 @@ export type LesionLocationItem = {
   locationId: number;
   episodeId: number;
   bodyPart: string;
+  onsetAt: string | null;
+  relatedMedicineName: string | null;
+  medicationDurationBeforeOnset: string | null;
+  occurrenceContext: string | null;
+  otherOccurrenceContext: string | null;
+  timeUnit: string | null;
 };
 
 export type LesionPhotoItem = {
@@ -1174,61 +1182,79 @@ export type LesionPhotoItem = {
   itchNrs: number | null;
   painNrs: number | null;
   burningNrs: number | null;
+  whealCount: number | null;
+  localAuasIndex: number | null;
   caption: string | null;
   fileUrl: string | null;
   fileName: string | null;
 };
 
+export function decodeLesionEpisode(row: unknown): LesionEpisodeItem {
+  if (!isRecord(row)) throw new RequestError('malformed');
+  return {
+    episodeId: positiveInt(row.episode_id ?? row.lesion_episode_id ?? row.id) ?? 0,
+    name: optStr(row.lesion_episode_name),
+    startDate: optStr(row.onset_at ?? row.start_date ?? row.created_at),
+    endDate: optStr(row.end_date),
+    occurrenceContext: optStr(row.occurrence_context),
+    otherOccurrenceContext: optStr(row.other_occurrence_context),
+    medicationUsedNearOnset: optStr(row.medication_used_near_onset),
+    medicationDurationBeforeOnset: optStr(row.medication_duration_before_onset),
+    timeUnit: optStr(row.time_unit),
+    notes: optStr(row.episode_details ?? row.notes ?? row.description),
+  };
+}
+
 export function decodeLesionEpisodes(data: unknown): LesionEpisodeItem[] {
   if (!Array.isArray(data)) throw new RequestError('malformed');
-  return data.map(row => {
-    if (!isRecord(row)) throw new RequestError('malformed');
-    return {
-      episodeId: positiveInt(row.episode_id ?? row.lesion_episode_id ?? row.id) ?? 0,
-      name: optStr(row.lesion_episode_name),
-      startDate: optStr(row.onset_at ?? row.start_date ?? row.created_at),
-      endDate: optStr(row.end_date),
-      occurrenceContext: optStr(row.occurrence_context),
-      otherOccurrenceContext: optStr(row.other_occurrence_context),
-      medicationUsedNearOnset: optStr(row.medication_used_near_onset),
-      notes: optStr(row.episode_details ?? row.notes ?? row.description),
-    };
-  });
+  return data.map(decodeLesionEpisode);
+}
+
+export function decodeLesionLocation(row: unknown): LesionLocationItem {
+  if (!isRecord(row)) throw new RequestError('malformed');
+  return {
+    locationId: positiveInt(row.location_id ?? row.lesion_location_id ?? row.id) ?? 0,
+    episodeId: positiveInt(row.episode_id ?? row.lesion_episode_id) ?? 0,
+    bodyPart: optStr(row.body_location ?? row.body_part ?? row.location_name ?? row.name) ?? 'Vị trí khác',
+    onsetAt: optStr(row.onset_at),
+    relatedMedicineName: optStr(row.related_medicine_name),
+    medicationDurationBeforeOnset: optStr(row.medication_duration_before_onset),
+    occurrenceContext: optStr(row.occurrence_context),
+    otherOccurrenceContext: optStr(row.other_occurrence_context),
+    timeUnit: optStr(row.time_unit),
+  };
 }
 
 export function decodeLesionLocations(data: unknown): LesionLocationItem[] {
   if (!Array.isArray(data)) throw new RequestError('malformed');
-  return data.map(row => {
-    if (!isRecord(row)) throw new RequestError('malformed');
-    return {
-      locationId: positiveInt(row.location_id ?? row.lesion_location_id ?? row.id) ?? 0,
-      episodeId: positiveInt(row.episode_id ?? row.lesion_episode_id) ?? 0,
-      bodyPart: optStr(row.body_location ?? row.body_part ?? row.location_name ?? row.name) ?? 'Vị trí khác',
-    };
-  });
+  return data.map(decodeLesionLocation);
+}
+
+export function decodeLesionPhoto(row: unknown): LesionPhotoItem {
+  if (!isRecord(row)) throw new RequestError('malformed');
+  const att = isRecord(row.attachment) ? row.attachment : null;
+  const stage = optStr(row.progression_stage);
+  return {
+    photoId: positiveInt(row.photo_id ?? row.lesion_photo_id ?? row.id) ?? 0,
+    episodeId: positiveInt(row.episode_id ?? row.lesion_episode_id) ?? null,
+    locationId: positiveInt(row.location_id ?? row.lesion_location_id) ?? null,
+    attachmentId: positiveInt(row.attachment_id ?? att?.attachment_id) ?? null,
+    capturedAt: optStr(row.captured_at ?? row.taken_at ?? row.created_at),
+    progressionStage: stage,
+    itchNrs: optNum(row.diem_ngua_nrs),
+    painNrs: optNum(row.diem_dau_nrs),
+    burningNrs: optNum(row.diem_bong_rat_nrs),
+    whealCount: optNum(row.wheal_count),
+    localAuasIndex: optNum(row.local_auas_index),
+    caption: stage ?? optStr(row.caption ?? row.lesion_type ?? row.photo_angle),
+    fileUrl: optStr(row.photo_url ?? att?.file_url ?? row.signed_url ?? row.file_url ?? row.image_url),
+    fileName: optStr(row.file_name),
+  };
 }
 
 export function decodeLesionPhotos(data: unknown): LesionPhotoItem[] {
   if (!Array.isArray(data)) throw new RequestError('malformed');
-  return data.map(row => {
-    if (!isRecord(row)) throw new RequestError('malformed');
-    const att = isRecord(row.attachment) ? row.attachment : null;
-    const stage = optStr(row.progression_stage);
-    return {
-      photoId: positiveInt(row.photo_id ?? row.lesion_photo_id ?? row.id) ?? 0,
-      episodeId: positiveInt(row.episode_id ?? row.lesion_episode_id) ?? null,
-      locationId: positiveInt(row.location_id ?? row.lesion_location_id) ?? null,
-      attachmentId: positiveInt(row.attachment_id ?? att?.attachment_id) ?? null,
-      capturedAt: optStr(row.captured_at ?? row.taken_at ?? row.created_at),
-      progressionStage: stage,
-      itchNrs: optNum(row.diem_ngua_nrs),
-      painNrs: optNum(row.diem_dau_nrs),
-      burningNrs: optNum(row.diem_bong_rat_nrs),
-      caption: stage ?? optStr(row.caption ?? row.lesion_type ?? row.photo_angle),
-      fileUrl: optStr(row.photo_url ?? att?.file_url ?? row.signed_url ?? row.file_url ?? row.image_url),
-      fileName: optStr(row.file_name),
-    };
-  });
+  return data.map(decodeLesionPhoto);
 }
 
 export type NotificationItem = {

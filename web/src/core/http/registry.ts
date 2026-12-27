@@ -105,6 +105,15 @@ export const registry = {
   A100: endpoint('DELETE', '/api/v1/attachments/{attachment_id}', 200, 'bearer', 'none', 'void'),
   A101: endpoint('GET', '/api/v1/attachments', 200, 'bearer', 'none', 'list', ['record_id']),
   A102: endpoint('GET', '/api/v1/files/attachments/{file_name}', 200, 'signed', 'none', 'binary', ['expires', 'signature']),
+  A103: endpoint('POST', '/api/v1/lesion-episodes', 201, 'bearer', 'json', 'object'),
+  A104: endpoint('POST', '/api/v1/lesion-locations', 201, 'bearer', 'json', 'object'),
+  A105: endpoint('POST', '/api/v1/lesion-photos', 201, 'bearer', 'json', 'object'),
+  A106: endpoint('DELETE', '/api/v1/lesion-episodes/{lesion_episode_id}', 200, 'bearer', 'none', 'void'),
+  A107: endpoint('DELETE', '/api/v1/lesion-locations/{lesion_location_id}', 200, 'bearer', 'none', 'void'),
+  A108: endpoint('DELETE', '/api/v1/lesion-photos/{photo_id}', 200, 'bearer', 'none', 'void'),
+  A109: endpoint('PUT', '/api/v1/lesion-episodes/{lesion_episode_id}', 200, 'bearer', 'json', 'object'),
+  A110: endpoint('PUT', '/api/v1/lesion-locations/{lesion_location_id}', 200, 'bearer', 'json', 'object'),
+  A111: endpoint('PUT', '/api/v1/lesion-photos/{photo_id}', 200, 'bearer', 'json', 'object'),
   A113: endpoint('GET', '/api/v1/lesion-locations', 200, 'bearer', 'none', 'list', ['episode_id']),
   A114: endpoint('GET', '/api/v1/lesion-photos', 200, 'bearer', 'none', 'list', ['location_id', 'episode_id']),
   A115: endpoint('GET', '/api/v1/lesion-episodes', 200, 'bearer', 'none', 'list', ['chronic_record_id']),
@@ -173,6 +182,22 @@ export const registry = {
   ADM_Q_CREATE: endpoint('POST', '/api/v1/templates/sections/{section_id}/questions', 201, 'bearer', 'json', 'object', [], 200),
   ADM_Q_UPDATE: endpoint('PUT', '/api/v1/templates/questions/{question_id}', 200, 'bearer', 'json', 'object'),
   ADM_Q_DELETE: endpoint('DELETE', '/api/v1/templates/questions/{question_id}', 200, 'bearer', 'none', 'void'),
+
+  // Admin: API Request Logs (Redis)
+  ADM_REQ_LOG_LIST: endpoint('GET', '/api/v1/admin/request-logs', 200, 'bearer', 'none', 'object', [
+    'method',
+    'status',
+    'path',
+    'user_id',
+    'errors_only',
+    'from',
+    'to',
+    'page',
+    'page_size',
+  ]),
+  ADM_REQ_LOG_STATS: endpoint('GET', '/api/v1/admin/request-logs/stats', 200, 'bearer', 'none', 'object'),
+  ADM_REQ_LOG_DETAIL: endpoint('GET', '/api/v1/admin/request-logs/{log_id}', 200, 'bearer', 'none', 'object'),
+  ADM_REQ_LOG_CLEAR: endpoint('DELETE', '/api/v1/admin/request-logs', 200, 'bearer', 'none', 'object'),
 } as const;
 
 export type Operation = keyof typeof registry;

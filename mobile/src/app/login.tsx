@@ -9,8 +9,8 @@ import { useSession, useActions } from '@/navigation/providers/SessionProvider';
 import { href } from '@/navigation/routes';
 
 export default function Login() {
-  const { phase } = useSession();
-  const { signIn, leave, gate, retry, notice, announce } = useActions();
+  const { phase, expiredReason } = useSession();
+  const { signIn, leave, gate, retry, notice, announce, prefillLoginId } = useActions();
   const { binding } = useSyncExternalStore(gate.subscribe, gate.snapshot);
   useEffect(() => {
     if (phase !== 'active') return;
@@ -28,7 +28,9 @@ export default function Login() {
       submit={signIn}
       back={leave}
       expired={phase === 'expired'}
+      expiredReason={expiredReason}
       notice={notice}
+      initialIdentifier={prefillLoginId}
       onRegister={() => {
         announce('');
         router.push(href('R'));

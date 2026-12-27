@@ -13,7 +13,7 @@ describe('reloadDelay', () => {
     let settled = false;
     const promise = withMinDelay(
       new Promise<string>(resolve => {
-        setTimeout(() => resolve('fast'), 150);
+        setTimeout(() => resolve('fast'), 100);
       }),
       MIN_RELOAD_DELAY_MS,
     ).then(value => {
@@ -21,10 +21,10 @@ describe('reloadDelay', () => {
       return value;
     });
 
-    await jest.advanceTimersByTimeAsync(150);
+    await jest.advanceTimersByTimeAsync(100);
     expect(settled).toBe(false);
 
-    await jest.advanceTimersByTimeAsync(849);
+    await jest.advanceTimersByTimeAsync(MIN_RELOAD_DELAY_MS - 101);
     expect(settled).toBe(false);
 
     await jest.advanceTimersByTimeAsync(1);
@@ -34,9 +34,10 @@ describe('reloadDelay', () => {
 
   test('resolves immediately when task takes longer than minMs', async () => {
     let settled = false;
+    const slowMs = MIN_RELOAD_DELAY_MS + 250;
     const promise = withMinDelay(
       new Promise<string>(resolve => {
-        setTimeout(() => resolve('slow'), 1400);
+        setTimeout(() => resolve('slow'), slowMs);
       }),
       MIN_RELOAD_DELAY_MS,
     ).then(value => {
@@ -44,7 +45,7 @@ describe('reloadDelay', () => {
       return value;
     });
 
-    await jest.advanceTimersByTimeAsync(1399);
+    await jest.advanceTimersByTimeAsync(slowMs - 1);
     expect(settled).toBe(false);
 
     await jest.advanceTimersByTimeAsync(1);
@@ -64,13 +65,17 @@ describe('reloadDelay', () => {
       return err as Error;
     });
 
-    await jest.advanceTimersByTimeAsync(999);
+    await jest.advanceTimersByTimeAsync(MIN_RELOAD_DELAY_MS - 1);
     expect(rejected).toBe(false);
 
     await jest.advanceTimersByTimeAsync(1);
     expect(rejected).toBe(true);
     const error = await promise;
     expect(error.message).toBe('boom');
+  });
+
+  test('keeps default MIN_RELOAD_DELAY_MS under 400ms', () => {
+    expect(MIN_RELOAD_DELAY_MS).toBeLessThanOrEqual(400);
   });
 
   test('waitMinDelay resolves immediately when already past target', async () => {

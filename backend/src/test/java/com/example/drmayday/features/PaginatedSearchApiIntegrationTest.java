@@ -43,7 +43,6 @@ class PaginatedSearchApiIntegrationTest {
     private String suffix;
     private String adminBearer;
     private long branchId;
-    private long roleId;
 
     @BeforeEach
     void setUp() {
@@ -57,10 +56,10 @@ class PaginatedSearchApiIntegrationTest {
                         + "VALUES (?, 'Hà Nội', ?, TRUE) RETURNING ma_chi_nhanh",
                 Long.class, "Chi Nhánh Search " + suffix, adminPhone);
 
-        roleId = jdbcTemplate.queryForObject(
+        jdbcTemplate.update(
                 "INSERT INTO vaitro (ten_vai_tro, ten_hien_thi, mo_ta_vai_tro) "
-                        + "VALUES (?, ?, 'Vai trò test') RETURNING ma_vai_tro",
-                Long.class, "role_search_" + suffix, "Vai trò Search " + suffix);
+                        + "VALUES (?, ?, 'Vai trò test')",
+                "role_search_" + suffix, "Vai trò Search " + suffix);
 
         jdbcTemplate.update(
                 "INSERT INTO quyenhan (ten_quyen_han, nhom_quyen, mo_ta) VALUES (?, ?, ?)",

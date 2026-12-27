@@ -81,6 +81,7 @@ public enum ErrorCode {
     FORM_SECTION_NOT_FOR_PATIENT(StandardResponseCode.ACCESS_DENIED, "Bệnh nhân không được điền phần này của mẫu phiếu", HttpStatus.FORBIDDEN),
     ACTIVE_MEDICAL_RECORD_REQUIRED(StandardResponseCode.CONFLICT, "Yêu cầu hồ sơ bệnh án đang hoạt động", HttpStatus.CONFLICT),
     MEDICAL_RECORD_ALREADY_COMPLETED(StandardResponseCode.CONFLICT, "Hồ sơ bệnh án đã hoàn tất", HttpStatus.CONFLICT),
+    MEDICAL_RECORD_INVALID_STATUS_TRANSITION(StandardResponseCode.CONFLICT, "Không thể chuyển hồ sơ bệnh án sang trạng thái này", HttpStatus.CONFLICT),
     PATIENT_ALREADY_HAS_ACTIVE_RECORD(StandardResponseCode.CONFLICT, "Bệnh nhân đã có hồ sơ bệnh án đang hoạt động", HttpStatus.CONFLICT),
     MEDICAL_RECORD_HAS_CHILD_DATA(StandardResponseCode.CONFLICT, "Hồ sơ bệnh án vẫn còn dữ liệu con", HttpStatus.CONFLICT),
     DUPLICATE_EXAM_SEQUENCE(StandardResponseCode.CONFLICT, "Số thứ tự phiên khám đã tồn tại trong hồ sơ", HttpStatus.CONFLICT),
@@ -126,6 +127,7 @@ public enum ErrorCode {
     UPLOAD_FILE_FAILED(StandardResponseCode.INTERNAL_ERROR, "Tải tệp lên thất bại", HttpStatus.INTERNAL_SERVER_ERROR),
     ANSWER_NOT_FOUND(StandardResponseCode.RESOURCE_NOT_FOUND, "Không tìm thấy câu trả lời", HttpStatus.NOT_FOUND),
     NOTIFICATION_NOT_FOUND(StandardResponseCode.RESOURCE_NOT_FOUND, "Không tìm thấy thông báo", HttpStatus.NOT_FOUND),
+    REQUEST_LOG_NOT_FOUND(StandardResponseCode.RESOURCE_NOT_FOUND, "Không tìm thấy log request (có thể đã hết hạn)", HttpStatus.NOT_FOUND),
     ANSWER_IMAGE_NOT_FOUND(StandardResponseCode.RESOURCE_NOT_FOUND, "Không tìm thấy ảnh câu trả lời", HttpStatus.NOT_FOUND),
     ANSWER_IMAGE_ALREADY_EXISTS(StandardResponseCode.CONFLICT, "Ảnh đã được gắn vào câu trả lời này", HttpStatus.CONFLICT),
 

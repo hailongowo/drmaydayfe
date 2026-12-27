@@ -1,5 +1,6 @@
 package com.example.drmayday.features.lab.service;
 
+import com.example.drmayday.features.medicalrecord.service.MedicalRecordWriteGuard;
 import com.example.drmayday.common.exception.AppException;
 import com.example.drmayday.common.exception.ErrorCode;
 import com.example.drmayday.common.security.UserPrincipal;
@@ -10,7 +11,6 @@ import com.example.drmayday.entity.MedicalRecord;
 import com.example.drmayday.entity.MedicalVisit;
 import com.example.drmayday.features.lab.dto.LabResultResponse;
 import com.example.drmayday.features.lab.dto.UpsertLabResultsRequest;
-import com.example.drmayday.features.lab.service.impl.LabResultServiceImpl;
 import com.example.drmayday.repository.AcuteClinicalTestResultRepository;
 import com.example.drmayday.repository.ChronicClinicalTestResultRepository;
 import com.example.drmayday.repository.ClinicalTestResultRepository;
@@ -55,9 +55,10 @@ class LabResultServiceImplTest {
     @Mock private ClinicalTestResultRepository clinicalTestResultRepository;
     @Mock private AcuteClinicalTestResultRepository acuteRepository;
     @Mock private ChronicClinicalTestResultRepository chronicRepository;
+    @Mock private MedicalRecordWriteGuard writeGuard;
     @Mock private org.springframework.context.ApplicationEventPublisher eventPublisher;
 
-    @InjectMocks private LabResultServiceImpl service;
+    @InjectMocks private LabResultService service;
 
     @AfterEach
     void clearSecurityContext() {

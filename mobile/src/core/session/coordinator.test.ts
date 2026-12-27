@@ -168,3 +168,21 @@ test('delayed login cannot survive cancellation', async () => {
   await expect(s.start(pair(), g)).rejects.toThrow('session');
   expect(s.vault.save).not.toHaveBeenCalled();
 });
+
+test('single-device replacement 401/1002 clears session immediately without rotating or retrying', async () => {
+  const s = setup();
+  await s.restore();
+  const fetch = jest.spyOn(global, 'fetch').mockResolvedValue({
+    status: 401,
+    json: async () => ({
+      code: '1002',
+      message: 'Phiên đăng nhập đã hết hiệu lực do tài khoản được đăng nhập trên thiết bị khác hoặc mật khẩu đã thay đổi',
+      data: {},
+    }),
+  } as Response);
+  await expect(s.client.get('A12', {}, v => v).promise).rejects.toThrow('session');
+  expect(s.rotate).not.toHaveBeenCalled();
+  expect(fetch).toHaveBeenCalledTimes(1);
+  expect(s.vault.clear).toHaveBeenCalled();
+  expect(s.snapshot()).toMatchObject({ phase: 'expired', expiredReason: 'replaced' });
+});

@@ -102,6 +102,9 @@ class DynamicFormParts6To9IntegrationTest {
         long doctorId = jdbcTemplate.queryForObject(
                 "INSERT INTO nguoi (ho_ten, so_dien_thoai) VALUES ('Bác sĩ Tích hợp', ?) RETURNING ma_nguoi",
                 Long.class, doctorPhone);
+        jdbcTemplate.update("WITH b AS (INSERT INTO chinhanh (ten_chi_nhanh, dia_chi) VALUES (?, 'Hà Nội') "
+                + "RETURNING ma_chi_nhanh) INSERT INTO nhanvien (ma_nhan_vien, ma_chi_nhanh) SELECT ?, ma_chi_nhanh FROM b",
+                "Chi nhánh IT " + suffix, doctorId);
         long doctorAccountId = insertAccount(doctorId, "it-doc-" + suffix, doctorPhone, "bac_si");
         doctorBearer = "Bearer " + jwtTokenProvider.generateToken(
                 doctorAccountId, doctorId, "it-doc-" + suffix, doctorPhone, "bac_si");

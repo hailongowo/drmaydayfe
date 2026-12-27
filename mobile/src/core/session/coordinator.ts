@@ -1,9 +1,9 @@
 import { createClient, SessionPort } from '../http/client';
-import { object, RequestError } from '../http/contracts/decode';
+import { object, RequestError, type SessionExpiredReason } from '../http/contracts/decode';
 import { Environment } from '../http/raw';
 import { Credentials, decodeCredentials, StoredSession, Vault } from './credentials';
 
-type State = { phase: 'restoring' | 'guest' | 'refreshing' | 'expired' | 'storage' | 'active'; generation: number; userId?: number; personId?: number; role?: Credentials['user']['role_name']; expiresAt?: number; screeningAttached?: true };
+type State = { phase: 'restoring' | 'guest' | 'refreshing' | 'expired' | 'storage' | 'active'; generation: number; userId?: number; personId?: number; role?: Credentials['user']['role_name']; expiresAt?: number; screeningAttached?: true; expiredReason?: SessionExpiredReason };
 const access = (c: Credentials) => c.started + c.expires_in * 1000;
 const expiry = (c: Credentials) => c.started + c.refresh_expires_in * 1000;
 const denied = () => new RequestError('session');
@@ -23,15 +23,24 @@ export function createSession(env: Environment, vault: Vault, rotate: (token: st
     queue = task.then(() => { }, () => { });
     return task;
   }
-  function publish(phase: State['phase']) {
+  function publish(phase: State['phase'], expiredReason?: SessionExpiredReason) {
     const active = phase === 'active' ? record : undefined;
-    state = { phase, generation, userId: active?.user.user_id, personId: active?.user.person_id, role: active?.user.role_name, expiresAt: active ? expiry(active) : undefined, screeningAttached: active?.screeningAttached };
+    state = {
+      phase,
+      generation,
+      userId: active?.user.user_id,
+      personId: active?.user.person_id,
+      role: active?.user.role_name,
+      expiresAt: active ? expiry(active) : undefined,
+      screeningAttached: active?.screeningAttached,
+      expiredReason: phase === 'expired' ? expiredReason : undefined,
+    };
     listeners.forEach(fn => fn());
   }
   function check(g: number) {
     if (g !== generation) throw denied();
   }
-  async function reset(phase: 'guest' | 'expired' | 'storage' = 'guest') {
+  async function reset(phase: 'guest' | 'expired' | 'storage' = 'guest', expiredReason?: SessionExpiredReason) {
     const g = ++generation;
     record = undefined;
     flight = undefined;
@@ -41,7 +50,7 @@ export function createSession(env: Environment, vault: Vault, rotate: (token: st
       try { await vault.clear(); }
       catch { await vault.clear(); throw denied(); }
     });
-    publish(phase);
+    publish(phase, expiredReason);
     try { await clear; }
     catch { if (g === generation) publish('storage'); }
   }
@@ -122,7 +131,7 @@ export function createSession(env: Environment, vault: Vault, rotate: (token: st
     return pending;
   }
   const port: SessionPort = {
-    refresh, pending: () => flight, reject: () => { void reset('expired'); }, current() {
+    refresh, pending: () => flight, reject: (reason?: SessionExpiredReason) => { void reset('expired', reason); }, current() {
       recheck();
       if (!record || !foreground || state.phase !== 'active') return;
       const { user, access_token } = record;

@@ -25,7 +25,7 @@ import java.time.LocalDate;
 import java.util.List;
 
 @RestController
-@RequestMapping("/api/v1")
+@RequestMapping("/api/v1/aas7-scores")
 @RequiredArgsConstructor
 public class Aas7Controller {
 
@@ -34,7 +34,7 @@ public class Aas7Controller {
     /**
      * AAS7_SCORE_CREATE_DAILY_SCORE - Saves the caller's angioedema diary entry for one day.
      */
-    @PostMapping("/aas7-scores")
+    @PostMapping
     @PreAuthorize("hasAnyRole('PATIENT','BENH_NHAN')")
     public ResponseEntity<BaseResponse<AasScoreResponse>> createAasScore(
             @Valid @RequestBody CreateAasScoreRequest request) {
@@ -45,7 +45,7 @@ public class Aas7Controller {
     /**
      * AAS7_SCORE_UPDATE_DAILY_SCORE - Corrects the caller's diary entry without changing its date or patient.
      */
-    @PutMapping("/aas7-scores/{aas7_score_id}")
+    @PutMapping("/{aas7_score_id}")
     @PreAuthorize("hasAnyRole('PATIENT','BENH_NHAN')")
     public ResponseEntity<BaseResponse<AasScoreResponse>> updateAasScore(
             @PathVariable("aas7_score_id") Long aas7ScoreId,
@@ -56,7 +56,7 @@ public class Aas7Controller {
     /**
      * AAS7_SCORE_LIST_PATIENT_SCORES - Returns a patient's diary history, newest first.
      */
-    @GetMapping("/aas7-scores/patient/{patient_id}")
+    @GetMapping("/patient/{patient_id}")
     @PreAuthorize("hasAnyRole('PATIENT','DOCTOR','ADMIN')")
     public ResponseEntity<BaseResponse<List<Aas7DailyScoreResponse>>> listAasScores(
             @PathVariable("patient_id") Long patientId,

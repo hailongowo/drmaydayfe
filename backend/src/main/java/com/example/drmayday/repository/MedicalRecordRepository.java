@@ -6,6 +6,7 @@ import org.springframework.data.domain.Pageable;
 import jakarta.persistence.LockModeType;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
@@ -18,6 +19,18 @@ public interface MedicalRecordRepository extends JpaRepository<MedicalRecord, Lo
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("SELECT m FROM MedicalRecord m WHERE m.medicalRecordId = :id")
     Optional<MedicalRecord> findByIdForUpdate(@Param("id") Long id);
+
+    /**
+     * Puts the doctor in charge of a record nobody is in charge of; returns 0 when somebody already is.
+     * A pending record moves to in_progress with it: pending means that no doctor has taken the record yet.
+     */
+    @Modifying
+    @Query("UPDATE MedicalRecord m SET m.assignedDoctorId = :doctorId, "
+            + "m.status = CASE WHEN m.status = 'pending' THEN 'in_progress' ELSE m.status END "
+            + "WHERE m.medicalRecordId = :id AND m.assignedDoctorId IS NULL")
+    int assignDoctorIfUnassigned(@Param("id") Long id, @Param("doctorId") Long doctorId);
+
+    boolean existsByMedicalRecordIdAndAssignedDoctorId(Long medicalRecordId, Long assignedDoctorId);
 
     boolean existsByTemplateId(String templateId);
 

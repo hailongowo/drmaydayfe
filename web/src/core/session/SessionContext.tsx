@@ -1,6 +1,6 @@
 import { createContext, type ReactNode, useCallback, useContext, useMemo, useRef, useState } from 'react';
 
-import { type ApiClient, createApiClient } from '@/core/http/client';
+import { type ApiClient, createApiClient, type RefreshSessionOptions } from '@/core/http/client';
 import {
   clearAllDoctorLocalData,
   decodeDoctorSession,
@@ -13,6 +13,7 @@ type SessionContextValue = {
   session: DoctorSession | null;
   client: ApiClient;
   sessionExpired: boolean;
+  sessionExpiredMessage: string;
   authNotice: string;
   clearAuthNotice: () => void;
   login: (identifier: string, password: string, onAuthenticated?: () => Promise<void>) => Promise<void>;
@@ -25,6 +26,7 @@ const SessionContext = createContext<SessionContextValue | null>(null);
 export function SessionProvider({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<DoctorSession | null>(() => loadStoredSession());
   const [sessionExpired, setSessionExpired] = useState(false);
+  const [sessionExpiredMessage, setSessionExpiredMessage] = useState('');
   const [authNotice, setAuthNotice] = useState('');
   const sessionRef = useRef<DoctorSession | null>(session);
   const generationRef = useRef(1);
@@ -38,11 +40,29 @@ export function SessionProvider({ children }: { children: ReactNode }) {
 
   const clearAuthNotice = useCallback(() => {
     setSessionExpired(false);
+    setSessionExpiredMessage('');
     setAuthNotice('');
   }, []);
 
+  const expireSession = useCallback(
+    (forGeneration: number, reason?: string) => {
+      if (generationRef.current !== forGeneration) return;
+      generationRef.current += 1;
+      clearAllDoctorLocalData();
+      setSessionExpired(true);
+      setSessionExpiredMessage(reason ?? '');
+      setAuthNotice('');
+      commitSession(null);
+    },
+    [commitSession],
+  );
+
   const refreshSession = useCallback(
-    async (forGeneration: number): Promise<DoctorSession | null> => {
+    async (forGeneration: number, options?: RefreshSessionOptions): Promise<DoctorSession | null> => {
+      if (options?.skipRefresh) {
+        expireSession(forGeneration, options.reason);
+        return null;
+      }
       if (refreshInFlight.current) return refreshInFlight.current;
       const current = sessionRef.current;
       if (!current?.refreshToken || generationRef.current !== forGeneration) {
@@ -63,16 +83,11 @@ export function SessionProvider({ children }: { children: ReactNode }) {
           );
           if (generationRef.current !== forGeneration) return null;
           setSessionExpired(false);
+          setSessionExpiredMessage('');
           commitSession(next);
           return next;
         } catch {
-          if (generationRef.current === forGeneration) {
-            generationRef.current += 1;
-            clearAllDoctorLocalData();
-            setSessionExpired(true);
-            setAuthNotice('');
-            commitSession(null);
-          }
+          expireSession(forGeneration, options?.reason);
           return null;
         } finally {
           refreshInFlight.current = null;
@@ -82,7 +97,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       refreshInFlight.current = task;
       return task;
     },
-    [commitSession],
+    [commitSession, expireSession],
   );
 
   const client = useMemo(
@@ -105,6 +120,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       if (onAuthenticated) await onAuthenticated();
       generationRef.current += 1;
       setSessionExpired(false);
+      setSessionExpiredMessage('');
       setAuthNotice('');
       commitSession(next);
     },
@@ -117,6 +133,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     generationRef.current += 1;
     clearAllDoctorLocalData();
     setSessionExpired(false);
+    setSessionExpiredMessage('');
     setAuthNotice(typeof notice === 'string' ? notice : '');
     commitSession(null);
 
@@ -153,8 +170,18 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   );
 
   const value = useMemo(
-    () => ({ session, client, sessionExpired, authNotice, clearAuthNotice, login, logout, updateUserDisplay }),
-    [session, client, sessionExpired, authNotice, clearAuthNotice, login, logout, updateUserDisplay],
+    () => ({
+      session,
+      client,
+      sessionExpired,
+      sessionExpiredMessage,
+      authNotice,
+      clearAuthNotice,
+      login,
+      logout,
+      updateUserDisplay,
+    }),
+    [session, client, sessionExpired, sessionExpiredMessage, authNotice, clearAuthNotice, login, logout, updateUserDisplay],
   );
 
   return <SessionContext.Provider value={value}>{children}</SessionContext.Provider>;

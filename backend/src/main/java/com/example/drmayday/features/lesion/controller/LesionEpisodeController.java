@@ -31,9 +31,9 @@ public class LesionEpisodeController {
         this.lesionEpisodeService = lesionEpisodeService;
     }
 
-    /** LESION_CREATE_LESION_EPISODE - Creates an episode for the authenticated patient. */
+    /** LESION_CREATE_LESION_EPISODE - Creates an episode for the authenticated patient or assigned doctor. */
     @PostMapping
-    @PreAuthorize("hasAnyRole('PATIENT')")
+    @PreAuthorize("hasAnyRole('PATIENT','DOCTOR')")
     public ResponseEntity<BaseResponse<LesionEpisodeResponse>> createLesionEpisode(
             @Valid @RequestBody(required = false) CreateLesionEpisodeRequest req) {
         LesionEpisodeResponse response = lesionEpisodeService.createLesionEpisode(
@@ -60,9 +60,9 @@ public class LesionEpisodeController {
         return ResponseEntity.ok(BaseResponse.ok(response));
     }
 
-    /** LESION_EDIT_LESION_EPISODE - Updates supplied episode fields for its patient owner. */
+    /** LESION_EDIT_LESION_EPISODE - Updates supplied episode fields for its patient owner or assigned doctor. */
     @PutMapping("/{lesion_episode_id}")
-    @PreAuthorize("hasAnyRole('PATIENT')")
+    @PreAuthorize("hasAnyRole('PATIENT','DOCTOR')")
     public ResponseEntity<BaseResponse<LesionEpisodeResponse>> editLesionEpisode(
             @PathVariable("lesion_episode_id") String lesionEpisodeId,
             @Valid @RequestBody(required = false) UpdateLesionEpisodeRequest req) {
@@ -73,7 +73,7 @@ public class LesionEpisodeController {
 
     /** LESION_DELETE_LESION_EPISODE - Deletes an episode only when it has no child data. */
     @DeleteMapping("/{lesion_episode_id}")
-    @PreAuthorize("hasAnyRole('PATIENT')")
+    @PreAuthorize("hasAnyRole('PATIENT','DOCTOR')")
     public ResponseEntity<BaseResponse<Void>> deleteLesionEpisode(
             @PathVariable("lesion_episode_id") String lesionEpisodeId) {
         lesionEpisodeService.deleteLesionEpisode(lesionEpisodeId);

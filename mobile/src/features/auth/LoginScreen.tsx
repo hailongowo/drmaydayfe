@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Animated, BackHandler, Keyboard, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { RequestError } from '@/core/http/contracts/decode';
+import { RequestError, type SessionExpiredReason } from '@/core/http/contracts/decode';
 import { DoctorWebOnlyError } from '@/core/session/credentials';
 import { colors, space } from '@/design/tokens';
 import { Icon } from '@/design/icons/Icon';
@@ -26,21 +26,39 @@ function safeError(error: unknown) {
   }
   return 'Không thể đăng nhập. Vui lòng kiểm tra tài khoản.';
 }
+function expiredNotice(expired: boolean, reason?: SessionExpiredReason) {
+  if (!expired) return '';
+  if (reason === 'replaced') {
+    return 'Phiên đăng nhập đã kết thúc do tài khoản được đăng nhập trên thiết bị khác hoặc mật khẩu đã thay đổi. Vui lòng đăng nhập lại.';
+  }
+  return 'Phiên đã hết hạn. Vui lòng đăng nhập lại.';
+}
+
 type Props = {
   submit: (id: string, password: string, onAuthenticated?: () => Promise<void>) => Promise<void>;
   back: () => void;
   expired: boolean;
+  expiredReason?: SessionExpiredReason;
   notice?: string;
+  initialIdentifier?: string;
   onRegister?: () => void;
   onRecovery?: () => void;
   successHoldMs?: number;
 };
-export function LoginScreen({ submit, back, expired, notice, onRegister, onRecovery, successHoldMs }: Props) {
+export function LoginScreen({ submit, back, expired, expiredReason, notice, initialIdentifier, onRegister, onRecovery, successHoldMs }: Props) {
   const reduced = useReduceMotion();
-  const [id, setId] = useState('');
+  const [id, setId] = useState(() => initialIdentifier ?? '');
+  const [prevInitialId, setPrevInitialId] = useState(initialIdentifier);
+  if (initialIdentifier !== prevInitialId) {
+    setPrevInitialId(initialIdentifier);
+    if (initialIdentifier && !id) {
+      setId(initialIdentifier);
+    }
+  }
   const [password, secret] = useState('');
   const [status, setStatus] = useState<'idle' | 'loading' | 'success'>('idle');
-  const [error, report] = useState(expired ? 'Phiên đã hết hạn. Vui lòng đăng nhập lại.' : '');
+  const [error, report] = useState('');
+  const [dismissedExpired, setDismissedExpired] = useState(false);
   const locked = useRef(false);
   const mounted = useRef(true);
   const field = useRef<React.ComponentRef<typeof TextInput>>(null);
@@ -51,10 +69,11 @@ export function LoginScreen({ submit, back, expired, notice, onRegister, onRecov
   const loading = status !== 'idle';
   const needsId = !id.trim();
   const needsPassword = !password.trim();
+  const expiredBanner = expired && !dismissedExpired ? expiredNotice(expired, expiredReason) : '';
   const message = showMissing && (needsId || needsPassword)
     ? needsId && needsPassword ? 'Vui lòng nhập tên đăng nhập và mật khẩu.'
       : needsId ? 'Vui lòng nhập tên đăng nhập hoặc số điện thoại.' : 'Vui lòng nhập mật khẩu.'
-    : error;
+    : error || expiredBanner;
 
   useEffect(() => {
     mounted.current = true;
@@ -107,6 +126,7 @@ export function LoginScreen({ submit, back, expired, notice, onRegister, onRecov
       return;
     }
     setShowMissing(false);
+    setDismissedExpired(true);
     setFlash(undefined);
     locked.current = true;
     Keyboard.dismiss();

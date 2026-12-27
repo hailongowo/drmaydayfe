@@ -85,6 +85,52 @@ export function interpretDlqi(score: number | null | undefined): SeverityBadge |
 
 export type StatusDisplay = { label: string; tone: 'ok' | 'warn' | 'err' | 'info' | 'muted' };
 
+export type RecordStatus = 'draft' | 'pending' | 'in_progress' | 'completed' | 'cancelled';
+
+export const RECORD_STATUS_OPTIONS: ReadonlyArray<{ value: RecordStatus; label: string }> = [
+  { value: 'draft', label: 'Nháp' },
+  { value: 'pending', label: 'Chờ xử lý' },
+  { value: 'in_progress', label: 'Đang xử lý' },
+  { value: 'completed', label: 'Hoàn tất' },
+  { value: 'cancelled', label: 'Đã hủy' },
+];
+
+export function isTerminalRecordStatus(status: string | null | undefined): boolean {
+  const s = (status ?? '').toLowerCase();
+  return s === 'completed' || s === 'cancelled';
+}
+
+/**
+ * Valid status transitions enforced by backend PR #48:
+ * - draft -> in_progress | cancelled (plus pending only for ADMIN, since a doctor in charge cannot set pending)
+ * - pending -> in_progress | cancelled
+ * - in_progress -> completed | cancelled
+ * - completed | cancelled -> ADMIN only: in_progress | pending
+ * Current status is always included first so the select displays the active state cleanly.
+ */
+export function allowedRecordStatusTransitions(
+  currentStatus: string | null | undefined,
+  role: 'DOCTOR' | 'ADMIN',
+): RecordStatus[] {
+  const cur = (currentStatus ?? '').toLowerCase() as RecordStatus;
+  switch (cur) {
+    case 'draft':
+      return role === 'ADMIN'
+        ? ['draft', 'pending', 'in_progress', 'cancelled']
+        : ['draft', 'in_progress', 'cancelled'];
+    case 'pending':
+      return ['pending', 'in_progress', 'cancelled'];
+    case 'in_progress':
+      return ['in_progress', 'completed', 'cancelled'];
+    case 'completed':
+      return role === 'ADMIN' ? ['completed', 'in_progress', 'pending'] : ['completed'];
+    case 'cancelled':
+      return role === 'ADMIN' ? ['cancelled', 'in_progress', 'pending'] : ['cancelled'];
+    default:
+      return ['in_progress', 'completed', 'cancelled'];
+  }
+}
+
 export function formatRecordStatus(status: string | null | undefined): StatusDisplay {
   switch ((status ?? '').toLowerCase()) {
     case 'draft':

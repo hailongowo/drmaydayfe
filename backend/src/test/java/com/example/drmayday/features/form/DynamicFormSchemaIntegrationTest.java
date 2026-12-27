@@ -53,7 +53,6 @@ class DynamicFormSchemaIntegrationTest {
     private String childQ;
     private String radioQ;
     private long optionYes;
-    private long optionNo;
 
     @BeforeEach
     void fixtures() {
@@ -78,7 +77,7 @@ class DynamicFormSchemaIntegrationTest {
         question(childQ, section1, "text", parentQ);
         question(radioQ, section2, "radio", null);
         optionYes = option(radioQ, "YES");
-        optionNo = option(radioQ, "NO");
+        option(radioQ, "NO");
     }
 
     private long id(String sql, Object... args) {

@@ -4,6 +4,8 @@ export type Decoder<T> = (value: unknown) => T;
 type FieldError = { field: string; reason: string };
 export type Envelope = { code: string; message: string; data?: unknown };
 
+export type SessionExpiredReason = 'replaced';
+
 export class RequestError extends Error {
   constructor(
     readonly kind: 'api' | 'malformed' | 'network' | 'timeout' | 'aborted' | 'session' | 'configuration',
@@ -11,6 +13,7 @@ export class RequestError extends Error {
     readonly code?: string,
     readonly fieldErrors: FieldError[] = [],
     readonly traceId?: string,
+    readonly sessionReason?: SessionExpiredReason,
   ) {
     super(kind);
   }
@@ -38,15 +41,19 @@ export function decodeResponse<T>(id: Operation, status: number, value: unknown,
     return decode(value);
   }
   if (!envelope(value)) throw malformed;
-  const { code, data } = value;
+  const { code, data, message } = value;
   const statusOk = status === contract.status || (contract.altStatus !== undefined && status === contract.altStatus);
   if (!statusOk || code !== '1000') {
     const detail = object(data) ? data : {};
     const fields = Array.isArray(detail.field_errors) ? detail.field_errors.flatMap(item =>
       object(item) && typeof item.field === 'string' && typeof item.reason === 'string'
         ? [{ field: item.field, reason: item.reason }] : []) : [];
+    const sessionReason: SessionExpiredReason | undefined =
+      status === 401 && code === '1002' && /thiết bị khác|mật khẩu đã thay đổi/i.test(message)
+        ? 'replaced'
+        : undefined;
     throw new RequestError('api', status, code, fields,
-      typeof detail.trace_id === 'string' ? detail.trace_id : undefined);
+      typeof detail.trace_id === 'string' ? detail.trace_id : undefined, sessionReason);
   }
   if (contract.response === 'void' ? data != null :
     contract.response === 'list' ? !Array.isArray(data) : !object(data)) throw malformed;

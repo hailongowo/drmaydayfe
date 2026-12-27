@@ -55,6 +55,7 @@ export function PatientHomeScreen({
   const [confirmEmergency, setConfirmEmergency] = useState(false);
   const [dialing, setDialing] = useState(false);
   const [dialUnavailable, setDialUnavailable] = useState(false);
+  const [failedAvatarUrl, setFailedAvatarUrl] = useState<string | null>(null);
   const emergencyPhone = approvedPack()?.default_emergency_phone ?? '115';
   const {
     loading,
@@ -73,7 +74,10 @@ export function PatientHomeScreen({
   const now = new Date();
   const greeting = greetingForHour(now.getHours());
   const todayLabel = formatTodayHeader(now);
+  const canShowAvatar = Boolean(person?.avatarUrl && failedAvatarUrl !== person.avatarUrl);
   const displayName = person?.fullName?.trim() || 'bạn';
+  const intakeIsPrimary = hasOpenRecord === false;
+  const diaryIsPrimary = !intakeIsPrimary && Boolean(eligibility?.isEligible && !eligibility.scoredToday);
 
   return (
     <View style={{ flex: 1 }}>
@@ -114,11 +118,12 @@ export function PatientHomeScreen({
               onPress={onOpenAccount}
               style={styles.avatar}
             >
-              {person?.avatarUrl ? (
+              {canShowAvatar && person?.avatarUrl ? (
                 <Image
                   source={{ uri: person.avatarUrl, cache: 'reload' }}
                   style={styles.avatarImg}
                   resizeMode="cover"
+                  onError={() => setFailedAvatarUrl(person.avatarUrl ?? null)}
                 />
               ) : (
                 <Icon name="person" color={colors.primary} size={20} />
@@ -239,7 +244,7 @@ export function PatientHomeScreen({
                 }
               />
               <ActionButton
-                variant={eligibility?.scoredToday ? 'secondary' : 'primary'}
+                variant={diaryIsPrimary ? 'primary' : 'secondary'}
                 icon={eligibility?.scoredToday ? 'journal' : 'plus'}
                 trailingIcon="chevron-right"
                 label={
@@ -256,23 +261,6 @@ export function PatientHomeScreen({
             <View style={styles.section}>
               <TextBlock role="header" variant="action" tone="inkMuted" text="Hành động nhanh" style={styles.sectionKicker} />
               <View style={styles.quickGrid}>
-                <PressableScale
-                  scaleTo={0.96}
-                  containerStyle={styles.quickTileWrap}
-                  accessibilityRole="button"
-                  accessibilityLabel="Nhật ký"
-                  onPress={() => {
-                    haptics.selection();
-                    onOpenDiary();
-                  }}
-                  style={styles.quickTile}
-                >
-                  <View style={styles.quickIconCircle}>
-                    <Icon name="journal" color={colors.primary} size={22} />
-                  </View>
-                  <TextBlock variant="caption" tone="ink" text="Nhật ký" style={styles.quickTileLabel} />
-                </PressableScale>
-
                 <PressableScale
                   scaleTo={0.96}
                   containerStyle={styles.quickTileWrap}

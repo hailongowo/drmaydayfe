@@ -1,2 +1,3 @@
-1. Thêm 1 màn hình load trước khi vào luôn phần sàng lọc trước đăng nhập. Có thể là 1 màn hình với background svg hoặc stock image với logo và tên app ở giữa, sau đó mới transition đến sàng lọc
-2. Bỏ nút đăng nhập ngay nếu sàng lọc là bắt buộc để người dùng được đăng nhập
+1. Tab lịch sử sàng lọc báo động đỏ không scroll được
+2. Tab lần khám - bấm vào chi tiết lần khám cũng không scroll được
+3. Kiểm tra lại màn hình, xem màn nào chưa có elastic scroll cho top và bottom thì thêm vào

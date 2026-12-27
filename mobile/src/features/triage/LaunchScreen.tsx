@@ -10,8 +10,8 @@ import { SPRINGS } from '@/shared/motion/springs';
 import { useReduceMotion } from '@/shared/motion/useReduceMotion';
 import { TextBlock } from '@/shared/ui/TextBlock';
 
-export const LAUNCH_HOLD_MS = 1200;
-export const LAUNCH_EXIT_MS = 380;
+export const LAUNCH_HOLD_MS = 350;
+export const LAUNCH_EXIT_MS = 240;
 
 type Props = {
   ready: boolean;

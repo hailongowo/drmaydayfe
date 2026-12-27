@@ -222,7 +222,7 @@ class FormRecordApiIntegrationTest {
                     .andExpect(jsonPath("$.data.template_id").value(tid))
                     .andExpect(jsonPath("$.data.assigned_doctor_id").value(doctor.personId()))
                     .andExpect(jsonPath("$.data.created_by").value(doctor.accountId()))
-                    .andExpect(jsonPath("$.data.status").value("pending"))
+                    .andExpect(jsonPath("$.data.status").value("in_progress"))
                     .andExpect(jsonPath("$.data.instructions").doesNotExist())
                     .andExpect(jsonPath("$.data.created_at").isNotEmpty());
             assertEquals(1, count("hosobenhan", "ma_mau_phieu = ?", tid));
@@ -244,6 +244,7 @@ class FormRecordApiIntegrationTest {
             create(patient, otherPatient.personId(), null)
                     .andExpect(status().isCreated())
                     .andExpect(jsonPath("$.data.patient_id").value(patient.personId()))
+                    .andExpect(jsonPath("$.data.status").value("pending"))
                     .andExpect(jsonPath("$.data.assigned_doctor_id").doesNotExist());
         }
 

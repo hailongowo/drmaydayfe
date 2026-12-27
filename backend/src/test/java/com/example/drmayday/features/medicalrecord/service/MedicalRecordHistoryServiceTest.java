@@ -5,7 +5,6 @@ import com.example.drmayday.common.exception.ErrorCode;
 import com.example.drmayday.entity.ClinicRoom;
 import com.example.drmayday.entity.MedicalVisit;
 import com.example.drmayday.features.medicalrecord.dto.ExamHistoryResponse;
-import com.example.drmayday.features.medicalrecord.service.impl.MedicalRecordServiceImpl;
 import com.example.drmayday.repository.AcuteUrticariaRecordRepository;
 import com.example.drmayday.repository.AllergyOnsetContextRepository;
 import com.example.drmayday.repository.ChronicUrticariaRecordRepository;
@@ -58,9 +57,10 @@ class MedicalRecordHistoryServiceTest {
     @Mock private PersonRepository personRepo;
     @Mock private ClinicRoomRepository clinicRoomRepo;
     @Mock private FormAnswerRepository formAnswerRepo;
+    @Mock private MedicalRecordWriteGuard writeGuard;
 
     @InjectMocks
-    private MedicalRecordServiceImpl service;
+    private MedicalRecordService service;
 
     @AfterEach
     void clearSecurityContext() {

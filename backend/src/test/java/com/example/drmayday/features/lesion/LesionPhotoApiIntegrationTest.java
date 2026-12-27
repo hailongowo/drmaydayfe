@@ -605,4 +605,79 @@ class LesionPhotoApiIntegrationTest {
             mockMvc.perform(delete(BASE + "/1")).andExpect(status().isUnauthorized());
         }
     }
+
+    @Nested
+    @DisplayName("LESION_PHOTO_ASSIGNED_DOCTOR")
+    class AssignedDoctor {
+
+        private long givenDoctorEmployee(long personId) {
+            long branchId = jdbcTemplate.queryForObject(
+                    "INSERT INTO chinhanh (ten_chi_nhanh, dia_chi) VALUES ('Chi nhanh test', 'Ha Noi') "
+                            + "RETURNING ma_chi_nhanh", Long.class);
+            jdbcTemplate.update("INSERT INTO nhanvien (ma_nhan_vien, ma_chi_nhanh) VALUES (?, ?)", personId, branchId);
+            return personId;
+        }
+
+        private long givenAssignedChronicRecord(long patientId, long assignedDoctorId) {
+            long id = jdbcTemplate.queryForObject(
+                    "INSERT INTO hosobenhan (ma_benh_nhan, loai_benh_an, trang_thai, ma_bac_si_phu_trach) "
+                            + "VALUES (?, 'MAN', 'in_progress', ?) RETURNING ma_ho_so",
+                    Long.class, patientId, assignedDoctorId);
+            jdbcTemplate.update("INSERT INTO benhanmaydayman (ma_ho_so) VALUES (?)", id);
+            return id;
+        }
+
+        @Test
+        @DisplayName("[Happy Path] Bác sĩ phụ trách thêm, sửa và xóa ảnh tổn thương cùng bệnh nhân")
+        void assignedDoctor_canCreateEditAndDelete() throws Exception {
+            long assignedDoctorPersonId = givenDoctorEmployee(givenPerson());
+            String assignedDoctor = tokenFor(givenAccount(assignedDoctorPersonId, "bac_si"), "bac_si");
+            long assignedRecordId = givenAssignedChronicRecord(ownerId, assignedDoctorPersonId);
+            long assignedAttachmentId = givenAttachment(assignedRecordId, "IMAGE");
+            long linkedEpisodeId = jdbcTemplate.queryForObject(
+                    "INSERT INTO dottonthuongda (ma_benh_nhan, ma_ho_so_man, ten_dot_ton_thuong_da) "
+                            + "VALUES (?, ?, 'Dot linked') RETURNING ma_dot_ton_thuong_da",
+                    Long.class, ownerId, assignedRecordId);
+
+            String createdBody = call(post(BASE), assignedDoctor,
+                    body(assignedAttachmentId, "\"episode_id\":\"" + linkedEpisodeId + "\"", ""))
+                    .andExpect(status().isCreated())
+                    .andExpect(jsonPath("$.code").value("1000"))
+                    .andReturn().getResponse().getContentAsString();
+            long photoId = objectMapper.readTree(createdBody).path("data").path("photo_id").asLong();
+
+            call(put(BASE + "/" + photoId), assignedDoctor, "{\"progression_stage\":\"peak\"}")
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.progression_stage").value("peak"));
+
+            // Another unassigned doctor is still denied
+            call(put(BASE + "/" + photoId), doctor, "{\"progression_stage\":\"normal\"}")
+                    .andExpect(status().isForbidden())
+                    .andExpect(jsonPath("$.code").value("1003"));
+
+            call(delete(BASE + "/" + photoId), assignedDoctor)
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.code").value("1000"));
+        }
+
+        @Test
+        @DisplayName("[Unhappy Path] Bác sĩ phụ trách hai bệnh nhân không thể gắn ảnh của bệnh nhân A vào đợt của bệnh nhân B")
+        void assignedDoctor_cannotLinkCrossPatientAttachment() throws Exception {
+            long assignedDoctorPersonId = givenDoctorEmployee(givenPerson());
+            String assignedDoctor = tokenFor(givenAccount(assignedDoctorPersonId, "bac_si"), "bac_si");
+            long secondPatientId = givenPatient();
+            long recordA = givenAssignedChronicRecord(ownerId, assignedDoctorPersonId);
+            long recordB = givenAssignedChronicRecord(secondPatientId, assignedDoctorPersonId);
+            long attachmentA = givenAttachment(recordA, "IMAGE");
+            long episodeB = jdbcTemplate.queryForObject(
+                    "INSERT INTO dottonthuongda (ma_benh_nhan, ma_ho_so_man, ten_dot_ton_thuong_da) "
+                            + "VALUES (?, ?, 'Dot B') RETURNING ma_dot_ton_thuong_da",
+                    Long.class, secondPatientId, recordB);
+
+            call(post(BASE), assignedDoctor,
+                    body(attachmentA, "\"episode_id\":\"" + episodeB + "\"", ""))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.code").value("1001"));
+        }
+    }
 }

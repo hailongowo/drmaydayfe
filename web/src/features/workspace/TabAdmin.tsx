@@ -21,7 +21,15 @@ import { ExpandableCard } from '@/features/shared/ExpandableCard';
 import { Icon } from '@/features/shared/Icon';
 import { SkeletonPlaceholder } from '@/features/shared/Skeleton';
 import { useToast } from '@/features/shared/ToastContext';
-import { ageFromYearOrDate, formatDateTimeVn, formatDateVn, positiveInt, todayIso } from '@/shared/dates';
+import {
+  ageFromYearOrDate,
+  allowedRecordStatusTransitions,
+  formatDateTimeVn,
+  formatDateVn,
+  formatRecordStatus,
+  positiveInt,
+  todayIso,
+} from '@/shared/dates';
 
 type Props = {
   record: MedicalRecordItem;
@@ -29,6 +37,7 @@ type Props = {
   patient: DoctorPatientDetail | null;
   classificationText: string | null;
   isClosed?: boolean;
+  isNotAssigned?: boolean;
   onRecordUpdated: (next: MedicalRecordItem) => void;
   onRecordDeleted?: (recordId: number) => void;
   onRefreshAdmin: () => void;
@@ -206,6 +215,7 @@ export function TabAdmin({
   patient,
   classificationText,
   isClosed,
+  isNotAssigned = false,
   onRecordUpdated,
   onRecordDeleted,
   onRefreshAdmin,
@@ -213,7 +223,12 @@ export function TabAdmin({
 }: Props) {
   const { client } = useSession();
   const { pushToast } = useToast();
-  const closed = isClosed ?? (record.status === 'completed' || record.status === 'cancelled');
+  const isTerminal = record.status === 'completed' || record.status === 'cancelled';
+  const closed = (isClosed ?? isTerminal) || isNotAssigned;
+  const allowedStatuses = useMemo(
+    () => allowedRecordStatusTransitions(record.status, 'DOCTOR'),
+    [record.status],
+  );
 
   // Status & delete record (A75 / A62)
   const [recordStatus, setRecordStatus] = useState(record.status ?? 'pending');
@@ -633,12 +648,12 @@ export function TabAdmin({
 
   return (
     <div className="pane">
-      {closed && (
+      {isTerminal && (
         <div className="alert warn" style={{ marginBottom: 12 }}>
           <Icon name="lock" size={18} />
           <div>
             Hồ sơ bệnh án đã đóng (<b>{record.status === 'completed' ? 'Hoàn tất' : 'Đã hủy'}</b>). Các thao tác chỉnh sửa
-            và xóa trên hồ sơ đã bị khóa.
+            và xóa trên hồ sơ đã bị khóa — chỉ Quản trị viên mới có thể mở lại hồ sơ đã đóng.
           </div>
         </div>
       )}
@@ -654,11 +669,11 @@ export function TabAdmin({
               disabled={closed}
               onChange={e => setRecordStatus(e.target.value)}
             >
-              <option value="draft">Nháp</option>
-              <option value="pending">Chờ xử lý</option>
-              <option value="in_progress">Đang xử lý</option>
-              <option value="completed">Hoàn tất</option>
-              <option value="cancelled">Đã hủy</option>
+              {allowedStatuses.map(st => (
+                <option key={st} value={st}>
+                  {formatRecordStatus(st).label}
+                </option>
+              ))}
             </select>
             <button
               type="button"

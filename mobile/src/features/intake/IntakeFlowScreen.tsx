@@ -1,12 +1,12 @@
 import * as ImagePicker from 'expo-image-picker';
 import { useNetworkState } from 'expo-network';
 import { useEffect, useRef, useState } from 'react';
-import { BackHandler, Image, StyleSheet, View } from 'react-native';
+import { Animated, BackHandler, Image, StyleSheet, View } from 'react-native';
 
 import type { createClient } from '@/core/http/client';
 import { RequestError } from '@/core/http/contracts/decode';
 import { Icon } from '@/design/icons/Icon';
-import { colors, radius, space } from '@/design/tokens';
+import { colors, radius, shadows, space } from '@/design/tokens';
 import { decodeAttachment, validateImageAsset } from '@/features/gallery/gallery';
 import {
   decodePatientRecordPage,
@@ -19,8 +19,12 @@ import { openNearestHospital } from '@/platform/location/location';
 import { ChoiceGroup } from '@/shared/forms/ChoiceGroup';
 import { DateField } from '@/shared/forms/DateField';
 import { Field } from '@/shared/forms/Field';
+import { haptics } from '@/shared/motion/haptics';
+import { SPRINGS } from '@/shared/motion/springs';
+import { useReduceMotion } from '@/shared/motion/useReduceMotion';
 import { ActionButton } from '@/shared/ui/ActionButton';
 import { IconButton } from '@/shared/ui/IconButton';
+import { ProgressBar } from '@/shared/ui/ProgressBar';
 import { ScreenFrame } from '@/shared/ui/ScreenFrame';
 import { StatusPanel } from '@/shared/ui/StatusPanel';
 import { TextBlock } from '@/shared/ui/TextBlock';
@@ -117,6 +121,8 @@ export function IntakeFlowScreen({
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const [mapNotice, setMapNotice] = useState('');
+  const reduced = useReduceMotion();
+  const [doneScale] = useState(() => new Animated.Value(reduced ? 1 : 0.6));
 
   const live = useRef(true);
   const network = useNetworkState();
@@ -126,6 +132,23 @@ export function IntakeFlowScreen({
     live.current = true;
     return () => { live.current = false; };
   }, []);
+
+  useEffect(() => {
+    if (stage !== 'done') {
+      doneScale.setValue(reduced ? 1 : 0.6);
+      return;
+    }
+    haptics.notification('success');
+    if (reduced) {
+      doneScale.setValue(1);
+      return;
+    }
+    Animated.spring(doneScale, {
+      toValue: 1,
+      ...SPRINGS.dialog,
+      useNativeDriver: true,
+    }).start();
+  }, [doneScale, reduced, stage]);
 
   useEffect(() => {
     if (existingRecordId) return;
@@ -560,6 +583,12 @@ export function IntakeFlowScreen({
           />
         }
       >
+        <ProgressBar
+          testID="intake-progress"
+          progress={0.22}
+          label="Bước 1 · Phân loại triệu chứng"
+          stepText="1/4"
+        />
         <ChoiceGroup
           label="Bạn bị nổi sẩn đỏ ngứa (mày đay), sưng nề không ngứa (phù mạch), hay cả hai?"
           required
@@ -601,6 +630,12 @@ export function IntakeFlowScreen({
           />
         }
       >
+        <ProgressBar
+          testID="intake-progress"
+          progress={0.48}
+          label="Bước 2 · Yếu tố nghi ngờ & nguy cơ"
+          stepText="2/4"
+        />
         {risk.highRisk && (
           <View style={styles.dangerBox}>
             <View style={styles.rowHeader}>
@@ -689,6 +724,12 @@ export function IntakeFlowScreen({
           />
         }
       >
+        <ProgressBar
+          testID="intake-progress"
+          progress={0.68}
+          label="Bước 3 · Khuyến nghị sơ bộ mày đay cấp"
+          stepText="3/4"
+        />
         <View style={risk.highRisk ? styles.dangerBox : styles.card}>
           <TextBlock
             variant="action"
@@ -781,10 +822,15 @@ export function IntakeFlowScreen({
         }
       >
         <View style={styles.card}>
-          <TextBlock
-            variant="caption"
-            tone="primary"
-            text={readOnly ? `Hồ sơ đã đóng · Chỉ xem (${progress})` : `Tiến độ ${progress} · Tự lưu từng phần`}
+          <ProgressBar
+            testID="intake-progress"
+            progress={
+              existingRecordId
+                ? 0.2 + ((safeIdx + 1) / Math.max(1, activeSections.length)) * 0.75
+                : 0.7 + ((safeIdx + 1) / Math.max(1, activeSections.length)) * 0.25
+            }
+            label={readOnly ? 'Hồ sơ đã đóng · Chỉ xem' : 'Phiếu tự khai · Tự lưu từng phần'}
+            stepText={progress}
           />
           {sec && <TextBlock role="header" variant="action" text={sec.title} />}
         </View>
@@ -1006,6 +1052,12 @@ export function IntakeFlowScreen({
           />
         }
       >
+        <ProgressBar
+          testID="intake-progress"
+          progress={0.82}
+          label="Bước cuối · Xác nhận tạo hồ sơ mạn tính"
+          stepText="3/3"
+        />
         <View style={styles.card}>
           <TextBlock role="header" variant="action" tone="primary" text={info.title} />
           <TextBlock text={info.advice} />
@@ -1020,45 +1072,80 @@ export function IntakeFlowScreen({
     );
   }
 
+  const isChronicDone = createdType === 'MAN';
+  const donePrimaryFooter = isChronicDone && onOpenDiary ? (
+    <ActionButton
+      icon="journal"
+      trailingIcon="chevron-right"
+      label="Ghi nhật ký hôm nay"
+      onPress={onOpenDiary}
+    />
+  ) : recordId && onOpenRecord ? (
+    <ActionButton
+      icon="clipboard"
+      trailingIcon="chevron-right"
+      label={`Mở hồ sơ #${recordId}`}
+      onPress={() => onOpenRecord(recordId)}
+    />
+  ) : (
+    <ActionButton label="Quay lại" onPress={onBack} />
+  );
+
   return (
     <ScreenFrame
       title="Hoàn tất khai báo"
       safeInsets={{ bottom: 0 }}
-      footer={
-        recordId && onOpenRecord ? (
-          <ActionButton
-            icon="clipboard"
-            trailingIcon="chevron-right"
-            label={`Mở hồ sơ #${recordId}`}
-            onPress={() => onOpenRecord(recordId)}
-          />
-        ) : (
-          <ActionButton label="Quay lại" onPress={onBack} />
-        )
-      }
+      footer={donePrimaryFooter}
     >
-      <StatusPanel
-        state="success"
-        message={
-          recordId
-            ? `Đã lưu hồ sơ bệnh án #${recordId} trên hệ thống.`
-            : 'Đã hoàn tất khai báo.'
-        }
-      />
-      {createdType === 'MAN' && (
+      <ProgressBar testID="intake-progress" progress={1} label="Hoàn tất hồ sơ" />
+      <View style={styles.winCard} testID="intake-success-card">
+        <Animated.View style={[styles.winBadge, { transform: [{ scale: doneScale }] }]}>
+          <Icon name="check" color={colors.onStrong} size={32} />
+        </Animated.View>
+        <TextBlock
+          role="header"
+          variant="question"
+          tone="primary"
+          text={isChronicDone ? 'Hồ sơ theo dõi đã sẵn sàng!' : 'Hoàn tất khai báo triệu chứng!'}
+          style={styles.centerText}
+        />
+        <TextBlock
+          text={
+            recordId
+              ? isChronicDone
+                ? `Hồ sơ mày đay mạn tính #${recordId} đã được tạo thành công. Bạn có thể bắt đầu ghi nhật ký triệu chứng hằng ngày ngay bây giờ.`
+                : `Thông tin tự khai cho hồ sơ #${recordId} đã được lưu đầy đủ để bác sĩ nắm rõ diễn biến khi thăm khám.`
+              : 'Thông tin khai báo của bạn đã được lưu thành công trên hệ thống.'
+          }
+          style={styles.centerText}
+        />
+        {recordId && (
+          <View style={styles.recordBadge}>
+            <Icon name="clipboard" color={colors.primary} size={18} />
+            <TextBlock
+              variant="action"
+              tone="primary"
+              text={`Hồ sơ #${recordId} · ${isChronicDone ? 'Mày đay mạn tính' : 'Mày đay cấp tính'}`}
+            />
+          </View>
+        )}
+      </View>
+
+      {isChronicDone && (
         <View style={styles.card}>
-          <TextBlock role="header" variant="action" tone="primary" text="Bước tiếp theo cho hồ sơ mạn tính" />
+          <TextBlock role="header" variant="action" tone="primary" text="Tiện ích đi kèm cho hồ sơ của bạn" />
           <TextBlock
             variant="caption"
-            text="Bạn có thể ghi điểm triệu chứng hằng ngày và chụp ảnh tiến triển tổn thương da để bác sĩ theo dõi."
+            tone="inkMuted"
+            text="Ngoài việc ghi điểm triệu chứng mỗi ngày, bạn có thể xem chi tiết hồ sơ hoặc lưu ảnh tổn thương da."
           />
-          {onOpenDiary && (
+          {recordId && onOpenRecord && (
             <ActionButton
               variant="secondary"
-              icon="journal"
+              icon="clipboard"
               trailingIcon="chevron-right"
-              label="Mở Nhật ký UAS7 & AAS7"
-              onPress={onOpenDiary}
+              label={`Mở hồ sơ #${recordId}`}
+              onPress={() => onOpenRecord(recordId)}
             />
           )}
           {recordId && onOpenGallery && (
@@ -1072,8 +1159,8 @@ export function IntakeFlowScreen({
           )}
         </View>
       )}
-      {recordId && onOpenRecord && (
-        <ActionButton variant="text" label="Quay lại" onPress={onBack} />
+      {((isChronicDone && onOpenDiary) || (recordId && onOpenRecord)) && (
+        <ActionButton variant="text" label="Về màn hình trước" onPress={onBack} />
       )}
     </ScreenFrame>
   );
@@ -1087,6 +1174,39 @@ const styles = StyleSheet.create({
     borderColor: colors.divider,
     backgroundColor: colors.surface,
     gap: space.padding,
+  },
+  winCard: {
+    padding: space.group,
+    borderRadius: radius.card,
+    borderWidth: 1,
+    borderColor: colors.divider,
+    backgroundColor: colors.surface,
+    alignItems: 'center',
+    gap: space.padding,
+    ...shadows.card,
+  },
+  winBadge: {
+    width: 64,
+    height: 64,
+    borderRadius: 32,
+    backgroundColor: colors.online,
+    alignItems: 'center',
+    justifyContent: 'center',
+    ...shadows.pill,
+  },
+  recordBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.gap,
+    paddingHorizontal: space.padding,
+    paddingVertical: 10,
+    borderRadius: radius.control,
+    backgroundColor: colors.selected,
+    borderWidth: 1,
+    borderColor: colors.divider,
+  },
+  centerText: {
+    textAlign: 'center',
   },
   dangerBox: {
     padding: space.padding,

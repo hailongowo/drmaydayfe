@@ -4,11 +4,14 @@ import { StyleSheet, View } from 'react-native';
 import type { createClient } from '@/core/http/client';
 import { RequestError } from '@/core/http/contracts/decode';
 import { Icon } from '@/design/icons/Icon';
-import { colors, space } from '@/design/tokens';
+import { colors, radius, space } from '@/design/tokens';
 import { VisitRow } from '@/shared/clinical/VisitRow';
+import { ExpandableCard } from '@/shared/motion/ExpandableCard';
+import { haptics } from '@/shared/motion/haptics';
 import { ActionButton } from '@/shared/ui/ActionButton';
 import { StatusPanel } from '@/shared/ui/StatusPanel';
 import { TextBlock } from '@/shared/ui/TextBlock';
+import { formatDateVn } from '@/shared/utils/dates';
 import { withMinDelay } from '@/shared/utils/reloadDelay';
 
 import { decodeExamHistoryList, type ExamHistoryItem } from '../visits';
@@ -48,7 +51,13 @@ export function VisitHistoryList({
 }: Props) {
   const [items, setItems] = useState<ExamHistoryItem[] | undefined>(undefined);
   const [error, setError] = useState('');
+  const [expandedRecords, setExpandedRecords] = useState<Record<number, boolean>>({});
   const [tick, reload] = useReducer((n: number) => n + 1, 0);
+
+  const toggleRecord = useCallback((recordId: number) => {
+    haptics.selection();
+    setExpandedRecords(cur => ({ ...cur, [recordId]: !cur[recordId] }));
+  }, []);
 
   useEffect(() => {
     let live = true;
@@ -103,7 +112,27 @@ export function VisitHistoryList({
     );
   }
 
-  // Group by record_id when viewing patient-level history (H)
+  // When scoped to a single record inside MedicalRecordDetailScreen, render rows directly.
+  if (filterRecordId !== undefined) {
+    return (
+      <View style={styles.rows}>
+        {items.map(row => (
+          <VisitRow
+            key={row.examId}
+            visitNumber={row.visitNumber}
+            examDate={row.examDate}
+            recordType={row.recordType}
+            recordId={row.recordId}
+            followUpDate={row.followUpDate}
+            doctorName={row.doctor?.doctorName}
+            onPress={() => onSelectVisit(row)}
+          />
+        ))}
+      </View>
+    );
+  }
+
+  // Group by record_id as expandable cards when viewing patient-level history (H -> Lần khám)
   const grouped = new Map<number, { recordType: string; rows: ExamHistoryItem[] }>();
   for (const row of items) {
     const existing = grouped.get(row.recordId);
@@ -113,70 +142,108 @@ export function VisitHistoryList({
 
   return (
     <View style={styles.list}>
-      {[...grouped.entries()].map(([recordId, group]) => (
-        <View key={recordId} style={styles.group}>
-          {filterRecordId === undefined && (
-            <View style={styles.groupHeader}>
-              <View style={styles.groupTitle}>
-                <Icon name="folder" color={colors.primary} size={18} />
-                <TextBlock
-                  variant="action"
-                  tone="primary"
-                  text={`Hồ sơ #${recordId} · ${group.recordType === 'MAN' ? 'Mày đay mạn' : group.recordType === 'CAP' ? 'Mày đay cấp' : group.recordType}`}
-                />
-              </View>
-              <View style={styles.groupLinks}>
-                {onOpenPrescriptions && (
-                  <ActionButton variant="text" icon="pill" label="Đơn thuốc" onPress={() => onOpenPrescriptions(recordId)} />
-                )}
-                {onOpenGallery && group.recordType === 'MAN' && (
-                  <ActionButton variant="text" icon="image" label="Ảnh tổn thương" onPress={() => onOpenGallery(recordId)} />
-                )}
+      {[...grouped.entries()].map(([recordId, group]) => {
+        const expanded = Boolean(expandedRecords[recordId]);
+        const typeLabel =
+          group.recordType === 'MAN'
+            ? 'Mày đay mạn'
+            : group.recordType === 'CAP'
+              ? 'Mày đay cấp'
+              : group.recordType;
+        const latestDate = group.rows[0]?.examDate ? formatDateVn(group.rows[0].examDate) : '';
+        const subtitle = latestDate
+          ? `${group.rows.length} lần khám · Gần nhất ${latestDate}`
+          : `${group.rows.length} lần khám`;
+
+        return (
+          <ExpandableCard
+            key={recordId}
+            expanded={expanded}
+            onToggle={() => toggleRecord(recordId)}
+            accessibilityLabel={`Hồ sơ #${recordId}, ${typeLabel}, ${subtitle}`}
+            header={
+              <>
+                <View style={styles.folderBadge}>
+                  <Icon name="folder" color={colors.primary} size={18} />
+                </View>
+                <View style={styles.headerText}>
+                  <TextBlock variant="action" tone="primary" text={`Hồ sơ #${recordId} · ${typeLabel}`} />
+                  <TextBlock variant="caption" tone="inkMuted" text={subtitle} />
+                </View>
+              </>
+            }
+          >
+            <View style={styles.expandedContent}>
+              {(onOpenPrescriptions || (onOpenGallery && group.recordType === 'MAN')) && (
+                <View style={styles.groupLinks}>
+                  {onOpenPrescriptions && (
+                    <ActionButton
+                      variant="text"
+                      icon="pill"
+                      label="Đơn thuốc"
+                      onPress={() => onOpenPrescriptions(recordId)}
+                    />
+                  )}
+                  {onOpenGallery && group.recordType === 'MAN' && (
+                    <ActionButton
+                      variant="text"
+                      icon="image"
+                      label="Ảnh tổn thương"
+                      onPress={() => onOpenGallery(recordId)}
+                    />
+                  )}
+                </View>
+              )}
+              <View style={styles.rows}>
+                {group.rows.map(row => (
+                  <VisitRow
+                    key={row.examId}
+                    visitNumber={row.visitNumber}
+                    examDate={row.examDate}
+                    recordType={row.recordType}
+                    recordId={row.recordId}
+                    followUpDate={row.followUpDate}
+                    doctorName={row.doctor?.doctorName}
+                    onPress={() => onSelectVisit(row)}
+                  />
+                ))}
               </View>
             </View>
-          )}
-          {group.rows.map(row => (
-            <VisitRow
-              key={row.examId}
-              visitNumber={row.visitNumber}
-              examDate={row.examDate}
-              recordType={row.recordType}
-              recordId={row.recordId}
-              followUpDate={row.followUpDate}
-              doctorName={row.doctor?.doctorName}
-              onPress={() => onSelectVisit(row)}
-            />
-          ))}
-        </View>
-      ))}
+          </ExpandableCard>
+        );
+      })}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
   list: {
-    gap: space.group,
+    gap: space.padding,
   },
-  group: {
+  rows: {
     gap: space.gap,
   },
-  groupHeader: {
-    flexDirection: 'row',
+  folderBadge: {
+    width: 38,
+    height: 38,
+    borderRadius: radius.control,
+    backgroundColor: colors.selected,
     alignItems: 'center',
-    justifyContent: 'space-between',
-    flexWrap: 'wrap',
-    gap: space.gap,
-    paddingBottom: space.gap,
-    borderBottomWidth: 1,
-    borderBottomColor: colors.divider,
+    justifyContent: 'center',
   },
-  groupTitle: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: space.gap,
+  headerText: {
+    flex: 1,
+    gap: 2,
+  },
+  expandedContent: {
+    gap: space.padding,
+    paddingTop: space.gap,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: colors.divider,
   },
   groupLinks: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     gap: space.gap,
   },
   empty: {

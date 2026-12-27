@@ -33,7 +33,7 @@ public class LesionPhotoController {
 
     /** LESION_CREATE_LESION_PHOTO - Links an uploaded image to its episode or location. */
     @PostMapping
-    @PreAuthorize("hasAnyRole('PATIENT')")
+    @PreAuthorize("hasAnyRole('PATIENT','DOCTOR')")
     public ResponseEntity<BaseResponse<LesionPhotoResponse>> createLesionPhoto(
             @Valid @RequestBody(required = false) CreateLesionPhotoRequest request) {
         LesionPhotoResponse response = lesionPhotoService.createLesionPhoto(
@@ -53,7 +53,7 @@ public class LesionPhotoController {
 
     /** LESION_EDIT_LESION_PHOTO - Updates clinical photo fields without changing its file or parents. */
     @PutMapping("/{photo_id}")
-    @PreAuthorize("hasAnyRole('PATIENT')")
+    @PreAuthorize("hasAnyRole('PATIENT','DOCTOR')")
     public ResponseEntity<BaseResponse<LesionPhotoResponse>> editLesionPhoto(
             @PathVariable("photo_id") String photoId,
             @Valid @RequestBody(required = false) UpdateLesionPhotoRequest request) {
@@ -64,7 +64,7 @@ public class LesionPhotoController {
 
     /** LESION_DELETE_LESION_PHOTO - Deletes clinical metadata without removing the attachment. */
     @DeleteMapping("/{photo_id}")
-    @PreAuthorize("hasAnyRole('PATIENT')")
+    @PreAuthorize("hasAnyRole('PATIENT','DOCTOR')")
     public ResponseEntity<BaseResponse<Void>> deleteLesionPhoto(@PathVariable("photo_id") String photoId) {
         lesionPhotoService.deleteLesionPhoto(photoId);
         return ResponseEntity.ok(BaseResponse.success("Xóa ảnh tổn thương thành công", null));

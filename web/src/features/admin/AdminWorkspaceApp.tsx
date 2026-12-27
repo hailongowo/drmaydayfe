@@ -6,6 +6,8 @@ import { AdminBranchesSection } from '@/features/admin/AdminBranchesSection';
 import { AdminCatalogsSection } from '@/features/admin/AdminCatalogsSection';
 import { AdminOverviewSection } from '@/features/admin/AdminOverviewSection';
 import { AdminPatientsPersonsSection } from '@/features/admin/AdminPatientsPersonsSection';
+import { AdminRecordsSection } from '@/features/admin/AdminRecordsSection';
+import { AdminRequestLogsSection } from '@/features/admin/AdminRequestLogsSection';
 import { AdminRolesSection } from '@/features/admin/AdminRolesSection';
 import { AdminTemplatesSection } from '@/features/admin/AdminTemplatesSection';
 import { AdminUsersStaffSection } from '@/features/admin/AdminUsersStaffSection';
@@ -13,16 +15,27 @@ import { BrandMarkOnDark } from '@/features/shared/BrandMark';
 import { Icon, type IconName } from '@/features/shared/Icon';
 import { initialsFromName } from '@/shared/dates';
 
-type AdminTab = 'overview' | 'users' | 'patients' | 'roles' | 'branches' | 'catalogs' | 'templates';
+export type AdminTab =
+  | 'overview'
+  | 'users'
+  | 'patients'
+  | 'records'
+  | 'roles'
+  | 'branches'
+  | 'catalogs'
+  | 'templates'
+  | 'requestLogs';
 
 const NAV_ITEMS: Array<{ id: AdminTab; label: string; desc: string; icon: IconName }> = [
   { id: 'overview', label: 'Tổng quan', desc: 'Số liệu toàn hệ thống', icon: 'dashboard' },
   { id: 'users', label: 'Tài khoản & Nhân sự', desc: 'Bác sĩ, nhân viên, chi nhánh', icon: 'users' },
   { id: 'patients', label: 'Bệnh nhân & Hồ sơ', desc: 'Danh sách BN và hồ sơ người', icon: 'person' },
+  { id: 'records', label: 'Hồ sơ bệnh án', desc: 'Trạng thái & mở lại hồ sơ', icon: 'clipboard' },
   { id: 'roles', label: 'Vai trò & Phân quyền', desc: 'Vai trò và ma trận quyền', icon: 'shield' },
   { id: 'branches', label: 'Chi nhánh & Phòng khám', desc: 'Cơ cấu cơ sở y tế', icon: 'building' },
   { id: 'catalogs', label: 'Danh mục y khoa', desc: 'Thuốc, nghiệm pháp, sẩn phù', icon: 'book' },
   { id: 'templates', label: 'Biểu mẫu động', desc: 'Cấu trúc và xem trước', icon: 'file-text' },
+  { id: 'requestLogs', label: 'Nhật ký API', desc: 'Log request Redis & giám sát lỗi', icon: 'activity' },
 ];
 
 export function AdminWorkspaceApp() {
@@ -133,10 +146,12 @@ export function AdminWorkspaceApp() {
               {activeTab === 'overview' && <AdminOverviewSection onNavigate={setActiveTab} />}
               {activeTab === 'users' && <AdminUsersStaffSection />}
               {activeTab === 'patients' && <AdminPatientsPersonsSection />}
+              {activeTab === 'records' && <AdminRecordsSection />}
               {activeTab === 'roles' && <AdminRolesSection />}
               {activeTab === 'branches' && <AdminBranchesSection />}
               {activeTab === 'catalogs' && <AdminCatalogsSection />}
               {activeTab === 'templates' && <AdminTemplatesSection />}
+              {activeTab === 'requestLogs' && <AdminRequestLogsSection />}
             </div>
           </div>
         </main>

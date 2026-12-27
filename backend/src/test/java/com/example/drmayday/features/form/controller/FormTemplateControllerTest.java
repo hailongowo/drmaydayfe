@@ -307,7 +307,7 @@ class FormTemplateControllerTest {
         @Test
         @DisplayName("[Unhappy Path] Phần đã có câu trả lời trả 409 với message riêng")
         void conflict() throws Exception {
-            org.mockito.Mockito.doThrow(com.example.drmayday.features.form.service.impl.FormLockSupport
+            org.mockito.Mockito.doThrow(com.example.drmayday.features.form.service.FormLockSupport
                             .conflict(ErrorCode.SECTION_HAS_ANSWERS)).when(service).deleteSection(5L);
             mockMvc.perform(delete(BASE + "/sections/5"))
                     .andExpect(status().isConflict())

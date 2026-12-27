@@ -32,28 +32,38 @@ export function Modal({
 }: Props) {
   const titleId = useId();
   const modalRef = useRef<HTMLDivElement>(null);
+  const busyRef = useRef(busy);
+  const onCloseRef = useRef(onClose);
+  busyRef.current = busy;
+  onCloseRef.current = onClose;
 
+  // Capture trigger focus on mount and restore only on unmount (never on parent re-renders)
   useEffect(() => {
     const prevFocused = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    return () => {
+      if (prevFocused && document.contains(prevFocused)) {
+        prevFocused.focus();
+      }
+    };
+  }, []);
+
+  useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && !busy) {
+      if (e.key === 'Escape' && !busyRef.current) {
         // Only dismiss if no higher alertdialog (e.g. ConfirmDialog) is currently open on top
         const dialogs = document.querySelectorAll('.modal-bg');
         const topDialog = dialogs[dialogs.length - 1];
         if (topDialog && modalRef.current && topDialog.contains(modalRef.current)) {
           e.stopPropagation();
-          onClose();
+          onCloseRef.current();
         }
       }
     };
     window.addEventListener('keydown', onKey);
     return () => {
       window.removeEventListener('keydown', onKey);
-      if (prevFocused && document.contains(prevFocused)) {
-        prevFocused.focus();
-      }
     };
-  }, [busy, onClose]);
+  }, []);
 
   return (
     <div

@@ -2,81 +2,18 @@
 
 ## Đặc tả API
 
-Phạm vi: 134 ánh xạ phương thức hiện được khai báo trong các controller. Không liệt kê endpoint chỉ có trong workbook nhưng không còn ánh xạ trong controller.
+Phạm vi: 168 ánh xạ API hiện được khai báo trong các controller và đã có trong đặc tả; các API workbook và API bổ sung ngoài workbook được gom theo chức năng hợp lý.
 
 Mọi phản hồi dùng envelope `BaseResponse`: `code` (string, 4 chữ số), `message` và `data` (bị lược bỏ khi null). Thành công dùng mã `1000`; danh sách rỗng vẫn trả HTTP 200 với danh sách rỗng. Phản hồi lỗi không công khai `ErrorCode` nội bộ hoặc chi tiết ngoại lệ. Các tuyến API yêu cầu xác thực còn áp dụng kiểm tra quyền sở hữu dữ liệu và vai trò nghiệp vụ ở service khi được triển khai.
 
+**Quyền ghi bệnh án của bác sĩ:** chỉ bác sĩ phụ trách (`hosobenhan.ma_bac_si_phu_trach`) được sửa, xoá bệnh án và tạo, sửa, xoá mọi dữ liệu thuộc bệnh án: tiền sử, bối cảnh dị ứng, đợt bệnh trước, tình trạng nhiễm trùng, chẩn đoán, phiên khám, triệu chứng, sinh hiệu, chi tiết tổn thương/sẩn phù, đánh giá hoạt động bệnh, PROMs, cận lâm sàng, đơn thuốc, chỉ dẫn ngừng thuốc, câu trả lời mẫu phiếu và ảnh, tệp đính kèm, test kích thích (CIndU), điểm UAS7 hằng ngày. Bác sĩ khác nhận HTTP 403, mã `1003`.
+
+- Bác sĩ tạo bệnh án là bác sĩ phụ trách.
+- Bệnh án chưa có bác sĩ phụ trách (do bệnh nhân hoặc quản trị viên tạo): bác sĩ đầu tiên ghi thành công trở thành bác sĩ phụ trách.
+- Tài khoản bác sĩ phải có hồ sơ nhân viên, nếu không nhận HTTP 404.
+- Quản trị viên, điều dưỡng, bệnh nhân và các API đọc giữ quy tắc riêng của từng endpoint. Riêng phiên test kích thích: bác sĩ khám hoặc bác sĩ phụ trách đọc được.
+
 ### 1. Xác thực người dùng
-
-#### `AUTH_CHANGE_PASSWORD`
-
-- **Phương thức:** `PUT`
-- **Đường dẫn:** `/api/v1/auth/change-password`
-- **Phân hệ:** Xác thực người dùng
-- **Đầu vào:**
-  - Thân JSON (`ChangePasswordRequest`):
-    - `current_password`: string; bắt buộc.
-    - `new_password`: string; bắt buộc.
-    - `confirm_password`: string; bắt buộc.
-- **Đầu ra:**
-  - Trạng thái HTTP: `200`.
-  - Envelope phản hồi: `BaseResponse<Void>`.
-  - `data`: không có nội dung (`Void`).
-- **Phân quyền:** Người dùng đã xác thực; yêu cầu Bearer token trong Authorization. Quy tắc phương thức: `isAuthenticated()`.
-- **Mã lỗi:**
-  - `1001` — Yêu cầu không hợp lệ.
-  - `1004` — Không tìm thấy tài nguyên.
-  - `1007` — Thông tin đăng nhập không hợp lệ.
-  - `1012` — Lỗi máy chủ nội bộ không mong đợi.
-- **Hành vi backend và cơ sở dữ liệu:**
-  - Xác minh mật khẩu hiện tại và cập nhật mật khẩu của tài khoản đã xác thực.
-  - Controller gọi `AuthService.changePassword(...)`.
-  - Service thao tác với repository: `userAccountRepository.findById(...)`, `userAccountRepository.save(...)`.
-  - Phương thức service chạy trong transaction.
-- **Kiểm thử:**
-  - **[Happy Path]** Header Authorization và payload được chuyển tiếp; yêu cầu thành công.
-  - **[Unhappy Path]** Trường bắt buộc để trống — trả lỗi kiểm tra dữ liệu mà không gọi service.
-  - **[Exception Path]** Service phát sinh ngoại lệ không mong đợi — trả về lỗi máy chủ chuẩn hóa.
-- **Nguồn:**
-  - [`AuthController.java`](./src/main/java/com/example/drmayday/features/auth/controller/AuthController.java)
-  - [`AuthServiceImpl.java`](./src/main/java/com/example/drmayday/features/auth/service/impl/AuthServiceImpl.java)
-  - [`ChangePasswordRequest.java`](./src/main/java/com/example/drmayday/features/auth/dto/ChangePasswordRequest.java)
-  - [`UserAccountRepository.java`](./src/main/java/com/example/drmayday/repository/UserAccountRepository.java)
-  - [`AuthControllerTest.java`](./src/test/java/com/example/drmayday/features/auth/controller/AuthControllerTest.java)
-
-#### `AUTH_FORGOT_PASSWORD`
-
-- **Phương thức:** `POST`
-- **Đường dẫn:** `/api/v1/auth/forgot-password`
-- **Phân hệ:** Xác thực người dùng
-- **Đầu vào:**
-  - Thân JSON (`ForgotPasswordRequest`):
-    - `phone_number`: string; bắt buộc.
-- **Đầu ra:**
-  - Trạng thái HTTP: `200`.
-  - Envelope phản hồi: `BaseResponse<Void>`.
-  - `data`: không có nội dung (`Void`).
-- **Phân quyền:** Công khai ở tầng filter; các kiểm tra Bearer token ở cấp endpoint được mô tả bên dưới.
-- **Mã lỗi:**
-  - `1001` — Yêu cầu không hợp lệ.
-  - `1006` — Vượt giới hạn tần suất yêu cầu.
-  - `1012` — Lỗi máy chủ nội bộ không mong đợi.
-- **Hành vi backend và cơ sở dữ liệu:**
-  - Bắt đầu khôi phục bằng số điện thoại 10 chữ số, gửi mã mà không tiết lộ tài khoản có tồn tại hay không và giới hạn năm yêu cầu trong mỗi 15 phút.
-  - Controller gọi `AuthService.forgotPassword(...)`.
-  - Service thao tác với repository: `userAccountRepository.findByPerson_PhoneNumber(...)`.
-  - Phương thức service chạy trong transaction.
-- **Kiểm thử:**
-  - **[Happy Path]** Số điện thoại hợp lệ — trả về xác nhận khôi phục.
-  - **[Unhappy Path]** Số điện thoại không hợp lệ — trả lỗi kiểm tra dữ liệu mà không gọi service.
-  - **[Alternate Path]** Rate limit exceeded — trả về too-many-requests phản hồi.
-  - **[Exception Path]** Service phát sinh ngoại lệ không mong đợi — trả về lỗi máy chủ chuẩn hóa.
-- **Nguồn:**
-  - [`AuthController.java`](./src/main/java/com/example/drmayday/features/auth/controller/AuthController.java)
-  - [`AuthServiceImpl.java`](./src/main/java/com/example/drmayday/features/auth/service/impl/AuthServiceImpl.java)
-  - [`ForgotPasswordRequest.java`](./src/main/java/com/example/drmayday/features/auth/dto/ForgotPasswordRequest.java)
-  - [`UserAccountRepository.java`](./src/main/java/com/example/drmayday/repository/UserAccountRepository.java)
-  - [`AuthControllerTest.java`](./src/test/java/com/example/drmayday/features/auth/controller/AuthControllerTest.java)
 
 #### `AUTH_LOGIN`
 
@@ -153,6 +90,113 @@ Mọi phản hồi dùng envelope `BaseResponse`: `code` (string, 4 chữ số),
   - [`AuthController.java`](./src/main/java/com/example/drmayday/features/auth/controller/AuthController.java)
   - [`AuthServiceImpl.java`](./src/main/java/com/example/drmayday/features/auth/service/impl/AuthServiceImpl.java)
   - [`LogoutRequest.java`](./src/main/java/com/example/drmayday/features/auth/dto/LogoutRequest.java)
+  - [`UserAccountRepository.java`](./src/main/java/com/example/drmayday/repository/UserAccountRepository.java)
+  - [`AuthControllerTest.java`](./src/test/java/com/example/drmayday/features/auth/controller/AuthControllerTest.java)
+
+#### `AUTH_FORGOT_PASSWORD`
+
+- **Phương thức:** `POST`
+- **Đường dẫn:** `/api/v1/auth/forgot-password`
+- **Phân hệ:** Xác thực người dùng
+- **Đầu vào:**
+  - Thân JSON (`ForgotPasswordRequest`):
+    - `phone_number`: string; bắt buộc.
+- **Đầu ra:**
+  - Trạng thái HTTP: `200`.
+  - Envelope phản hồi: `BaseResponse<Void>`.
+  - `data`: không có nội dung (`Void`).
+- **Phân quyền:** Công khai ở tầng filter; các kiểm tra Bearer token ở cấp endpoint được mô tả bên dưới.
+- **Mã lỗi:**
+  - `1001` — Yêu cầu không hợp lệ.
+  - `1006` — Vượt giới hạn tần suất yêu cầu.
+  - `1012` — Lỗi máy chủ nội bộ không mong đợi.
+- **Hành vi backend và cơ sở dữ liệu:**
+  - Bắt đầu khôi phục bằng số điện thoại 10 chữ số, gửi mã mà không tiết lộ tài khoản có tồn tại hay không và giới hạn năm yêu cầu trong mỗi 15 phút.
+  - Controller gọi `AuthService.forgotPassword(...)`.
+  - Service thao tác với repository: `userAccountRepository.findByPerson_PhoneNumber(...)`.
+  - Phương thức service chạy trong transaction.
+- **Kiểm thử:**
+  - **[Happy Path]** Số điện thoại hợp lệ — trả về xác nhận khôi phục.
+  - **[Unhappy Path]** Số điện thoại không hợp lệ — trả lỗi kiểm tra dữ liệu mà không gọi service.
+  - **[Alternate Path]** Rate limit exceeded — trả về too-many-requests phản hồi.
+  - **[Exception Path]** Service phát sinh ngoại lệ không mong đợi — trả về lỗi máy chủ chuẩn hóa.
+- **Nguồn:**
+  - [`AuthController.java`](./src/main/java/com/example/drmayday/features/auth/controller/AuthController.java)
+  - [`AuthServiceImpl.java`](./src/main/java/com/example/drmayday/features/auth/service/impl/AuthServiceImpl.java)
+  - [`ForgotPasswordRequest.java`](./src/main/java/com/example/drmayday/features/auth/dto/ForgotPasswordRequest.java)
+  - [`UserAccountRepository.java`](./src/main/java/com/example/drmayday/repository/UserAccountRepository.java)
+  - [`AuthControllerTest.java`](./src/test/java/com/example/drmayday/features/auth/controller/AuthControllerTest.java)
+
+#### `AUTH_RESET_PASSWORD`
+
+- **Phương thức:** `POST`
+- **Đường dẫn:** `/api/v1/auth/reset-password`
+- **Phân hệ:** Xác thực người dùng
+- **Đầu vào:**
+  - Thân JSON (`ResetPasswordRequest`):
+    - `phone_number`: string; bắt buộc.
+    - `reset_token`: string; bắt buộc.
+    - `new_password`: string; bắt buộc.
+    - `confirm_password`: string; bắt buộc.
+- **Đầu ra:**
+  - Trạng thái HTTP: `200`.
+  - Envelope phản hồi: `BaseResponse<Map<String, Object>>`.
+  - `data`: `object`.
+- **Phân quyền:** Công khai ở tầng filter; các kiểm tra Bearer token ở cấp endpoint được mô tả bên dưới.
+- **Mã lỗi:**
+  - `1001` — Yêu cầu không hợp lệ.
+  - `1008` — Xác minh thất bại hoặc đã hết hạn.
+  - `1012` — Lỗi máy chủ nội bộ không mong đợi.
+- **Hành vi backend và cơ sở dữ liệu:**
+  - Kiểm tra token đặt lại dùng một lần và cập nhật mật khẩu của tài khoản liên kết.
+  - Controller gọi `AuthService.resetPassword(...)`.
+  - Service thao tác với repository: `userAccountRepository.findByPerson_PhoneNumber(...)`, `userAccountRepository.save(...)`.
+  - Phương thức service chạy trong transaction.
+- **Kiểm thử:**
+  - **[Happy Path]** Payload đặt lại hợp lệ — trả về xác nhận đặt lại.
+  - **[Unhappy Path]** Thiếu reset token — trả về lỗi thiếu tham số bắt buộc.
+  - **[Unhappy Path]** Reset token không hợp lệ hoặc hết hạn — trả về phản hồi chưa xác thực.
+  - **[Exception Path]** Service phát sinh ngoại lệ không mong đợi — trả về lỗi máy chủ chuẩn hóa.
+- **Nguồn:**
+  - [`AuthController.java`](./src/main/java/com/example/drmayday/features/auth/controller/AuthController.java)
+  - [`AuthServiceImpl.java`](./src/main/java/com/example/drmayday/features/auth/service/impl/AuthServiceImpl.java)
+  - [`ResetPasswordRequest.java`](./src/main/java/com/example/drmayday/features/auth/dto/ResetPasswordRequest.java)
+  - [`UserAccountRepository.java`](./src/main/java/com/example/drmayday/repository/UserAccountRepository.java)
+  - [`AuthControllerTest.java`](./src/test/java/com/example/drmayday/features/auth/controller/AuthControllerTest.java)
+
+#### `AUTH_CHANGE_PASSWORD`
+
+- **Phương thức:** `PUT`
+- **Đường dẫn:** `/api/v1/auth/change-password`
+- **Phân hệ:** Xác thực người dùng
+- **Đầu vào:**
+  - Thân JSON (`ChangePasswordRequest`):
+    - `current_password`: string; bắt buộc.
+    - `new_password`: string; bắt buộc.
+    - `confirm_password`: string; bắt buộc.
+- **Đầu ra:**
+  - Trạng thái HTTP: `200`.
+  - Envelope phản hồi: `BaseResponse<Void>`.
+  - `data`: không có nội dung (`Void`).
+- **Phân quyền:** Người dùng đã xác thực; yêu cầu Bearer token trong Authorization. Quy tắc phương thức: `isAuthenticated()`.
+- **Mã lỗi:**
+  - `1001` — Yêu cầu không hợp lệ.
+  - `1004` — Không tìm thấy tài nguyên.
+  - `1007` — Thông tin đăng nhập không hợp lệ.
+  - `1012` — Lỗi máy chủ nội bộ không mong đợi.
+- **Hành vi backend và cơ sở dữ liệu:**
+  - Xác minh mật khẩu hiện tại và cập nhật mật khẩu của tài khoản đã xác thực.
+  - Controller gọi `AuthService.changePassword(...)`.
+  - Service thao tác với repository: `userAccountRepository.findById(...)`, `userAccountRepository.save(...)`.
+  - Phương thức service chạy trong transaction.
+- **Kiểm thử:**
+  - **[Happy Path]** Header Authorization và payload được chuyển tiếp; yêu cầu thành công.
+  - **[Unhappy Path]** Trường bắt buộc để trống — trả lỗi kiểm tra dữ liệu mà không gọi service.
+  - **[Exception Path]** Service phát sinh ngoại lệ không mong đợi — trả về lỗi máy chủ chuẩn hóa.
+- **Nguồn:**
+  - [`AuthController.java`](./src/main/java/com/example/drmayday/features/auth/controller/AuthController.java)
+  - [`AuthServiceImpl.java`](./src/main/java/com/example/drmayday/features/auth/service/impl/AuthServiceImpl.java)
+  - [`ChangePasswordRequest.java`](./src/main/java/com/example/drmayday/features/auth/dto/ChangePasswordRequest.java)
   - [`UserAccountRepository.java`](./src/main/java/com/example/drmayday/repository/UserAccountRepository.java)
   - [`AuthControllerTest.java`](./src/test/java/com/example/drmayday/features/auth/controller/AuthControllerTest.java)
 
@@ -251,209 +295,7 @@ Mọi phản hồi dùng envelope `BaseResponse`: `code` (string, 4 chữ số),
   - [`UserAccountRepository.java`](./src/main/java/com/example/drmayday/repository/UserAccountRepository.java)
   - [`AuthControllerTest.java`](./src/test/java/com/example/drmayday/features/auth/controller/AuthControllerTest.java)
 
-#### `AUTH_RESET_PASSWORD`
-
-- **Phương thức:** `POST`
-- **Đường dẫn:** `/api/v1/auth/reset-password`
-- **Phân hệ:** Xác thực người dùng
-- **Đầu vào:**
-  - Thân JSON (`ResetPasswordRequest`):
-    - `phone_number`: string; bắt buộc.
-    - `reset_token`: string; bắt buộc.
-    - `new_password`: string; bắt buộc.
-    - `confirm_password`: string; bắt buộc.
-- **Đầu ra:**
-  - Trạng thái HTTP: `200`.
-  - Envelope phản hồi: `BaseResponse<Map<String, Object>>`.
-  - `data`: `object`.
-- **Phân quyền:** Công khai ở tầng filter; các kiểm tra Bearer token ở cấp endpoint được mô tả bên dưới.
-- **Mã lỗi:**
-  - `1001` — Yêu cầu không hợp lệ.
-  - `1008` — Xác minh thất bại hoặc đã hết hạn.
-  - `1012` — Lỗi máy chủ nội bộ không mong đợi.
-- **Hành vi backend và cơ sở dữ liệu:**
-  - Kiểm tra token đặt lại dùng một lần và cập nhật mật khẩu của tài khoản liên kết.
-  - Controller gọi `AuthService.resetPassword(...)`.
-  - Service thao tác với repository: `userAccountRepository.findByPerson_PhoneNumber(...)`, `userAccountRepository.save(...)`.
-  - Phương thức service chạy trong transaction.
-- **Kiểm thử:**
-  - **[Happy Path]** Payload đặt lại hợp lệ — trả về xác nhận đặt lại.
-  - **[Unhappy Path]** Thiếu reset token — trả về lỗi thiếu tham số bắt buộc.
-  - **[Unhappy Path]** Reset token không hợp lệ hoặc hết hạn — trả về phản hồi chưa xác thực.
-  - **[Exception Path]** Service phát sinh ngoại lệ không mong đợi — trả về lỗi máy chủ chuẩn hóa.
-- **Nguồn:**
-  - [`AuthController.java`](./src/main/java/com/example/drmayday/features/auth/controller/AuthController.java)
-  - [`AuthServiceImpl.java`](./src/main/java/com/example/drmayday/features/auth/service/impl/AuthServiceImpl.java)
-  - [`ResetPasswordRequest.java`](./src/main/java/com/example/drmayday/features/auth/dto/ResetPasswordRequest.java)
-  - [`UserAccountRepository.java`](./src/main/java/com/example/drmayday/repository/UserAccountRepository.java)
-  - [`AuthControllerTest.java`](./src/test/java/com/example/drmayday/features/auth/controller/AuthControllerTest.java)
-
 ### 2. Quản lý hồ sơ người dùng
-
-#### `PROFILE_EMPLOYEE_GET`
-
-- **Phương thức:** `GET`
-- **Đường dẫn:** `/api/v1/profile/employee`
-- **Phân hệ:** Quản lý hồ sơ người dùng
-- **Đầu vào:**
-  - Không có tham số hoặc thân yêu cầu.
-- **Đầu ra:**
-  - Trạng thái HTTP: `200`.
-  - Envelope phản hồi: `BaseResponse<EmployeeProfileResponse>`.
-  - `data`: `EmployeeProfileResponse`.
-    - `person_id`: integer.
-    - `branch_id`: integer.
-- **Phân quyền:** Người dùng đã xác thực (SecurityConfig yêu cầu Bearer token hợp lệ).
-- **Mã lỗi:**
-  - `1002` — Cần xác thực.
-  - `1004` — Không tìm thấy tài nguyên.
-- **Hành vi backend và cơ sở dữ liệu:**
-  - Lấy hồ sơ nhân viên liên kết với tài khoản đã xác thực.
-  - Controller gọi `ProfileService.getEmployeeProfile(...)`.
-  - Service thao tác với repository: `employeeRepository.findById(...)`, `userAccountRepository.findById(...)`.
-  - Phương thức service chạy trong transaction.
-- **Kiểm thử:**
-  - **[Happy Path]** Yêu cầu đã xác thực — trả về JSON hồ sơ nhân viên.
-  - **[Unhappy Path]** thiếu authentication — trả về unauthorized phản hồi.
-  - **[Unhappy Path]** Không có hồ sơ nhân viên — trả về phản hồi không tìm thấy.
-- **Nguồn:**
-  - [`ProfileController.java`](./src/main/java/com/example/drmayday/features/profile/controller/ProfileController.java)
-  - [`ProfileServiceImpl.java`](./src/main/java/com/example/drmayday/features/profile/service/impl/ProfileServiceImpl.java)
-  - [`EmployeeProfileResponse.java`](./src/main/java/com/example/drmayday/features/profile/dto/EmployeeProfileResponse.java)
-  - [`EmployeeRepository.java`](./src/main/java/com/example/drmayday/repository/EmployeeRepository.java)
-  - [`UserAccountRepository.java`](./src/main/java/com/example/drmayday/repository/UserAccountRepository.java)
-  - [`ProfileControllerTest.java`](./src/test/java/com/example/drmayday/features/profile/controller/ProfileControllerTest.java)
-
-#### `PROFILE_EMPLOYEE_PUT`
-
-- **Phương thức:** `PUT`
-- **Đường dẫn:** `/api/v1/profile/employee`
-- **Phân hệ:** Quản lý hồ sơ người dùng
-- **Đầu vào:**
-  - Thân JSON (`UpdateEmployeeProfileRequest`):
-    - `person_id`: integer; bắt buộc.
-    - `branch_id`: integer; bắt buộc.
-- **Đầu ra:**
-  - Trạng thái HTTP: `200`.
-  - Envelope phản hồi: `BaseResponse<EmployeeProfileResponse>`.
-  - `data`: `EmployeeProfileResponse`.
-    - `person_id`: integer.
-    - `branch_id`: integer.
-- **Phân quyền:** Người dùng đã xác thực (SecurityConfig yêu cầu Bearer token hợp lệ).
-- **Mã lỗi:**
-  - `1001` — Yêu cầu không hợp lệ.
-  - `1003` — Không được phép truy cập.
-  - `1004` — Không tìm thấy tài nguyên.
-  - `1012` — Lỗi máy chủ nội bộ không mong đợi.
-- **Hành vi backend và cơ sở dữ liệu:**
-  - Cập nhật chi nhánh được phân công cho hồ sơ nhân viên liên kết với tài khoản đã xác thực; mã cá nhân trong yêu cầu phải thuộc tài khoản đó.
-  - Controller gọi `ProfileService.updateEmployeeProfile(...)`.
-  - Service thao tác với repository: `branchRepository.existsById(...)`, `employeeRepository.findById(...)`, `employeeRepository.save(...)`, `userAccountRepository.findById(...)`.
-  - Phương thức service chạy trong transaction.
-- **Kiểm thử:**
-  - **[Happy Path]** hợp lệ update — trả về đã cập nhật nhân viên phản hồi.
-  - **[Unhappy Path]** Thiếu mã định danh bắt buộc — trả lỗi kiểm tra dữ liệu mà không gọi service.
-  - **[Unhappy Path]** Service từ chối chi nhánh không tồn tại — trả về phản hồi không tìm thấy.
-  - **[Exception Path]** Service phát sinh lỗi — trả về lỗi máy chủ đã chuẩn hóa.
-- **Nguồn:**
-  - [`ProfileController.java`](./src/main/java/com/example/drmayday/features/profile/controller/ProfileController.java)
-  - [`ProfileServiceImpl.java`](./src/main/java/com/example/drmayday/features/profile/service/impl/ProfileServiceImpl.java)
-  - [`EmployeeProfileResponse.java`](./src/main/java/com/example/drmayday/features/profile/dto/EmployeeProfileResponse.java)
-  - [`UpdateEmployeeProfileRequest.java`](./src/main/java/com/example/drmayday/features/profile/dto/UpdateEmployeeProfileRequest.java)
-  - [`BranchRepository.java`](./src/main/java/com/example/drmayday/repository/BranchRepository.java)
-  - [`EmployeeRepository.java`](./src/main/java/com/example/drmayday/repository/EmployeeRepository.java)
-  - [`UserAccountRepository.java`](./src/main/java/com/example/drmayday/repository/UserAccountRepository.java)
-  - [`ProfileControllerTest.java`](./src/test/java/com/example/drmayday/features/profile/controller/ProfileControllerTest.java)
-
-#### `PROFILE_PATIENT_GET`
-
-- **Phương thức:** `GET`
-- **Đường dẫn:** `/api/v1/profile/patient`
-- **Phân hệ:** Quản lý hồ sơ người dùng
-- **Đầu vào:**
-  - Không có tham số hoặc thân yêu cầu.
-- **Đầu ra:**
-  - Trạng thái HTTP: `200`.
-  - Envelope phản hồi: `BaseResponse<PatientProfileResponse>`.
-  - `data`: `PatientProfileResponse`.
-    - `person_id`: integer.
-    - `occupation`: string.
-    - `ethnicity`: string.
-    - `health_insurance_number`: string.
-    - `health_insurance_valid_until`: string.
-    - `emergency_contact_name_and_address`: string.
-    - `emergency_contact_phone_number`: string.
-- **Phân quyền:** Người dùng đã xác thực (SecurityConfig yêu cầu Bearer token hợp lệ).
-- **Mã lỗi:**
-  - `1002` — Cần xác thực.
-  - `1004` — Không tìm thấy tài nguyên.
-- **Hành vi backend và cơ sở dữ liệu:**
-  - Lấy hồ sơ bệnh nhân liên kết với tài khoản đã xác thực.
-  - Controller gọi `ProfileService.getPatientProfile(...)`.
-  - Service thao tác với repository: `patientRepository.findById(...)`, `userAccountRepository.findById(...)`.
-  - Phương thức service chạy trong transaction.
-- **Kiểm thử:**
-  - **[Happy Path]** Yêu cầu đã xác thực — trả về JSON hồ sơ bệnh nhân.
-  - **[Unhappy Path]** thiếu authentication — trả về unauthorized phản hồi.
-  - **[Unhappy Path]** Không có hồ sơ bệnh nhân — trả về phản hồi không tìm thấy.
-- **Nguồn:**
-  - [`ProfileController.java`](./src/main/java/com/example/drmayday/features/profile/controller/ProfileController.java)
-  - [`ProfileServiceImpl.java`](./src/main/java/com/example/drmayday/features/profile/service/impl/ProfileServiceImpl.java)
-  - [`PatientProfileResponse.java`](./src/main/java/com/example/drmayday/features/profile/dto/PatientProfileResponse.java)
-  - [`PatientRepository.java`](./src/main/java/com/example/drmayday/repository/PatientRepository.java)
-  - [`UserAccountRepository.java`](./src/main/java/com/example/drmayday/repository/UserAccountRepository.java)
-  - [`ProfileControllerTest.java`](./src/test/java/com/example/drmayday/features/profile/controller/ProfileControllerTest.java)
-
-#### `PROFILE_PATIENT_PUT`
-
-- **Phương thức:** `PUT`
-- **Đường dẫn:** `/api/v1/profile/patient`
-- **Phân hệ:** Quản lý hồ sơ người dùng
-- **Đầu vào:**
-  - Thân JSON (`UpdatePatientProfileRequest`):
-    - `person_id`: integer; bắt buộc.
-    - `occupation`: string.
-    - `ethnicity`: string.
-    - `health_insurance_number`: string.
-    - `health_insurance_valid_until`: string.
-    - `emergency_contact_name_and_address`: string.
-    - `emergency_contact_phone_number`: string.
-- **Đầu ra:**
-  - Trạng thái HTTP: `200`.
-  - Envelope phản hồi: `BaseResponse<PatientProfileResponse>`.
-  - `data`: `PatientProfileResponse`.
-    - `person_id`: integer.
-    - `occupation`: string.
-    - `ethnicity`: string.
-    - `health_insurance_number`: string.
-    - `health_insurance_valid_until`: string.
-    - `emergency_contact_name_and_address`: string.
-    - `emergency_contact_phone_number`: string.
-- **Phân quyền:** Người dùng đã xác thực (SecurityConfig yêu cầu Bearer token hợp lệ).
-- **Mã lỗi:**
-  - `1001` — Yêu cầu không hợp lệ.
-  - `1003` — Không được phép truy cập.
-  - `1004` — Không tìm thấy tài nguyên.
-  - `1012` — Lỗi máy chủ nội bộ không mong đợi.
-- **Hành vi backend và cơ sở dữ liệu:**
-  - Cập nhật hồ sơ bệnh nhân liên kết với tài khoản đã xác thực; mã cá nhân trong yêu cầu phải thuộc tài khoản đó.
-  - Controller gọi `ProfileService.updatePatientProfile(...)`.
-  - Service thao tác với repository: `patientRepository.findById(...)`, `patientRepository.save(...)`, `userAccountRepository.findById(...)`.
-  - Phương thức service chạy trong transaction.
-- **Kiểm thử:**
-  - **[Happy Path]** hợp lệ update — trả về đã cập nhật bệnh nhân phản hồi.
-  - **[Alternate Path]** Partial update — chấp nhận omitted bệnh nhân trường.
-  - **[Unhappy Path]** Nghề nghiệp không hợp lệ — trả lỗi kiểm tra dữ liệu mà không gọi service.
-  - **[Unhappy Path]** thiếu person_id — trả về validation lỗi.
-  - **[Exception Path]** Service phát sinh lỗi — trả về lỗi máy chủ đã chuẩn hóa.
-- **Nguồn:**
-  - [`ProfileController.java`](./src/main/java/com/example/drmayday/features/profile/controller/ProfileController.java)
-  - [`ProfileServiceImpl.java`](./src/main/java/com/example/drmayday/features/profile/service/impl/ProfileServiceImpl.java)
-  - [`PatientProfileResponse.java`](./src/main/java/com/example/drmayday/features/profile/dto/PatientProfileResponse.java)
-  - [`UpdatePatientProfileRequest.java`](./src/main/java/com/example/drmayday/features/profile/dto/UpdatePatientProfileRequest.java)
-  - [`PatientRepository.java`](./src/main/java/com/example/drmayday/repository/PatientRepository.java)
-  - [`UserAccountRepository.java`](./src/main/java/com/example/drmayday/repository/UserAccountRepository.java)
-  - [`ProfileControllerTest.java`](./src/test/java/com/example/drmayday/features/profile/controller/ProfileControllerTest.java)
 
 #### `PROFILE_PERSON_GET`
 
@@ -550,7 +392,726 @@ Mọi phản hồi dùng envelope `BaseResponse`: `code` (string, 4 chữ số),
   - [`UserAccountRepository.java`](./src/main/java/com/example/drmayday/repository/UserAccountRepository.java)
   - [`ProfileControllerTest.java`](./src/test/java/com/example/drmayday/features/profile/controller/ProfileControllerTest.java)
 
+#### `PROFILE_PATIENT_GET`
+
+- **Phương thức:** `GET`
+- **Đường dẫn:** `/api/v1/profile/patient`
+- **Phân hệ:** Quản lý hồ sơ người dùng
+- **Đầu vào:**
+  - Không có tham số hoặc thân yêu cầu.
+- **Đầu ra:**
+  - Trạng thái HTTP: `200`.
+  - Envelope phản hồi: `BaseResponse<PatientProfileResponse>`.
+  - `data`: `PatientProfileResponse`.
+    - `person_id`: integer.
+    - `occupation`: string.
+    - `ethnicity`: string.
+    - `health_insurance_number`: string.
+    - `health_insurance_valid_until`: string.
+    - `emergency_contact_name_and_address`: string.
+    - `emergency_contact_phone_number`: string.
+- **Phân quyền:** Người dùng đã xác thực (SecurityConfig yêu cầu Bearer token hợp lệ).
+- **Mã lỗi:**
+  - `1002` — Cần xác thực.
+  - `1004` — Không tìm thấy tài nguyên.
+- **Hành vi backend và cơ sở dữ liệu:**
+  - Lấy hồ sơ bệnh nhân liên kết với tài khoản đã xác thực.
+  - Controller gọi `ProfileService.getPatientProfile(...)`.
+  - Service thao tác với repository: `patientRepository.findById(...)`, `userAccountRepository.findById(...)`.
+  - Phương thức service chạy trong transaction.
+- **Kiểm thử:**
+  - **[Happy Path]** Yêu cầu đã xác thực — trả về JSON hồ sơ bệnh nhân.
+  - **[Unhappy Path]** thiếu authentication — trả về unauthorized phản hồi.
+  - **[Unhappy Path]** Không có hồ sơ bệnh nhân — trả về phản hồi không tìm thấy.
+- **Nguồn:**
+  - [`ProfileController.java`](./src/main/java/com/example/drmayday/features/profile/controller/ProfileController.java)
+  - [`ProfileServiceImpl.java`](./src/main/java/com/example/drmayday/features/profile/service/impl/ProfileServiceImpl.java)
+  - [`PatientProfileResponse.java`](./src/main/java/com/example/drmayday/features/profile/dto/PatientProfileResponse.java)
+  - [`PatientRepository.java`](./src/main/java/com/example/drmayday/repository/PatientRepository.java)
+  - [`UserAccountRepository.java`](./src/main/java/com/example/drmayday/repository/UserAccountRepository.java)
+  - [`ProfileControllerTest.java`](./src/test/java/com/example/drmayday/features/profile/controller/ProfileControllerTest.java)
+
+#### `PROFILE_PATIENT_PUT`
+
+- **Phương thức:** `PUT`
+- **Đường dẫn:** `/api/v1/profile/patient`
+- **Phân hệ:** Quản lý hồ sơ người dùng
+- **Đầu vào:**
+  - Thân JSON (`UpdatePatientProfileRequest`):
+    - `person_id`: integer; bắt buộc.
+    - `occupation`: string.
+    - `ethnicity`: string.
+    - `health_insurance_number`: string.
+    - `health_insurance_valid_until`: string.
+    - `emergency_contact_name_and_address`: string.
+    - `emergency_contact_phone_number`: string.
+- **Đầu ra:**
+  - Trạng thái HTTP: `200`.
+  - Envelope phản hồi: `BaseResponse<PatientProfileResponse>`.
+  - `data`: `PatientProfileResponse`.
+    - `person_id`: integer.
+    - `occupation`: string.
+    - `ethnicity`: string.
+    - `health_insurance_number`: string.
+    - `health_insurance_valid_until`: string.
+    - `emergency_contact_name_and_address`: string.
+    - `emergency_contact_phone_number`: string.
+- **Phân quyền:** Người dùng đã xác thực (SecurityConfig yêu cầu Bearer token hợp lệ).
+- **Mã lỗi:**
+  - `1001` — Yêu cầu không hợp lệ.
+  - `1003` — Không được phép truy cập.
+  - `1004` — Không tìm thấy tài nguyên.
+  - `1012` — Lỗi máy chủ nội bộ không mong đợi.
+- **Hành vi backend và cơ sở dữ liệu:**
+  - Cập nhật hồ sơ bệnh nhân liên kết với tài khoản đã xác thực; mã cá nhân trong yêu cầu phải thuộc tài khoản đó.
+  - Controller gọi `ProfileService.updatePatientProfile(...)`.
+  - Service thao tác với repository: `patientRepository.findById(...)`, `patientRepository.save(...)`, `userAccountRepository.findById(...)`.
+  - Phương thức service chạy trong transaction.
+- **Kiểm thử:**
+  - **[Happy Path]** hợp lệ update — trả về đã cập nhật bệnh nhân phản hồi.
+  - **[Alternate Path]** Partial update — chấp nhận omitted bệnh nhân trường.
+  - **[Unhappy Path]** Nghề nghiệp không hợp lệ — trả lỗi kiểm tra dữ liệu mà không gọi service.
+  - **[Unhappy Path]** thiếu person_id — trả về validation lỗi.
+  - **[Exception Path]** Service phát sinh lỗi — trả về lỗi máy chủ đã chuẩn hóa.
+- **Nguồn:**
+  - [`ProfileController.java`](./src/main/java/com/example/drmayday/features/profile/controller/ProfileController.java)
+  - [`ProfileServiceImpl.java`](./src/main/java/com/example/drmayday/features/profile/service/impl/ProfileServiceImpl.java)
+  - [`PatientProfileResponse.java`](./src/main/java/com/example/drmayday/features/profile/dto/PatientProfileResponse.java)
+  - [`UpdatePatientProfileRequest.java`](./src/main/java/com/example/drmayday/features/profile/dto/UpdatePatientProfileRequest.java)
+  - [`PatientRepository.java`](./src/main/java/com/example/drmayday/repository/PatientRepository.java)
+  - [`UserAccountRepository.java`](./src/main/java/com/example/drmayday/repository/UserAccountRepository.java)
+  - [`ProfileControllerTest.java`](./src/test/java/com/example/drmayday/features/profile/controller/ProfileControllerTest.java)
+
+#### `PROFILE_EMPLOYEE_GET`
+
+- **Phương thức:** `GET`
+- **Đường dẫn:** `/api/v1/profile/employee`
+- **Phân hệ:** Quản lý hồ sơ người dùng
+- **Đầu vào:**
+  - Không có tham số hoặc thân yêu cầu.
+- **Đầu ra:**
+  - Trạng thái HTTP: `200`.
+  - Envelope phản hồi: `BaseResponse<EmployeeProfileResponse>`.
+  - `data`: `EmployeeProfileResponse`.
+    - `person_id`: integer.
+    - `branch_id`: integer.
+- **Phân quyền:** Người dùng đã xác thực (SecurityConfig yêu cầu Bearer token hợp lệ).
+- **Mã lỗi:**
+  - `1002` — Cần xác thực.
+  - `1004` — Không tìm thấy tài nguyên.
+- **Hành vi backend và cơ sở dữ liệu:**
+  - Lấy hồ sơ nhân viên liên kết với tài khoản đã xác thực.
+  - Controller gọi `ProfileService.getEmployeeProfile(...)`.
+  - Service thao tác với repository: `employeeRepository.findById(...)`, `userAccountRepository.findById(...)`.
+  - Phương thức service chạy trong transaction.
+- **Kiểm thử:**
+  - **[Happy Path]** Yêu cầu đã xác thực — trả về JSON hồ sơ nhân viên.
+  - **[Unhappy Path]** thiếu authentication — trả về unauthorized phản hồi.
+  - **[Unhappy Path]** Không có hồ sơ nhân viên — trả về phản hồi không tìm thấy.
+- **Nguồn:**
+  - [`ProfileController.java`](./src/main/java/com/example/drmayday/features/profile/controller/ProfileController.java)
+  - [`ProfileServiceImpl.java`](./src/main/java/com/example/drmayday/features/profile/service/impl/ProfileServiceImpl.java)
+  - [`EmployeeProfileResponse.java`](./src/main/java/com/example/drmayday/features/profile/dto/EmployeeProfileResponse.java)
+  - [`EmployeeRepository.java`](./src/main/java/com/example/drmayday/repository/EmployeeRepository.java)
+  - [`UserAccountRepository.java`](./src/main/java/com/example/drmayday/repository/UserAccountRepository.java)
+  - [`ProfileControllerTest.java`](./src/test/java/com/example/drmayday/features/profile/controller/ProfileControllerTest.java)
+
+#### `PROFILE_EMPLOYEE_PUT`
+
+- **Phương thức:** `PUT`
+- **Đường dẫn:** `/api/v1/profile/employee`
+- **Phân hệ:** Quản lý hồ sơ người dùng
+- **Đầu vào:**
+  - Thân JSON (`UpdateEmployeeProfileRequest`):
+    - `person_id`: integer; bắt buộc.
+    - `branch_id`: integer; bắt buộc.
+- **Đầu ra:**
+  - Trạng thái HTTP: `200`.
+  - Envelope phản hồi: `BaseResponse<EmployeeProfileResponse>`.
+  - `data`: `EmployeeProfileResponse`.
+    - `person_id`: integer.
+    - `branch_id`: integer.
+- **Phân quyền:** Người dùng đã xác thực (SecurityConfig yêu cầu Bearer token hợp lệ).
+- **Mã lỗi:**
+  - `1001` — Yêu cầu không hợp lệ.
+  - `1003` — Không được phép truy cập.
+  - `1004` — Không tìm thấy tài nguyên.
+  - `1012` — Lỗi máy chủ nội bộ không mong đợi.
+- **Hành vi backend và cơ sở dữ liệu:**
+  - Cập nhật chi nhánh được phân công cho hồ sơ nhân viên liên kết với tài khoản đã xác thực; mã cá nhân trong yêu cầu phải thuộc tài khoản đó.
+  - Controller gọi `ProfileService.updateEmployeeProfile(...)`.
+  - Service thao tác với repository: `branchRepository.existsById(...)`, `employeeRepository.findById(...)`, `employeeRepository.save(...)`, `userAccountRepository.findById(...)`.
+  - Phương thức service chạy trong transaction.
+- **Kiểm thử:**
+  - **[Happy Path]** hợp lệ update — trả về đã cập nhật nhân viên phản hồi.
+  - **[Unhappy Path]** Thiếu mã định danh bắt buộc — trả lỗi kiểm tra dữ liệu mà không gọi service.
+  - **[Unhappy Path]** Service từ chối chi nhánh không tồn tại — trả về phản hồi không tìm thấy.
+  - **[Exception Path]** Service phát sinh lỗi — trả về lỗi máy chủ đã chuẩn hóa.
+- **Nguồn:**
+  - [`ProfileController.java`](./src/main/java/com/example/drmayday/features/profile/controller/ProfileController.java)
+  - [`ProfileServiceImpl.java`](./src/main/java/com/example/drmayday/features/profile/service/impl/ProfileServiceImpl.java)
+  - [`EmployeeProfileResponse.java`](./src/main/java/com/example/drmayday/features/profile/dto/EmployeeProfileResponse.java)
+  - [`UpdateEmployeeProfileRequest.java`](./src/main/java/com/example/drmayday/features/profile/dto/UpdateEmployeeProfileRequest.java)
+  - [`BranchRepository.java`](./src/main/java/com/example/drmayday/repository/BranchRepository.java)
+  - [`EmployeeRepository.java`](./src/main/java/com/example/drmayday/repository/EmployeeRepository.java)
+  - [`UserAccountRepository.java`](./src/main/java/com/example/drmayday/repository/UserAccountRepository.java)
+  - [`ProfileControllerTest.java`](./src/test/java/com/example/drmayday/features/profile/controller/ProfileControllerTest.java)
+
+#### `PROFILE_AVATAR_PUT`
+
+- **Phương thức:** `PUT`
+- **Đường dẫn:** `/api/v1/profile/avatar`
+- **Phân hệ:** API hiện có trong hệ thống nhưng không có trong workbook
+- **Đầu vào:**
+  - Xem DTO và mapping controller tương ứng trong mục Source.
+- **Đầu ra:**
+  - Envelope `BaseResponse` theo controller tương ứng.
+- **Phân quyền:**
+  - Theo annotation và ownership tại controller/service tương ứng.
+- **Mã lỗi:**
+  - Theo quy tắc `BaseResponse` và `GlobalExceptionHandler` của hệ thống.
+- **Hành vi backend và cơ sở dữ liệu:**
+  - Xem controller, service và repository tương ứng trong mục Source.
+- **Kiểm thử:**
+  - **[Happy Path]** [Happy Path] Authenticated request — returns person profile JSON
+  - **[Unhappy Path]** [Unhappy Path] Missing authenticated principal — returns unauthorized response
+  - **[Unhappy Path]** [Unhappy Path] Person not found — returns not found response
+  - **[Happy Path]** [Happy Path] Valid update — returns updated person response
+  - **[Alternate Path]** [Alternate Path] Partial update — accepts omitted profile fields
+  - **[Unhappy Path]** [Unhappy Path] Invalid phone format — returns validation error without service call
+  - **[Unhappy Path]** [Unhappy Path] Invalid date format — returns invalid parameter type
+  - **[Unhappy Path]** [Unhappy Path] Future date of birth — returns invalid parameter value
+  - **[Exception Path]** [Exception Path] Service fails — returns standardized server error
+  - **[Happy Path]** [Happy Path] Authenticated request — returns patient profile JSON
+  - **[Unhappy Path]** [Unhappy Path] Missing authentication — returns unauthorized response
+  - **[Unhappy Path]** [Unhappy Path] Patient profile absent — returns not found response
+- **Source:**
+- [`ProfileController.java`](./src/main/java/com/example/drmayday/features/profile/controller/ProfileController.java)
+- [`AvatarResponse.java`](./src/main/java/com/example/drmayday/features/profile/dto/AvatarResponse.java)
+- [`EmployeeProfileResponse.java`](./src/main/java/com/example/drmayday/features/profile/dto/EmployeeProfileResponse.java)
+- [`PatientProfileResponse.java`](./src/main/java/com/example/drmayday/features/profile/dto/PatientProfileResponse.java)
+- [`PersonProfileResponse.java`](./src/main/java/com/example/drmayday/features/profile/dto/PersonProfileResponse.java)
+- [`UpdateEmployeeProfileRequest.java`](./src/main/java/com/example/drmayday/features/profile/dto/UpdateEmployeeProfileRequest.java)
+- [`UpdatePatientProfileRequest.java`](./src/main/java/com/example/drmayday/features/profile/dto/UpdatePatientProfileRequest.java)
+- [`UpdatePersonProfileRequest.java`](./src/main/java/com/example/drmayday/features/profile/dto/UpdatePersonProfileRequest.java)
+- [`ProfileService.java`](./src/main/java/com/example/drmayday/features/profile/service/ProfileService.java)
+- [`ProfileServiceImpl.java`](./src/main/java/com/example/drmayday/features/profile/service/impl/ProfileServiceImpl.java)
+- **Repository Source:**
+- [`BranchRepository.java`](./src/main/java/com/example/drmayday/repository/BranchRepository.java)
+- [`EmployeeRepository.java`](./src/main/java/com/example/drmayday/repository/EmployeeRepository.java)
+- [`PatientRepository.java`](./src/main/java/com/example/drmayday/repository/PatientRepository.java)
+- [`PersonRepository.java`](./src/main/java/com/example/drmayday/repository/PersonRepository.java)
+- [`UserAccountRepository.java`](./src/main/java/com/example/drmayday/repository/UserAccountRepository.java)
+- **Test Source:**
+- [`ProfileControllerTest.java`](./src/test/java/com/example/drmayday/features/profile/controller/ProfileControllerTest.java)
+- [`ProfileServiceImplTest.java`](./src/test/java/com/example/drmayday/features/profile/service/impl/ProfileServiceImplTest.java)
+
+#### `PROFILE_AVATAR_DELETE`
+
+- **Phương thức:** `DELETE`
+- **Đường dẫn:** `/api/v1/profile/avatar`
+- **Phân hệ:** API hiện có trong hệ thống nhưng không có trong workbook
+- **Đầu vào:**
+  - Xem DTO và mapping controller tương ứng trong mục Source.
+- **Đầu ra:**
+  - Envelope `BaseResponse` theo controller tương ứng.
+- **Phân quyền:**
+  - Theo annotation và ownership tại controller/service tương ứng.
+- **Mã lỗi:**
+  - Theo quy tắc `BaseResponse` và `GlobalExceptionHandler` của hệ thống.
+- **Hành vi backend và cơ sở dữ liệu:**
+  - Xem controller, service và repository tương ứng trong mục Source.
+- **Kiểm thử:**
+  - **[Happy Path]** [Happy Path] Authenticated request — returns person profile JSON
+  - **[Unhappy Path]** [Unhappy Path] Missing authenticated principal — returns unauthorized response
+  - **[Unhappy Path]** [Unhappy Path] Person not found — returns not found response
+  - **[Happy Path]** [Happy Path] Valid update — returns updated person response
+  - **[Alternate Path]** [Alternate Path] Partial update — accepts omitted profile fields
+  - **[Unhappy Path]** [Unhappy Path] Invalid phone format — returns validation error without service call
+  - **[Unhappy Path]** [Unhappy Path] Invalid date format — returns invalid parameter type
+  - **[Unhappy Path]** [Unhappy Path] Future date of birth — returns invalid parameter value
+  - **[Exception Path]** [Exception Path] Service fails — returns standardized server error
+  - **[Happy Path]** [Happy Path] Authenticated request — returns patient profile JSON
+  - **[Unhappy Path]** [Unhappy Path] Missing authentication — returns unauthorized response
+  - **[Unhappy Path]** [Unhappy Path] Patient profile absent — returns not found response
+- **Source:**
+- [`ProfileController.java`](./src/main/java/com/example/drmayday/features/profile/controller/ProfileController.java)
+- [`AvatarResponse.java`](./src/main/java/com/example/drmayday/features/profile/dto/AvatarResponse.java)
+- [`EmployeeProfileResponse.java`](./src/main/java/com/example/drmayday/features/profile/dto/EmployeeProfileResponse.java)
+- [`PatientProfileResponse.java`](./src/main/java/com/example/drmayday/features/profile/dto/PatientProfileResponse.java)
+- [`PersonProfileResponse.java`](./src/main/java/com/example/drmayday/features/profile/dto/PersonProfileResponse.java)
+- [`UpdateEmployeeProfileRequest.java`](./src/main/java/com/example/drmayday/features/profile/dto/UpdateEmployeeProfileRequest.java)
+- [`UpdatePatientProfileRequest.java`](./src/main/java/com/example/drmayday/features/profile/dto/UpdatePatientProfileRequest.java)
+- [`UpdatePersonProfileRequest.java`](./src/main/java/com/example/drmayday/features/profile/dto/UpdatePersonProfileRequest.java)
+- [`ProfileService.java`](./src/main/java/com/example/drmayday/features/profile/service/ProfileService.java)
+- [`ProfileServiceImpl.java`](./src/main/java/com/example/drmayday/features/profile/service/impl/ProfileServiceImpl.java)
+- **Repository Source:**
+- [`BranchRepository.java`](./src/main/java/com/example/drmayday/repository/BranchRepository.java)
+- [`EmployeeRepository.java`](./src/main/java/com/example/drmayday/repository/EmployeeRepository.java)
+- [`PatientRepository.java`](./src/main/java/com/example/drmayday/repository/PatientRepository.java)
+- [`PersonRepository.java`](./src/main/java/com/example/drmayday/repository/PersonRepository.java)
+- [`UserAccountRepository.java`](./src/main/java/com/example/drmayday/repository/UserAccountRepository.java)
+- **Test Source:**
+- [`ProfileControllerTest.java`](./src/test/java/com/example/drmayday/features/profile/controller/ProfileControllerTest.java)
+- [`ProfileServiceImplTest.java`](./src/test/java/com/example/drmayday/features/profile/service/impl/ProfileServiceImplTest.java)
+
+#### `DOCPAT_GET_PATIENT`
+
+- **Phương thức:** `GET`
+- **Đường dẫn:** `/api/v1/doctor/patients/{patient_id}`
+- **Phân hệ:** API hiện có trong hệ thống nhưng không có trong workbook
+- **Đầu vào:**
+  - Xem DTO và mapping controller tương ứng trong mục Source.
+- **Đầu ra:**
+  - Envelope `BaseResponse` theo controller tương ứng.
+- **Phân quyền:**
+  - Theo annotation và ownership tại controller/service tương ứng.
+- **Mã lỗi:**
+  - Theo quy tắc `BaseResponse` và `GlobalExceptionHandler` của hệ thống.
+- **Hành vi backend và cơ sở dữ liệu:**
+  - Xem controller, service và repository tương ứng trong mục Source.
+- **Kiểm thử:**
+  - **[Happy Path]** [Happy Path] Bác sĩ tìm bệnh nhân theo q trả về danh sách gọn có phân trang
+  - **[Alternate Path]** [Alternate Path] Điều dưỡng cũng được phép tìm bệnh nhân
+  - **[Unhappy Path]** [Unhappy Path] Bệnh nhân gọi API tìm kiếm bị chặn với 403
+  - **[Unhappy Path]** [Unhappy Path] Chưa đăng nhập trả về 401
+  - **[Unhappy Path]** [Unhappy Path] Thiếu q trả về 400 mã 1001
+  - **[Happy Path]** [Happy Path] Bác sĩ xem chi tiết bệnh nhân kèm ngày sinh, mã HIS, avatar và hồ sơ hiện tại
+  - **[Unhappy Path]** [Unhappy Path] Bệnh nhân gọi API chi tiết bệnh nhân bị chặn với 403
+  - **[Unhappy Path]** [Unhappy Path] Không tìm thấy bệnh nhân trả về 404 mã 1004
+  - **[Happy Path]** [Happy Path] Tìm bệnh nhân theo từ khóa dùng lại query tìm kiếm hiện có và phân trang
+  - **[Alternate Path]** [Alternate Path] Không có kết quả phù hợp trả danh sách rỗng
+  - **[Unhappy Path]** [Unhappy Path] Thiếu hoặc rỗng tham số q báo MISSING_REQUIRED_PARAMETER
+  - **[Unhappy Path]** [Unhappy Path] Tham số phân trang không hợp lệ báo INVALID_PARAMETER_VALUE
+- **Source:**
+- [`DoctorPatientController.java`](./src/main/java/com/example/drmayday/features/doctorpatient/controller/DoctorPatientController.java)
+- [`DoctorPatientCurrentRecordResponse.java`](./src/main/java/com/example/drmayday/features/doctorpatient/dto/DoctorPatientCurrentRecordResponse.java)
+- [`DoctorPatientDetailResponse.java`](./src/main/java/com/example/drmayday/features/doctorpatient/dto/DoctorPatientDetailResponse.java)
+- [`DoctorPatientPageResponse.java`](./src/main/java/com/example/drmayday/features/doctorpatient/dto/DoctorPatientPageResponse.java)
+- [`DoctorPatientSummaryResponse.java`](./src/main/java/com/example/drmayday/features/doctorpatient/dto/DoctorPatientSummaryResponse.java)
+- [`DoctorPatientService.java`](./src/main/java/com/example/drmayday/features/doctorpatient/service/DoctorPatientService.java)
+- [`DoctorPatientServiceImpl.java`](./src/main/java/com/example/drmayday/features/doctorpatient/service/impl/DoctorPatientServiceImpl.java)
+- **Repository Source:**
+- [`AcuteUrticariaRecordRepository.java`](./src/main/java/com/example/drmayday/repository/AcuteUrticariaRecordRepository.java)
+- [`ChronicUrticariaRecordRepository.java`](./src/main/java/com/example/drmayday/repository/ChronicUrticariaRecordRepository.java)
+- [`ChronicVisitRepository.java`](./src/main/java/com/example/drmayday/repository/ChronicVisitRepository.java)
+- [`DiseaseActivityAssessmentRepository.java`](./src/main/java/com/example/drmayday/repository/DiseaseActivityAssessmentRepository.java)
+- [`MedicalRecordRepository.java`](./src/main/java/com/example/drmayday/repository/MedicalRecordRepository.java)
+- [`MedicalVisitRepository.java`](./src/main/java/com/example/drmayday/repository/MedicalVisitRepository.java)
+- [`PatientRepository.java`](./src/main/java/com/example/drmayday/repository/PatientRepository.java)
+- [`PromsResultRepository.java`](./src/main/java/com/example/drmayday/repository/PromsResultRepository.java)
+- **Test Source:**
+- [`DoctorPatientControllerTest.java`](./src/test/java/com/example/drmayday/features/doctorpatient/controller/DoctorPatientControllerTest.java)
+- [`DoctorPatientServiceImplTest.java`](./src/test/java/com/example/drmayday/features/doctorpatient/service/impl/DoctorPatientServiceImplTest.java)
+
+#### `DOCPAT_SEARCH_PATIENTS`
+
+- **Phương thức:** `GET`
+- **Đường dẫn:** `/api/v1/doctor/patients/search`
+- **Phân hệ:** API hiện có trong hệ thống nhưng không có trong workbook
+- **Đầu vào:**
+  - Xem DTO và mapping controller tương ứng trong mục Source.
+- **Đầu ra:**
+  - Envelope `BaseResponse` theo controller tương ứng.
+- **Phân quyền:**
+  - Theo annotation và ownership tại controller/service tương ứng.
+- **Mã lỗi:**
+  - Theo quy tắc `BaseResponse` và `GlobalExceptionHandler` của hệ thống.
+- **Hành vi backend và cơ sở dữ liệu:**
+  - Xem controller, service và repository tương ứng trong mục Source.
+- **Kiểm thử:**
+  - **[Happy Path]** [Happy Path] Bác sĩ tìm bệnh nhân theo q trả về danh sách gọn có phân trang
+  - **[Alternate Path]** [Alternate Path] Điều dưỡng cũng được phép tìm bệnh nhân
+  - **[Unhappy Path]** [Unhappy Path] Bệnh nhân gọi API tìm kiếm bị chặn với 403
+  - **[Unhappy Path]** [Unhappy Path] Chưa đăng nhập trả về 401
+  - **[Unhappy Path]** [Unhappy Path] Thiếu q trả về 400 mã 1001
+  - **[Happy Path]** [Happy Path] Bác sĩ xem chi tiết bệnh nhân kèm ngày sinh, mã HIS, avatar và hồ sơ hiện tại
+  - **[Unhappy Path]** [Unhappy Path] Bệnh nhân gọi API chi tiết bệnh nhân bị chặn với 403
+  - **[Unhappy Path]** [Unhappy Path] Không tìm thấy bệnh nhân trả về 404 mã 1004
+  - **[Happy Path]** [Happy Path] Tìm bệnh nhân theo từ khóa dùng lại query tìm kiếm hiện có và phân trang
+  - **[Alternate Path]** [Alternate Path] Không có kết quả phù hợp trả danh sách rỗng
+  - **[Unhappy Path]** [Unhappy Path] Thiếu hoặc rỗng tham số q báo MISSING_REQUIRED_PARAMETER
+  - **[Unhappy Path]** [Unhappy Path] Tham số phân trang không hợp lệ báo INVALID_PARAMETER_VALUE
+- **Source:**
+- [`DoctorPatientController.java`](./src/main/java/com/example/drmayday/features/doctorpatient/controller/DoctorPatientController.java)
+- [`DoctorPatientCurrentRecordResponse.java`](./src/main/java/com/example/drmayday/features/doctorpatient/dto/DoctorPatientCurrentRecordResponse.java)
+- [`DoctorPatientDetailResponse.java`](./src/main/java/com/example/drmayday/features/doctorpatient/dto/DoctorPatientDetailResponse.java)
+- [`DoctorPatientPageResponse.java`](./src/main/java/com/example/drmayday/features/doctorpatient/dto/DoctorPatientPageResponse.java)
+- [`DoctorPatientSummaryResponse.java`](./src/main/java/com/example/drmayday/features/doctorpatient/dto/DoctorPatientSummaryResponse.java)
+- [`DoctorPatientService.java`](./src/main/java/com/example/drmayday/features/doctorpatient/service/DoctorPatientService.java)
+- [`DoctorPatientServiceImpl.java`](./src/main/java/com/example/drmayday/features/doctorpatient/service/impl/DoctorPatientServiceImpl.java)
+- **Repository Source:**
+- [`AcuteUrticariaRecordRepository.java`](./src/main/java/com/example/drmayday/repository/AcuteUrticariaRecordRepository.java)
+- [`ChronicUrticariaRecordRepository.java`](./src/main/java/com/example/drmayday/repository/ChronicUrticariaRecordRepository.java)
+- [`ChronicVisitRepository.java`](./src/main/java/com/example/drmayday/repository/ChronicVisitRepository.java)
+- [`DiseaseActivityAssessmentRepository.java`](./src/main/java/com/example/drmayday/repository/DiseaseActivityAssessmentRepository.java)
+- [`MedicalRecordRepository.java`](./src/main/java/com/example/drmayday/repository/MedicalRecordRepository.java)
+- [`MedicalVisitRepository.java`](./src/main/java/com/example/drmayday/repository/MedicalVisitRepository.java)
+- [`PatientRepository.java`](./src/main/java/com/example/drmayday/repository/PatientRepository.java)
+- [`PromsResultRepository.java`](./src/main/java/com/example/drmayday/repository/PromsResultRepository.java)
+- **Test Source:**
+- [`DoctorPatientControllerTest.java`](./src/test/java/com/example/drmayday/features/doctorpatient/controller/DoctorPatientControllerTest.java)
+- [`DoctorPatientServiceImplTest.java`](./src/test/java/com/example/drmayday/features/doctorpatient/service/impl/DoctorPatientServiceImplTest.java)
+
 ### 3. Quản trị người dùng
+
+#### `ADMIN_CREATE_PERSON`
+
+- **Phương thức:** `POST`
+- **Đường dẫn:** `/api/v1/admin/persons`
+- **Phân hệ:** Quản lý người dùng và bệnh nhân
+- **Đầu vào:**
+  - Thân JSON (`CreatePersonRequest`):
+    - `full_name`: string; bắt buộc.
+    - `phone_number`: string; bắt buộc.
+    - `citizen_id`: string.
+    - `date_of_birth`: string.
+    - `gender`: string.
+    - `province_city`: string.
+    - `ward_commune`: string.
+    - `street_address`: string.
+- **Đầu ra:**
+  - Trạng thái HTTP: `201`.
+  - Envelope phản hồi: `BaseResponse<PersonProfileResponse>`.
+  - `data`: `PersonProfileResponse`.
+    - `person_id`: integer.
+    - `full_name`: string.
+    - `date_of_birth`: integer.
+    - `gender`: string.
+    - `phone_number`: string.
+    - `province_city`: string.
+    - `ward_commune`: string.
+    - `street_address`: string.
+    - `created_at`: string.
+    - `updated_at`: string.
+- **Phân quyền:** Yêu cầu vai trò ADMIN (SecurityConfig).
+- **Mã lỗi:**
+  - `1001` — Yêu cầu không hợp lệ.
+- **Hành vi backend và cơ sở dữ liệu:**
+  - Tạo hồ sơ cá nhân; mã định danh do cơ sở dữ liệu sinh, không tạo tài khoản hoặc hồ sơ bệnh nhân/nhân viên.
+  - Controller gọi `AdminService.createPerson(...)`.
+  - Service thao tác với repository: `personRepository.saveAndFlush(...)`.
+  - Phương thức service chạy trong transaction.
+- **Kiểm thử:**
+  - **[Happy Path]** Kiểm thử thao tác cá nhân với yêu cầu hợp lệ.
+- **Nguồn:**
+  - [`AdminController.java`](./src/main/java/com/example/drmayday/features/admin/controller/AdminController.java)
+  - [`AdminServiceImpl.java`](./src/main/java/com/example/drmayday/features/admin/service/impl/AdminServiceImpl.java)
+  - [`CreatePersonRequest.java`](./src/main/java/com/example/drmayday/features/admin/dto/CreatePersonRequest.java)
+  - [`PersonProfileResponse.java`](./src/main/java/com/example/drmayday/features/profile/dto/PersonProfileResponse.java)
+  - [`PersonRepository.java`](./src/main/java/com/example/drmayday/repository/PersonRepository.java)
+  - [`AdminControllerTest.java`](./src/test/java/com/example/drmayday/features/admin/controller/AdminControllerTest.java)
+
+#### `ADMIN_LIST_PERSONS`
+
+- **Phương thức:** `GET`
+- **Đường dẫn:** `/api/v1/admin/persons`
+- **Phân hệ:** Quản lý người dùng và bệnh nhân
+- **Đầu vào:**
+  - Tham số truy vấn `keyword`: chuỗi; tùy chọn.
+  - Tham số truy vấn `page`: số nguyên.
+  - Tham số truy vấn `page_size`: số nguyên.
+- **Đầu ra:**
+  - Trạng thái HTTP: `200`.
+  - Envelope phản hồi: `BaseResponse<AdminPageResponse<AdminPersonSummaryResponse>>`.
+  - `data`: `AdminPageResponse<AdminPersonSummaryResponse>`.
+    - `items`: array<T>.
+    - `page`: integer.
+    - `page_size`: integer.
+    - `total_items`: integer.
+    - `total_pages`: integer.
+- **Phân quyền:** Yêu cầu vai trò ADMIN (SecurityConfig).
+- **Mã lỗi:**
+  - `1001` — Yêu cầu không hợp lệ.
+- **Hành vi backend và cơ sở dữ liệu:**
+  - Tìm kiếm cá nhân theo tên hoặc số điện thoại; phân trang bắt đầu từ 1.
+  - Controller gọi `AdminService.listPersons(...)`.
+  - Service thao tác với repository: `personRepository.searchAdminPersons(...)`.
+  - Phương thức service chạy trong transaction.
+- **Kiểm thử:**
+  - **[Happy Path]** Exercises persons operation cho keyword bộ lọc.
+- **Nguồn:**
+  - [`AdminController.java`](./src/main/java/com/example/drmayday/features/admin/controller/AdminController.java)
+  - [`AdminServiceImpl.java`](./src/main/java/com/example/drmayday/features/admin/service/impl/AdminServiceImpl.java)
+  - [`PersonRepository.java`](./src/main/java/com/example/drmayday/repository/PersonRepository.java)
+  - [`AdminControllerTest.java`](./src/test/java/com/example/drmayday/features/admin/controller/AdminControllerTest.java)
+
+#### `ADMIN_GET_PERSON`
+
+- **Phương thức:** `GET`
+- **Đường dẫn:** `/api/v1/admin/persons/{person_id}`
+- **Phân hệ:** Quản lý người dùng và bệnh nhân
+- **Đầu vào:**
+  - Tham số đường dẫn `person_id`: số nguyên; bắt buộc.
+- **Đầu ra:**
+  - Trạng thái HTTP: `200`.
+  - Envelope phản hồi: `BaseResponse<PersonProfileResponse>`.
+  - `data`: `PersonProfileResponse`.
+    - `person_id`: integer.
+    - `full_name`: string.
+    - `date_of_birth`: integer.
+    - `gender`: string.
+    - `phone_number`: string.
+    - `province_city`: string.
+    - `ward_commune`: string.
+    - `street_address`: string.
+    - `created_at`: string.
+    - `updated_at`: string.
+- **Phân quyền:** Yêu cầu vai trò ADMIN (SecurityConfig).
+- **Mã lỗi:**
+  - `1004` — Không tìm thấy tài nguyên.
+- **Hành vi backend và cơ sở dữ liệu:**
+  - Trả về cá nhân theo ID.
+  - Controller gọi `AdminService.getPerson(...)`.
+  - Service thao tác với repository: `personRepository.findById(...)`.
+  - Phương thức service chạy trong transaction.
+- **Kiểm thử:**
+  - **[Unhappy Path]** Exercises cá nhân operation cho thiếu cá nhân.
+- **Nguồn:**
+  - [`AdminController.java`](./src/main/java/com/example/drmayday/features/admin/controller/AdminController.java)
+  - [`AdminServiceImpl.java`](./src/main/java/com/example/drmayday/features/admin/service/impl/AdminServiceImpl.java)
+  - [`PersonProfileResponse.java`](./src/main/java/com/example/drmayday/features/profile/dto/PersonProfileResponse.java)
+  - [`PersonRepository.java`](./src/main/java/com/example/drmayday/repository/PersonRepository.java)
+  - [`AdminControllerTest.java`](./src/test/java/com/example/drmayday/features/admin/controller/AdminControllerTest.java)
+
+#### `ADMIN_UPDATE_PERSON`
+
+- **Phương thức:** `PUT`
+- **Đường dẫn:** `/api/v1/admin/persons/{person_id}`
+- **Phân hệ:** Quản lý người dùng và bệnh nhân
+- **Đầu vào:**
+  - Tham số đường dẫn `person_id`: số nguyên; bắt buộc.
+  - Thân JSON (`UpdatePersonProfileRequest`):
+    - `full_name`: string.
+    - `date_of_birth`: string.
+    - `gender`: string.
+    - `phone_number`: string.
+    - `province_city`: string.
+    - `ward_commune`: string.
+    - `street_address`: string.
+- **Đầu ra:**
+  - Trạng thái HTTP: `200`.
+  - Envelope phản hồi: `BaseResponse<PersonProfileResponse>`.
+  - `data`: `PersonProfileResponse`.
+    - `person_id`: integer.
+    - `full_name`: string.
+    - `date_of_birth`: integer.
+    - `gender`: string.
+    - `phone_number`: string.
+    - `province_city`: string.
+    - `ward_commune`: string.
+    - `street_address`: string.
+    - `created_at`: string.
+    - `updated_at`: string.
+- **Phân quyền:** Yêu cầu vai trò ADMIN (SecurityConfig).
+- **Mã lỗi:**
+  - `1001` — Yêu cầu không hợp lệ.
+  - `1004` — Không tìm thấy tài nguyên.
+- **Hành vi backend và cơ sở dữ liệu:**
+  - Cập nhật được cung cấp cá nhân trường mà không changing cá nhân ID.
+  - Controller gọi `AdminService.updatePerson(...)`.
+  - Service thao tác với repository: `personRepository.findById(...)`, `personRepository.saveAndFlush(...)`.
+  - Phương thức service chạy trong transaction.
+- **Kiểm thử:**
+  - **[Happy Path]** Exercises cá nhân operation cho tùy chọn trường.
+- **Nguồn:**
+  - [`AdminController.java`](./src/main/java/com/example/drmayday/features/admin/controller/AdminController.java)
+  - [`AdminServiceImpl.java`](./src/main/java/com/example/drmayday/features/admin/service/impl/AdminServiceImpl.java)
+  - [`PersonProfileResponse.java`](./src/main/java/com/example/drmayday/features/profile/dto/PersonProfileResponse.java)
+  - [`UpdatePersonProfileRequest.java`](./src/main/java/com/example/drmayday/features/profile/dto/UpdatePersonProfileRequest.java)
+  - [`PersonRepository.java`](./src/main/java/com/example/drmayday/repository/PersonRepository.java)
+  - [`AdminControllerTest.java`](./src/test/java/com/example/drmayday/features/admin/controller/AdminControllerTest.java)
+
+#### `ADMIN_CREATE_USER`
+
+- **Phương thức:** `POST`
+- **Đường dẫn:** `/api/v1/admin/users`
+- **Phân hệ:** Quản lý người dùng và bệnh nhân
+- **Đầu vào:**
+  - Thân JSON (`CreateUserRequest`):
+    - `person_id`: integer; bắt buộc.
+    - `role_id`: integer; bắt buộc.
+    - `username`: string; bắt buộc.
+    - `password`: string; bắt buộc.
+    - `is_active`: boolean.
+- **Đầu ra:**
+  - Trạng thái HTTP: `201`.
+  - Envelope phản hồi: `BaseResponse<CreatedUserResponse>`.
+  - `data`: `CreatedUserResponse`.
+    - `user_id`: integer.
+    - `person_id`: integer.
+    - `role_id`: integer.
+    - `username`: string.
+    - `is_active`: boolean.
+    - `created_at`: string.
+    - `updated_at`: string.
+- **Phân quyền:** Yêu cầu vai trò ADMIN (SecurityConfig).
+- **Mã lỗi:**
+  - `1001` — Yêu cầu không hợp lệ.
+  - `1004` — Không tìm thấy tài nguyên.
+  - `1005` — Xung đột với trạng thái hoặc ràng buộc hiện tại.
+- **Hành vi backend và cơ sở dữ liệu:**
+  - Tạo tài khoản cho hiện có cá nhân mà không creating mới cá nhân hồ sơ.
+  - Controller gọi `AdminService.createUser(...)`.
+  - Service thao tác với repository: `personRepository.findById(...)`, `roleRepository.findById(...)`, `userAccountRepository.existsByPerson_PersonId(...)`, `userAccountRepository.existsByUsernameIgnoreCase(...)`, `userAccountRepository.saveAndFlush(...)`.
+  - Phương thức service chạy trong transaction.
+- **Kiểm thử:**
+  - **[Happy Path]** Kiểm thử thao tác người dùng với yêu cầu hợp lệ.
+  - **[Unhappy Path]** Kiểm thử thao tác người dùng khi thiếu trường bắt buộc.
+- **Nguồn:**
+  - [`AdminController.java`](./src/main/java/com/example/drmayday/features/admin/controller/AdminController.java)
+  - [`AdminServiceImpl.java`](./src/main/java/com/example/drmayday/features/admin/service/impl/AdminServiceImpl.java)
+  - [`CreateUserRequest.java`](./src/main/java/com/example/drmayday/features/admin/dto/CreateUserRequest.java)
+  - [`CreatedUserResponse.java`](./src/main/java/com/example/drmayday/features/admin/dto/CreatedUserResponse.java)
+  - [`PersonRepository.java`](./src/main/java/com/example/drmayday/repository/PersonRepository.java)
+  - [`RoleRepository.java`](./src/main/java/com/example/drmayday/repository/RoleRepository.java)
+  - [`UserAccountRepository.java`](./src/main/java/com/example/drmayday/repository/UserAccountRepository.java)
+  - [`AdminControllerTest.java`](./src/test/java/com/example/drmayday/features/admin/controller/AdminControllerTest.java)
+
+#### `ADMIN_LIST_USERS`
+
+- **Phương thức:** `GET`
+- **Đường dẫn:** `/api/v1/admin/users`
+- **Phân hệ:** Quản lý người dùng và bệnh nhân
+- **Đầu vào:**
+  - Tham số truy vấn `keyword`: chuỗi; tùy chọn.
+  - Tham số truy vấn `role_id`: số nguyên; tùy chọn.
+  - Tham số truy vấn `is_active`: boolean; tùy chọn.
+  - Tham số truy vấn `page`: số nguyên.
+  - Tham số truy vấn `page_size`: số nguyên.
+- **Đầu ra:**
+  - Trạng thái HTTP: `200`.
+  - Envelope phản hồi: `BaseResponse<AdminPageResponse<AdminUserResponse>>`.
+  - `data`: `AdminPageResponse<AdminUserResponse>`.
+    - `items`: array<T>.
+    - `page`: integer.
+    - `page_size`: integer.
+    - `total_items`: integer.
+    - `total_pages`: integer.
+- **Phân quyền:** Yêu cầu vai trò ADMIN (SecurityConfig).
+- **Mã lỗi:**
+  - `1001` — Yêu cầu không hợp lệ.
+- **Hành vi backend và cơ sở dữ liệu:**
+  - Liệt kê tài khoản cùng dữ liệu cá nhân và vai trò liên kết; hỗ trợ tìm kiếm, lọc và phân trang.
+  - Controller gọi `AdminService.listUsers(...)`.
+  - Service thao tác với repository: `userAccountRepository.searchAdminUsers(...)`.
+  - Phương thức service chạy trong transaction.
+- **Kiểm thử:**
+  - **[Alternate Path]** Exercises users operation cho bộ lọc.
+  - **[Alternate Path]** Trang > 1 rỗng vẫn trả về thành công.
+- **Nguồn:**
+  - [`AdminController.java`](./src/main/java/com/example/drmayday/features/admin/controller/AdminController.java)
+  - [`AdminServiceImpl.java`](./src/main/java/com/example/drmayday/features/admin/service/impl/AdminServiceImpl.java)
+  - [`UserAccountRepository.java`](./src/main/java/com/example/drmayday/repository/UserAccountRepository.java)
+  - [`AdminControllerTest.java`](./src/test/java/com/example/drmayday/features/admin/controller/AdminControllerTest.java)
+
+#### `ADMIN_GET_USER`
+
+- **Phương thức:** `GET`
+- **Đường dẫn:** `/api/v1/admin/users/{user_id}`
+- **Phân hệ:** Quản lý người dùng và bệnh nhân
+- **Đầu vào:**
+  - Tham số đường dẫn `user_id`: số nguyên; bắt buộc.
+- **Đầu ra:**
+  - Trạng thái HTTP: `200`.
+  - Envelope phản hồi: `BaseResponse<AdminUserDetailsResponse>`.
+  - `data`: `AdminUserDetailsResponse`.
+    - `user_id`: integer.
+    - `person_id`: integer.
+    - `username`: string.
+    - `full_name`: string.
+    - `date_of_birth`: integer.
+    - `gender`: string.
+    - `phone_number`: string.
+    - `role_id`: integer.
+    - `role_name`: string.
+    - `is_active`: boolean.
+    - `created_at`: string.
+    - `updated_at`: string.
+- **Phân quyền:** Yêu cầu vai trò ADMIN (SecurityConfig).
+- **Mã lỗi:**
+  - `1004` — Không tìm thấy tài nguyên.
+- **Hành vi backend và cơ sở dữ liệu:**
+  - Trả về chi tiết tài khoản cùng thông tin cá nhân và vai trò liên kết; không bao gồm dữ liệu mật khẩu.
+  - Controller gọi `AdminService.getUser(...)`.
+  - Service thao tác với repository: `userAccountRepository.findById(...)`.
+  - Phương thức service chạy trong transaction.
+- **Kiểm thử:**
+  - **[Happy Path]** Kiểm thử thao tác người dùng với người dùng hiện có.
+- **Nguồn:**
+  - [`AdminController.java`](./src/main/java/com/example/drmayday/features/admin/controller/AdminController.java)
+  - [`AdminServiceImpl.java`](./src/main/java/com/example/drmayday/features/admin/service/impl/AdminServiceImpl.java)
+  - [`AdminUserDetailsResponse.java`](./src/main/java/com/example/drmayday/features/admin/dto/AdminUserDetailsResponse.java)
+  - [`UserAccountRepository.java`](./src/main/java/com/example/drmayday/repository/UserAccountRepository.java)
+  - [`AdminControllerTest.java`](./src/test/java/com/example/drmayday/features/admin/controller/AdminControllerTest.java)
+
+#### `ADMIN_UPDATE_USER`
+
+- **Phương thức:** `PUT`
+- **Đường dẫn:** `/api/v1/admin/users/{user_id}`
+- **Phân hệ:** Quản lý người dùng và bệnh nhân
+- **Đầu vào:**
+  - Tham số đường dẫn `user_id`: số nguyên; bắt buộc.
+  - Thân JSON (`UpdateAdminUserRequest`):
+    - `username`: string.
+    - `is_active`: boolean.
+- **Đầu ra:**
+  - Trạng thái HTTP: `200`.
+  - Envelope phản hồi: `BaseResponse<AdminUserUpdateResponse>`.
+  - `data`: `AdminUserUpdateResponse`.
+    - `user_id`: integer.
+    - `person_id`: integer.
+    - `username`: string.
+    - `role_id`: integer.
+    - `is_active`: boolean.
+    - `updated_at`: string.
+- **Phân quyền:** Yêu cầu vai trò ADMIN (SecurityConfig).
+- **Mã lỗi:**
+  - `1001` — Yêu cầu không hợp lệ.
+  - `1004` — Không tìm thấy tài nguyên.
+- **Hành vi backend và cơ sở dữ liệu:**
+  - Cập nhật username và đang hoạt động trạng thái; vai trò thay đổi use ADMIN_ASSIGN_USER_ROLE.
+  - Controller gọi `AdminService.updateUser(...)`.
+  - Service thao tác với repository: `userAccountRepository.existsByUsernameIgnoreCaseAndAccountIdNot(...)`, `userAccountRepository.findById(...)`, `userAccountRepository.saveAndFlush(...)`.
+  - Phương thức service chạy trong transaction.
+- **Kiểm thử:**
+  - **[Happy Path]** Kiểm thử cập nhật người dùng hợp lệ.
+  - **[Unhappy Path]** Kiểm thử thao tác người dùng với body rỗng.
+- **Nguồn:**
+  - [`AdminController.java`](./src/main/java/com/example/drmayday/features/admin/controller/AdminController.java)
+  - [`AdminServiceImpl.java`](./src/main/java/com/example/drmayday/features/admin/service/impl/AdminServiceImpl.java)
+  - [`AdminUserUpdateResponse.java`](./src/main/java/com/example/drmayday/features/admin/dto/AdminUserUpdateResponse.java)
+  - [`UpdateAdminUserRequest.java`](./src/main/java/com/example/drmayday/features/admin/dto/UpdateAdminUserRequest.java)
+  - [`UserAccountRepository.java`](./src/main/java/com/example/drmayday/repository/UserAccountRepository.java)
+  - [`AdminControllerTest.java`](./src/test/java/com/example/drmayday/features/admin/controller/AdminControllerTest.java)
+
+#### `ADMIN_DELETE_USER`
+
+- **Phương thức:** `DELETE`
+- **Đường dẫn:** `/api/v1/admin/users/{user_id}`
+- **Phân hệ:** Quản lý người dùng và bệnh nhân
+- **Đầu vào:**
+  - Tham số đường dẫn `user_id`: số nguyên; bắt buộc.
+- **Đầu ra:**
+  - Trạng thái HTTP: `200`.
+  - Envelope phản hồi: `BaseResponse<Void>`.
+  - `data`: không có nội dung (`Void`).
+- **Phân quyền:** Yêu cầu vai trò ADMIN (SecurityConfig).
+- **Mã lỗi:**
+  - `1004` — Không tìm thấy tài nguyên.
+- **Hành vi backend và cơ sở dữ liệu:**
+  - Vô hiệu hóa tài khoản nhưng giữ lại hồ sơ cá nhân và hồ sơ bệnh án.
+  - Controller gọi `AdminService.deactivateUser(...)`.
+  - Service thao tác với repository: `userAccountRepository.findById(...)`, `userAccountRepository.saveAndFlush(...)`.
+  - Phương thức service chạy trong transaction.
+- **Kiểm thử:**
+  - **[Happy Path]** Kiểm thử thao tác người dùng với người dùng hiện có.
+  - **[Unhappy Path]** Kiểm thử thao tác người dùng khi không tìm thấy người dùng.
+- **Nguồn:**
+  - [`AdminController.java`](./src/main/java/com/example/drmayday/features/admin/controller/AdminController.java)
+  - [`AdminServiceImpl.java`](./src/main/java/com/example/drmayday/features/admin/service/impl/AdminServiceImpl.java)
+  - [`UserAccountRepository.java`](./src/main/java/com/example/drmayday/repository/UserAccountRepository.java)
+  - [`AdminControllerTest.java`](./src/test/java/com/example/drmayday/features/admin/controller/AdminControllerTest.java)
 
 #### `ADMIN_ASSIGN_USER_ROLE`
 
@@ -636,162 +1197,39 @@ Mọi phản hồi dùng envelope `BaseResponse`: `code` (string, 4 chữ số),
   - [`PersonRepository.java`](./src/main/java/com/example/drmayday/repository/PersonRepository.java)
   - [`AdminControllerTest.java`](./src/test/java/com/example/drmayday/features/admin/controller/AdminControllerTest.java)
 
-#### `ADMIN_CREATE_PERSON`
+#### `ADMIN_LIST_PATIENTS`
 
-- **Phương thức:** `POST`
-- **Đường dẫn:** `/api/v1/admin/persons`
+- **Phương thức:** `GET`
+- **Đường dẫn:** `/api/v1/admin/patients`
 - **Phân hệ:** Quản lý người dùng và bệnh nhân
 - **Đầu vào:**
-  - Thân JSON (`CreatePersonRequest`):
-    - `full_name`: string; bắt buộc.
-    - `phone_number`: string; bắt buộc.
-    - `citizen_id`: string.
-    - `date_of_birth`: string.
-    - `gender`: string.
-    - `province_city`: string.
-    - `ward_commune`: string.
-    - `street_address`: string.
-- **Đầu ra:**
-  - Trạng thái HTTP: `201`.
-  - Envelope phản hồi: `BaseResponse<PersonProfileResponse>`.
-  - `data`: `PersonProfileResponse`.
-    - `person_id`: integer.
-    - `full_name`: string.
-    - `date_of_birth`: integer.
-    - `gender`: string.
-    - `phone_number`: string.
-    - `province_city`: string.
-    - `ward_commune`: string.
-    - `street_address`: string.
-    - `created_at`: string.
-    - `updated_at`: string.
-- **Phân quyền:** Yêu cầu vai trò ADMIN (SecurityConfig).
-- **Mã lỗi:**
-  - `1001` — Yêu cầu không hợp lệ.
-- **Hành vi backend và cơ sở dữ liệu:**
-  - Tạo hồ sơ cá nhân; mã định danh do cơ sở dữ liệu sinh, không tạo tài khoản hoặc hồ sơ bệnh nhân/nhân viên.
-  - Controller gọi `AdminService.createPerson(...)`.
-  - Service thao tác với repository: `personRepository.saveAndFlush(...)`.
-  - Phương thức service chạy trong transaction.
-- **Kiểm thử:**
-  - **[Happy Path]** Kiểm thử thao tác cá nhân với yêu cầu hợp lệ.
-- **Nguồn:**
-  - [`AdminController.java`](./src/main/java/com/example/drmayday/features/admin/controller/AdminController.java)
-  - [`AdminServiceImpl.java`](./src/main/java/com/example/drmayday/features/admin/service/impl/AdminServiceImpl.java)
-  - [`CreatePersonRequest.java`](./src/main/java/com/example/drmayday/features/admin/dto/CreatePersonRequest.java)
-  - [`PersonProfileResponse.java`](./src/main/java/com/example/drmayday/features/profile/dto/PersonProfileResponse.java)
-  - [`PersonRepository.java`](./src/main/java/com/example/drmayday/repository/PersonRepository.java)
-  - [`AdminControllerTest.java`](./src/test/java/com/example/drmayday/features/admin/controller/AdminControllerTest.java)
-
-#### `ADMIN_CREATE_STAFF`
-
-- **Phương thức:** `POST`
-- **Đường dẫn:** `/api/v1/admin/staff`
-- **Phân hệ:** Quản lý người dùng và bệnh nhân
-- **Đầu vào:**
-  - Thân JSON (`CreateStaffRequest`):
-    - `person_id`: integer; bắt buộc.
-    - `branch_id`: integer; bắt buộc.
-- **Đầu ra:**
-  - Trạng thái HTTP: `201`.
-  - Envelope phản hồi: `BaseResponse<EmployeeProfileResponse>`.
-  - `data`: `EmployeeProfileResponse`.
-    - `person_id`: integer.
-    - `branch_id`: integer.
-- **Phân quyền:** Yêu cầu vai trò ADMIN (SecurityConfig).
-- **Mã lỗi:**
-  - `1001` — Yêu cầu không hợp lệ.
-  - `1004` — Không tìm thấy tài nguyên.
-  - `1005` — Xung đột với trạng thái hoặc ràng buộc hiện tại.
-- **Hành vi backend và cơ sở dữ liệu:**
-  - Tạo hồ sơ nhân viên cho cá nhân hiện có; tạo tài khoản người dùng riêng bằng ADMIN_CREATE_USER.
-  - Controller gọi `AdminService.createStaff(...)`.
-  - Service thao tác với repository: `branchRepository.existsById(...)`, `employeeRepository.existsById(...)`, `employeeRepository.saveAndFlush(...)`, `personRepository.findById(...)`.
-  - Phương thức service chạy trong transaction.
-- **Kiểm thử:**
-  - **[Happy Path]** Kiểm thử thao tác nhân viên với yêu cầu hợp lệ.
-- **Nguồn:**
-  - [`AdminController.java`](./src/main/java/com/example/drmayday/features/admin/controller/AdminController.java)
-  - [`AdminServiceImpl.java`](./src/main/java/com/example/drmayday/features/admin/service/impl/AdminServiceImpl.java)
-  - [`CreateStaffRequest.java`](./src/main/java/com/example/drmayday/features/admin/dto/CreateStaffRequest.java)
-  - [`EmployeeProfileResponse.java`](./src/main/java/com/example/drmayday/features/profile/dto/EmployeeProfileResponse.java)
-  - [`BranchRepository.java`](./src/main/java/com/example/drmayday/repository/BranchRepository.java)
-  - [`EmployeeRepository.java`](./src/main/java/com/example/drmayday/repository/EmployeeRepository.java)
-  - [`PersonRepository.java`](./src/main/java/com/example/drmayday/repository/PersonRepository.java)
-  - [`AdminControllerTest.java`](./src/test/java/com/example/drmayday/features/admin/controller/AdminControllerTest.java)
-
-#### `ADMIN_CREATE_USER`
-
-- **Phương thức:** `POST`
-- **Đường dẫn:** `/api/v1/admin/users`
-- **Phân hệ:** Quản lý người dùng và bệnh nhân
-- **Đầu vào:**
-  - Thân JSON (`CreateUserRequest`):
-    - `person_id`: integer; bắt buộc.
-    - `role_id`: integer; bắt buộc.
-    - `username`: string; bắt buộc.
-    - `password`: string; bắt buộc.
-    - `is_active`: boolean.
-- **Đầu ra:**
-  - Trạng thái HTTP: `201`.
-  - Envelope phản hồi: `BaseResponse<CreatedUserResponse>`.
-  - `data`: `CreatedUserResponse`.
-    - `user_id`: integer.
-    - `person_id`: integer.
-    - `role_id`: integer.
-    - `username`: string.
-    - `is_active`: boolean.
-    - `created_at`: string.
-    - `updated_at`: string.
-- **Phân quyền:** Yêu cầu vai trò ADMIN (SecurityConfig).
-- **Mã lỗi:**
-  - `1001` — Yêu cầu không hợp lệ.
-  - `1004` — Không tìm thấy tài nguyên.
-  - `1005` — Xung đột với trạng thái hoặc ràng buộc hiện tại.
-- **Hành vi backend và cơ sở dữ liệu:**
-  - Tạo tài khoản cho hiện có cá nhân mà không creating mới cá nhân hồ sơ.
-  - Controller gọi `AdminService.createUser(...)`.
-  - Service thao tác với repository: `personRepository.findById(...)`, `roleRepository.findById(...)`, `userAccountRepository.existsByPerson_PersonId(...)`, `userAccountRepository.existsByUsernameIgnoreCase(...)`, `userAccountRepository.saveAndFlush(...)`.
-  - Phương thức service chạy trong transaction.
-- **Kiểm thử:**
-  - **[Happy Path]** Kiểm thử thao tác người dùng với yêu cầu hợp lệ.
-  - **[Unhappy Path]** Kiểm thử thao tác người dùng khi thiếu trường bắt buộc.
-- **Nguồn:**
-  - [`AdminController.java`](./src/main/java/com/example/drmayday/features/admin/controller/AdminController.java)
-  - [`AdminServiceImpl.java`](./src/main/java/com/example/drmayday/features/admin/service/impl/AdminServiceImpl.java)
-  - [`CreateUserRequest.java`](./src/main/java/com/example/drmayday/features/admin/dto/CreateUserRequest.java)
-  - [`CreatedUserResponse.java`](./src/main/java/com/example/drmayday/features/admin/dto/CreatedUserResponse.java)
-  - [`PersonRepository.java`](./src/main/java/com/example/drmayday/repository/PersonRepository.java)
-  - [`RoleRepository.java`](./src/main/java/com/example/drmayday/repository/RoleRepository.java)
-  - [`UserAccountRepository.java`](./src/main/java/com/example/drmayday/repository/UserAccountRepository.java)
-  - [`AdminControllerTest.java`](./src/test/java/com/example/drmayday/features/admin/controller/AdminControllerTest.java)
-
-#### `ADMIN_DELETE_USER`
-
-- **Phương thức:** `DELETE`
-- **Đường dẫn:** `/api/v1/admin/users/{user_id}`
-- **Phân hệ:** Quản lý người dùng và bệnh nhân
-- **Đầu vào:**
-  - Tham số đường dẫn `user_id`: số nguyên; bắt buộc.
+  - Tham số truy vấn `keyword`: chuỗi; tùy chọn.
+  - Tham số truy vấn `occupation`: chuỗi; tùy chọn.
+  - Tham số truy vấn `page`: số nguyên.
+  - Tham số truy vấn `page_size`: số nguyên.
 - **Đầu ra:**
   - Trạng thái HTTP: `200`.
-  - Envelope phản hồi: `BaseResponse<Void>`.
-  - `data`: không có nội dung (`Void`).
+  - Envelope phản hồi: `BaseResponse<AdminPageResponse<AdminPatientSummaryResponse>>`.
+  - `data`: `AdminPageResponse<AdminPatientSummaryResponse>`.
+    - `items`: array<T>.
+    - `page`: integer.
+    - `page_size`: integer.
+    - `total_items`: integer.
+    - `total_pages`: integer.
 - **Phân quyền:** Yêu cầu vai trò ADMIN (SecurityConfig).
 - **Mã lỗi:**
-  - `1004` — Không tìm thấy tài nguyên.
+  - `1001` — Yêu cầu không hợp lệ.
 - **Hành vi backend và cơ sở dữ liệu:**
-  - Vô hiệu hóa tài khoản nhưng giữ lại hồ sơ cá nhân và hồ sơ bệnh án.
-  - Controller gọi `AdminService.deactivateUser(...)`.
-  - Service thao tác với repository: `userAccountRepository.findById(...)`, `userAccountRepository.saveAndFlush(...)`.
+  - Liệt kê bệnh nhân profiles joined với cá nhân dữ liệu.
+  - Controller gọi `AdminService.listPatients(...)`.
+  - Service thao tác với repository: `patientRepository.searchAdminPatients(...)`.
   - Phương thức service chạy trong transaction.
 - **Kiểm thử:**
-  - **[Happy Path]** Kiểm thử thao tác người dùng với người dùng hiện có.
-  - **[Unhappy Path]** Kiểm thử thao tác người dùng khi không tìm thấy người dùng.
+  - **[Alternate Path]** Exercises patients operation cho bộ lọc.
 - **Nguồn:**
   - [`AdminController.java`](./src/main/java/com/example/drmayday/features/admin/controller/AdminController.java)
   - [`AdminServiceImpl.java`](./src/main/java/com/example/drmayday/features/admin/service/impl/AdminServiceImpl.java)
-  - [`UserAccountRepository.java`](./src/main/java/com/example/drmayday/repository/UserAccountRepository.java)
+  - [`PatientRepository.java`](./src/main/java/com/example/drmayday/repository/PatientRepository.java)
   - [`AdminControllerTest.java`](./src/test/java/com/example/drmayday/features/admin/controller/AdminControllerTest.java)
 
 #### `ADMIN_GET_PATIENT`
@@ -834,259 +1272,6 @@ Mọi phản hồi dùng envelope `BaseResponse`: `code` (string, 4 chữ số),
   - [`AdminServiceImpl.java`](./src/main/java/com/example/drmayday/features/admin/service/impl/AdminServiceImpl.java)
   - [`AdminPatientResponse.java`](./src/main/java/com/example/drmayday/features/admin/dto/AdminPatientResponse.java)
   - [`PatientRepository.java`](./src/main/java/com/example/drmayday/repository/PatientRepository.java)
-  - [`AdminControllerTest.java`](./src/test/java/com/example/drmayday/features/admin/controller/AdminControllerTest.java)
-
-#### `ADMIN_GET_PERSON`
-
-- **Phương thức:** `GET`
-- **Đường dẫn:** `/api/v1/admin/persons/{person_id}`
-- **Phân hệ:** Quản lý người dùng và bệnh nhân
-- **Đầu vào:**
-  - Tham số đường dẫn `person_id`: số nguyên; bắt buộc.
-- **Đầu ra:**
-  - Trạng thái HTTP: `200`.
-  - Envelope phản hồi: `BaseResponse<PersonProfileResponse>`.
-  - `data`: `PersonProfileResponse`.
-    - `person_id`: integer.
-    - `full_name`: string.
-    - `date_of_birth`: integer.
-    - `gender`: string.
-    - `phone_number`: string.
-    - `province_city`: string.
-    - `ward_commune`: string.
-    - `street_address`: string.
-    - `created_at`: string.
-    - `updated_at`: string.
-- **Phân quyền:** Yêu cầu vai trò ADMIN (SecurityConfig).
-- **Mã lỗi:**
-  - `1004` — Không tìm thấy tài nguyên.
-- **Hành vi backend và cơ sở dữ liệu:**
-  - Trả về cá nhân theo ID.
-  - Controller gọi `AdminService.getPerson(...)`.
-  - Service thao tác với repository: `personRepository.findById(...)`.
-  - Phương thức service chạy trong transaction.
-- **Kiểm thử:**
-  - **[Unhappy Path]** Exercises cá nhân operation cho thiếu cá nhân.
-- **Nguồn:**
-  - [`AdminController.java`](./src/main/java/com/example/drmayday/features/admin/controller/AdminController.java)
-  - [`AdminServiceImpl.java`](./src/main/java/com/example/drmayday/features/admin/service/impl/AdminServiceImpl.java)
-  - [`PersonProfileResponse.java`](./src/main/java/com/example/drmayday/features/profile/dto/PersonProfileResponse.java)
-  - [`PersonRepository.java`](./src/main/java/com/example/drmayday/repository/PersonRepository.java)
-  - [`AdminControllerTest.java`](./src/test/java/com/example/drmayday/features/admin/controller/AdminControllerTest.java)
-
-#### `ADMIN_GET_STAFF`
-
-- **Phương thức:** `GET`
-- **Đường dẫn:** `/api/v1/admin/staff/{person_id}`
-- **Phân hệ:** Quản lý người dùng và bệnh nhân
-- **Đầu vào:**
-  - Tham số đường dẫn `person_id`: số nguyên; bắt buộc.
-- **Đầu ra:**
-  - Trạng thái HTTP: `200`.
-  - Envelope phản hồi: `BaseResponse<AdminStaffResponse>`.
-  - `data`: `AdminStaffResponse`.
-    - `person_id`: integer.
-    - `full_name`: string.
-    - `phone_number`: string.
-    - `branch_id`: integer.
-    - `branch_name`: string.
-- **Phân quyền:** Yêu cầu vai trò ADMIN (SecurityConfig).
-- **Mã lỗi:**
-  - `1004` — Không tìm thấy tài nguyên.
-- **Hành vi backend và cơ sở dữ liệu:**
-  - Trả về nhân viên và chi nhánh chi tiết.
-  - Controller gọi `AdminService.getStaff(...)`.
-  - Service thao tác với repository: `employeeRepository.findById(...)`.
-  - Phương thức service chạy trong transaction.
-- **Kiểm thử:**
-  - **[Happy Path]** Exercises nhân viên operation cho hiện có nhân viên member.
-- **Nguồn:**
-  - [`AdminController.java`](./src/main/java/com/example/drmayday/features/admin/controller/AdminController.java)
-  - [`AdminServiceImpl.java`](./src/main/java/com/example/drmayday/features/admin/service/impl/AdminServiceImpl.java)
-  - [`AdminStaffResponse.java`](./src/main/java/com/example/drmayday/features/admin/dto/AdminStaffResponse.java)
-  - [`EmployeeRepository.java`](./src/main/java/com/example/drmayday/repository/EmployeeRepository.java)
-  - [`AdminControllerTest.java`](./src/test/java/com/example/drmayday/features/admin/controller/AdminControllerTest.java)
-
-#### `ADMIN_GET_USER`
-
-- **Phương thức:** `GET`
-- **Đường dẫn:** `/api/v1/admin/users/{user_id}`
-- **Phân hệ:** Quản lý người dùng và bệnh nhân
-- **Đầu vào:**
-  - Tham số đường dẫn `user_id`: số nguyên; bắt buộc.
-- **Đầu ra:**
-  - Trạng thái HTTP: `200`.
-  - Envelope phản hồi: `BaseResponse<AdminUserDetailsResponse>`.
-  - `data`: `AdminUserDetailsResponse`.
-    - `user_id`: integer.
-    - `person_id`: integer.
-    - `username`: string.
-    - `full_name`: string.
-    - `date_of_birth`: integer.
-    - `gender`: string.
-    - `phone_number`: string.
-    - `role_id`: integer.
-    - `role_name`: string.
-    - `is_active`: boolean.
-    - `created_at`: string.
-    - `updated_at`: string.
-- **Phân quyền:** Yêu cầu vai trò ADMIN (SecurityConfig).
-- **Mã lỗi:**
-  - `1004` — Không tìm thấy tài nguyên.
-- **Hành vi backend và cơ sở dữ liệu:**
-  - Trả về chi tiết tài khoản cùng thông tin cá nhân và vai trò liên kết; không bao gồm dữ liệu mật khẩu.
-  - Controller gọi `AdminService.getUser(...)`.
-  - Service thao tác với repository: `userAccountRepository.findById(...)`.
-  - Phương thức service chạy trong transaction.
-- **Kiểm thử:**
-  - **[Happy Path]** Kiểm thử thao tác người dùng với người dùng hiện có.
-- **Nguồn:**
-  - [`AdminController.java`](./src/main/java/com/example/drmayday/features/admin/controller/AdminController.java)
-  - [`AdminServiceImpl.java`](./src/main/java/com/example/drmayday/features/admin/service/impl/AdminServiceImpl.java)
-  - [`AdminUserDetailsResponse.java`](./src/main/java/com/example/drmayday/features/admin/dto/AdminUserDetailsResponse.java)
-  - [`UserAccountRepository.java`](./src/main/java/com/example/drmayday/repository/UserAccountRepository.java)
-  - [`AdminControllerTest.java`](./src/test/java/com/example/drmayday/features/admin/controller/AdminControllerTest.java)
-
-#### `ADMIN_LIST_PATIENTS`
-
-- **Phương thức:** `GET`
-- **Đường dẫn:** `/api/v1/admin/patients`
-- **Phân hệ:** Quản lý người dùng và bệnh nhân
-- **Đầu vào:**
-  - Tham số truy vấn `keyword`: chuỗi; tùy chọn.
-  - Tham số truy vấn `occupation`: chuỗi; tùy chọn.
-  - Tham số truy vấn `page`: số nguyên.
-  - Tham số truy vấn `page_size`: số nguyên.
-- **Đầu ra:**
-  - Trạng thái HTTP: `200`.
-  - Envelope phản hồi: `BaseResponse<AdminPageResponse<AdminPatientSummaryResponse>>`.
-  - `data`: `AdminPageResponse<AdminPatientSummaryResponse>`.
-    - `items`: array<T>.
-    - `page`: integer.
-    - `page_size`: integer.
-    - `total_items`: integer.
-    - `total_pages`: integer.
-- **Phân quyền:** Yêu cầu vai trò ADMIN (SecurityConfig).
-- **Mã lỗi:**
-  - `1001` — Yêu cầu không hợp lệ.
-- **Hành vi backend và cơ sở dữ liệu:**
-  - Liệt kê bệnh nhân profiles joined với cá nhân dữ liệu.
-  - Controller gọi `AdminService.listPatients(...)`.
-  - Service thao tác với repository: `patientRepository.searchAdminPatients(...)`.
-  - Phương thức service chạy trong transaction.
-- **Kiểm thử:**
-  - **[Alternate Path]** Exercises patients operation cho bộ lọc.
-- **Nguồn:**
-  - [`AdminController.java`](./src/main/java/com/example/drmayday/features/admin/controller/AdminController.java)
-  - [`AdminServiceImpl.java`](./src/main/java/com/example/drmayday/features/admin/service/impl/AdminServiceImpl.java)
-  - [`PatientRepository.java`](./src/main/java/com/example/drmayday/repository/PatientRepository.java)
-  - [`AdminControllerTest.java`](./src/test/java/com/example/drmayday/features/admin/controller/AdminControllerTest.java)
-
-#### `ADMIN_LIST_PERSONS`
-
-- **Phương thức:** `GET`
-- **Đường dẫn:** `/api/v1/admin/persons`
-- **Phân hệ:** Quản lý người dùng và bệnh nhân
-- **Đầu vào:**
-  - Tham số truy vấn `keyword`: chuỗi; tùy chọn.
-  - Tham số truy vấn `page`: số nguyên.
-  - Tham số truy vấn `page_size`: số nguyên.
-- **Đầu ra:**
-  - Trạng thái HTTP: `200`.
-  - Envelope phản hồi: `BaseResponse<AdminPageResponse<AdminPersonSummaryResponse>>`.
-  - `data`: `AdminPageResponse<AdminPersonSummaryResponse>`.
-    - `items`: array<T>.
-    - `page`: integer.
-    - `page_size`: integer.
-    - `total_items`: integer.
-    - `total_pages`: integer.
-- **Phân quyền:** Yêu cầu vai trò ADMIN (SecurityConfig).
-- **Mã lỗi:**
-  - `1001` — Yêu cầu không hợp lệ.
-- **Hành vi backend và cơ sở dữ liệu:**
-  - Tìm kiếm cá nhân theo tên hoặc số điện thoại; phân trang bắt đầu từ 1.
-  - Controller gọi `AdminService.listPersons(...)`.
-  - Service thao tác với repository: `personRepository.searchAdminPersons(...)`.
-  - Phương thức service chạy trong transaction.
-- **Kiểm thử:**
-  - **[Happy Path]** Exercises persons operation cho keyword bộ lọc.
-- **Nguồn:**
-  - [`AdminController.java`](./src/main/java/com/example/drmayday/features/admin/controller/AdminController.java)
-  - [`AdminServiceImpl.java`](./src/main/java/com/example/drmayday/features/admin/service/impl/AdminServiceImpl.java)
-  - [`PersonRepository.java`](./src/main/java/com/example/drmayday/repository/PersonRepository.java)
-  - [`AdminControllerTest.java`](./src/test/java/com/example/drmayday/features/admin/controller/AdminControllerTest.java)
-
-#### `ADMIN_LIST_STAFF`
-
-- **Phương thức:** `GET`
-- **Đường dẫn:** `/api/v1/admin/staff`
-- **Phân hệ:** Quản lý người dùng và bệnh nhân
-- **Đầu vào:**
-  - Tham số truy vấn `branch_id`: số nguyên; tùy chọn.
-  - Tham số truy vấn `keyword`: chuỗi; tùy chọn.
-  - Tham số truy vấn `page`: số nguyên.
-  - Tham số truy vấn `page_size`: số nguyên.
-- **Đầu ra:**
-  - Trạng thái HTTP: `200`.
-  - Envelope phản hồi: `BaseResponse<AdminPageResponse<AdminStaffResponse>>`.
-  - `data`: `AdminPageResponse<AdminStaffResponse>`.
-    - `items`: array<T>.
-    - `page`: integer.
-    - `page_size`: integer.
-    - `total_items`: integer.
-    - `total_pages`: integer.
-- **Phân quyền:** Yêu cầu vai trò ADMIN (SecurityConfig).
-- **Mã lỗi:**
-  - `1001` — Yêu cầu không hợp lệ.
-- **Hành vi backend và cơ sở dữ liệu:**
-  - Liệt kê nhân viên joined với cá nhân và chi nhánh dữ liệu.
-  - Controller gọi `AdminService.listStaff(...)`.
-  - Service thao tác với repository: `branchRepository.existsById(...)`, `employeeRepository.searchAdminEmployees(...)`.
-  - Phương thức service chạy trong transaction.
-- **Kiểm thử:**
-  - **[Happy Path]** Exercises nhân viên operation cho chi nhánh bộ lọc.
-- **Nguồn:**
-  - [`AdminController.java`](./src/main/java/com/example/drmayday/features/admin/controller/AdminController.java)
-  - [`AdminServiceImpl.java`](./src/main/java/com/example/drmayday/features/admin/service/impl/AdminServiceImpl.java)
-  - [`BranchRepository.java`](./src/main/java/com/example/drmayday/repository/BranchRepository.java)
-  - [`EmployeeRepository.java`](./src/main/java/com/example/drmayday/repository/EmployeeRepository.java)
-  - [`AdminControllerTest.java`](./src/test/java/com/example/drmayday/features/admin/controller/AdminControllerTest.java)
-
-#### `ADMIN_LIST_USERS`
-
-- **Phương thức:** `GET`
-- **Đường dẫn:** `/api/v1/admin/users`
-- **Phân hệ:** Quản lý người dùng và bệnh nhân
-- **Đầu vào:**
-  - Tham số truy vấn `keyword`: chuỗi; tùy chọn.
-  - Tham số truy vấn `role_id`: số nguyên; tùy chọn.
-  - Tham số truy vấn `is_active`: boolean; tùy chọn.
-  - Tham số truy vấn `page`: số nguyên.
-  - Tham số truy vấn `page_size`: số nguyên.
-- **Đầu ra:**
-  - Trạng thái HTTP: `200`.
-  - Envelope phản hồi: `BaseResponse<AdminPageResponse<AdminUserResponse>>`.
-  - `data`: `AdminPageResponse<AdminUserResponse>`.
-    - `items`: array<T>.
-    - `page`: integer.
-    - `page_size`: integer.
-    - `total_items`: integer.
-    - `total_pages`: integer.
-- **Phân quyền:** Yêu cầu vai trò ADMIN (SecurityConfig).
-- **Mã lỗi:**
-  - `1001` — Yêu cầu không hợp lệ.
-- **Hành vi backend và cơ sở dữ liệu:**
-  - Liệt kê tài khoản cùng dữ liệu cá nhân và vai trò liên kết; hỗ trợ tìm kiếm, lọc và phân trang.
-  - Controller gọi `AdminService.listUsers(...)`.
-  - Service thao tác với repository: `userAccountRepository.searchAdminUsers(...)`.
-  - Phương thức service chạy trong transaction.
-- **Kiểm thử:**
-  - **[Alternate Path]** Exercises users operation cho bộ lọc.
-  - **[Alternate Path]** Trang > 1 rỗng vẫn trả về thành công.
-- **Nguồn:**
-  - [`AdminController.java`](./src/main/java/com/example/drmayday/features/admin/controller/AdminController.java)
-  - [`AdminServiceImpl.java`](./src/main/java/com/example/drmayday/features/admin/service/impl/AdminServiceImpl.java)
-  - [`UserAccountRepository.java`](./src/main/java/com/example/drmayday/repository/UserAccountRepository.java)
   - [`AdminControllerTest.java`](./src/test/java/com/example/drmayday/features/admin/controller/AdminControllerTest.java)
 
 #### `ADMIN_UPDATE_PATIENT`
@@ -1134,52 +1319,110 @@ Mọi phản hồi dùng envelope `BaseResponse`: `code` (string, 4 chữ số),
   - [`PatientRepository.java`](./src/main/java/com/example/drmayday/repository/PatientRepository.java)
   - [`AdminControllerTest.java`](./src/test/java/com/example/drmayday/features/admin/controller/AdminControllerTest.java)
 
-#### `ADMIN_UPDATE_PERSON`
+#### `ADMIN_CREATE_STAFF`
 
-- **Phương thức:** `PUT`
-- **Đường dẫn:** `/api/v1/admin/persons/{person_id}`
+- **Phương thức:** `POST`
+- **Đường dẫn:** `/api/v1/admin/staff`
 - **Phân hệ:** Quản lý người dùng và bệnh nhân
 - **Đầu vào:**
-  - Tham số đường dẫn `person_id`: số nguyên; bắt buộc.
-  - Thân JSON (`UpdatePersonProfileRequest`):
-    - `full_name`: string.
-    - `date_of_birth`: string.
-    - `gender`: string.
-    - `phone_number`: string.
-    - `province_city`: string.
-    - `ward_commune`: string.
-    - `street_address`: string.
+  - Thân JSON (`CreateStaffRequest`):
+    - `person_id`: integer; bắt buộc.
+    - `branch_id`: integer; bắt buộc.
 - **Đầu ra:**
-  - Trạng thái HTTP: `200`.
-  - Envelope phản hồi: `BaseResponse<PersonProfileResponse>`.
-  - `data`: `PersonProfileResponse`.
+  - Trạng thái HTTP: `201`.
+  - Envelope phản hồi: `BaseResponse<EmployeeProfileResponse>`.
+  - `data`: `EmployeeProfileResponse`.
     - `person_id`: integer.
-    - `full_name`: string.
-    - `date_of_birth`: integer.
-    - `gender`: string.
-    - `phone_number`: string.
-    - `province_city`: string.
-    - `ward_commune`: string.
-    - `street_address`: string.
-    - `created_at`: string.
-    - `updated_at`: string.
+    - `branch_id`: integer.
 - **Phân quyền:** Yêu cầu vai trò ADMIN (SecurityConfig).
 - **Mã lỗi:**
   - `1001` — Yêu cầu không hợp lệ.
   - `1004` — Không tìm thấy tài nguyên.
+  - `1005` — Xung đột với trạng thái hoặc ràng buộc hiện tại.
 - **Hành vi backend và cơ sở dữ liệu:**
-  - Cập nhật được cung cấp cá nhân trường mà không changing cá nhân ID.
-  - Controller gọi `AdminService.updatePerson(...)`.
-  - Service thao tác với repository: `personRepository.findById(...)`, `personRepository.saveAndFlush(...)`.
+  - Tạo hồ sơ nhân viên cho cá nhân hiện có; tạo tài khoản người dùng riêng bằng ADMIN_CREATE_USER.
+  - Controller gọi `AdminService.createStaff(...)`.
+  - Service thao tác với repository: `branchRepository.existsById(...)`, `employeeRepository.existsById(...)`, `employeeRepository.saveAndFlush(...)`, `personRepository.findById(...)`.
   - Phương thức service chạy trong transaction.
 - **Kiểm thử:**
-  - **[Happy Path]** Exercises cá nhân operation cho tùy chọn trường.
+  - **[Happy Path]** Kiểm thử thao tác nhân viên với yêu cầu hợp lệ.
 - **Nguồn:**
   - [`AdminController.java`](./src/main/java/com/example/drmayday/features/admin/controller/AdminController.java)
   - [`AdminServiceImpl.java`](./src/main/java/com/example/drmayday/features/admin/service/impl/AdminServiceImpl.java)
-  - [`PersonProfileResponse.java`](./src/main/java/com/example/drmayday/features/profile/dto/PersonProfileResponse.java)
-  - [`UpdatePersonProfileRequest.java`](./src/main/java/com/example/drmayday/features/profile/dto/UpdatePersonProfileRequest.java)
+  - [`CreateStaffRequest.java`](./src/main/java/com/example/drmayday/features/admin/dto/CreateStaffRequest.java)
+  - [`EmployeeProfileResponse.java`](./src/main/java/com/example/drmayday/features/profile/dto/EmployeeProfileResponse.java)
+  - [`BranchRepository.java`](./src/main/java/com/example/drmayday/repository/BranchRepository.java)
+  - [`EmployeeRepository.java`](./src/main/java/com/example/drmayday/repository/EmployeeRepository.java)
   - [`PersonRepository.java`](./src/main/java/com/example/drmayday/repository/PersonRepository.java)
+  - [`AdminControllerTest.java`](./src/test/java/com/example/drmayday/features/admin/controller/AdminControllerTest.java)
+
+#### `ADMIN_LIST_STAFF`
+
+- **Phương thức:** `GET`
+- **Đường dẫn:** `/api/v1/admin/staff`
+- **Phân hệ:** Quản lý người dùng và bệnh nhân
+- **Đầu vào:**
+  - Tham số truy vấn `branch_id`: số nguyên; tùy chọn.
+  - Tham số truy vấn `keyword`: chuỗi; tùy chọn.
+  - Tham số truy vấn `page`: số nguyên.
+  - Tham số truy vấn `page_size`: số nguyên.
+- **Đầu ra:**
+  - Trạng thái HTTP: `200`.
+  - Envelope phản hồi: `BaseResponse<AdminPageResponse<AdminStaffResponse>>`.
+  - `data`: `AdminPageResponse<AdminStaffResponse>`.
+    - `items`: array<T>.
+    - `page`: integer.
+    - `page_size`: integer.
+    - `total_items`: integer.
+    - `total_pages`: integer.
+- **Phân quyền:** Yêu cầu vai trò ADMIN (SecurityConfig).
+- **Mã lỗi:**
+  - `1001` — Yêu cầu không hợp lệ.
+- **Hành vi backend và cơ sở dữ liệu:**
+  - Liệt kê nhân viên joined với cá nhân và chi nhánh dữ liệu.
+  - Controller gọi `AdminService.listStaff(...)`.
+  - Service thao tác với repository: `branchRepository.existsById(...)`, `employeeRepository.searchAdminEmployees(...)`.
+  - Phương thức service chạy trong transaction.
+- **Kiểm thử:**
+  - **[Happy Path]** Exercises nhân viên operation cho chi nhánh bộ lọc.
+- **Nguồn:**
+  - [`AdminController.java`](./src/main/java/com/example/drmayday/features/admin/controller/AdminController.java)
+  - [`AdminServiceImpl.java`](./src/main/java/com/example/drmayday/features/admin/service/impl/AdminServiceImpl.java)
+  - [`BranchRepository.java`](./src/main/java/com/example/drmayday/repository/BranchRepository.java)
+  - [`EmployeeRepository.java`](./src/main/java/com/example/drmayday/repository/EmployeeRepository.java)
+  - [`AdminControllerTest.java`](./src/test/java/com/example/drmayday/features/admin/controller/AdminControllerTest.java)
+
+#### `ADMIN_GET_STAFF`
+
+- **Phương thức:** `GET`
+- **Đường dẫn:** `/api/v1/admin/staff/{person_id}`
+- **Phân hệ:** Quản lý người dùng và bệnh nhân
+- **Đầu vào:**
+  - Tham số đường dẫn `person_id`: số nguyên; bắt buộc.
+- **Đầu ra:**
+  - Trạng thái HTTP: `200`.
+  - Envelope phản hồi: `BaseResponse<AdminStaffResponse>`.
+  - `data`: `AdminStaffResponse`.
+    - `person_id`: integer.
+    - `full_name`: string.
+    - `phone_number`: string.
+    - `branch_id`: integer.
+    - `branch_name`: string.
+- **Phân quyền:** Yêu cầu vai trò ADMIN (SecurityConfig).
+- **Mã lỗi:**
+  - `1004` — Không tìm thấy tài nguyên.
+- **Hành vi backend và cơ sở dữ liệu:**
+  - Trả về nhân viên và chi nhánh chi tiết.
+  - Controller gọi `AdminService.getStaff(...)`.
+  - Service thao tác với repository: `employeeRepository.findById(...)`.
+  - Phương thức service chạy trong transaction.
+- **Kiểm thử:**
+  - **[Happy Path]** Exercises nhân viên operation cho hiện có nhân viên member.
+- **Nguồn:**
+  - [`AdminController.java`](./src/main/java/com/example/drmayday/features/admin/controller/AdminController.java)
+  - [`AdminServiceImpl.java`](./src/main/java/com/example/drmayday/features/admin/service/impl/AdminServiceImpl.java)
+  - [`AdminStaffResponse.java`](./src/main/java/com/example/drmayday/features/admin/dto/AdminStaffResponse.java)
+  - [`EmployeeRepository.java`](./src/main/java/com/example/drmayday/repository/EmployeeRepository.java)
   - [`AdminControllerTest.java`](./src/test/java/com/example/drmayday/features/admin/controller/AdminControllerTest.java)
 
 #### `ADMIN_UPDATE_STAFF`
@@ -1218,84 +1461,7 @@ Mọi phản hồi dùng envelope `BaseResponse`: `code` (string, 4 chữ số),
   - [`EmployeeRepository.java`](./src/main/java/com/example/drmayday/repository/EmployeeRepository.java)
   - [`AdminControllerTest.java`](./src/test/java/com/example/drmayday/features/admin/controller/AdminControllerTest.java)
 
-#### `ADMIN_UPDATE_USER`
-
-- **Phương thức:** `PUT`
-- **Đường dẫn:** `/api/v1/admin/users/{user_id}`
-- **Phân hệ:** Quản lý người dùng và bệnh nhân
-- **Đầu vào:**
-  - Tham số đường dẫn `user_id`: số nguyên; bắt buộc.
-  - Thân JSON (`UpdateAdminUserRequest`):
-    - `username`: string.
-    - `is_active`: boolean.
-- **Đầu ra:**
-  - Trạng thái HTTP: `200`.
-  - Envelope phản hồi: `BaseResponse<AdminUserUpdateResponse>`.
-  - `data`: `AdminUserUpdateResponse`.
-    - `user_id`: integer.
-    - `person_id`: integer.
-    - `username`: string.
-    - `role_id`: integer.
-    - `is_active`: boolean.
-    - `updated_at`: string.
-- **Phân quyền:** Yêu cầu vai trò ADMIN (SecurityConfig).
-- **Mã lỗi:**
-  - `1001` — Yêu cầu không hợp lệ.
-  - `1004` — Không tìm thấy tài nguyên.
-- **Hành vi backend và cơ sở dữ liệu:**
-  - Cập nhật username và đang hoạt động trạng thái; vai trò thay đổi use ADMIN_ASSIGN_USER_ROLE.
-  - Controller gọi `AdminService.updateUser(...)`.
-  - Service thao tác với repository: `userAccountRepository.existsByUsernameIgnoreCaseAndAccountIdNot(...)`, `userAccountRepository.findById(...)`, `userAccountRepository.saveAndFlush(...)`.
-  - Phương thức service chạy trong transaction.
-- **Kiểm thử:**
-  - **[Happy Path]** Kiểm thử cập nhật người dùng hợp lệ.
-  - **[Unhappy Path]** Kiểm thử thao tác người dùng với body rỗng.
-- **Nguồn:**
-  - [`AdminController.java`](./src/main/java/com/example/drmayday/features/admin/controller/AdminController.java)
-  - [`AdminServiceImpl.java`](./src/main/java/com/example/drmayday/features/admin/service/impl/AdminServiceImpl.java)
-  - [`AdminUserUpdateResponse.java`](./src/main/java/com/example/drmayday/features/admin/dto/AdminUserUpdateResponse.java)
-  - [`UpdateAdminUserRequest.java`](./src/main/java/com/example/drmayday/features/admin/dto/UpdateAdminUserRequest.java)
-  - [`UserAccountRepository.java`](./src/main/java/com/example/drmayday/repository/UserAccountRepository.java)
-  - [`AdminControllerTest.java`](./src/test/java/com/example/drmayday/features/admin/controller/AdminControllerTest.java)
-
 ### 4. Phân quyền người dùng
-
-#### `RBAC_ASSIGN_ROLE_PERMISSIONS`
-
-- **Phương thức:** `PUT`
-- **Đường dẫn:** `/api/v1/roles/{role_id}/permissions`
-- **Phân hệ:** Quản lý vai trò và quyền
-- **Đầu vào:**
-  - Tham số đường dẫn `role_id`: số nguyên; bắt buộc.
-  - Thân JSON (`SetRolePermissionsRequest`):
-    - `permission_ids`: array<integer>.
-- **Đầu ra:**
-  - Trạng thái HTTP: `200`.
-  - Envelope phản hồi: `BaseResponse<AssignedRolePermissionsResponse>`.
-  - `data`: `AssignedRolePermissionsResponse`.
-    - `role_id`: integer.
-    - `permission_ids`: array<integer>.
-    - `assigned_at`: string.
-- **Phân quyền:** Người dùng đã xác thực (SecurityConfig yêu cầu Bearer token hợp lệ). Quy tắc phương thức: `hasRole('ADMIN')`.
-- **Mã lỗi:**
-  - `1001` — Yêu cầu không hợp lệ.
-  - `1004` — Không tìm thấy tài nguyên.
-- **Hành vi backend và cơ sở dữ liệu:**
-  - Thay thế các quyền được gán cho vai trò.
-  - Controller gọi `RolePermissionService.setRolePermissions(...)`.
-  - Service thao tác với repository: `permissionRepository.findAllById(...)`, `rolePermissionRepository.currentDatabaseTime(...)`, `rolePermissionRepository.deleteByRoleId(...)`, `rolePermissionRepository.findLatestAssignedAtByRoleId(...)`, `rolePermissionRepository.flush(...)`, `rolePermissionRepository.saveAll(...)`, `roleRepository.findById(...)`.
-  - Phương thức service chạy trong transaction.
-- **Kiểm thử:**
-  - **[Happy Path]** Kiểm thử thao tác quyền của vai trò với yêu cầu hợp lệ.
-- **Nguồn:**
-  - [`RolePermissionController.java`](./src/main/java/com/example/drmayday/features/rbac/controller/RolePermissionController.java)
-  - [`RolePermissionServiceImpl.java`](./src/main/java/com/example/drmayday/features/rbac/service/impl/RolePermissionServiceImpl.java)
-  - [`AssignedRolePermissionsResponse.java`](./src/main/java/com/example/drmayday/features/rbac/dto/AssignedRolePermissionsResponse.java)
-  - [`SetRolePermissionsRequest.java`](./src/main/java/com/example/drmayday/features/rbac/dto/SetRolePermissionsRequest.java)
-  - [`PermissionRepository.java`](./src/main/java/com/example/drmayday/repository/PermissionRepository.java)
-  - [`RolePermissionRepository.java`](./src/main/java/com/example/drmayday/repository/RolePermissionRepository.java)
-  - [`RoleRepository.java`](./src/main/java/com/example/drmayday/repository/RoleRepository.java)
-  - [`RolePermissionControllerTest.java`](./src/test/java/com/example/drmayday/features/rbac/controller/RolePermissionControllerTest.java)
 
 #### `RBAC_CREATE_ROLE`
 
@@ -1337,67 +1503,40 @@ Mọi phản hồi dùng envelope `BaseResponse`: `code` (string, 4 chữ số),
   - [`RoleRepository.java`](./src/main/java/com/example/drmayday/repository/RoleRepository.java)
   - [`RoleControllerTest.java`](./src/test/java/com/example/drmayday/features/rbac/controller/RoleControllerTest.java)
 
-#### `RBAC_DELETE_ROLE`
+#### `RBAC_LIST_ROLES`
 
-- **Phương thức:** `DELETE`
-- **Đường dẫn:** `/api/v1/roles/{role_id}`
+- **Phương thức:** `GET`
+- **Đường dẫn:** `/api/v1/roles`
 - **Phân hệ:** Quản lý vai trò và quyền
 - **Đầu vào:**
-  - Tham số đường dẫn `role_id`: số nguyên; bắt buộc.
+  - Tham số truy vấn `keyword`: chuỗi; tùy chọn.
+  - Tham số truy vấn `page`: số nguyên.
+  - Tham số truy vấn `page_size`: số nguyên.
 - **Đầu ra:**
   - Trạng thái HTTP: `200`.
-  - Envelope phản hồi: `BaseResponse<Void>`.
-  - `data`: không có nội dung (`Void`).
+  - Envelope phản hồi: `BaseResponse<RbacPageResponse<RoleResponse>>`.
+  - `data`: `RbacPageResponse<RoleResponse>`.
+    - `items`: array<T>.
+    - `page`: integer.
+    - `page_size`: integer.
+    - `total_items`: integer.
+    - `total_pages`: integer.
 - **Phân quyền:** Người dùng đã xác thực (SecurityConfig yêu cầu Bearer token hợp lệ). Quy tắc phương thức: `hasRole('ADMIN')`.
 - **Mã lỗi:**
-  - `1004` — Không tìm thấy tài nguyên.
-  - `1005` — Xung đột với trạng thái hoặc ràng buộc hiện tại.
+  - `1001` — Yêu cầu không hợp lệ.
 - **Hành vi backend và cơ sở dữ liệu:**
-  - Xóa vai trò chưa được gán cho tài khoản nào.
-  - Controller gọi `RoleService.deleteRole(...)`.
-  - Service thao tác với repository: `roleRepository.delete(...)`, `roleRepository.findById(...)`, `roleRepository.flush(...)`.
+  - Liệt kê roles với tùy chọn keyword search và phân trang.
+  - Controller gọi `RoleService.listRoles(...)`.
+  - Service thao tác với repository: `roleRepository.searchRoles(...)`.
   - Phương thức service chạy trong transaction.
 - **Kiểm thử:**
-  - **[Exception Path]** Exercises vai trò operation cho vai trò in use.
+  - **[Happy Path]** Kiểm thử danh sách vai trò với yêu cầu phân trang.
+  - **[Alternate Path]** Trang > 1 rỗng vẫn trả về thành công.
 - **Nguồn:**
   - [`RoleController.java`](./src/main/java/com/example/drmayday/features/rbac/controller/RoleController.java)
   - [`RoleServiceImpl.java`](./src/main/java/com/example/drmayday/features/rbac/service/impl/RoleServiceImpl.java)
   - [`RoleRepository.java`](./src/main/java/com/example/drmayday/repository/RoleRepository.java)
   - [`RoleControllerTest.java`](./src/test/java/com/example/drmayday/features/rbac/controller/RoleControllerTest.java)
-
-#### `RBAC_GET_PERMISSION_DETAIL`
-
-- **Phương thức:** `GET`
-- **Đường dẫn:** `/api/v1/permissions/{permission_id}`
-- **Phân hệ:** Quản lý vai trò và quyền
-- **Đầu vào:**
-  - Tham số đường dẫn `permission_id`: số nguyên; bắt buộc.
-- **Đầu ra:**
-  - Trạng thái HTTP: `200`.
-  - Envelope phản hồi: `BaseResponse<PermissionResponse>`.
-  - `data`: `PermissionResponse`.
-    - `permission_id`: integer.
-    - `permission_name`: string.
-    - `description`: string.
-    - `permission_group`: string.
-    - `created_at`: string.
-    - `updated_at`: string.
-- **Phân quyền:** Người dùng đã xác thực (SecurityConfig yêu cầu Bearer token hợp lệ). Quy tắc phương thức: `hasRole('ADMIN')`.
-- **Mã lỗi:**
-  - `1004` — Không tìm thấy tài nguyên.
-- **Hành vi backend và cơ sở dữ liệu:**
-  - Trả về catalog quyền theo ID.
-  - Controller gọi `PermissionService.getPermissionDetail(...)`.
-  - Service thao tác với repository: `permissionRepository.findById(...)`.
-  - Phương thức service chạy trong transaction.
-- **Kiểm thử:**
-  - **[Unhappy Path]** Exercises quyền chi tiết operation cho thiếu quyền scenario.
-- **Nguồn:**
-  - [`PermissionController.java`](./src/main/java/com/example/drmayday/features/rbac/controller/PermissionController.java)
-  - [`PermissionServiceImpl.java`](./src/main/java/com/example/drmayday/features/rbac/service/impl/PermissionServiceImpl.java)
-  - [`PermissionResponse.java`](./src/main/java/com/example/drmayday/features/rbac/dto/PermissionResponse.java)
-  - [`PermissionRepository.java`](./src/main/java/com/example/drmayday/repository/PermissionRepository.java)
-  - [`PermissionControllerTest.java`](./src/test/java/com/example/drmayday/features/rbac/controller/PermissionControllerTest.java)
 
 #### `RBAC_GET_ROLE_DETAIL`
 
@@ -1432,6 +1571,74 @@ Mọi phản hồi dùng envelope `BaseResponse`: `code` (string, 4 chữ số),
   - [`RoleServiceImpl.java`](./src/main/java/com/example/drmayday/features/rbac/service/impl/RoleServiceImpl.java)
   - [`RoleDetailResponse.java`](./src/main/java/com/example/drmayday/features/rbac/dto/RoleDetailResponse.java)
   - [`RolePermissionRepository.java`](./src/main/java/com/example/drmayday/repository/RolePermissionRepository.java)
+  - [`RoleRepository.java`](./src/main/java/com/example/drmayday/repository/RoleRepository.java)
+  - [`RoleControllerTest.java`](./src/test/java/com/example/drmayday/features/rbac/controller/RoleControllerTest.java)
+
+#### `RBAC_UPDATE_ROLE`
+
+- **Phương thức:** `PUT`
+- **Đường dẫn:** `/api/v1/roles/{role_id}`
+- **Phân hệ:** Quản lý vai trò và quyền
+- **Đầu vào:**
+  - Tham số đường dẫn `role_id`: số nguyên; bắt buộc.
+  - Thân JSON (`UpdateRoleRequest`):
+    - `role_name`: string.
+    - `display_name`: string.
+    - `role_description`: string.
+- **Đầu ra:**
+  - Trạng thái HTTP: `200`.
+  - Envelope phản hồi: `BaseResponse<RoleUpdateResponse>`.
+  - `data`: `RoleUpdateResponse`.
+    - `role_id`: integer.
+    - `role_name`: string.
+    - `display_name`: string.
+    - `role_description`: string.
+    - `updated_at`: string.
+- **Phân quyền:** Người dùng đã xác thực (SecurityConfig yêu cầu Bearer token hợp lệ). Quy tắc phương thức: `hasRole('ADMIN')`.
+- **Mã lỗi:**
+  - `1001` — Yêu cầu không hợp lệ.
+  - `1004` — Không tìm thấy tài nguyên.
+  - `1005` — Xung đột với trạng thái hoặc ràng buộc hiện tại.
+- **Hành vi backend và cơ sở dữ liệu:**
+  - Partially cập nhật vai trò.
+  - Controller gọi `RoleService.updateRole(...)`.
+  - Service thao tác với repository: `roleRepository.findById(...)`, `roleRepository.findByName(...)`, `roleRepository.saveAndFlush(...)`.
+  - Phương thức service chạy trong transaction.
+- **Kiểm thử:**
+  - **[Happy Path]** Exercises vai trò operation cho hợp lệ patch scenario.
+- **Nguồn:**
+  - [`RoleController.java`](./src/main/java/com/example/drmayday/features/rbac/controller/RoleController.java)
+  - [`RoleServiceImpl.java`](./src/main/java/com/example/drmayday/features/rbac/service/impl/RoleServiceImpl.java)
+  - [`RoleUpdateResponse.java`](./src/main/java/com/example/drmayday/features/rbac/dto/RoleUpdateResponse.java)
+  - [`UpdateRoleRequest.java`](./src/main/java/com/example/drmayday/features/rbac/dto/UpdateRoleRequest.java)
+  - [`RoleRepository.java`](./src/main/java/com/example/drmayday/repository/RoleRepository.java)
+  - [`RoleControllerTest.java`](./src/test/java/com/example/drmayday/features/rbac/controller/RoleControllerTest.java)
+
+#### `RBAC_DELETE_ROLE`
+
+- **Phương thức:** `DELETE`
+- **Đường dẫn:** `/api/v1/roles/{role_id}`
+- **Phân hệ:** Quản lý vai trò và quyền
+- **Đầu vào:**
+  - Tham số đường dẫn `role_id`: số nguyên; bắt buộc.
+- **Đầu ra:**
+  - Trạng thái HTTP: `200`.
+  - Envelope phản hồi: `BaseResponse<Void>`.
+  - `data`: không có nội dung (`Void`).
+- **Phân quyền:** Người dùng đã xác thực (SecurityConfig yêu cầu Bearer token hợp lệ). Quy tắc phương thức: `hasRole('ADMIN')`.
+- **Mã lỗi:**
+  - `1004` — Không tìm thấy tài nguyên.
+  - `1005` — Xung đột với trạng thái hoặc ràng buộc hiện tại.
+- **Hành vi backend và cơ sở dữ liệu:**
+  - Xóa vai trò chưa được gán cho tài khoản nào.
+  - Controller gọi `RoleService.deleteRole(...)`.
+  - Service thao tác với repository: `roleRepository.delete(...)`, `roleRepository.findById(...)`, `roleRepository.flush(...)`.
+  - Phương thức service chạy trong transaction.
+- **Kiểm thử:**
+  - **[Exception Path]** Exercises vai trò operation cho vai trò in use.
+- **Nguồn:**
+  - [`RoleController.java`](./src/main/java/com/example/drmayday/features/rbac/controller/RoleController.java)
+  - [`RoleServiceImpl.java`](./src/main/java/com/example/drmayday/features/rbac/service/impl/RoleServiceImpl.java)
   - [`RoleRepository.java`](./src/main/java/com/example/drmayday/repository/RoleRepository.java)
   - [`RoleControllerTest.java`](./src/test/java/com/example/drmayday/features/rbac/controller/RoleControllerTest.java)
 
@@ -1470,40 +1677,116 @@ Mọi phản hồi dùng envelope `BaseResponse`: `code` (string, 4 chữ số),
   - [`PermissionRepository.java`](./src/main/java/com/example/drmayday/repository/PermissionRepository.java)
   - [`PermissionControllerTest.java`](./src/test/java/com/example/drmayday/features/rbac/controller/PermissionControllerTest.java)
 
-#### `RBAC_LIST_ROLES`
+#### `RBAC_GET_PERMISSION_DETAIL`
 
 - **Phương thức:** `GET`
-- **Đường dẫn:** `/api/v1/roles`
+- **Đường dẫn:** `/api/v1/permissions/{permission_id}`
 - **Phân hệ:** Quản lý vai trò và quyền
 - **Đầu vào:**
-  - Tham số truy vấn `keyword`: chuỗi; tùy chọn.
-  - Tham số truy vấn `page`: số nguyên.
-  - Tham số truy vấn `page_size`: số nguyên.
+  - Tham số đường dẫn `permission_id`: số nguyên; bắt buộc.
 - **Đầu ra:**
   - Trạng thái HTTP: `200`.
-  - Envelope phản hồi: `BaseResponse<RbacPageResponse<RoleResponse>>`.
-  - `data`: `RbacPageResponse<RoleResponse>`.
-    - `items`: array<T>.
-    - `page`: integer.
-    - `page_size`: integer.
-    - `total_items`: integer.
-    - `total_pages`: integer.
+  - Envelope phản hồi: `BaseResponse<PermissionResponse>`.
+  - `data`: `PermissionResponse`.
+    - `permission_id`: integer.
+    - `permission_name`: string.
+    - `description`: string.
+    - `permission_group`: string.
+    - `created_at`: string.
+    - `updated_at`: string.
+- **Phân quyền:** Người dùng đã xác thực (SecurityConfig yêu cầu Bearer token hợp lệ). Quy tắc phương thức: `hasRole('ADMIN')`.
+- **Mã lỗi:**
+  - `1004` — Không tìm thấy tài nguyên.
+- **Hành vi backend và cơ sở dữ liệu:**
+  - Trả về catalog quyền theo ID.
+  - Controller gọi `PermissionService.getPermissionDetail(...)`.
+  - Service thao tác với repository: `permissionRepository.findById(...)`.
+  - Phương thức service chạy trong transaction.
+- **Kiểm thử:**
+  - **[Unhappy Path]** Exercises quyền chi tiết operation cho thiếu quyền scenario.
+- **Nguồn:**
+  - [`PermissionController.java`](./src/main/java/com/example/drmayday/features/rbac/controller/PermissionController.java)
+  - [`PermissionServiceImpl.java`](./src/main/java/com/example/drmayday/features/rbac/service/impl/PermissionServiceImpl.java)
+  - [`PermissionResponse.java`](./src/main/java/com/example/drmayday/features/rbac/dto/PermissionResponse.java)
+  - [`PermissionRepository.java`](./src/main/java/com/example/drmayday/repository/PermissionRepository.java)
+  - [`PermissionControllerTest.java`](./src/test/java/com/example/drmayday/features/rbac/controller/PermissionControllerTest.java)
+
+#### `RBAC_UPDATE_PERMISSION`
+
+- **Phương thức:** `PUT`
+- **Đường dẫn:** `/api/v1/permissions/{permission_id}`
+- **Phân hệ:** Quản lý vai trò và quyền
+- **Đầu vào:**
+  - Tham số đường dẫn `permission_id`: số nguyên; bắt buộc.
+  - Thân JSON (`UpdatePermissionMetadataRequest`):
+    - `permission_group`: string.
+    - `description`: string.
+    - `unsupported_fields`: array<string>.
+- **Đầu ra:**
+  - Trạng thái HTTP: `200`.
+  - Envelope phản hồi: `BaseResponse<PermissionUpdateResponse>`.
+  - `data`: `PermissionUpdateResponse`.
+    - `permission_id`: integer.
+    - `permission_name`: string.
+    - `permission_group`: string.
+    - `description`: string.
+    - `updated_at`: string.
 - **Phân quyền:** Người dùng đã xác thực (SecurityConfig yêu cầu Bearer token hợp lệ). Quy tắc phương thức: `hasRole('ADMIN')`.
 - **Mã lỗi:**
   - `1001` — Yêu cầu không hợp lệ.
+  - `1004` — Không tìm thấy tài nguyên.
 - **Hành vi backend và cơ sở dữ liệu:**
-  - Liệt kê roles với tùy chọn keyword search và phân trang.
-  - Controller gọi `RoleService.listRoles(...)`.
-  - Service thao tác với repository: `roleRepository.searchRoles(...)`.
+  - Cập nhật quyền siêu dữ liệu mà không changing its system-defined tên.
+  - Controller gọi `PermissionService.updatePermission(...)`.
+  - Service thao tác với repository: `permissionRepository.findById(...)`, `permissionRepository.saveAndFlush(...)`.
   - Phương thức service chạy trong transaction.
 - **Kiểm thử:**
-  - **[Happy Path]** Kiểm thử danh sách vai trò với yêu cầu phân trang.
-  - **[Alternate Path]** Trang > 1 rỗng vẫn trả về thành công.
+  - **[Happy Path]** Exercises quyền operation cho hợp lệ siêu dữ liệu.
+  - **[Unhappy Path]** Exercises quyền operation cho quyền-tên mutation.
 - **Nguồn:**
-  - [`RoleController.java`](./src/main/java/com/example/drmayday/features/rbac/controller/RoleController.java)
-  - [`RoleServiceImpl.java`](./src/main/java/com/example/drmayday/features/rbac/service/impl/RoleServiceImpl.java)
+  - [`PermissionController.java`](./src/main/java/com/example/drmayday/features/rbac/controller/PermissionController.java)
+  - [`PermissionServiceImpl.java`](./src/main/java/com/example/drmayday/features/rbac/service/impl/PermissionServiceImpl.java)
+  - [`PermissionUpdateResponse.java`](./src/main/java/com/example/drmayday/features/rbac/dto/PermissionUpdateResponse.java)
+  - [`UpdatePermissionMetadataRequest.java`](./src/main/java/com/example/drmayday/features/rbac/dto/UpdatePermissionMetadataRequest.java)
+  - [`PermissionRepository.java`](./src/main/java/com/example/drmayday/repository/PermissionRepository.java)
+  - [`PermissionControllerTest.java`](./src/test/java/com/example/drmayday/features/rbac/controller/PermissionControllerTest.java)
+
+#### `RBAC_ASSIGN_ROLE_PERMISSIONS`
+
+- **Phương thức:** `PUT`
+- **Đường dẫn:** `/api/v1/roles/{role_id}/permissions`
+- **Phân hệ:** Quản lý vai trò và quyền
+- **Đầu vào:**
+  - Tham số đường dẫn `role_id`: số nguyên; bắt buộc.
+  - Thân JSON (`SetRolePermissionsRequest`):
+    - `permission_ids`: array<integer>.
+- **Đầu ra:**
+  - Trạng thái HTTP: `200`.
+  - Envelope phản hồi: `BaseResponse<AssignedRolePermissionsResponse>`.
+  - `data`: `AssignedRolePermissionsResponse`.
+    - `role_id`: integer.
+    - `permission_ids`: array<integer>.
+    - `assigned_at`: string.
+- **Phân quyền:** Người dùng đã xác thực (SecurityConfig yêu cầu Bearer token hợp lệ). Quy tắc phương thức: `hasRole('ADMIN')`.
+- **Mã lỗi:**
+  - `1001` — Yêu cầu không hợp lệ.
+  - `1004` — Không tìm thấy tài nguyên.
+- **Hành vi backend và cơ sở dữ liệu:**
+  - Thay thế các quyền được gán cho vai trò.
+  - Controller gọi `RolePermissionService.setRolePermissions(...)`.
+  - Service thao tác với repository: `permissionRepository.findAllById(...)`, `rolePermissionRepository.currentDatabaseTime(...)`, `rolePermissionRepository.deleteByRoleId(...)`, `rolePermissionRepository.findLatestAssignedAtByRoleId(...)`, `rolePermissionRepository.flush(...)`, `rolePermissionRepository.saveAll(...)`, `roleRepository.findById(...)`.
+  - Phương thức service chạy trong transaction.
+- **Kiểm thử:**
+  - **[Happy Path]** Kiểm thử thao tác quyền của vai trò với yêu cầu hợp lệ.
+- **Nguồn:**
+  - [`RolePermissionController.java`](./src/main/java/com/example/drmayday/features/rbac/controller/RolePermissionController.java)
+  - [`RolePermissionServiceImpl.java`](./src/main/java/com/example/drmayday/features/rbac/service/impl/RolePermissionServiceImpl.java)
+  - [`AssignedRolePermissionsResponse.java`](./src/main/java/com/example/drmayday/features/rbac/dto/AssignedRolePermissionsResponse.java)
+  - [`SetRolePermissionsRequest.java`](./src/main/java/com/example/drmayday/features/rbac/dto/SetRolePermissionsRequest.java)
+  - [`PermissionRepository.java`](./src/main/java/com/example/drmayday/repository/PermissionRepository.java)
+  - [`RolePermissionRepository.java`](./src/main/java/com/example/drmayday/repository/RolePermissionRepository.java)
   - [`RoleRepository.java`](./src/main/java/com/example/drmayday/repository/RoleRepository.java)
-  - [`RoleControllerTest.java`](./src/test/java/com/example/drmayday/features/rbac/controller/RoleControllerTest.java)
+  - [`RolePermissionControllerTest.java`](./src/test/java/com/example/drmayday/features/rbac/controller/RolePermissionControllerTest.java)
 
 #### `RBAC_LIST_ROLE_PERMISSIONS`
 
@@ -1568,86 +1851,6 @@ Mọi phản hồi dùng envelope `BaseResponse`: `code` (string, 4 chữ số),
   - [`RoleRepository.java`](./src/main/java/com/example/drmayday/repository/RoleRepository.java)
   - [`RolePermissionControllerTest.java`](./src/test/java/com/example/drmayday/features/rbac/controller/RolePermissionControllerTest.java)
 
-#### `RBAC_UPDATE_PERMISSION`
-
-- **Phương thức:** `PUT`
-- **Đường dẫn:** `/api/v1/permissions/{permission_id}`
-- **Phân hệ:** Quản lý vai trò và quyền
-- **Đầu vào:**
-  - Tham số đường dẫn `permission_id`: số nguyên; bắt buộc.
-  - Thân JSON (`UpdatePermissionMetadataRequest`):
-    - `permission_group`: string.
-    - `description`: string.
-    - `unsupported_fields`: array<string>.
-- **Đầu ra:**
-  - Trạng thái HTTP: `200`.
-  - Envelope phản hồi: `BaseResponse<PermissionUpdateResponse>`.
-  - `data`: `PermissionUpdateResponse`.
-    - `permission_id`: integer.
-    - `permission_name`: string.
-    - `permission_group`: string.
-    - `description`: string.
-    - `updated_at`: string.
-- **Phân quyền:** Người dùng đã xác thực (SecurityConfig yêu cầu Bearer token hợp lệ). Quy tắc phương thức: `hasRole('ADMIN')`.
-- **Mã lỗi:**
-  - `1001` — Yêu cầu không hợp lệ.
-  - `1004` — Không tìm thấy tài nguyên.
-- **Hành vi backend và cơ sở dữ liệu:**
-  - Cập nhật quyền siêu dữ liệu mà không changing its system-defined tên.
-  - Controller gọi `PermissionService.updatePermission(...)`.
-  - Service thao tác với repository: `permissionRepository.findById(...)`, `permissionRepository.saveAndFlush(...)`.
-  - Phương thức service chạy trong transaction.
-- **Kiểm thử:**
-  - **[Happy Path]** Exercises quyền operation cho hợp lệ siêu dữ liệu.
-  - **[Unhappy Path]** Exercises quyền operation cho quyền-tên mutation.
-- **Nguồn:**
-  - [`PermissionController.java`](./src/main/java/com/example/drmayday/features/rbac/controller/PermissionController.java)
-  - [`PermissionServiceImpl.java`](./src/main/java/com/example/drmayday/features/rbac/service/impl/PermissionServiceImpl.java)
-  - [`PermissionUpdateResponse.java`](./src/main/java/com/example/drmayday/features/rbac/dto/PermissionUpdateResponse.java)
-  - [`UpdatePermissionMetadataRequest.java`](./src/main/java/com/example/drmayday/features/rbac/dto/UpdatePermissionMetadataRequest.java)
-  - [`PermissionRepository.java`](./src/main/java/com/example/drmayday/repository/PermissionRepository.java)
-  - [`PermissionControllerTest.java`](./src/test/java/com/example/drmayday/features/rbac/controller/PermissionControllerTest.java)
-
-#### `RBAC_UPDATE_ROLE`
-
-- **Phương thức:** `PUT`
-- **Đường dẫn:** `/api/v1/roles/{role_id}`
-- **Phân hệ:** Quản lý vai trò và quyền
-- **Đầu vào:**
-  - Tham số đường dẫn `role_id`: số nguyên; bắt buộc.
-  - Thân JSON (`UpdateRoleRequest`):
-    - `role_name`: string.
-    - `display_name`: string.
-    - `role_description`: string.
-- **Đầu ra:**
-  - Trạng thái HTTP: `200`.
-  - Envelope phản hồi: `BaseResponse<RoleUpdateResponse>`.
-  - `data`: `RoleUpdateResponse`.
-    - `role_id`: integer.
-    - `role_name`: string.
-    - `display_name`: string.
-    - `role_description`: string.
-    - `updated_at`: string.
-- **Phân quyền:** Người dùng đã xác thực (SecurityConfig yêu cầu Bearer token hợp lệ). Quy tắc phương thức: `hasRole('ADMIN')`.
-- **Mã lỗi:**
-  - `1001` — Yêu cầu không hợp lệ.
-  - `1004` — Không tìm thấy tài nguyên.
-  - `1005` — Xung đột với trạng thái hoặc ràng buộc hiện tại.
-- **Hành vi backend và cơ sở dữ liệu:**
-  - Partially cập nhật vai trò.
-  - Controller gọi `RoleService.updateRole(...)`.
-  - Service thao tác với repository: `roleRepository.findById(...)`, `roleRepository.findByName(...)`, `roleRepository.saveAndFlush(...)`.
-  - Phương thức service chạy trong transaction.
-- **Kiểm thử:**
-  - **[Happy Path]** Exercises vai trò operation cho hợp lệ patch scenario.
-- **Nguồn:**
-  - [`RoleController.java`](./src/main/java/com/example/drmayday/features/rbac/controller/RoleController.java)
-  - [`RoleServiceImpl.java`](./src/main/java/com/example/drmayday/features/rbac/service/impl/RoleServiceImpl.java)
-  - [`RoleUpdateResponse.java`](./src/main/java/com/example/drmayday/features/rbac/dto/RoleUpdateResponse.java)
-  - [`UpdateRoleRequest.java`](./src/main/java/com/example/drmayday/features/rbac/dto/UpdateRoleRequest.java)
-  - [`RoleRepository.java`](./src/main/java/com/example/drmayday/repository/RoleRepository.java)
-  - [`RoleControllerTest.java`](./src/test/java/com/example/drmayday/features/rbac/controller/RoleControllerTest.java)
-
 ### 5. Cơ sở vật chất và hạ tầng tổ chức
 
 #### `TOPOLOGY_CREATE_BRANCH`
@@ -1691,181 +1894,6 @@ Mọi phản hồi dùng envelope `BaseResponse`: `code` (string, 4 chữ số),
   - [`BranchRepository.java`](./src/main/java/com/example/drmayday/repository/BranchRepository.java)
   - [`BranchControllerTest.java`](./src/test/java/com/example/drmayday/features/topology/controller/BranchControllerTest.java)
 
-#### `TOPOLOGY_CREATE_CLINIC`
-
-- **Phương thức:** `POST`
-- **Đường dẫn:** `/api/v1/branches/{branch_id}/clinics`
-- **Phân hệ:** Quản lý chi nhánh và phòng khám
-- **Đầu vào:**
-  - Tham số đường dẫn `branch_id`: số nguyên; bắt buộc.
-  - Thân JSON (`CreateClinicRequest`):
-    - `clinic_name`: string; bắt buộc.
-- **Đầu ra:**
-  - Trạng thái HTTP: `201`.
-  - Envelope phản hồi: `BaseResponse<ClinicResponse>`.
-  - `data`: `ClinicResponse`.
-    - `clinic_id`: integer.
-    - `branch_id`: integer.
-    - `clinic_name`: string.
-- **Phân quyền:** Người dùng đã xác thực; POST/PUT/DELETE yêu cầu vai trò ADMIN (SecurityConfig). Quy tắc phương thức: `hasRole('ADMIN')`.
-- **Mã lỗi:**
-  - `1001` — Yêu cầu không hợp lệ.
-  - `1004` — Không tìm thấy tài nguyên.
-  - `1005` — Xung đột với trạng thái hoặc ràng buộc hiện tại.
-  - `1012` — Lỗi máy chủ nội bộ không mong đợi.
-- **Hành vi backend và cơ sở dữ liệu:**
-  - Tạo phòng khám thuộc chi nhánh hiện có.
-  - Controller gọi `ClinicService.createClinic(...)`.
-  - Service thao tác với repository: `branchRepository.findById(...)`, `clinicRoomRepository.existsByBranchIdAndName(...)`, `clinicRoomRepository.saveAndFlush(...)`.
-  - Phương thức service chạy trong transaction.
-- **Kiểm thử:**
-  - **[Happy Path]** Chi nhánh và tên hợp lệ — trả về phòng khám vừa tạo.
-  - **[Unhappy Path]** Thiếu tên phòng khám — trả về lỗi thiếu tham số bắt buộc.
-  - **[Unhappy Path]** Tên phòng khám bị trùng — trả về lỗi xung đột.
-  - **[Exception Path]** Service phát sinh lỗi — trả về lỗi máy chủ chuẩn hóa.
-- **Nguồn:**
-  - [`ClinicController.java`](./src/main/java/com/example/drmayday/features/topology/controller/ClinicController.java)
-  - [`ClinicServiceImpl.java`](./src/main/java/com/example/drmayday/features/topology/service/impl/ClinicServiceImpl.java)
-  - [`ClinicResponse.java`](./src/main/java/com/example/drmayday/features/topology/dto/ClinicResponse.java)
-  - [`CreateClinicRequest.java`](./src/main/java/com/example/drmayday/features/topology/dto/CreateClinicRequest.java)
-  - [`BranchRepository.java`](./src/main/java/com/example/drmayday/repository/BranchRepository.java)
-  - [`ClinicRoomRepository.java`](./src/main/java/com/example/drmayday/repository/ClinicRoomRepository.java)
-  - [`ClinicControllerTest.java`](./src/test/java/com/example/drmayday/features/topology/controller/ClinicControllerTest.java)
-
-#### `TOPOLOGY_DELETE_BRANCH`
-
-- **Phương thức:** `DELETE`
-- **Đường dẫn:** `/api/v1/branches/{branch_id}`
-- **Phân hệ:** Quản lý chi nhánh và phòng khám
-- **Đầu vào:**
-  - Tham số đường dẫn `branch_id`: số nguyên; bắt buộc.
-- **Đầu ra:**
-  - Trạng thái HTTP: `200`.
-  - Envelope phản hồi: `BaseResponse<Void>`.
-  - `data`: không có nội dung (`Void`).
-- **Phân quyền:** Người dùng đã xác thực; POST/PUT/DELETE yêu cầu vai trò ADMIN (SecurityConfig). Quy tắc phương thức: `hasRole('ADMIN')`.
-- **Mã lỗi:**
-  - `1004` — Không tìm thấy tài nguyên.
-  - `1005` — Xung đột với trạng thái hoặc ràng buộc hiện tại.
-  - `1012` — Lỗi máy chủ nội bộ không mong đợi.
-- **Hành vi backend và cơ sở dữ liệu:**
-  - Xóa chi nhánh với no nhân viên hoặc phòng khám references.
-  - Controller gọi `BranchService.deleteBranch(...)`.
-  - Service thao tác với repository: `branchRepository.delete(...)`, `branchRepository.findById(...)`, `branchRepository.flush(...)`, `clinicRoomRepository.existsByBranchId(...)`, `employeeRepository.existsByBranchId(...)`.
-  - Phương thức service chạy trong transaction.
-- **Kiểm thử:**
-  - **[Happy Path]** Chi nhánh không có tham chiếu — thao tác thành công.
-  - **[Unhappy Path]** Chi nhánh đang được tham chiếu — trả về lỗi xung đột.
-  - **[Exception Path]** Service phát sinh lỗi — trả về lỗi máy chủ chuẩn hóa.
-- **Nguồn:**
-  - [`BranchController.java`](./src/main/java/com/example/drmayday/features/topology/controller/BranchController.java)
-  - [`BranchServiceImpl.java`](./src/main/java/com/example/drmayday/features/topology/service/impl/BranchServiceImpl.java)
-  - [`BranchRepository.java`](./src/main/java/com/example/drmayday/repository/BranchRepository.java)
-  - [`ClinicRoomRepository.java`](./src/main/java/com/example/drmayday/repository/ClinicRoomRepository.java)
-  - [`EmployeeRepository.java`](./src/main/java/com/example/drmayday/repository/EmployeeRepository.java)
-  - [`BranchControllerTest.java`](./src/test/java/com/example/drmayday/features/topology/controller/BranchControllerTest.java)
-
-#### `TOPOLOGY_DELETE_CLINIC`
-
-- **Phương thức:** `DELETE`
-- **Đường dẫn:** `/api/v1/clinics/{clinic_id}`
-- **Phân hệ:** Quản lý chi nhánh và phòng khám
-- **Đầu vào:**
-  - Tham số đường dẫn `clinic_id`: số nguyên; bắt buộc.
-- **Đầu ra:**
-  - Trạng thái HTTP: `200`.
-  - Envelope phản hồi: `BaseResponse<Void>`.
-  - `data`: không có nội dung (`Void`).
-- **Phân quyền:** Người dùng đã xác thực; POST/PUT/DELETE yêu cầu vai trò ADMIN (SecurityConfig). Quy tắc phương thức: `hasRole('ADMIN')`.
-- **Mã lỗi:**
-  - `1004` — Không tìm thấy tài nguyên.
-  - `1005` — Xung đột với trạng thái hoặc ràng buộc hiện tại.
-  - `1012` — Lỗi máy chủ nội bộ không mong đợi.
-- **Hành vi backend và cơ sở dữ liệu:**
-  - Xóa phòng khám khi no phiên khám references it.
-  - Controller gọi `ClinicService.deleteClinic(...)`.
-  - Service thao tác với repository: `clinicRoomRepository.delete(...)`, `clinicRoomRepository.findByIdForUpdate(...)`, `clinicRoomRepository.flush(...)`, `clinicRoomRepository.hasPhienKham(...)`.
-  - Phương thức service chạy trong transaction.
-- **Kiểm thử:**
-  - **[Happy Path]** Phòng khám chưa được sử dụng — thao tác thành công.
-  - **[Unhappy Path]** Phòng khám có phiên khám tham chiếu — trả về lỗi xung đột.
-  - **[Exception Path]** Service phát sinh lỗi — trả về lỗi máy chủ chuẩn hóa.
-- **Nguồn:**
-  - [`ClinicController.java`](./src/main/java/com/example/drmayday/features/topology/controller/ClinicController.java)
-  - [`ClinicServiceImpl.java`](./src/main/java/com/example/drmayday/features/topology/service/impl/ClinicServiceImpl.java)
-  - [`ClinicRoomRepository.java`](./src/main/java/com/example/drmayday/repository/ClinicRoomRepository.java)
-  - [`ClinicControllerTest.java`](./src/test/java/com/example/drmayday/features/topology/controller/ClinicControllerTest.java)
-
-#### `TOPOLOGY_GET_BRANCH`
-
-- **Phương thức:** `GET`
-- **Đường dẫn:** `/api/v1/branches/{branch_id}`
-- **Phân hệ:** Quản lý chi nhánh và phòng khám
-- **Đầu vào:**
-  - Tham số đường dẫn `branch_id`: số nguyên; bắt buộc.
-- **Đầu ra:**
-  - Trạng thái HTTP: `200`.
-  - Envelope phản hồi: `BaseResponse<BranchResponse>`.
-  - `data`: `BranchResponse`.
-    - `branch_id`: integer.
-    - `branch_name`: string.
-    - `address`: string.
-    - `phone_number`: string.
-    - `is_active`: boolean.
-- **Phân quyền:** Người dùng đã xác thực.
-- **Mã lỗi:**
-  - `1004` — Không tìm thấy tài nguyên.
-  - `1012` — Lỗi máy chủ nội bộ không mong đợi.
-- **Hành vi backend và cơ sở dữ liệu:**
-  - Lấy chi tiết of chi nhánh theo ID.
-  - Controller gọi `BranchService.getBranch(...)`.
-  - Service thao tác với repository: `branchRepository.findById(...)`.
-  - Phương thức service chạy trong transaction.
-- **Kiểm thử:**
-  - **[Happy Path]** Chi nhánh hiện có — trả về thông tin chi tiết.
-  - **[Unhappy Path]** Không tìm thấy chi nhánh — trả về mã 1004.
-  - **[Exception Path]** Service phát sinh lỗi — trả về lỗi máy chủ chuẩn hóa.
-- **Nguồn:**
-  - [`BranchController.java`](./src/main/java/com/example/drmayday/features/topology/controller/BranchController.java)
-  - [`BranchServiceImpl.java`](./src/main/java/com/example/drmayday/features/topology/service/impl/BranchServiceImpl.java)
-  - [`BranchResponse.java`](./src/main/java/com/example/drmayday/features/topology/dto/BranchResponse.java)
-  - [`BranchRepository.java`](./src/main/java/com/example/drmayday/repository/BranchRepository.java)
-  - [`BranchControllerTest.java`](./src/test/java/com/example/drmayday/features/topology/controller/BranchControllerTest.java)
-
-#### `TOPOLOGY_GET_CLINIC`
-
-- **Phương thức:** `GET`
-- **Đường dẫn:** `/api/v1/clinics/{clinic_id}`
-- **Phân hệ:** Quản lý chi nhánh và phòng khám
-- **Đầu vào:**
-  - Tham số đường dẫn `clinic_id`: số nguyên; bắt buộc.
-- **Đầu ra:**
-  - Trạng thái HTTP: `200`.
-  - Envelope phản hồi: `BaseResponse<ClinicResponse>`.
-  - `data`: `ClinicResponse`.
-    - `clinic_id`: integer.
-    - `branch_id`: integer.
-    - `clinic_name`: string.
-- **Phân quyền:** Người dùng đã xác thực.
-- **Mã lỗi:**
-  - `1004` — Không tìm thấy tài nguyên.
-  - `1012` — Lỗi máy chủ nội bộ không mong đợi.
-- **Hành vi backend và cơ sở dữ liệu:**
-  - Lấy phòng khám chi tiết theo ID.
-  - Controller gọi `ClinicService.getClinic(...)`.
-  - Service thao tác với repository: `clinicRoomRepository.findById(...)`.
-  - Phương thức service chạy trong transaction.
-- **Kiểm thử:**
-  - **[Happy Path]** Phòng khám tồn tại — trả về thông tin chi tiết.
-  - **[Unhappy Path]** Không tìm thấy phòng khám — trả về mã 1004.
-  - **[Exception Path]** Service phát sinh lỗi — trả về lỗi máy chủ chuẩn hóa.
-- **Nguồn:**
-  - [`ClinicController.java`](./src/main/java/com/example/drmayday/features/topology/controller/ClinicController.java)
-  - [`ClinicServiceImpl.java`](./src/main/java/com/example/drmayday/features/topology/service/impl/ClinicServiceImpl.java)
-  - [`ClinicResponse.java`](./src/main/java/com/example/drmayday/features/topology/dto/ClinicResponse.java)
-  - [`ClinicRoomRepository.java`](./src/main/java/com/example/drmayday/repository/ClinicRoomRepository.java)
-  - [`ClinicControllerTest.java`](./src/test/java/com/example/drmayday/features/topology/controller/ClinicControllerTest.java)
-
 #### `TOPOLOGY_LIST_BRANCHES`
 
 - **Phương thức:** `GET`
@@ -1904,36 +1932,41 @@ Mọi phản hồi dùng envelope `BaseResponse`: `code` (string, 4 chữ số),
   - [`BranchServiceImpl.java`](./src/main/java/com/example/drmayday/features/topology/service/impl/BranchServiceImpl.java)
   - [`BranchControllerTest.java`](./src/test/java/com/example/drmayday/features/topology/controller/BranchControllerTest.java)
 
-#### `TOPOLOGY_LIST_CLINICS`
+#### `TOPOLOGY_GET_BRANCH`
 
 - **Phương thức:** `GET`
-- **Đường dẫn:** `/api/v1/branches/{branch_id}/clinics`
+- **Đường dẫn:** `/api/v1/branches/{branch_id}`
 - **Phân hệ:** Quản lý chi nhánh và phòng khám
 - **Đầu vào:**
   - Tham số đường dẫn `branch_id`: số nguyên; bắt buộc.
 - **Đầu ra:**
   - Trạng thái HTTP: `200`.
-  - Envelope phản hồi: `BaseResponse<List<ClinicResponse>>`.
+  - Envelope phản hồi: `BaseResponse<BranchResponse>`.
+  - `data`: `BranchResponse`.
+    - `branch_id`: integer.
+    - `branch_name`: string.
+    - `address`: string.
+    - `phone_number`: string.
+    - `is_active`: boolean.
 - **Phân quyền:** Người dùng đã xác thực.
 - **Mã lỗi:**
   - `1004` — Không tìm thấy tài nguyên.
   - `1012` — Lỗi máy chủ nội bộ không mong đợi.
 - **Hành vi backend và cơ sở dữ liệu:**
-  - Liệt kê clinics in chi nhánh ordered theo phòng khám ID.
-  - Controller gọi `ClinicService.listClinics(...)`.
-  - Service thao tác với repository: `branchRepository.existsById(...)`, `clinicRoomRepository.findAllByBranchIdOrderByClinicRoomIdAsc(...)`.
+  - Lấy chi tiết of chi nhánh theo ID.
+  - Controller gọi `BranchService.getBranch(...)`.
+  - Service thao tác với repository: `branchRepository.findById(...)`.
   - Phương thức service chạy trong transaction.
 - **Kiểm thử:**
-  - **[Happy Path]** Có phòng khám — trả về danh sách theo chi nhánh.
-  - **[Alternate Path]** Không có phòng khám — trả về mảng rỗng.
+  - **[Happy Path]** Chi nhánh hiện có — trả về thông tin chi tiết.
   - **[Unhappy Path]** Không tìm thấy chi nhánh — trả về mã 1004.
   - **[Exception Path]** Service phát sinh lỗi — trả về lỗi máy chủ chuẩn hóa.
 - **Nguồn:**
-  - [`ClinicController.java`](./src/main/java/com/example/drmayday/features/topology/controller/ClinicController.java)
-  - [`ClinicServiceImpl.java`](./src/main/java/com/example/drmayday/features/topology/service/impl/ClinicServiceImpl.java)
+  - [`BranchController.java`](./src/main/java/com/example/drmayday/features/topology/controller/BranchController.java)
+  - [`BranchServiceImpl.java`](./src/main/java/com/example/drmayday/features/topology/service/impl/BranchServiceImpl.java)
+  - [`BranchResponse.java`](./src/main/java/com/example/drmayday/features/topology/dto/BranchResponse.java)
   - [`BranchRepository.java`](./src/main/java/com/example/drmayday/repository/BranchRepository.java)
-  - [`ClinicRoomRepository.java`](./src/main/java/com/example/drmayday/repository/ClinicRoomRepository.java)
-  - [`ClinicControllerTest.java`](./src/test/java/com/example/drmayday/features/topology/controller/ClinicControllerTest.java)
+  - [`BranchControllerTest.java`](./src/test/java/com/example/drmayday/features/topology/controller/BranchControllerTest.java)
 
 #### `TOPOLOGY_UPDATE_BRANCH`
 
@@ -1978,6 +2011,145 @@ Mọi phản hồi dùng envelope `BaseResponse`: `code` (string, 4 chữ số),
   - [`BranchRepository.java`](./src/main/java/com/example/drmayday/repository/BranchRepository.java)
   - [`BranchControllerTest.java`](./src/test/java/com/example/drmayday/features/topology/controller/BranchControllerTest.java)
 
+#### `TOPOLOGY_DELETE_BRANCH`
+
+- **Phương thức:** `DELETE`
+- **Đường dẫn:** `/api/v1/branches/{branch_id}`
+- **Phân hệ:** Quản lý chi nhánh và phòng khám
+- **Đầu vào:**
+  - Tham số đường dẫn `branch_id`: số nguyên; bắt buộc.
+- **Đầu ra:**
+  - Trạng thái HTTP: `200`.
+  - Envelope phản hồi: `BaseResponse<Void>`.
+  - `data`: không có nội dung (`Void`).
+- **Phân quyền:** Người dùng đã xác thực; POST/PUT/DELETE yêu cầu vai trò ADMIN (SecurityConfig). Quy tắc phương thức: `hasRole('ADMIN')`.
+- **Mã lỗi:**
+  - `1004` — Không tìm thấy tài nguyên.
+  - `1005` — Xung đột với trạng thái hoặc ràng buộc hiện tại.
+  - `1012` — Lỗi máy chủ nội bộ không mong đợi.
+- **Hành vi backend và cơ sở dữ liệu:**
+  - Xóa chi nhánh với no nhân viên hoặc phòng khám references.
+  - Controller gọi `BranchService.deleteBranch(...)`.
+  - Service thao tác với repository: `branchRepository.delete(...)`, `branchRepository.findById(...)`, `branchRepository.flush(...)`, `clinicRoomRepository.existsByBranchId(...)`, `employeeRepository.existsByBranchId(...)`.
+  - Phương thức service chạy trong transaction.
+- **Kiểm thử:**
+  - **[Happy Path]** Chi nhánh không có tham chiếu — thao tác thành công.
+  - **[Unhappy Path]** Chi nhánh đang được tham chiếu — trả về lỗi xung đột.
+  - **[Exception Path]** Service phát sinh lỗi — trả về lỗi máy chủ chuẩn hóa.
+- **Nguồn:**
+  - [`BranchController.java`](./src/main/java/com/example/drmayday/features/topology/controller/BranchController.java)
+  - [`BranchServiceImpl.java`](./src/main/java/com/example/drmayday/features/topology/service/impl/BranchServiceImpl.java)
+  - [`BranchRepository.java`](./src/main/java/com/example/drmayday/repository/BranchRepository.java)
+  - [`ClinicRoomRepository.java`](./src/main/java/com/example/drmayday/repository/ClinicRoomRepository.java)
+  - [`EmployeeRepository.java`](./src/main/java/com/example/drmayday/repository/EmployeeRepository.java)
+  - [`BranchControllerTest.java`](./src/test/java/com/example/drmayday/features/topology/controller/BranchControllerTest.java)
+
+#### `TOPOLOGY_CREATE_CLINIC`
+
+- **Phương thức:** `POST`
+- **Đường dẫn:** `/api/v1/branches/{branch_id}/clinics`
+- **Phân hệ:** Quản lý chi nhánh và phòng khám
+- **Đầu vào:**
+  - Tham số đường dẫn `branch_id`: số nguyên; bắt buộc.
+  - Thân JSON (`CreateClinicRequest`):
+    - `clinic_name`: string; bắt buộc.
+- **Đầu ra:**
+  - Trạng thái HTTP: `201`.
+  - Envelope phản hồi: `BaseResponse<ClinicResponse>`.
+  - `data`: `ClinicResponse`.
+    - `clinic_id`: integer.
+    - `branch_id`: integer.
+    - `clinic_name`: string.
+- **Phân quyền:** Người dùng đã xác thực; POST/PUT/DELETE yêu cầu vai trò ADMIN (SecurityConfig). Quy tắc phương thức: `hasRole('ADMIN')`.
+- **Mã lỗi:**
+  - `1001` — Yêu cầu không hợp lệ.
+  - `1004` — Không tìm thấy tài nguyên.
+  - `1005` — Xung đột với trạng thái hoặc ràng buộc hiện tại.
+  - `1012` — Lỗi máy chủ nội bộ không mong đợi.
+- **Hành vi backend và cơ sở dữ liệu:**
+  - Tạo phòng khám thuộc chi nhánh hiện có.
+  - Controller gọi `ClinicService.createClinic(...)`.
+  - Service thao tác với repository: `branchRepository.findById(...)`, `clinicRoomRepository.existsByBranchIdAndName(...)`, `clinicRoomRepository.saveAndFlush(...)`.
+  - Phương thức service chạy trong transaction.
+- **Kiểm thử:**
+  - **[Happy Path]** Chi nhánh và tên hợp lệ — trả về phòng khám vừa tạo.
+  - **[Unhappy Path]** Thiếu tên phòng khám — trả về lỗi thiếu tham số bắt buộc.
+  - **[Unhappy Path]** Tên phòng khám bị trùng — trả về lỗi xung đột.
+  - **[Exception Path]** Service phát sinh lỗi — trả về lỗi máy chủ chuẩn hóa.
+- **Nguồn:**
+  - [`ClinicController.java`](./src/main/java/com/example/drmayday/features/topology/controller/ClinicController.java)
+  - [`ClinicServiceImpl.java`](./src/main/java/com/example/drmayday/features/topology/service/impl/ClinicServiceImpl.java)
+  - [`ClinicResponse.java`](./src/main/java/com/example/drmayday/features/topology/dto/ClinicResponse.java)
+  - [`CreateClinicRequest.java`](./src/main/java/com/example/drmayday/features/topology/dto/CreateClinicRequest.java)
+  - [`BranchRepository.java`](./src/main/java/com/example/drmayday/repository/BranchRepository.java)
+  - [`ClinicRoomRepository.java`](./src/main/java/com/example/drmayday/repository/ClinicRoomRepository.java)
+  - [`ClinicControllerTest.java`](./src/test/java/com/example/drmayday/features/topology/controller/ClinicControllerTest.java)
+
+#### `TOPOLOGY_LIST_CLINICS`
+
+- **Phương thức:** `GET`
+- **Đường dẫn:** `/api/v1/branches/{branch_id}/clinics`
+- **Phân hệ:** Quản lý chi nhánh và phòng khám
+- **Đầu vào:**
+  - Tham số đường dẫn `branch_id`: số nguyên; bắt buộc.
+- **Đầu ra:**
+  - Trạng thái HTTP: `200`.
+  - Envelope phản hồi: `BaseResponse<List<ClinicResponse>>`.
+- **Phân quyền:** Người dùng đã xác thực.
+- **Mã lỗi:**
+  - `1004` — Không tìm thấy tài nguyên.
+  - `1012` — Lỗi máy chủ nội bộ không mong đợi.
+- **Hành vi backend và cơ sở dữ liệu:**
+  - Liệt kê clinics in chi nhánh ordered theo phòng khám ID.
+  - Controller gọi `ClinicService.listClinics(...)`.
+  - Service thao tác với repository: `branchRepository.existsById(...)`, `clinicRoomRepository.findAllByBranchIdOrderByClinicRoomIdAsc(...)`.
+  - Phương thức service chạy trong transaction.
+- **Kiểm thử:**
+  - **[Happy Path]** Có phòng khám — trả về danh sách theo chi nhánh.
+  - **[Alternate Path]** Không có phòng khám — trả về mảng rỗng.
+  - **[Unhappy Path]** Không tìm thấy chi nhánh — trả về mã 1004.
+  - **[Exception Path]** Service phát sinh lỗi — trả về lỗi máy chủ chuẩn hóa.
+- **Nguồn:**
+  - [`ClinicController.java`](./src/main/java/com/example/drmayday/features/topology/controller/ClinicController.java)
+  - [`ClinicServiceImpl.java`](./src/main/java/com/example/drmayday/features/topology/service/impl/ClinicServiceImpl.java)
+  - [`BranchRepository.java`](./src/main/java/com/example/drmayday/repository/BranchRepository.java)
+  - [`ClinicRoomRepository.java`](./src/main/java/com/example/drmayday/repository/ClinicRoomRepository.java)
+  - [`ClinicControllerTest.java`](./src/test/java/com/example/drmayday/features/topology/controller/ClinicControllerTest.java)
+
+#### `TOPOLOGY_GET_CLINIC`
+
+- **Phương thức:** `GET`
+- **Đường dẫn:** `/api/v1/clinics/{clinic_id}`
+- **Phân hệ:** Quản lý chi nhánh và phòng khám
+- **Đầu vào:**
+  - Tham số đường dẫn `clinic_id`: số nguyên; bắt buộc.
+- **Đầu ra:**
+  - Trạng thái HTTP: `200`.
+  - Envelope phản hồi: `BaseResponse<ClinicResponse>`.
+  - `data`: `ClinicResponse`.
+    - `clinic_id`: integer.
+    - `branch_id`: integer.
+    - `clinic_name`: string.
+- **Phân quyền:** Người dùng đã xác thực.
+- **Mã lỗi:**
+  - `1004` — Không tìm thấy tài nguyên.
+  - `1012` — Lỗi máy chủ nội bộ không mong đợi.
+- **Hành vi backend và cơ sở dữ liệu:**
+  - Lấy phòng khám chi tiết theo ID.
+  - Controller gọi `ClinicService.getClinic(...)`.
+  - Service thao tác với repository: `clinicRoomRepository.findById(...)`.
+  - Phương thức service chạy trong transaction.
+- **Kiểm thử:**
+  - **[Happy Path]** Phòng khám tồn tại — trả về thông tin chi tiết.
+  - **[Unhappy Path]** Không tìm thấy phòng khám — trả về mã 1004.
+  - **[Exception Path]** Service phát sinh lỗi — trả về lỗi máy chủ chuẩn hóa.
+- **Nguồn:**
+  - [`ClinicController.java`](./src/main/java/com/example/drmayday/features/topology/controller/ClinicController.java)
+  - [`ClinicServiceImpl.java`](./src/main/java/com/example/drmayday/features/topology/service/impl/ClinicServiceImpl.java)
+  - [`ClinicResponse.java`](./src/main/java/com/example/drmayday/features/topology/dto/ClinicResponse.java)
+  - [`ClinicRoomRepository.java`](./src/main/java/com/example/drmayday/repository/ClinicRoomRepository.java)
+  - [`ClinicControllerTest.java`](./src/test/java/com/example/drmayday/features/topology/controller/ClinicControllerTest.java)
+
 #### `TOPOLOGY_UPDATE_CLINIC`
 
 - **Phương thức:** `PUT`
@@ -2018,7 +2190,1863 @@ Mọi phản hồi dùng envelope `BaseResponse`: `code` (string, 4 chữ số),
   - [`ClinicRoomRepository.java`](./src/main/java/com/example/drmayday/repository/ClinicRoomRepository.java)
   - [`ClinicControllerTest.java`](./src/test/java/com/example/drmayday/features/topology/controller/ClinicControllerTest.java)
 
+#### `TOPOLOGY_DELETE_CLINIC`
+
+- **Phương thức:** `DELETE`
+- **Đường dẫn:** `/api/v1/clinics/{clinic_id}`
+- **Phân hệ:** Quản lý chi nhánh và phòng khám
+- **Đầu vào:**
+  - Tham số đường dẫn `clinic_id`: số nguyên; bắt buộc.
+- **Đầu ra:**
+  - Trạng thái HTTP: `200`.
+  - Envelope phản hồi: `BaseResponse<Void>`.
+  - `data`: không có nội dung (`Void`).
+- **Phân quyền:** Người dùng đã xác thực; POST/PUT/DELETE yêu cầu vai trò ADMIN (SecurityConfig). Quy tắc phương thức: `hasRole('ADMIN')`.
+- **Mã lỗi:**
+  - `1004` — Không tìm thấy tài nguyên.
+  - `1005` — Xung đột với trạng thái hoặc ràng buộc hiện tại.
+  - `1012` — Lỗi máy chủ nội bộ không mong đợi.
+- **Hành vi backend và cơ sở dữ liệu:**
+  - Xóa phòng khám khi no phiên khám references it.
+  - Controller gọi `ClinicService.deleteClinic(...)`.
+  - Service thao tác với repository: `clinicRoomRepository.delete(...)`, `clinicRoomRepository.findByIdForUpdate(...)`, `clinicRoomRepository.flush(...)`, `clinicRoomRepository.hasPhienKham(...)`.
+  - Phương thức service chạy trong transaction.
+- **Kiểm thử:**
+  - **[Happy Path]** Phòng khám chưa được sử dụng — thao tác thành công.
+  - **[Unhappy Path]** Phòng khám có phiên khám tham chiếu — trả về lỗi xung đột.
+  - **[Exception Path]** Service phát sinh lỗi — trả về lỗi máy chủ chuẩn hóa.
+- **Nguồn:**
+  - [`ClinicController.java`](./src/main/java/com/example/drmayday/features/topology/controller/ClinicController.java)
+  - [`ClinicServiceImpl.java`](./src/main/java/com/example/drmayday/features/topology/service/impl/ClinicServiceImpl.java)
+  - [`ClinicRoomRepository.java`](./src/main/java/com/example/drmayday/repository/ClinicRoomRepository.java)
+  - [`ClinicControllerTest.java`](./src/test/java/com/example/drmayday/features/topology/controller/ClinicControllerTest.java)
+
 ### 6. Bệnh nhân, sàng lọc và hồ sơ bệnh án
+
+#### `MEDICAL_RECORDS_CREATE_MEDICAL_RECORD`
+
+- **Phương thức:** `POST`
+- **Đường dẫn:** `/api/v1/patients/{patient_id}/medical-records`
+- **Phân hệ:** Quản lý hồ sơ bệnh án
+- **Đầu vào:**
+  - Tham số đường dẫn `patient_id`: số nguyên; bắt buộc.
+  - Thân JSON (`CreateMedicalRecordRequest`):
+    - `patient_id`: integer.
+    - `loai_benh_an`: string; bắt buộc.
+    - `trang_thai`: string.
+    - `chan_doan_tuyen_truoc`: string.
+    - `chan_doan_ban_dau_phong_kham`: string.
+    - `thoi_gian_khoi_phat_tuan`: number.
+    - `thoi_diem_kham_lan_dau`: string.
+    - `ngay_bat_dau_dieu_tri_ngoai_tru`: string.
+    - `ngay_ket_thuc_dieu_tri_ngoai_tru`: string.
+    - `ket_qua_dieu_tri_bao_hiem`: string.
+    - `tien_su_gia_dinh`: string.
+    - `tien_su_gia_dinh_ghi_ro`: string.
+    - `da_dieu_tri_truoc_kham`: boolean.
+- **Đầu ra:**
+  - Trạng thái HTTP: `201`.
+  - Envelope phản hồi: `BaseResponse<MedicalRecordResponse>`.
+  - `data`: `MedicalRecordResponse`.
+    - `record_id`: integer.
+    - `patient_id`: integer.
+    - `record_type`: string.
+    - `status`: string.
+    - `referral_diagnosis`: string.
+    - `initial_clinic_diagnosis`: string.
+    - `onset_duration_weeks`: number.
+    - `first_examination_at`: string.
+    - `outpatient_treatment_start_date`: string.
+    - `outpatient_treatment_end_date`: string.
+    - `insurance_treatment_outcome`: string.
+    - `family_history`: string.
+    - `family_history_details`: string.
+    - `treated_before_first_visit`: boolean.
+    - `full_name`: string.
+- **Phân quyền:** Người dùng đã xác thực (SecurityConfig yêu cầu Bearer token hợp lệ). Quy tắc phương thức: `hasAnyRole('DOCTOR','ADMIN')`.
+- **Mã lỗi:**
+  - `1001` — Yêu cầu không hợp lệ.
+  - `1004` — Không tìm thấy tài nguyên.
+  - `1005` — Xung đột với trạng thái hoặc ràng buộc hiện tại.
+- **Hành vi backend và cơ sở dữ liệu:**
+  - Tạo bệnh nhân hồ sơ bệnh án, derives its CAP hoặc MAN loại bằng six-week classification threshold, và initializes matching rỗng subtype.
+  - Không gửi `status` thì hồ sơ là `draft`. Bác sĩ tạo hồ sơ là bác sĩ phụ trách, nên `status = pending` do bác sĩ gửi được lưu thành `in_progress`.
+  - Controller gọi `MedicalRecordService.createMedicalRecord(...)`.
+  - Phương thức service chạy trong transaction.
+- **Kiểm thử:**
+  - **[Happy Path]** Mã bệnh nhân trên đường dẫn và các trường yêu cầu tiếng Anh được dùng để tạo hồ sơ.
+- **Nguồn:**
+  - [`PatientMedicalRecordController.java`](./src/main/java/com/example/drmayday/features/medicalrecord/controller/PatientMedicalRecordController.java)
+  - [`MedicalRecordServiceImpl.java`](./src/main/java/com/example/drmayday/features/medicalrecord/service/impl/MedicalRecordServiceImpl.java)
+  - [`CreateMedicalRecordRequest.java`](./src/main/java/com/example/drmayday/features/medicalrecord/dto/CreateMedicalRecordRequest.java)
+  - [`MedicalRecordResponse.java`](./src/main/java/com/example/drmayday/features/medicalrecord/dto/MedicalRecordResponse.java)
+  - [`PatientMedicalRecordControllerTest.java`](./src/test/java/com/example/drmayday/features/medicalrecord/controller/PatientMedicalRecordControllerTest.java)
+
+#### `MEDICAL_RECORDS_LIST_MEDICAL_RECORDS`
+
+- **Phương thức:** `GET`
+- **Đường dẫn:** `/api/v1/medical-records`
+- **Phân hệ:** Quản lý hồ sơ bệnh án
+- **Đầu vào:**
+  - Tham số truy vấn `patient_id`: chuỗi; tùy chọn.
+  - Tham số truy vấn `record_type`: chuỗi; tùy chọn.
+  - Tham số truy vấn `status`: chuỗi; tùy chọn.
+  - Tham số truy vấn `page`: số nguyên.
+  - Tham số truy vấn `page_size`: số nguyên.
+- **Đầu ra:**
+  - Trạng thái HTTP: `200`.
+  - Envelope phản hồi: `BaseResponse<MedicalRecordPageResponse>`.
+  - `data`: `MedicalRecordPageResponse`.
+    - `content`: `[MedicalRecordResponse] (fields: record_id: integer; patient_id: integer; record_type: string; status: string; referral_diagnosis: string; initial_clinic_diagnosis: string; onset_duration_weeks: number; first_examination_at: string; outpatient_treatment_start_date: string; outpatient_treatment_end_date: string; insurance_treatment_outcome: string; family_history: string; family_history_details: string; treated_before_first_visit: boolean; full_name: string)`.
+    - `number`: integer.
+    - `size`: integer.
+    - `totalElements`: integer.
+    - `totalPages`: integer.
+- **Phân quyền:** Người dùng đã xác thực (SecurityConfig yêu cầu Bearer token hợp lệ). Quy tắc phương thức: `hasAnyRole('ADMIN','DOCTOR')`.
+- **Mã lỗi:**
+  - `1001` — Yêu cầu không hợp lệ.
+- **Hành vi backend và cơ sở dữ liệu:**
+  - Trả về paginated hồ sơ bệnh án list với tùy chọn bệnh nhân, loại hồ sơ, và trạng thái bộ lọc.
+  - Controller gọi `MedicalRecordService.listMedicalRecords(...)`.
+  - Phương thức service chạy trong transaction.
+- **Kiểm thử:**
+- **Nguồn:**
+  - [`MedicalRecordController.java`](./src/main/java/com/example/drmayday/features/medicalrecord/controller/MedicalRecordController.java)
+  - [`MedicalRecordServiceImpl.java`](./src/main/java/com/example/drmayday/features/medicalrecord/service/impl/MedicalRecordServiceImpl.java)
+  - [`MedicalRecordPageResponse.java`](./src/main/java/com/example/drmayday/features/medicalrecord/dto/MedicalRecordPageResponse.java)
+
+#### `MEDICAL_RECORDS_GET_MEDICAL_RECORD`
+
+- **Phương thức:** `GET`
+- **Đường dẫn:** `/api/v1/medical-records/{id}`
+- **Phân hệ:** Quản lý hồ sơ bệnh án
+- **Đầu vào:**
+  - Tham số đường dẫn `id`: chuỗi; bắt buộc.
+- **Đầu ra:**
+  - Trạng thái HTTP: `200`.
+  - Envelope phản hồi: `BaseResponse<MedicalRecordDetailResponse>`.
+  - `data`: `MedicalRecordDetailResponse`.
+    - `diagnosis`: `Object`.
+    - `self_history`: `Object`.
+    - `allergy_context`: `Object`.
+    - `previous_episodes`: `Object`.
+    - `infection_status`: `Object`.
+- **Phân quyền:** Người dùng đã xác thực (SecurityConfig yêu cầu Bearer token hợp lệ). Quy tắc phương thức: `hasAnyRole('ADMIN','DOCTOR','PATIENT')`.
+- **Mã lỗi:**
+  - `1003` — Không được phép truy cập.
+  - `1004` — Không tìm thấy tài nguyên.
+- **Hành vi backend và cơ sở dữ liệu:**
+  - Trả về hồ sơ bệnh án trường, CAP hoặc MAN subtype, diagnosis, personal tiền sử, allergy context, và applicable trước đó-episodes hoặc infection-trạng thái context.
+  - Controller gọi `MedicalRecordService.getMedicalRecord(...)`.
+  - Phương thức service chạy trong transaction.
+- **Kiểm thử:**
+- **Nguồn:**
+  - [`MedicalRecordController.java`](./src/main/java/com/example/drmayday/features/medicalrecord/controller/MedicalRecordController.java)
+  - [`MedicalRecordServiceImpl.java`](./src/main/java/com/example/drmayday/features/medicalrecord/service/impl/MedicalRecordServiceImpl.java)
+  - [`MedicalRecordDetailResponse.java`](./src/main/java/com/example/drmayday/features/medicalrecord/dto/MedicalRecordDetailResponse.java)
+
+#### `MEDICAL_RECORDS_UPDATE_MEDICAL_RECORD`
+
+- **Phương thức:** `PUT`
+- **Đường dẫn:** `/api/v1/medical-records/{id}`
+- **Phân hệ:** Quản lý hồ sơ bệnh án
+- **Đầu vào:**
+  - Tham số đường dẫn `id`: chuỗi; bắt buộc.
+  - Thân JSON (`UpdateMedicalRecordRequest`):
+    - `trang_thai`: string.
+    - `chan_doan_tuyen_truoc`: string.
+    - `chan_doan_ban_dau_phong_kham`: string.
+    - `thoi_gian_khoi_phat_tuan`: number.
+    - `thoi_diem_kham_lan_dau`: string.
+    - `ngay_bat_dau_dieu_tri_ngoai_tru`: string.
+    - `ngay_ket_thuc_dieu_tri_ngoai_tru`: string.
+    - `ket_qua_dieu_tri_bao_hiem`: string.
+    - `tien_su_gia_dinh`: string.
+    - `tien_su_gia_dinh_ghi_ro`: string.
+    - `da_dieu_tri_truoc_kham`: boolean.
+- **Đầu ra:**
+  - Trạng thái HTTP: `200`.
+  - Envelope phản hồi: `BaseResponse<MedicalRecordResponse>`.
+  - `data`: `MedicalRecordResponse`.
+    - `record_id`: integer.
+    - `patient_id`: integer.
+    - `record_type`: string.
+    - `status`: string.
+    - `referral_diagnosis`: string.
+    - `initial_clinic_diagnosis`: string.
+    - `onset_duration_weeks`: number.
+    - `first_examination_at`: string.
+    - `outpatient_treatment_start_date`: string.
+    - `outpatient_treatment_end_date`: string.
+    - `insurance_treatment_outcome`: string.
+    - `family_history`: string.
+    - `family_history_details`: string.
+    - `treated_before_first_visit`: boolean.
+    - `full_name`: string.
+- **Phân quyền:** Người dùng đã xác thực (SecurityConfig yêu cầu Bearer token hợp lệ). Quy tắc phương thức: `hasAnyRole('ADMIN','DOCTOR')`.
+- **Mã lỗi:**
+  - `1001` — Yêu cầu không hợp lệ.
+  - `1003` — Bác sĩ không phụ trách hồ sơ.
+  - `1004` — Không tìm thấy tài nguyên.
+  - `1005` — Không được chuyển sang trạng thái này, hoặc bệnh nhân đã có hồ sơ khác đang mở (HTTP 409).
+- **Hành vi backend và cơ sở dữ liệu:**
+  - Cập nhật các trường quản trị và định hướng chăm sóc của hồ sơ bệnh án mà không thay đổi dữ liệu phân hệ lâm sàng.
+  - Trường không gửi thì giữ nguyên; có thể chỉ gửi `status`.
+  - Hồ sơ chưa có bác sĩ phụ trách thì bác sĩ gọi API trở thành bác sĩ phụ trách, và hồ sơ `pending` chuyển sang `in_progress`. Mọi API ghi khác của bác sĩ vào hồ sơ cũng vậy.
+  - Luật chuyển trạng thái (gửi lại trạng thái hiện tại thì không đổi gì):
+
+    | Từ | Được chuyển sang |
+    |---|---|
+    | `draft` | `pending`, `in_progress`, `cancelled` |
+    | `pending` | `in_progress`, `cancelled` |
+    | `in_progress` | `completed`, `cancelled` |
+    | `completed`, `cancelled` | Chỉ ADMIN: `in_progress`, `pending` |
+
+  - Hồ sơ đã có bác sĩ phụ trách không chuyển về `pending` được.
+  - ADMIN mở lại hồ sơ chỉ khi bệnh nhân không có hồ sơ nào khác đang mở.
+  - Controller gọi `MedicalRecordService.updateMedicalRecord(...)`.
+  - Phương thức service chạy trong transaction.
+- **Kiểm thử:**
+- **Nguồn:**
+  - [`MedicalRecordController.java`](./src/main/java/com/example/drmayday/features/medicalrecord/controller/MedicalRecordController.java)
+  - [`MedicalRecordServiceImpl.java`](./src/main/java/com/example/drmayday/features/medicalrecord/service/impl/MedicalRecordServiceImpl.java)
+  - [`MedicalRecordResponse.java`](./src/main/java/com/example/drmayday/features/medicalrecord/dto/MedicalRecordResponse.java)
+  - [`UpdateMedicalRecordRequest.java`](./src/main/java/com/example/drmayday/features/medicalrecord/dto/UpdateMedicalRecordRequest.java)
+
+#### `MEDICAL_RECORDS_DELETE_MEDICAL_RECORD`
+
+- **Phương thức:** `DELETE`
+- **Đường dẫn:** `/api/v1/medical-records/{id}`
+- **Phân hệ:** Quản lý hồ sơ bệnh án
+- **Đầu vào:**
+  - Tham số đường dẫn `id`: chuỗi; bắt buộc.
+- **Đầu ra:**
+  - Trạng thái HTTP: `200`.
+  - Envelope phản hồi: `BaseResponse<Void>`.
+  - `data`: không có nội dung (`Void`).
+- **Phân quyền:** Người dùng đã xác thực (SecurityConfig yêu cầu Bearer token hợp lệ). Quy tắc phương thức: `hasAnyRole('ADMIN','DOCTOR')`.
+- **Mã lỗi:**
+  - `1004` — Không tìm thấy tài nguyên.
+  - `1005` — Xung đột với trạng thái hoặc ràng buộc hiện tại.
+- **Hành vi backend và cơ sở dữ liệu:**
+  - Chỉ xóa hồ sơ bệnh án khi không còn dữ liệu phụ thuộc như lần khám, đơn thuốc hoặc tệp bị ràng buộc bởi khóa ngoại.
+  - Controller gọi `MedicalRecordService.deleteMedicalRecord(...)`.
+  - Phương thức service chạy trong transaction.
+- **Kiểm thử:**
+- **Nguồn:**
+  - [`MedicalRecordController.java`](./src/main/java/com/example/drmayday/features/medicalrecord/controller/MedicalRecordController.java)
+  - [`MedicalRecordServiceImpl.java`](./src/main/java/com/example/drmayday/features/medicalrecord/service/impl/MedicalRecordServiceImpl.java)
+
+#### `MEDICAL_RECORDS_GET_PATIENT_RECORD_HISTORY`
+
+- **Phương thức:** `GET`
+- **Đường dẫn:** `/api/v1/patients/{patient_id}/medical-records/history`
+- **Phân hệ:** Quản lý hồ sơ bệnh án
+- **Đầu vào:**
+  - Tham số đường dẫn `patient_id`: chuỗi; bắt buộc.
+- **Đầu ra:**
+  - Trạng thái HTTP: `200`.
+  - Envelope phản hồi: `BaseResponse<List<ExamHistoryResponse>>`.
+- **Phân quyền:** Người dùng đã xác thực (SecurityConfig yêu cầu Bearer token hợp lệ). Quy tắc phương thức: `hasAnyRole('PATIENT','DOCTOR','ADMIN')`.
+- **Mã lỗi:**
+  - `1003` — Không được phép truy cập.
+  - `1004` — Không tìm thấy tài nguyên.
+- **Hành vi backend và cơ sở dữ liệu:**
+  - Trả về lần khám tiền sử associated với specified bệnh nhân.
+  - Controller gọi `MedicalRecordService.getPatientRecordHistory(...)`.
+  - Phương thức service chạy trong transaction.
+- **Kiểm thử:**
+  - **[Happy Path]** Tiền sử bệnh nhân được trả về theo patient_id đã chỉ định.
+- **Nguồn:**
+  - [`PatientMedicalRecordController.java`](./src/main/java/com/example/drmayday/features/medicalrecord/controller/PatientMedicalRecordController.java)
+  - [`MedicalRecordServiceImpl.java`](./src/main/java/com/example/drmayday/features/medicalrecord/service/impl/MedicalRecordServiceImpl.java)
+  - [`PatientMedicalRecordControllerTest.java`](./src/test/java/com/example/drmayday/features/medicalrecord/controller/PatientMedicalRecordControllerTest.java)
+
+#### `MEDICAL_RECORDS_UPSERT_ACUTE_DIAGNOSIS`
+
+- **Phương thức:** `PUT`
+- **Đường dẫn:** `/api/v1/acute-diagnosis`
+- **Phân hệ:** Quản lý hồ sơ bệnh án
+- **Đầu vào:**
+  - Thân JSON (`UpsertAcuteDiagnosisRequest`):
+    - `record_id`: integer; bắt buộc.
+- **Đầu ra:**
+  - Trạng thái HTTP: `200`.
+  - Envelope phản hồi: `BaseResponse<AcuteDiagnosisResponse>`.
+  - `data`: `AcuteDiagnosisResponse`.
+    - `record_id`: integer.
+    - `record_type`: string.
+    - `hospitalized`: boolean.
+    - `diagnosed_anaphylactic_shock`: boolean.
+    - `diagnosed_anaphylaxis`: boolean.
+    - `diagnosed_severe_acute_urticaria`: boolean.
+    - `diagnosed_common_acute_urticaria`: boolean.
+    - `underlying_skin_disease_history`: string.
+    - `underlying_respiratory_disease_history`: string.
+    - `underlying_circulatory_disease_history`: string.
+    - `cardiovascular_history_details`: string.
+    - `chronic_gastrointestinal_history_details`: string.
+    - `underlying_gastrointestinal_disease_history`: string.
+    - `suspected_trigger_group`: string.
+    - `suspected_trigger_this_episode`: boolean.
+    - `suspected_trigger_name`: string.
+    - `history_type`: string.
+    - `previous_reaction`: boolean.
+    - `exposure_to_onset_duration`: string.
+    - `average_duration`: string.
+    - `time_since_last_episode`: string.
+    - `anaphylaxis_history_details`: string.
+    - `allergy_history_details`: string.
+    - `treated_for_current_episode`: boolean.
+    - `age_at_first_onset`: integer.
+    - `previous_acute_urticaria_episode_count`: integer.
+    - `comorbid_conditions`: string.
+- **Phân quyền:** Người dùng đã xác thực (SecurityConfig yêu cầu Bearer token hợp lệ). Quy tắc phương thức: `hasAnyRole('ADMIN','DOCTOR')`.
+- **Mã lỗi:**
+  - `1001` — Yêu cầu không hợp lệ.
+  - `1004` — Không tìm thấy tài nguyên.
+- **Hành vi backend và cơ sở dữ liệu:**
+  - Tạo mới hoặc cập nhật thông tin lâm sàng cấp CAP, gồm chẩn đoán, yếu tố nghi ngờ và tiền sử liên quan; chỉ áp dụng cho hồ sơ CAP.
+  - Controller gọi `AcuteDiagnosisService.upsertAcuteDiagnosis(...)`.
+  - Phương thức service chạy trong transaction.
+- **Kiểm thử:**
+- **Nguồn:**
+  - [`AcuteDiagnosisController.java`](./src/main/java/com/example/drmayday/features/medicalrecord/controller/AcuteDiagnosisController.java)
+  - [`AcuteDiagnosisServiceImpl.java`](./src/main/java/com/example/drmayday/features/medicalrecord/service/impl/AcuteDiagnosisServiceImpl.java)
+  - [`AcuteDiagnosisResponse.java`](./src/main/java/com/example/drmayday/features/medicalrecord/dto/AcuteDiagnosisResponse.java)
+  - [`UpsertAcuteDiagnosisRequest.java`](./src/main/java/com/example/drmayday/features/medicalrecord/dto/UpsertAcuteDiagnosisRequest.java)
+
+#### `MEDICAL_RECORDS_UPSERT_CHRONIC_DIAGNOSIS`
+
+- **Phương thức:** `PUT`
+- **Đường dẫn:** `/api/v1/chronic-diagnosis`
+- **Phân hệ:** Quản lý hồ sơ bệnh án
+- **Đầu vào:**
+  - Thân JSON (`UpsertChronicDiagnosisRequest`):
+    - `record_id`: integer; bắt buộc.
+- **Đầu ra:**
+  - Trạng thái HTTP: `200`.
+  - Envelope phản hồi: `BaseResponse<ChronicDiagnosisResponse>`.
+  - `data`: `ChronicDiagnosisResponse`.
+    - `record_id`: integer.
+    - `record_type`: string.
+    - `primary_diagnosis`: string.
+    - `csu_subtype`: string.
+    - `dermographism`: boolean.
+    - `cholinergic_urticaria`: boolean.
+    - `cold_urticaria`: boolean.
+    - `adrenergic_urticaria`: boolean.
+    - `aquagenic_urticaria`: boolean.
+    - `solar_urticaria`: boolean.
+    - `other_inducible_urticaria`: boolean.
+    - `other_inducible_urticaria_details`: string.
+    - `disease_course_manifestation`: string.
+- **Phân quyền:** Người dùng đã xác thực (SecurityConfig yêu cầu Bearer token hợp lệ). Quy tắc phương thức: `hasAnyRole('ADMIN','DOCTOR')`.
+- **Mã lỗi:**
+  - `1001` — Yêu cầu không hợp lệ.
+  - `1004` — Không tìm thấy tài nguyên.
+- **Hành vi backend và cơ sở dữ liệu:**
+  - Tạo mới hoặc cập nhật thông tin lâm sàng cấp MAN, gồm chẩn đoán CSU/CIndU, phân nhóm, loại khởi phát và diễn tiến bệnh; chỉ áp dụng cho hồ sơ MAN.
+  - Controller gọi `ChronicDiagnosisService.upsertChronicDiagnosis(...)`.
+  - Phương thức service chạy trong transaction.
+- **Kiểm thử:**
+- **Nguồn:**
+  - [`ChronicDiagnosisController.java`](./src/main/java/com/example/drmayday/features/medicalrecord/controller/ChronicDiagnosisController.java)
+  - [`ChronicDiagnosisServiceImpl.java`](./src/main/java/com/example/drmayday/features/medicalrecord/service/impl/ChronicDiagnosisServiceImpl.java)
+  - [`ChronicDiagnosisResponse.java`](./src/main/java/com/example/drmayday/features/medicalrecord/dto/ChronicDiagnosisResponse.java)
+  - [`UpsertChronicDiagnosisRequest.java`](./src/main/java/com/example/drmayday/features/medicalrecord/dto/UpsertChronicDiagnosisRequest.java)
+
+#### `MEDICAL_RECORDS_UPSERT_SELF_HISTORY`
+
+- **Phương thức:** `PUT`
+- **Đường dẫn:** `/api/v1/self-history`
+- **Phân hệ:** Quản lý hồ sơ bệnh án
+- **Đầu vào:**
+  - Thân JSON (`UpsertSelfHistoryRequest`):
+    - `record_id`: integer; bắt buộc.
+- **Đầu ra:**
+  - Trạng thái HTTP: `201`.
+  - Envelope phản hồi: `BaseResponse<SelfHistoryResponse>`.
+  - `data`: `SelfHistoryResponse`.
+    - `created`: boolean.
+    - `record_id`: integer.
+    - `personal_history_id`: integer.
+    - `atopic_history`: string.
+    - `atopic_dermatitis`: boolean.
+    - `asthma`: boolean.
+    - `allergic_rhinitis`: boolean.
+    - `other_atopic_condition`: boolean.
+    - `other_atopic_condition_details`: string.
+    - `thyroid_disease_history`: boolean.
+    - `thyroid_disease_details`: string.
+    - `autoimmune_disease_history`: boolean.
+    - `autoimmune_disease_details`: string.
+    - `allergy_history`: string.
+    - `drug_allergy`: boolean.
+    - `drug_allergy_details`: string.
+    - `food_allergy`: boolean.
+    - `food_allergy_details`: string.
+    - `other_allergen_allergy`: boolean.
+    - `other_allergen_allergy_details`: string.
+    - `anaphylaxis_history`: boolean.
+    - `anaphylaxis_history_details`: string.
+    - `chronic_infection_history`: boolean.
+    - `chronic_infection_history_details`: string.
+    - `other_disease_history`: boolean.
+    - `other_disease_history_details`: string.
+- **Phân quyền:** Người dùng đã xác thực (SecurityConfig yêu cầu Bearer token hợp lệ). Quy tắc phương thức: `hasAnyRole('ADMIN','DOCTOR')`.
+- **Mã lỗi:**
+  - `1001` — Yêu cầu không hợp lệ.
+  - `1004` — Không tìm thấy tài nguyên.
+- **Hành vi backend và cơ sở dữ liệu:**
+  - Tạo mới hoặc cập nhật bệnh nhân's hồ sơ-level tiền sử, including atopic, thyroid, autoimmune, allergy, anaphylaxis, chronic infection, và other disease tiền sử.
+  - Controller gọi `MedicalRecordService.upsertSelfHistory(...)`.
+  - Phương thức service chạy trong transaction.
+- **Kiểm thử:**
+- **Nguồn:**
+  - [`MedicalRecordController.java`](./src/main/java/com/example/drmayday/features/medicalrecord/controller/MedicalRecordController.java)
+  - [`MedicalRecordServiceImpl.java`](./src/main/java/com/example/drmayday/features/medicalrecord/service/impl/MedicalRecordServiceImpl.java)
+  - [`SelfHistoryResponse.java`](./src/main/java/com/example/drmayday/features/medicalrecord/dto/SelfHistoryResponse.java)
+  - [`UpsertSelfHistoryRequest.java`](./src/main/java/com/example/drmayday/features/medicalrecord/dto/UpsertSelfHistoryRequest.java)
+
+#### `MEDICAL_RECORDS_UPSERT_ALLERGY_CONTEXT`
+
+- **Phương thức:** `PUT`
+- **Đường dẫn:** `/api/v1/allergy-context`
+- **Phân hệ:** Quản lý hồ sơ bệnh án
+- **Đầu vào:**
+  - Thân JSON (`UpsertAllergyContextRequest`):
+    - `record_id`: integer.
+    - `suspected_food`: string.
+    - `food_exposure_duration`: number.
+    - `previous_food_reaction`: boolean.
+    - `food_history_type`: string.
+    - `food_history_details`: string.
+    - `suspected_medication`: string.
+    - `medication_exposure_duration`: number.
+    - `previous_medication_reaction`: boolean.
+    - `medication_history_type`: string.
+    - `medication_history_details`: string.
+    - `suspected_insect`: string.
+    - `insect_exposure_duration`: number.
+    - `previous_insect_reaction`: boolean.
+    - `insect_history_type`: string.
+    - `insect_history_details`: string.
+    - `other_suspected_trigger`: string.
+    - `other_symptom_duration`: number.
+    - `previous_other_trigger_reaction`: boolean.
+    - `other_trigger_history_type`: string.
+    - `other_trigger_history_details`: string.
+- **Đầu ra:**
+  - Trạng thái HTTP: `200`.
+  - Envelope phản hồi: `BaseResponse<AllergyContextResponse>`.
+  - `data`: `AllergyContextResponse`.
+    - `record_id`: integer.
+    - `allergy_context_id`: integer.
+    - `suspected_food`: string.
+    - `food_exposure_duration`: number.
+    - `previous_food_reaction`: boolean.
+    - `food_history_type`: string.
+    - `food_history_details`: string.
+    - `suspected_medication`: string.
+    - `medication_exposure_duration`: number.
+    - `previous_medication_reaction`: boolean.
+    - `medication_history_type`: string.
+    - `medication_history_details`: string.
+    - `suspected_insect`: string.
+    - `insect_exposure_duration`: number.
+    - `previous_insect_reaction`: boolean.
+    - `insect_history_type`: string.
+    - `insect_history_details`: string.
+    - `other_suspected_trigger`: string.
+    - `other_symptom_duration`: number.
+    - `previous_other_trigger_reaction`: boolean.
+    - `other_trigger_history_type`: string.
+    - `other_trigger_history_details`: string.
+- **Phân quyền:** Người dùng đã xác thực (SecurityConfig yêu cầu Bearer token hợp lệ).
+- **Mã lỗi:**
+  - `1001` — Yêu cầu không hợp lệ.
+  - `1004` — Không tìm thấy tài nguyên.
+- **Hành vi backend và cơ sở dữ liệu:**
+  - Tạo mới hoặc cập nhật yếu tố nghi ngờ gây dị ứng, khoảng thời gian từ phơi nhiễm đến khởi phát và tiền sử phản ứng của hồ sơ bệnh án.
+  - Controller gọi `MedicalRecordContextService.upsertAllergyContext(...)`.
+  - Service thao tác với repository: `allergyRepository.findByMedicalRecordId(...)`, `allergyRepository.saveAndFlush(...)`, `medicalRecordRepository.findById(...)`.
+  - Phương thức service chạy trong transaction.
+- **Kiểm thử:**
+  - **[Happy Path]** Thông tin dị ứng hợp lệ được lưu.
+- **Nguồn:**
+  - [`MedicalRecordContextController.java`](./src/main/java/com/example/drmayday/features/medicalrecord/controller/MedicalRecordContextController.java)
+  - [`MedicalRecordContextServiceImpl.java`](./src/main/java/com/example/drmayday/features/medicalrecord/service/impl/MedicalRecordContextServiceImpl.java)
+  - [`AllergyContextResponse.java`](./src/main/java/com/example/drmayday/features/medicalrecord/dto/AllergyContextResponse.java)
+  - [`UpsertAllergyContextRequest.java`](./src/main/java/com/example/drmayday/features/medicalrecord/dto/UpsertAllergyContextRequest.java)
+  - [`AllergyOnsetContextRepository.java`](./src/main/java/com/example/drmayday/repository/AllergyOnsetContextRepository.java)
+  - [`MedicalRecordRepository.java`](./src/main/java/com/example/drmayday/repository/MedicalRecordRepository.java)
+  - [`MedicalRecordContextControllerTest.java`](./src/test/java/com/example/drmayday/features/medicalrecord/controller/MedicalRecordContextControllerTest.java)
+
+#### `MEDICAL_RECORDS_UPSERT_PREVIOUS_EPISODES`
+
+- **Phương thức:** `PUT`
+- **Đường dẫn:** `/api/v1/previous-episodes`
+- **Phân hệ:** Quản lý hồ sơ bệnh án
+- **Đầu vào:**
+  - Thân JSON (`UpsertPreviousEpisodesRequest`):
+    - `record_id`: integer.
+    - `had_similar_previous_episodes`: boolean.
+    - `age_at_onset`: integer.
+    - `previous_episode_count`: integer.
+    - `episode_course`: string.
+    - `wheal_manifestation`: boolean.
+    - `angioedema_manifestation`: boolean.
+    - `other_manifestation_details`: string.
+    - `previous_hospitalization`: string.
+    - `hospitalization_count`: integer.
+    - `time_since_last_episode`: number.
+    - `previous_episode_course`: string.
+- **Đầu ra:**
+  - Trạng thái HTTP: `200`.
+  - Envelope phản hồi: `BaseResponse<PreviousEpisodesResponse>`.
+  - `data`: `PreviousEpisodesResponse`.
+    - `record_id`: integer.
+    - `previous_episode_history_id`: integer.
+    - `had_similar_previous_episodes`: boolean.
+    - `age_at_onset`: integer.
+    - `previous_episode_count`: integer.
+    - `episode_course`: string.
+    - `wheal_manifestation`: boolean.
+    - `angioedema_manifestation`: boolean.
+    - `other_manifestation_details`: string.
+    - `previous_hospitalization`: string.
+    - `hospitalization_count`: integer.
+    - `time_since_last_episode`: number.
+    - `previous_episode_course`: string.
+- **Phân quyền:** Người dùng đã xác thực (SecurityConfig yêu cầu Bearer token hợp lệ).
+- **Mã lỗi:**
+  - `1001` — Yêu cầu không hợp lệ.
+  - `1004` — Không tìm thấy tài nguyên.
+- **Hành vi backend và cơ sở dữ liệu:**
+  - Tạo mới hoặc cập nhật prior chronic-urticaria đợt bệnh tiền sử, including onset age, đợt bệnh count, course, manifestations, và emergency hoặc inpatient care.
+  - Controller gọi `MedicalRecordContextService.upsertPreviousEpisodes(...)`.
+  - Service thao tác với repository: `medicalRecordRepository.findById(...)`, `previousEpisodesRepository.saveAndFlush(...)`.
+  - Phương thức service chạy trong transaction.
+- **Kiểm thử:**
+  - **[Happy Path]** hợp lệ trước đó đợt bệnh tiền sử là persisted.
+- **Nguồn:**
+  - [`MedicalRecordContextController.java`](./src/main/java/com/example/drmayday/features/medicalrecord/controller/MedicalRecordContextController.java)
+  - [`MedicalRecordContextServiceImpl.java`](./src/main/java/com/example/drmayday/features/medicalrecord/service/impl/MedicalRecordContextServiceImpl.java)
+  - [`PreviousEpisodesResponse.java`](./src/main/java/com/example/drmayday/features/medicalrecord/dto/PreviousEpisodesResponse.java)
+  - [`UpsertPreviousEpisodesRequest.java`](./src/main/java/com/example/drmayday/features/medicalrecord/dto/UpsertPreviousEpisodesRequest.java)
+  - [`MedicalRecordRepository.java`](./src/main/java/com/example/drmayday/repository/MedicalRecordRepository.java)
+  - [`MedicalRecordContextControllerTest.java`](./src/test/java/com/example/drmayday/features/medicalrecord/controller/MedicalRecordContextControllerTest.java)
+
+#### `MEDICAL_RECORDS_UPSERT_INFECTION_STATUS`
+
+- **Phương thức:** `PUT`
+- **Đường dẫn:** `/api/v1/infection-status`
+- **Phân hệ:** Quản lý hồ sơ bệnh án
+- **Đầu vào:**
+  - Thân JSON (`UpsertInfectionStatusRequest`):
+    - `record_id`: integer.
+    - `cough`: boolean.
+    - `sore_throat`: boolean.
+    - `sneezing`: boolean.
+    - `runny_nose`: boolean.
+    - `respiratory_symptom_duration`: number.
+    - `respiratory_symptom_interval`: number.
+    - `painful_urination`: boolean.
+    - `burning_urination`: boolean.
+    - `urinary_symptom_duration`: number.
+    - `urinary_symptom_interval`: number.
+    - `acne`: boolean.
+    - `skin_abscess`: boolean.
+    - `skin_symptom_duration`: number.
+    - `skin_symptom_interval`: number.
+    - `other_infection_details`: string.
+    - `other_symptom_duration`: number.
+    - `other_symptom_interval`: number.
+- **Đầu ra:**
+  - Trạng thái HTTP: `200`.
+  - Envelope phản hồi: `BaseResponse<InfectionStatusResponse>`.
+  - `data`: `InfectionStatusResponse`.
+    - `record_id`: integer.
+    - `infection_status_id`: integer.
+    - `cough`: boolean.
+    - `sore_throat`: boolean.
+    - `sneezing`: boolean.
+    - `runny_nose`: boolean.
+    - `respiratory_symptom_duration`: number.
+    - `respiratory_symptom_interval`: number.
+    - `painful_urination`: boolean.
+    - `burning_urination`: boolean.
+    - `urinary_symptom_duration`: number.
+    - `urinary_symptom_interval`: number.
+    - `acne`: boolean.
+    - `skin_abscess`: boolean.
+    - `skin_symptom_duration`: number.
+    - `skin_symptom_interval`: number.
+    - `other_infection_details`: string.
+    - `other_symptom_duration`: number.
+    - `other_symptom_interval`: number.
+- **Phân quyền:** Người dùng đã xác thực (SecurityConfig yêu cầu Bearer token hợp lệ).
+- **Mã lỗi:**
+  - `1001` — Yêu cầu không hợp lệ.
+  - `1004` — Không tìm thấy tài nguyên.
+- **Hành vi backend và cơ sở dữ liệu:**
+  - Tạo mới hoặc cập nhật related infection symptoms, affected systems, và timing cho acute-urticaria hồ sơ bệnh án.
+  - Controller gọi `MedicalRecordContextService.upsertInfectionStatus(...)`.
+  - Service thao tác với repository: `infectionRepository.findByMedicalRecordId(...)`, `infectionRepository.saveAndFlush(...)`, `medicalRecordRepository.findById(...)`.
+  - Phương thức service chạy trong transaction.
+- **Kiểm thử:**
+  - **[Happy Path]** Trạng thái nhiễm trùng hợp lệ được lưu.
+- **Nguồn:**
+  - [`MedicalRecordContextController.java`](./src/main/java/com/example/drmayday/features/medicalrecord/controller/MedicalRecordContextController.java)
+  - [`MedicalRecordContextServiceImpl.java`](./src/main/java/com/example/drmayday/features/medicalrecord/service/impl/MedicalRecordContextServiceImpl.java)
+  - [`InfectionStatusResponse.java`](./src/main/java/com/example/drmayday/features/medicalrecord/dto/InfectionStatusResponse.java)
+  - [`UpsertInfectionStatusRequest.java`](./src/main/java/com/example/drmayday/features/medicalrecord/dto/UpsertInfectionStatusRequest.java)
+  - [`InfectionStatusRepository.java`](./src/main/java/com/example/drmayday/repository/InfectionStatusRepository.java)
+  - [`MedicalRecordRepository.java`](./src/main/java/com/example/drmayday/repository/MedicalRecordRepository.java)
+  - [`MedicalRecordContextControllerTest.java`](./src/test/java/com/example/drmayday/features/medicalrecord/controller/MedicalRecordContextControllerTest.java)
+
+#### `MEDICAL_RECORDS_CREATE_EXAM`
+
+- **Phương thức:** `POST`
+- **Đường dẫn:** `/api/v1/exams`
+- **Phân hệ:** Quản lý hồ sơ bệnh án
+- **Đầu vào:**
+  - Thân JSON (`CreateExamRequest`):
+    - `record_id`: integer.
+    - `clinic_id`: integer.
+    - `exam_date`: string.
+    - `visit_number`: integer.
+    - `exam_session_type`: string.
+    - `serum_sample_collected`: boolean.
+    - `has_fever`: boolean.
+    - `fever_temperature_c`: number.
+    - `follow_up_date`: string.
+    - `visit_summary`: string.
+    - `next_visit_plan`: string.
+    - `instructions`: string.
+- **Đầu ra:**
+  - Trạng thái HTTP: `201`.
+  - Envelope phản hồi: `BaseResponse<ExamResponse>`.
+  - `data`: `ExamResponse`.
+    - `exam_id`: integer.
+    - `record_id`: integer.
+    - `doctor_id`: integer.
+    - `clinic_id`: integer.
+    - `record_type`: string.
+    - `exam_date`: string.
+    - `visit_number`: integer.
+    - `exam_session_type`: string.
+    - `serum_sample_collected`: boolean.
+    - `has_fever`: boolean.
+    - `fever_temperature_c`: number.
+    - `follow_up_date`: string.
+    - `visit_summary`: string.
+    - `next_visit_plan`: string.
+    - `instructions`: string.
+    - `doctor`: `ExamDoctorResponse`.
+    - `clinic`: `ExamClinicResponse`.
+- **Phân quyền:** Người dùng đã xác thực (SecurityConfig yêu cầu Bearer token hợp lệ). Quy tắc phương thức: `hasAnyRole('DOCTOR','ADMIN')`.
+- **Mã lỗi:**
+  - `1001` — Yêu cầu không hợp lệ.
+  - `1004` — Không tìm thấy tài nguyên.
+  - `1005` — Xung đột với trạng thái hoặc ràng buộc hiện tại.
+- **Hành vi backend và cơ sở dữ liệu:**
+  - Tạo lần khám trong hồ sơ bệnh án và khởi tạo phân hệ CAP hoặc MAN tương ứng nếu chưa có.
+  - Controller gọi `ExamService.createExam(...)`.
+  - Service thao tác với repository: `clinicRoomRepository.existsById(...)`, `employeeRepository.existsById(...)`, `recordRepository.findById(...)`, `visitRepository.existsByMedicalRecordIdAndVisitNumber(...)`, `visitRepository.findMaxVisitNumberByMedicalRecordId(...)`, `visitRepository.saveAndFlush(...)`.
+  - Phương thức service chạy trong transaction.
+- **Kiểm thử:**
+  - **[Happy Path]** Yêu cầu khám hợp lệ trả về lần khám vừa tạo.
+- **Nguồn:**
+  - [`ExamController.java`](./src/main/java/com/example/drmayday/features/medicalrecord/controller/ExamController.java)
+  - [`ExamServiceImpl.java`](./src/main/java/com/example/drmayday/features/medicalrecord/service/impl/ExamServiceImpl.java)
+  - [`CreateExamRequest.java`](./src/main/java/com/example/drmayday/features/medicalrecord/dto/CreateExamRequest.java)
+  - [`ExamResponse.java`](./src/main/java/com/example/drmayday/features/medicalrecord/dto/ExamResponse.java)
+  - [`ClinicRoomRepository.java`](./src/main/java/com/example/drmayday/repository/ClinicRoomRepository.java)
+  - [`EmployeeRepository.java`](./src/main/java/com/example/drmayday/repository/EmployeeRepository.java)
+  - [`AcuteUrticariaRecordRepository.java`](./src/main/java/com/example/drmayday/repository/AcuteUrticariaRecordRepository.java)
+  - [`AcuteVisitRepository.java`](./src/main/java/com/example/drmayday/repository/AcuteVisitRepository.java)
+  - [`ExamControllerTest.java`](./src/test/java/com/example/drmayday/features/medicalrecord/controller/ExamControllerTest.java)
+
+#### `MEDICAL_RECORDS_GET_LIST_EXAMS`
+
+- **Phương thức:** `GET`
+- **Đường dẫn:** `/api/v1/exams`
+- **Phân hệ:** Quản lý hồ sơ bệnh án
+- **Đầu vào:**
+  - Tham số truy vấn `record_id`: số nguyên.
+  - Tham số truy vấn `page`: số nguyên; tùy chọn.
+  - Tham số truy vấn `page_size`: số nguyên; tùy chọn.
+- **Đầu ra:**
+  - Trạng thái HTTP: `200`.
+  - Envelope phản hồi: `BaseResponse<?>`.
+  - `data`: `?`.
+- **Phân quyền:** Người dùng đã xác thực (SecurityConfig yêu cầu Bearer token hợp lệ). Quy tắc phương thức: `hasAnyRole('PATIENT','DOCTOR','ADMIN')`.
+- **Mã lỗi:**
+  - `1003` — Không được phép truy cập.
+  - `1004` — Không tìm thấy tài nguyên.
+- **Hành vi backend và cơ sở dữ liệu:**
+  - Trả về toàn bộ bản tóm tắt lần khám của hồ sơ bệnh án, sắp xếp theo số lần khám hoặc ngày khám; trả theo trang khi có tham số phân trang.
+  - Controller gọi `ExamService.getListExams(...)`.
+  - Service thao tác với repository: `recordRepository.findById(...)`, `visitRepository.findByMedicalRecordIdOrderByVisitNumberAsc(...)`.
+  - Phương thức service chạy trong transaction.
+- **Kiểm thử:**
+  - **[Happy Path]** Hồ sơ hiện có trả về các lần khám.
+  - **[Alternate Path]** Tham số phân trang trả về trang tóm tắt các lần khám.
+- **Nguồn:**
+  - [`ExamController.java`](./src/main/java/com/example/drmayday/features/medicalrecord/controller/ExamController.java)
+  - [`ExamServiceImpl.java`](./src/main/java/com/example/drmayday/features/medicalrecord/service/impl/ExamServiceImpl.java)
+  - [`AcuteUrticariaRecordRepository.java`](./src/main/java/com/example/drmayday/repository/AcuteUrticariaRecordRepository.java)
+  - [`AcuteVisitRepository.java`](./src/main/java/com/example/drmayday/repository/AcuteVisitRepository.java)
+  - [`ExamControllerTest.java`](./src/test/java/com/example/drmayday/features/medicalrecord/controller/ExamControllerTest.java)
+
+#### `MEDICAL_RECORDS_GET_EXAM_DETAILS`
+
+- **Phương thức:** `GET`
+- **Đường dẫn:** `/api/v1/exams/{exam_id}`
+- **Phân hệ:** Quản lý hồ sơ bệnh án
+- **Đầu vào:**
+  - Tham số đường dẫn `exam_id`: số nguyên; bắt buộc.
+- **Đầu ra:**
+  - Trạng thái HTTP: `200`.
+  - Envelope phản hồi: `BaseResponse<ExamDetailResponse>`.
+  - `data`: `ExamDetailResponse`.
+    - `exam_id`: integer.
+    - `record_id`: integer.
+    - `record_type`: string.
+    - `doctor`: `ExamDoctorResponse`.
+    - `clinic`: `ExamClinicResponse`.
+    - `visit_number`: integer.
+    - `exam_date`: string.
+    - `exam_session_type`: string.
+    - `serum_sample_collected`: boolean.
+    - `has_fever`: boolean.
+    - `fever_temperature_c`: number.
+    - `follow_up_date`: string.
+    - `visit_summary`: string.
+    - `next_visit_plan`: string.
+    - `instructions`: string.
+    - `clinical_findings`: `Object`.
+- **Phân quyền:** Người dùng đã xác thực (SecurityConfig yêu cầu Bearer token hợp lệ). Quy tắc phương thức: `hasAnyRole('PATIENT','DOCTOR','ADMIN')`.
+- **Mã lỗi:**
+  - `1003` — Không được phép truy cập.
+  - `1004` — Không tìm thấy tài nguyên.
+- **Hành vi backend và cơ sở dữ liệu:**
+  - Trả về thông tin chung của lần khám cùng dữ liệu phân hệ CAP hoặc MAN cho lần khám được yêu cầu.
+  - Controller gọi `ExamService.getExamDetails(...)`.
+  - Service thao tác với repository: `clinicRoomRepository.findById(...)`, `employeeRepository.findById(...)`, `recordRepository.findById(...)`, `visitRepository.findById(...)`.
+  - Phương thức service chạy trong transaction.
+- **Kiểm thử:**
+  - **[Happy Path]** Lần khám hiện có trả về thông tin lần khám và phát hiện lâm sàng đã làm phẳng.
+- **Nguồn:**
+  - [`ExamController.java`](./src/main/java/com/example/drmayday/features/medicalrecord/controller/ExamController.java)
+  - [`ExamServiceImpl.java`](./src/main/java/com/example/drmayday/features/medicalrecord/service/impl/ExamServiceImpl.java)
+  - [`ExamDetailResponse.java`](./src/main/java/com/example/drmayday/features/medicalrecord/dto/ExamDetailResponse.java)
+  - [`ClinicRoomRepository.java`](./src/main/java/com/example/drmayday/repository/ClinicRoomRepository.java)
+  - [`EmployeeRepository.java`](./src/main/java/com/example/drmayday/repository/EmployeeRepository.java)
+  - [`AcuteUrticariaRecordRepository.java`](./src/main/java/com/example/drmayday/repository/AcuteUrticariaRecordRepository.java)
+  - [`AcuteVisitRepository.java`](./src/main/java/com/example/drmayday/repository/AcuteVisitRepository.java)
+  - [`ExamControllerTest.java`](./src/test/java/com/example/drmayday/features/medicalrecord/controller/ExamControllerTest.java)
+
+#### `MEDICAL_RECORDS_UPDATE_EXAM`
+
+- **Phương thức:** `PUT`
+- **Đường dẫn:** `/api/v1/exams/{exam_id}`
+- **Phân hệ:** Quản lý hồ sơ bệnh án
+- **Đầu vào:**
+  - Tham số đường dẫn `exam_id`: số nguyên; bắt buộc.
+  - Thân JSON (`UpdateExamRequest`):
+    - `clinic_id`: integer.
+    - `exam_date`: string.
+    - `exam_session_type`: string.
+    - `serum_sample_collected`: boolean.
+    - `has_fever`: boolean.
+    - `fever_temperature_c`: number.
+    - `follow_up_date`: string.
+    - `visit_summary`: string.
+    - `next_visit_plan`: string.
+    - `instructions`: string.
+- **Đầu ra:**
+  - Trạng thái HTTP: `200`.
+  - Envelope phản hồi: `BaseResponse<ExamResponse>`.
+  - `data`: `ExamResponse`.
+    - `exam_id`: integer.
+    - `record_id`: integer.
+    - `doctor_id`: integer.
+    - `clinic_id`: integer.
+    - `record_type`: string.
+    - `exam_date`: string.
+    - `visit_number`: integer.
+    - `exam_session_type`: string.
+    - `serum_sample_collected`: boolean.
+    - `has_fever`: boolean.
+    - `fever_temperature_c`: number.
+    - `follow_up_date`: string.
+    - `visit_summary`: string.
+    - `next_visit_plan`: string.
+    - `instructions`: string.
+    - `doctor`: `ExamDoctorResponse`.
+    - `clinic`: `ExamClinicResponse`.
+- **Phân quyền:** Người dùng đã xác thực (SecurityConfig yêu cầu Bearer token hợp lệ). Quy tắc phương thức: `hasAnyRole('DOCTOR','ADMIN')`.
+- **Mã lỗi:**
+  - `1001` — Yêu cầu không hợp lệ.
+  - `1004` — Không tìm thấy tài nguyên.
+- **Hành vi backend và cơ sở dữ liệu:**
+  - Cập nhật các trường chung của lần khám như sốt, nhiệt độ, lấy mẫu huyết thanh, ngày tái khám, tóm tắt lần khám, kế hoạch tái khám và hướng dẫn.
+  - Controller gọi `ExamService.updateExam(...)`.
+  - Service thao tác với repository: `clinicRoomRepository.existsById(...)`, `visitRepository.findById(...)`, `visitRepository.saveAndFlush(...)`.
+  - Phương thức service chạy trong transaction.
+- **Kiểm thử:**
+  - **[Happy Path]** Thay đổi lần khám hợp lệ trả về lần khám đã cập nhật.
+- **Nguồn:**
+  - [`ExamController.java`](./src/main/java/com/example/drmayday/features/medicalrecord/controller/ExamController.java)
+  - [`ExamServiceImpl.java`](./src/main/java/com/example/drmayday/features/medicalrecord/service/impl/ExamServiceImpl.java)
+  - [`ExamResponse.java`](./src/main/java/com/example/drmayday/features/medicalrecord/dto/ExamResponse.java)
+  - [`UpdateExamRequest.java`](./src/main/java/com/example/drmayday/features/medicalrecord/dto/UpdateExamRequest.java)
+  - [`ClinicRoomRepository.java`](./src/main/java/com/example/drmayday/repository/ClinicRoomRepository.java)
+  - [`AcuteVisitRepository.java`](./src/main/java/com/example/drmayday/repository/AcuteVisitRepository.java)
+  - [`ExamControllerTest.java`](./src/test/java/com/example/drmayday/features/medicalrecord/controller/ExamControllerTest.java)
+
+#### `MEDICAL_RECORDS_UPSERT_ACUTE_EXAM_FINDINGS`
+
+- **Phương thức:** `PUT`
+- **Đường dẫn:** `/api/v1/acute-exam-findings`
+- **Phân hệ:** Quản lý hồ sơ bệnh án
+- **Đầu vào:**
+  - Thân JSON (`UpsertAcuteExamFindingsRequest`):
+    - `exam_id`: string; bắt buộc.
+    - `co_san_phu`: boolean.
+    - `co_anh_san_phu`: boolean.
+    - `trieu_chung_da_niem_mac`: boolean.
+    - `trieu_chung_da_ghi_ro`: string.
+    - `trieu_chung_ho_hap`: boolean.
+    - `trieu_chung_ho_hap_ghi_ro`: string.
+    - `trieu_chung_tuan_hoan`: boolean.
+    - `trieu_chung_tuan_hoan_ghi_ro`: string.
+    - `trieu_chung_tieu_hoa`: boolean.
+    - `trieu_chung_tieu_hoa_ghi_ro`: string.
+    - `so_lan_non`: integer.
+    - `trieu_chung_khac`: string.
+    - `respiratory_symptoms_vs_usual`: string.
+    - `cardiovascular_symptoms_vs_usual`: string.
+    - `gastrointestinal_symptoms_vs_usual`: string.
+- **Đầu ra:**
+  - Trạng thái HTTP: `200`.
+  - Envelope phản hồi: `BaseResponse<AcuteExamFindingsResponse>`.
+  - `data`: `AcuteExamFindingsResponse`.
+    - `exam_id`: integer.
+    - `record_type`: string.
+    - `has_wheals`: boolean.
+    - `has_wheal_photos`: boolean.
+    - `trieu_chung_da_niem_mac`: boolean.
+    - `skin_symptoms`: string.
+    - `trieu_chung_ho_hap`: boolean.
+    - `respiratory_symptoms`: string.
+    - `trieu_chung_tuan_hoan`: boolean.
+    - `cardiovascular_symptoms`: string.
+    - `trieu_chung_tieu_hoa`: boolean.
+    - `gastrointestinal_symptoms`: string.
+    - `vomiting_count`: integer.
+    - `trieu_chung_khac`: string.
+    - `respiratory_symptoms_vs_usual`: string.
+    - `cardiovascular_symptoms_vs_usual`: string.
+    - `gastrointestinal_symptoms_vs_usual`: string.
+- **Phân quyền:** Người dùng đã xác thực (SecurityConfig yêu cầu Bearer token hợp lệ). Quy tắc phương thức: `hasAnyRole('DOCTOR','ADMIN')`.
+- **Mã lỗi:**
+  - `1001` — Yêu cầu không hợp lệ.
+  - `1004` — Không tìm thấy tài nguyên.
+- **Hành vi backend và cơ sở dữ liệu:**
+  - Tạo mới hoặc cập nhật CAP lần khám findings covering skin và mucosal, respiratory, circulatory, và digestive symptoms, sẩn phù, và vomiting frequency.
+  - Controller gọi `ExamFindingsService.upsertAcuteExamFindings(...)`.
+  - Service thao tác với repository: `acuteVisitRepository.findById(...)`, `acuteVisitRepository.save(...)`, `medicalVisitRepository.findById(...)`.
+  - Phương thức service chạy trong transaction.
+- **Kiểm thử:**
+  - **[Happy Path]** hợp lệ CAP findings return đã cập nhật phản hồi.
+  - **[Unhappy Path]** Lần khám MAN trả về lỗi không khớp loại hồ sơ.
+- **Nguồn:**
+  - [`ExamFindingsController.java`](./src/main/java/com/example/drmayday/features/medicalrecord/controller/ExamFindingsController.java)
+  - [`ExamFindingsServiceImpl.java`](./src/main/java/com/example/drmayday/features/medicalrecord/service/impl/ExamFindingsServiceImpl.java)
+  - [`AcuteExamFindingsResponse.java`](./src/main/java/com/example/drmayday/features/medicalrecord/dto/AcuteExamFindingsResponse.java)
+  - [`UpsertAcuteExamFindingsRequest.java`](./src/main/java/com/example/drmayday/features/medicalrecord/dto/UpsertAcuteExamFindingsRequest.java)
+  - [`AcuteVisitRepository.java`](./src/main/java/com/example/drmayday/repository/AcuteVisitRepository.java)
+  - [`MedicalVisitRepository.java`](./src/main/java/com/example/drmayday/repository/MedicalVisitRepository.java)
+  - [`ExamFindingsControllerTest.java`](./src/test/java/com/example/drmayday/features/medicalrecord/controller/ExamFindingsControllerTest.java)
+
+#### `MEDICAL_RECORDS_UPSERT_CHRONIC_EXAM_FINDINGS`
+
+- **Phương thức:** `PUT`
+- **Đường dẫn:** `/api/v1/chronic-exam-findings`
+- **Phân hệ:** Quản lý hồ sơ bệnh án
+- **Đầu vào:**
+  - Thân JSON (`UpsertChronicExamFindingsRequest`):
+    - `exam_id`: string; bắt buộc.
+    - `hien_tai_co_san_phu`: boolean.
+    - `co_anh_san_phu`: boolean.
+    - `uu_the_ngau_nhien`: boolean.
+    - `thoi_gian_ton_tai_san_phu`: string.
+    - `trong_dot_co_phu_mach`: boolean.
+    - `hien_tai_co_phu_mach`: boolean.
+    - `co_anh_phu_mach`: boolean.
+    - `phu_vi_tri_mat`: boolean.
+    - `phu_vi_tri_moi`: boolean.
+    - `phu_vi_tri_luoi`: boolean.
+    - `phu_vi_tri_thanh_quan`: boolean.
+    - `phu_vi_tri_ban_tay_chan`: boolean.
+    - `phu_vi_tri_bo_phan_sinh_duc`: boolean.
+    - `phu_vi_tri_khac`: boolean.
+    - `phu_vi_tri_khac_ghi_ro`: string.
+    - `thoi_gian_ton_tai_phu_mach`: string.
+    - `diem_aas7`: integer.
+    - `chan_doan_tai_kham`: string.
+    - `wheal_locations`: string.
+    - `wheal_exacerbating_factors`: string.
+    - `wheal_occurrence_context`: string.
+    - `angioedema_episode_count`: integer.
+    - `angioedema_occurrence_context`: string.
+    - `severe_angioedema_hospitalization_count`: integer.
+    - `angioedema_duration_with_medication`: string.
+    - `angioedema_side`: string.
+    - `spontaneous_urticaria_duration_weeks`: number.
+    - `inducible_urticaria_predominant`: boolean.
+    - `inducible_urticaria_duration_weeks`: number.
+    - `equivalent_urticaria_pattern`: boolean.
+    - `urticaria_pattern_unknown`: boolean.
+    - `onset_order_relative_to_wheals`: string.
+    - `angioedema_within_last_week`: boolean.
+    - `occurrence_interval`: string.
+    - `other_facial_swelling`: boolean.
+    - `foot_swelling`: boolean.
+    - `hand_swelling`: boolean.
+    - `other_organ_abnormalities`: boolean.
+    - `other_organ_abnormality_details`: string.
+- **Đầu ra:**
+  - Trạng thái HTTP: `200`.
+  - Envelope phản hồi: `BaseResponse<ChronicExamFindingsResponse>`.
+  - `data`: `ChronicExamFindingsResponse`.
+    - `exam_id`: integer.
+    - `record_type`: string.
+    - `currently_has_wheals`: boolean.
+    - `co_anh_san_phu`: boolean.
+    - `spontaneous_urticaria_predominant`: boolean.
+    - `thoi_gian_ton_tai_san_phu`: string.
+    - `angioedema_during_episode`: boolean.
+    - `currently_has_angioedema`: boolean.
+    - `co_anh_phu_mach`: boolean.
+    - `eyelid_swelling`: boolean.
+    - `lip_swelling`: boolean.
+    - `tongue_swelling`: boolean.
+    - `laryngeal_swelling`: boolean.
+    - `phu_vi_tri_ban_tay_chan`: boolean.
+    - `genital_swelling`: boolean.
+    - `swelling_at_other_sites`: boolean.
+    - `other_swelling_site_details`: string.
+    - `angioedema_duration_without_medication`: string.
+    - `aas7_score`: integer.
+    - `follow_up_diagnosis`: string.
+- **Phân quyền:** Người dùng đã xác thực (SecurityConfig yêu cầu Bearer token hợp lệ). Quy tắc phương thức: `hasAnyRole('DOCTOR','ADMIN')`.
+- **Mã lỗi:**
+  - `1001` — Yêu cầu không hợp lệ.
+  - `1004` — Không tìm thấy tài nguyên.
+- **Hành vi backend và cơ sở dữ liệu:**
+  - Tạo mới hoặc cập nhật MAN lần khám findings covering đặc điểm sẩn phùs, angioedema sites, physician-entered AAS7 điểm, và follow-up diagnosis.
+  - Controller gọi `ExamFindingsService.upsertChronicExamFindings(...)`.
+  - Service thao tác với repository: `chronicVisitRepository.findById(...)`, `chronicVisitRepository.save(...)`, `medicalVisitRepository.findById(...)`.
+  - Phương thức service chạy trong transaction.
+- **Kiểm thử:**
+  - **[Happy Path]** hợp lệ MAN findings return đã cập nhật phản hồi.
+- **Nguồn:**
+  - [`ExamFindingsController.java`](./src/main/java/com/example/drmayday/features/medicalrecord/controller/ExamFindingsController.java)
+  - [`ExamFindingsServiceImpl.java`](./src/main/java/com/example/drmayday/features/medicalrecord/service/impl/ExamFindingsServiceImpl.java)
+  - [`ChronicExamFindingsResponse.java`](./src/main/java/com/example/drmayday/features/medicalrecord/dto/ChronicExamFindingsResponse.java)
+  - [`UpsertChronicExamFindingsRequest.java`](./src/main/java/com/example/drmayday/features/medicalrecord/dto/UpsertChronicExamFindingsRequest.java)
+  - [`ChronicVisitRepository.java`](./src/main/java/com/example/drmayday/repository/ChronicVisitRepository.java)
+  - [`MedicalVisitRepository.java`](./src/main/java/com/example/drmayday/repository/MedicalVisitRepository.java)
+  - [`ExamFindingsControllerTest.java`](./src/test/java/com/example/drmayday/features/medicalrecord/controller/ExamFindingsControllerTest.java)
+
+#### `MEDICAL_RECORDS_ADD_VITAL_SIGNS`
+
+- **Phương thức:** `POST`
+- **Đường dẫn:** `/api/v1/vital-signs`
+- **Phân hệ:** Quản lý hồ sơ bệnh án
+- **Đầu vào:**
+  - Thân JSON (`AddVitalSignsRequest`):
+    - `exam_id`: string; bắt buộc.
+    - `thoi_diem_do`: string.
+    - `mach_lan_phut`: integer.
+    - `huyet_ap_tam_thu`: integer.
+    - `huyet_ap_tam_truong`: integer.
+    - `nhip_tho_lan_phut`: integer.
+    - `spo2_phan_tram`: number.
+    - `consciousness_level`: string.
+    - `temperature`: number.
+    - `co_bat_thuong_co_quan`: boolean.
+    - `bat_thuong_co_quan_ghi_ro`: string.
+- **Đầu ra:**
+  - Trạng thái HTTP: `201`.
+  - Envelope phản hồi: `BaseResponse<VitalSignsResponse>`.
+  - `data`: `VitalSignsResponse`.
+    - `vital_sign_id`: integer.
+    - `exam_id`: integer.
+    - `measured_at`: string.
+    - `doctor_id`: integer.
+    - `doctor`: `ExamDoctorResponse`.
+    - `consciousness_level`: string.
+    - `temperature`: number.
+    - `heart_rate`: integer.
+    - `systolic_blood_pressure`: integer.
+    - `diastolic_blood_pressure`: integer.
+    - `respiratory_rate`: integer.
+    - `oxygen_saturation`: number.
+    - `created_at`: string.
+    - `updated_at`: string.
+    - `co_bat_thuong_co_quan`: boolean.
+    - `bat_thuong_co_quan_ghi_ro`: string.
+- **Phân quyền:** Người dùng đã xác thực (SecurityConfig yêu cầu Bearer token hợp lệ). Quy tắc phương thức: `hasAnyRole('DOCTOR','ADMIN')`.
+- **Mã lỗi:**
+  - `1001` — Yêu cầu không hợp lệ.
+  - `1004` — Không tìm thấy tài nguyên.
+- **Hành vi backend và cơ sở dữ liệu:**
+  - Thêm lần khám-liên kết measurement of dấu hiệu sinh tồn và physical-organ findings cho CAP monitoring hoặc MAN examination.
+  - Controller gọi `VitalSignsService.addVitalSigns(...)`.
+  - Service thao tác với repository: `medicalVisitRepository.existsById(...)`, `personRepository.findFullNamesByIds(...)`, `vitalSignRepository.save(...)`.
+  - Phương thức service chạy trong transaction.
+- **Kiểm thử:**
+  - **[Happy Path]** Dấu hiệu sinh tồn hợp lệ trả về phản hồi vừa tạo.
+- **Nguồn:**
+  - [`VitalSignsController.java`](./src/main/java/com/example/drmayday/features/medicalrecord/controller/VitalSignsController.java)
+  - [`VitalSignsServiceImpl.java`](./src/main/java/com/example/drmayday/features/medicalrecord/service/impl/VitalSignsServiceImpl.java)
+  - [`AddVitalSignsRequest.java`](./src/main/java/com/example/drmayday/features/medicalrecord/dto/AddVitalSignsRequest.java)
+  - [`VitalSignsResponse.java`](./src/main/java/com/example/drmayday/features/medicalrecord/dto/VitalSignsResponse.java)
+  - [`MedicalVisitRepository.java`](./src/main/java/com/example/drmayday/repository/MedicalVisitRepository.java)
+  - [`PersonRepository.java`](./src/main/java/com/example/drmayday/repository/PersonRepository.java)
+  - [`VitalSignRepository.java`](./src/main/java/com/example/drmayday/repository/VitalSignRepository.java)
+  - [`VitalSignsControllerTest.java`](./src/test/java/com/example/drmayday/features/medicalrecord/controller/VitalSignsControllerTest.java)
+
+#### `MEDICAL_RECORDS_GET_LIST_VITAL_SIGNS`
+
+- **Phương thức:** `GET`
+- **Đường dẫn:** `/api/v1/vital-signs`
+- **Phân hệ:** Quản lý hồ sơ bệnh án
+- **Đầu vào:**
+  - Tham số truy vấn `exam_id`: chuỗi; tùy chọn.
+- **Đầu ra:**
+  - Trạng thái HTTP: `200`.
+  - Envelope phản hồi: `BaseResponse<List<VitalSignsResponse>>`.
+- **Phân quyền:** Người dùng đã xác thực (SecurityConfig yêu cầu Bearer token hợp lệ). Quy tắc phương thức: `hasAnyRole('PATIENT','DOCTOR','ADMIN')`.
+- **Mã lỗi:**
+  - `1001` — Yêu cầu không hợp lệ.
+  - `1003` — Không được phép truy cập.
+  - `1004` — Không tìm thấy tài nguyên.
+- **Hành vi backend và cơ sở dữ liệu:**
+  - Trả về vital-signs và physical-examination entries cho lần khám, ordered theo measurement time.
+  - Controller gọi `VitalSignsService.getListVitalSigns(...)`.
+  - Service thao tác với repository: `medicalRecordRepository.findById(...)`, `medicalVisitRepository.findById(...)`, `personRepository.findFullNamesByIds(...)`, `vitalSignRepository.findByMedicalVisitIdOrderByTimestampAsc(...)`.
+  - Phương thức service chạy trong transaction.
+- **Kiểm thử:**
+  - **[Happy Path]** Dấu hiệu sinh tồn hiện có được trả về cho lần khám.
+  - **[Unhappy Path]** thiếu exam_id trả về bắt buộc-parameter lỗi.
+- **Nguồn:**
+  - [`VitalSignsController.java`](./src/main/java/com/example/drmayday/features/medicalrecord/controller/VitalSignsController.java)
+  - [`VitalSignsServiceImpl.java`](./src/main/java/com/example/drmayday/features/medicalrecord/service/impl/VitalSignsServiceImpl.java)
+  - [`MedicalRecordRepository.java`](./src/main/java/com/example/drmayday/repository/MedicalRecordRepository.java)
+  - [`MedicalVisitRepository.java`](./src/main/java/com/example/drmayday/repository/MedicalVisitRepository.java)
+  - [`PersonRepository.java`](./src/main/java/com/example/drmayday/repository/PersonRepository.java)
+  - [`VitalSignRepository.java`](./src/main/java/com/example/drmayday/repository/VitalSignRepository.java)
+  - [`VitalSignsControllerTest.java`](./src/test/java/com/example/drmayday/features/medicalrecord/controller/VitalSignsControllerTest.java)
+
+#### `MEDICAL_RECORDS_ADD_LESION_DETAILS_BULK`
+
+- **Phương thức:** `POST`
+- **Đường dẫn:** `/api/v1/lesion-details`
+- **Phân hệ:** Quản lý hồ sơ bệnh án
+- **Đầu vào:**
+  - Thân JSON (`AddLesionDetailsBulkRequest`):
+    - `exam_id`: string; bắt buộc.
+    - `items`: array<LesionDetailItemRequest>; bắt buộc.
+      - `vi_tri_ton_thuong`: string.
+      - `vi_tri`: string.
+      - `loai_ton_thuong`: string.
+      - `kich_thuoc_mm`: number.
+      - `mau_sac`: string.
+      - `thoi_gian_ton_tai_gio`: number.
+      - `mo_ta_chi_tiet`: string.
+      - `ma_dac_diem_san_phu`: string.
+      - `gia_tri_ghi_nhan`: string.
+      - `vi_tri_ghi_nhan`: string.
+      - `ghi_chu`: string.
+- **Đầu ra:**
+  - Trạng thái HTTP: `201`.
+  - Envelope phản hồi: `BaseResponse<List<LesionDetailResponse>>`.
+- **Phân quyền:** Người dùng đã xác thực (SecurityConfig yêu cầu Bearer token hợp lệ). Quy tắc phương thức: `hasAnyRole('DOCTOR','ADMIN')`.
+- **Mã lỗi:**
+  - `1001` — Yêu cầu không hợp lệ.
+  - `1004` — Không tìm thấy tài nguyên.
+- **Hành vi backend và cơ sở dữ liệu:**
+  - Thêm một hoặc nhiều mục chi tiết tổn thương vào lần khám; lưu từng mục vào bảng CAP hoặc MAN tùy theo loại hồ sơ của lần khám.
+  - Controller gọi `LesionDetailsService.addLesionDetailsBulk(...)`.
+  - Service thao tác với repository: `acuteLesionDetailRepository.save(...)`, `medicalVisitRepository.findById(...)`, `whealFeatureRepository.findById(...)`, `whealLesionDetailRepository.save(...)`.
+  - Phương thức service chạy trong transaction.
+- **Kiểm thử:**
+  - **[Happy Path]** Chi tiết tổn thương hợp lệ trả về danh sách vừa tạo.
+- **Nguồn:**
+  - [`LesionDetailsController.java`](./src/main/java/com/example/drmayday/features/medicalrecord/controller/LesionDetailsController.java)
+  - [`LesionDetailsServiceImpl.java`](./src/main/java/com/example/drmayday/features/medicalrecord/service/impl/LesionDetailsServiceImpl.java)
+  - [`AddLesionDetailsBulkRequest.java`](./src/main/java/com/example/drmayday/features/medicalrecord/dto/AddLesionDetailsBulkRequest.java)
+  - [`AcuteLesionDetailRepository.java`](./src/main/java/com/example/drmayday/repository/AcuteLesionDetailRepository.java)
+  - [`MedicalVisitRepository.java`](./src/main/java/com/example/drmayday/repository/MedicalVisitRepository.java)
+  - [`WhealFeatureRepository.java`](./src/main/java/com/example/drmayday/repository/WhealFeatureRepository.java)
+  - [`WhealLesionDetailRepository.java`](./src/main/java/com/example/drmayday/repository/WhealLesionDetailRepository.java)
+  - [`LesionDetailsControllerTest.java`](./src/test/java/com/example/drmayday/features/medicalrecord/controller/LesionDetailsControllerTest.java)
+
+#### `MEDICAL_RECORDS_GET_LIST_LESION_DETAILS`
+
+- **Phương thức:** `GET`
+- **Đường dẫn:** `/api/v1/lesion-details`
+- **Phân hệ:** Quản lý hồ sơ bệnh án
+- **Đầu vào:**
+  - Tham số truy vấn `exam_id`: chuỗi; tùy chọn.
+- **Đầu ra:**
+  - Trạng thái HTTP: `200`.
+  - Envelope phản hồi: `BaseResponse<List<LesionDetailResponse>>`.
+- **Phân quyền:** Người dùng đã xác thực (SecurityConfig yêu cầu Bearer token hợp lệ). Quy tắc phương thức: `hasAnyRole('PATIENT','DOCTOR','ADMIN')`.
+- **Mã lỗi:**
+  - `1001` — Yêu cầu không hợp lệ.
+  - `1003` — Không được phép truy cập.
+  - `1004` — Không tìm thấy tài nguyên.
+- **Hành vi backend và cơ sở dữ liệu:**
+  - Trả về chi tiết tổn thương của lần khám từ bảng CAP hoặc MAN được chọn theo loại hồ sơ của lần khám.
+  - Controller gọi `LesionDetailsService.getListLesionDetails(...)`.
+  - Service thao tác với repository: `acuteLesionDetailRepository.findByMedicalVisitId(...)`, `medicalRecordRepository.findById(...)`, `medicalVisitRepository.findById(...)`, `whealFeatureRepository.findAll(...)`, `whealLesionDetailRepository.findByMedicalVisitId(...)`.
+  - Phương thức service chạy trong transaction.
+- **Kiểm thử:**
+  - **[Happy Path]** Phát hiện hiện có trả về danh sách chi tiết tổn thương.
+- **Nguồn:**
+  - [`LesionDetailsController.java`](./src/main/java/com/example/drmayday/features/medicalrecord/controller/LesionDetailsController.java)
+  - [`LesionDetailsServiceImpl.java`](./src/main/java/com/example/drmayday/features/medicalrecord/service/impl/LesionDetailsServiceImpl.java)
+  - [`AcuteLesionDetailRepository.java`](./src/main/java/com/example/drmayday/repository/AcuteLesionDetailRepository.java)
+  - [`MedicalRecordRepository.java`](./src/main/java/com/example/drmayday/repository/MedicalRecordRepository.java)
+  - [`MedicalVisitRepository.java`](./src/main/java/com/example/drmayday/repository/MedicalVisitRepository.java)
+  - [`WhealFeatureRepository.java`](./src/main/java/com/example/drmayday/repository/WhealFeatureRepository.java)
+  - [`WhealLesionDetailRepository.java`](./src/main/java/com/example/drmayday/repository/WhealLesionDetailRepository.java)
+  - [`LesionDetailsControllerTest.java`](./src/test/java/com/example/drmayday/features/medicalrecord/controller/LesionDetailsControllerTest.java)
+
+#### `MEDICAL_RECORDS_CREATE_FORM_RECORD`
+
+- **Phương thức:** `POST`
+- **Đường dẫn:** `/api/v1/medical_records`
+- **Phân hệ:** API hiện có trong hệ thống nhưng không có trong workbook
+- **Đầu vào:**
+  - Xem DTO và mapping controller tương ứng trong mục Source.
+- **Đầu ra:**
+  - Envelope `BaseResponse` theo controller tương ứng.
+- **Phân quyền:**
+  - Theo annotation và ownership tại controller/service tương ứng.
+- **Mã lỗi:**
+  - Theo quy tắc `BaseResponse` và `GlobalExceptionHandler` của hệ thống.
+- **Hành vi backend và cơ sở dữ liệu:**
+  - Trạng thái ban đầu: bác sĩ tạo thì `in_progress` và bác sĩ đó phụ trách hồ sơ; bệnh nhân hoặc admin tạo thì `pending`.
+  - Xem controller, service và repository tương ứng trong mục Source.
+- **Kiểm thử:**
+  - **[Happy Path]** [Happy Path] Xóa mẫu phiếu chưa dùng sẽ xóa cả phần, câu hỏi và lựa chọn
+  - **[Happy Path]** [Happy Path] Xóa phần chứa cả câu hỏi cha và con thì thành công
+  - **[Alternate Path]** [Alternate Path] Xóa câu hỏi cha thì câu hỏi con còn lại và mã cha về NULL
+  - **[Unhappy Path]** [Unhappy Path] Câu hỏi đã có câu trả lời không xóa được, kể cả qua phần và mẫu phiếu
+  - **[Unhappy Path]** [Unhappy Path] Trả lời lần hai cho cùng hồ sơ và câu hỏi bị từ chối
+  - **[Unhappy Path]** [Unhappy Path] Lựa chọn thuộc câu hỏi khác bị từ chối
+  - **[Unhappy Path]** [Unhappy Path] Xóa lựa chọn đã được chọn bị từ chối
+  - **[Alternate Path]** [Alternate Path] Xóa hồ sơ sẽ xóa các câu trả lời của hồ sơ
+  - **[Unhappy Path]** [Unhappy Path] Xóa mẫu phiếu đang được hồ sơ sử dụng bị từ chối
+  - **[Unhappy Path]** [Unhappy Path] Hai lựa chọn cùng giá trị trong một câu hỏi bị từ chối
+  - **[Alternate Path]** [Alternate Path] Cùng giá trị ở hai câu hỏi khác nhau được chấp nhận
+  - **[Happy Path]** [Happy Path] Xóa câu trả lời sẽ xóa các ảnh gắn với nó
+- **Source:**
+- [`FormRecordController.java`](./src/main/java/com/example/drmayday/features/form/controller/FormRecordController.java)
+- [`FormTemplateController.java`](./src/main/java/com/example/drmayday/features/form/controller/FormTemplateController.java)
+- [`AnswerCountResponse.java`](./src/main/java/com/example/drmayday/features/form/dto/AnswerCountResponse.java)
+- [`AnswerItemRequest.java`](./src/main/java/com/example/drmayday/features/form/dto/AnswerItemRequest.java)
+- [`AnswerResponse.java`](./src/main/java/com/example/drmayday/features/form/dto/AnswerResponse.java)
+- [`CreateFormRecordRequest.java`](./src/main/java/com/example/drmayday/features/form/dto/CreateFormRecordRequest.java)
+- [`CreateOptionRequest.java`](./src/main/java/com/example/drmayday/features/form/dto/CreateOptionRequest.java)
+- [`CreateQuestionRequest.java`](./src/main/java/com/example/drmayday/features/form/dto/CreateQuestionRequest.java)
+- [`CreateSectionRequest.java`](./src/main/java/com/example/drmayday/features/form/dto/CreateSectionRequest.java)
+- [`CreateTemplateRequest.java`](./src/main/java/com/example/drmayday/features/form/dto/CreateTemplateRequest.java)
+- [`FormRecordResponse.java`](./src/main/java/com/example/drmayday/features/form/dto/FormRecordResponse.java)
+- [`OptionResponse.java`](./src/main/java/com/example/drmayday/features/form/dto/OptionResponse.java)
+- [`QuestionResponse.java`](./src/main/java/com/example/drmayday/features/form/dto/QuestionResponse.java)
+- [`SectionResponse.java`](./src/main/java/com/example/drmayday/features/form/dto/SectionResponse.java)
+- [`SectionTreeResponse.java`](./src/main/java/com/example/drmayday/features/form/dto/SectionTreeResponse.java)
+- [`TemplateResponse.java`](./src/main/java/com/example/drmayday/features/form/dto/TemplateResponse.java)
+- [`TemplateTreeResponse.java`](./src/main/java/com/example/drmayday/features/form/dto/TemplateTreeResponse.java)
+- [`UpdateOptionRequest.java`](./src/main/java/com/example/drmayday/features/form/dto/UpdateOptionRequest.java)
+- [`UpdateQuestionRequest.java`](./src/main/java/com/example/drmayday/features/form/dto/UpdateQuestionRequest.java)
+- [`UpdateSectionRequest.java`](./src/main/java/com/example/drmayday/features/form/dto/UpdateSectionRequest.java)
+- [`UpdateTemplateRequest.java`](./src/main/java/com/example/drmayday/features/form/dto/UpdateTemplateRequest.java)
+- [`UpsertAnswersRequest.java`](./src/main/java/com/example/drmayday/features/form/dto/UpsertAnswersRequest.java)
+- [`FormRecordService.java`](./src/main/java/com/example/drmayday/features/form/service/FormRecordService.java)
+- [`FormTemplateService.java`](./src/main/java/com/example/drmayday/features/form/service/FormTemplateService.java)
+- [`FormAnswerWriter.java`](./src/main/java/com/example/drmayday/features/form/service/impl/FormAnswerWriter.java)
+- [`FormLockSupport.java`](./src/main/java/com/example/drmayday/features/form/service/impl/FormLockSupport.java)
+- [`FormRecordServiceImpl.java`](./src/main/java/com/example/drmayday/features/form/service/impl/FormRecordServiceImpl.java)
+- [`FormTemplateServiceImpl.java`](./src/main/java/com/example/drmayday/features/form/service/impl/FormTemplateServiceImpl.java)
+- **Repository Source:**
+- [`EmployeeRepository.java`](./src/main/java/com/example/drmayday/repository/EmployeeRepository.java)
+- [`FormAnswerRepository.java`](./src/main/java/com/example/drmayday/repository/FormAnswerRepository.java)
+- [`FormQuestionRepository.java`](./src/main/java/com/example/drmayday/repository/FormQuestionRepository.java)
+- [`FormSectionRepository.java`](./src/main/java/com/example/drmayday/repository/FormSectionRepository.java)
+- [`FormTemplateRepository.java`](./src/main/java/com/example/drmayday/repository/FormTemplateRepository.java)
+- [`MedicalRecordRepository.java`](./src/main/java/com/example/drmayday/repository/MedicalRecordRepository.java)
+- [`PatientRepository.java`](./src/main/java/com/example/drmayday/repository/PatientRepository.java)
+- [`QuestionOptionRepository.java`](./src/main/java/com/example/drmayday/repository/QuestionOptionRepository.java)
+- [`UserAccountRepository.java`](./src/main/java/com/example/drmayday/repository/UserAccountRepository.java)
+- **Test Source:**
+- [`DynamicFormSchemaIntegrationTest.java`](./src/test/java/com/example/drmayday/features/form/DynamicFormSchemaIntegrationTest.java)
+- [`FormRecordApiIntegrationTest.java`](./src/test/java/com/example/drmayday/features/form/FormRecordApiIntegrationTest.java)
+- [`FormRecordTransactionIntegrationTest.java`](./src/test/java/com/example/drmayday/features/form/FormRecordTransactionIntegrationTest.java)
+- [`FormTemplateApiIntegrationTest.java`](./src/test/java/com/example/drmayday/features/form/FormTemplateApiIntegrationTest.java)
+- [`FormTemplateEditApiIntegrationTest.java`](./src/test/java/com/example/drmayday/features/form/FormTemplateEditApiIntegrationTest.java)
+- [`FormTemplateEditRaceIntegrationTest.java`](./src/test/java/com/example/drmayday/features/form/FormTemplateEditRaceIntegrationTest.java)
+- [`FormTemplateManagementApiIntegrationTest.java`](./src/test/java/com/example/drmayday/features/form/FormTemplateManagementApiIntegrationTest.java)
+- [`FormRecordControllerTest.java`](./src/test/java/com/example/drmayday/features/form/controller/FormRecordControllerTest.java)
+- [`FormTemplateControllerTest.java`](./src/test/java/com/example/drmayday/features/form/controller/FormTemplateControllerTest.java)
+- [`FormAnswerWriterTest.java`](./src/test/java/com/example/drmayday/features/form/service/impl/FormAnswerWriterTest.java)
+- [`FormLockSupportTest.java`](./src/test/java/com/example/drmayday/features/form/service/impl/FormLockSupportTest.java)
+- [`FormRecordServiceImplTest.java`](./src/test/java/com/example/drmayday/features/form/service/impl/FormRecordServiceImplTest.java)
+- [`FormTemplateServiceImplTest.java`](./src/test/java/com/example/drmayday/features/form/service/impl/FormTemplateServiceImplTest.java)
+
+#### `MEDICAL_RECORDS_DELETE_LESION_DETAIL_BY_ID`
+
+- **Phương thức:** `DELETE`
+- **Đường dẫn:** `/api/v1/lesion-details/{id}`
+- **Phân hệ:** Quản lý hồ sơ bệnh án
+- **Đầu vào:**
+  - Tham số đường dẫn `id`: chuỗi; bắt buộc.
+  - Tham số truy vấn `loai_benh_an`: chuỗi; tùy chọn.
+- **Đầu ra:**
+  - Trạng thái HTTP: `200`.
+  - Envelope phản hồi: `BaseResponse<Void>`.
+  - `data`: không có nội dung (`Void`).
+- **Phân quyền:** Người dùng đã xác thực (SecurityConfig yêu cầu Bearer token hợp lệ). Quy tắc phương thức: `hasAnyRole('DOCTOR','ADMIN')`.
+- **Mã lỗi:**
+  - `1001` — Yêu cầu không hợp lệ.
+  - `1004` — Không tìm thấy tài nguyên.
+- **Hành vi backend và cơ sở dữ liệu:**
+  - Xóa mục chi tiết tổn thương theo mã định danh khỏi bảng CAP hoặc MAN được chọn theo loại hồ sơ cung cấp.
+  - Controller gọi `LesionDetailsService.deleteLesionDetail(...)`.
+  - Service thao tác với repository: `acuteLesionDetailRepository.deleteById(...)`, `acuteLesionDetailRepository.existsById(...)`, `whealLesionDetailRepository.deleteById(...)`, `whealLesionDetailRepository.existsById(...)`.
+  - Phương thức service chạy trong transaction.
+- **Kiểm thử:**
+  - **[Happy Path]** Chi tiết tổn thương hiện có được xóa thành công.
+  - **[Unhappy Path]** Thiếu chi tiết tổn thương — trả về lỗi không tìm thấy.
+- **Nguồn:**
+  - [`LesionDetailsController.java`](./src/main/java/com/example/drmayday/features/medicalrecord/controller/LesionDetailsController.java)
+  - [`LesionDetailsServiceImpl.java`](./src/main/java/com/example/drmayday/features/medicalrecord/service/impl/LesionDetailsServiceImpl.java)
+  - [`AcuteLesionDetailRepository.java`](./src/main/java/com/example/drmayday/repository/AcuteLesionDetailRepository.java)
+  - [`WhealLesionDetailRepository.java`](./src/main/java/com/example/drmayday/repository/WhealLesionDetailRepository.java)
+  - [`LesionDetailsControllerTest.java`](./src/test/java/com/example/drmayday/features/medicalrecord/controller/LesionDetailsControllerTest.java)
+
+#### `MEDICAL_RECORDS_DELETE_LESION_DETAIL_BY_RECORD_TYPE`
+
+- **Phương thức:** `DELETE`
+- **Đường dẫn:** `/api/v1/lesion-details/{record_type}/{lesion_detail_id}`
+- **Phân hệ:** Quản lý hồ sơ bệnh án
+- **Đầu vào:**
+  - Tham số đường dẫn `record_type`: chuỗi; bắt buộc.
+  - Tham số đường dẫn `lesion_detail_id`: chuỗi; bắt buộc.
+- **Đầu ra:**
+  - Trạng thái HTTP: `200`.
+  - Envelope phản hồi: `BaseResponse<Void>`.
+  - `data`: không có nội dung (`Void`).
+- **Phân quyền:** Người dùng đã xác thực (SecurityConfig yêu cầu Bearer token hợp lệ). Quy tắc phương thức: `hasAnyRole('DOCTOR','ADMIN')`.
+- **Mã lỗi:**
+  - `1001` — Yêu cầu không hợp lệ.
+  - `1004` — Không tìm thấy tài nguyên.
+- **Hành vi backend và cơ sở dữ liệu:**
+  - Xóa mục chi tiết tổn thương theo mã định danh khỏi bảng CAP hoặc MAN được chọn theo loại hồ sơ cung cấp.
+  - Controller gọi `LesionDetailsService.deleteLesionDetail(...)`.
+  - Service thao tác với repository: `acuteLesionDetailRepository.deleteById(...)`, `acuteLesionDetailRepository.existsById(...)`, `whealLesionDetailRepository.deleteById(...)`, `whealLesionDetailRepository.existsById(...)`.
+  - Phương thức service chạy trong transaction.
+- **Kiểm thử:**
+  - **[Happy Path]** Chi tiết tổn thương hiện có được xóa thành công.
+  - **[Unhappy Path]** Thiếu chi tiết tổn thương — trả về lỗi không tìm thấy.
+- **Nguồn:**
+  - [`LesionDetailsController.java`](./src/main/java/com/example/drmayday/features/medicalrecord/controller/LesionDetailsController.java)
+  - [`LesionDetailsServiceImpl.java`](./src/main/java/com/example/drmayday/features/medicalrecord/service/impl/LesionDetailsServiceImpl.java)
+  - [`AcuteLesionDetailRepository.java`](./src/main/java/com/example/drmayday/repository/AcuteLesionDetailRepository.java)
+  - [`WhealLesionDetailRepository.java`](./src/main/java/com/example/drmayday/repository/WhealLesionDetailRepository.java)
+  - [`LesionDetailsControllerTest.java`](./src/test/java/com/example/drmayday/features/medicalrecord/controller/LesionDetailsControllerTest.java)
+
+#### `MEDICAL_RECORDS_GET_ANSWERS`
+
+- **Phương thức:** `GET`
+- **Đường dẫn:** `/api/v1/medical_records/{id}/answers`
+- **Phân hệ:** API hiện có trong hệ thống nhưng không có trong workbook
+- **Đầu vào:**
+  - Xem DTO và mapping controller tương ứng trong mục Source.
+- **Đầu ra:**
+  - Envelope `BaseResponse` theo controller tương ứng.
+- **Phân quyền:**
+  - Theo annotation và ownership tại controller/service tương ứng.
+- **Mã lỗi:**
+  - Theo quy tắc `BaseResponse` và `GlobalExceptionHandler` của hệ thống.
+- **Hành vi backend và cơ sở dữ liệu:**
+  - Xem controller, service và repository tương ứng trong mục Source.
+- **Kiểm thử:**
+  - **[Happy Path]** [Happy Path] Xóa mẫu phiếu chưa dùng sẽ xóa cả phần, câu hỏi và lựa chọn
+  - **[Happy Path]** [Happy Path] Xóa phần chứa cả câu hỏi cha và con thì thành công
+  - **[Alternate Path]** [Alternate Path] Xóa câu hỏi cha thì câu hỏi con còn lại và mã cha về NULL
+  - **[Unhappy Path]** [Unhappy Path] Câu hỏi đã có câu trả lời không xóa được, kể cả qua phần và mẫu phiếu
+  - **[Unhappy Path]** [Unhappy Path] Trả lời lần hai cho cùng hồ sơ và câu hỏi bị từ chối
+  - **[Unhappy Path]** [Unhappy Path] Lựa chọn thuộc câu hỏi khác bị từ chối
+  - **[Unhappy Path]** [Unhappy Path] Xóa lựa chọn đã được chọn bị từ chối
+  - **[Alternate Path]** [Alternate Path] Xóa hồ sơ sẽ xóa các câu trả lời của hồ sơ
+  - **[Unhappy Path]** [Unhappy Path] Xóa mẫu phiếu đang được hồ sơ sử dụng bị từ chối
+  - **[Unhappy Path]** [Unhappy Path] Hai lựa chọn cùng giá trị trong một câu hỏi bị từ chối
+  - **[Alternate Path]** [Alternate Path] Cùng giá trị ở hai câu hỏi khác nhau được chấp nhận
+  - **[Happy Path]** [Happy Path] Xóa câu trả lời sẽ xóa các ảnh gắn với nó
+- **Source:**
+- [`FormRecordController.java`](./src/main/java/com/example/drmayday/features/form/controller/FormRecordController.java)
+- [`FormTemplateController.java`](./src/main/java/com/example/drmayday/features/form/controller/FormTemplateController.java)
+- [`AnswerCountResponse.java`](./src/main/java/com/example/drmayday/features/form/dto/AnswerCountResponse.java)
+- [`AnswerItemRequest.java`](./src/main/java/com/example/drmayday/features/form/dto/AnswerItemRequest.java)
+- [`AnswerResponse.java`](./src/main/java/com/example/drmayday/features/form/dto/AnswerResponse.java)
+- [`CreateFormRecordRequest.java`](./src/main/java/com/example/drmayday/features/form/dto/CreateFormRecordRequest.java)
+- [`CreateOptionRequest.java`](./src/main/java/com/example/drmayday/features/form/dto/CreateOptionRequest.java)
+- [`CreateQuestionRequest.java`](./src/main/java/com/example/drmayday/features/form/dto/CreateQuestionRequest.java)
+- [`CreateSectionRequest.java`](./src/main/java/com/example/drmayday/features/form/dto/CreateSectionRequest.java)
+- [`CreateTemplateRequest.java`](./src/main/java/com/example/drmayday/features/form/dto/CreateTemplateRequest.java)
+- [`FormRecordResponse.java`](./src/main/java/com/example/drmayday/features/form/dto/FormRecordResponse.java)
+- [`OptionResponse.java`](./src/main/java/com/example/drmayday/features/form/dto/OptionResponse.java)
+- [`QuestionResponse.java`](./src/main/java/com/example/drmayday/features/form/dto/QuestionResponse.java)
+- [`SectionResponse.java`](./src/main/java/com/example/drmayday/features/form/dto/SectionResponse.java)
+- [`SectionTreeResponse.java`](./src/main/java/com/example/drmayday/features/form/dto/SectionTreeResponse.java)
+- [`TemplateResponse.java`](./src/main/java/com/example/drmayday/features/form/dto/TemplateResponse.java)
+- [`TemplateTreeResponse.java`](./src/main/java/com/example/drmayday/features/form/dto/TemplateTreeResponse.java)
+- [`UpdateOptionRequest.java`](./src/main/java/com/example/drmayday/features/form/dto/UpdateOptionRequest.java)
+- [`UpdateQuestionRequest.java`](./src/main/java/com/example/drmayday/features/form/dto/UpdateQuestionRequest.java)
+- [`UpdateSectionRequest.java`](./src/main/java/com/example/drmayday/features/form/dto/UpdateSectionRequest.java)
+- [`UpdateTemplateRequest.java`](./src/main/java/com/example/drmayday/features/form/dto/UpdateTemplateRequest.java)
+- [`UpsertAnswersRequest.java`](./src/main/java/com/example/drmayday/features/form/dto/UpsertAnswersRequest.java)
+- [`FormRecordService.java`](./src/main/java/com/example/drmayday/features/form/service/FormRecordService.java)
+- [`FormTemplateService.java`](./src/main/java/com/example/drmayday/features/form/service/FormTemplateService.java)
+- [`FormAnswerWriter.java`](./src/main/java/com/example/drmayday/features/form/service/impl/FormAnswerWriter.java)
+- [`FormLockSupport.java`](./src/main/java/com/example/drmayday/features/form/service/impl/FormLockSupport.java)
+- [`FormRecordServiceImpl.java`](./src/main/java/com/example/drmayday/features/form/service/impl/FormRecordServiceImpl.java)
+- [`FormTemplateServiceImpl.java`](./src/main/java/com/example/drmayday/features/form/service/impl/FormTemplateServiceImpl.java)
+- **Repository Source:**
+- [`EmployeeRepository.java`](./src/main/java/com/example/drmayday/repository/EmployeeRepository.java)
+- [`FormAnswerRepository.java`](./src/main/java/com/example/drmayday/repository/FormAnswerRepository.java)
+- [`FormQuestionRepository.java`](./src/main/java/com/example/drmayday/repository/FormQuestionRepository.java)
+- [`FormSectionRepository.java`](./src/main/java/com/example/drmayday/repository/FormSectionRepository.java)
+- [`FormTemplateRepository.java`](./src/main/java/com/example/drmayday/repository/FormTemplateRepository.java)
+- [`MedicalRecordRepository.java`](./src/main/java/com/example/drmayday/repository/MedicalRecordRepository.java)
+- [`PatientRepository.java`](./src/main/java/com/example/drmayday/repository/PatientRepository.java)
+- [`QuestionOptionRepository.java`](./src/main/java/com/example/drmayday/repository/QuestionOptionRepository.java)
+- [`UserAccountRepository.java`](./src/main/java/com/example/drmayday/repository/UserAccountRepository.java)
+- **Test Source:**
+- [`DynamicFormSchemaIntegrationTest.java`](./src/test/java/com/example/drmayday/features/form/DynamicFormSchemaIntegrationTest.java)
+- [`FormRecordApiIntegrationTest.java`](./src/test/java/com/example/drmayday/features/form/FormRecordApiIntegrationTest.java)
+- [`FormRecordTransactionIntegrationTest.java`](./src/test/java/com/example/drmayday/features/form/FormRecordTransactionIntegrationTest.java)
+- [`FormTemplateApiIntegrationTest.java`](./src/test/java/com/example/drmayday/features/form/FormTemplateApiIntegrationTest.java)
+- [`FormTemplateEditApiIntegrationTest.java`](./src/test/java/com/example/drmayday/features/form/FormTemplateEditApiIntegrationTest.java)
+- [`FormTemplateEditRaceIntegrationTest.java`](./src/test/java/com/example/drmayday/features/form/FormTemplateEditRaceIntegrationTest.java)
+- [`FormTemplateManagementApiIntegrationTest.java`](./src/test/java/com/example/drmayday/features/form/FormTemplateManagementApiIntegrationTest.java)
+- [`FormRecordControllerTest.java`](./src/test/java/com/example/drmayday/features/form/controller/FormRecordControllerTest.java)
+- [`FormTemplateControllerTest.java`](./src/test/java/com/example/drmayday/features/form/controller/FormTemplateControllerTest.java)
+- [`FormAnswerWriterTest.java`](./src/test/java/com/example/drmayday/features/form/service/impl/FormAnswerWriterTest.java)
+- [`FormLockSupportTest.java`](./src/test/java/com/example/drmayday/features/form/service/impl/FormLockSupportTest.java)
+- [`FormRecordServiceImplTest.java`](./src/test/java/com/example/drmayday/features/form/service/impl/FormRecordServiceImplTest.java)
+- [`FormTemplateServiceImplTest.java`](./src/test/java/com/example/drmayday/features/form/service/impl/FormTemplateServiceImplTest.java)
+
+#### `MEDICAL_RECORDS_GET_PRE_VISIT_REPORT`
+
+- **Phương thức:** `GET`
+- **Đường dẫn:** `/api/v1/exams/{exam_id}/pre-visit-report`
+- **Phân hệ:** API hiện có trong hệ thống nhưng không có trong workbook
+- **Đầu vào:**
+  - Xem DTO và mapping controller tương ứng trong mục Source.
+- **Đầu ra:**
+  - Envelope `BaseResponse` theo controller tương ứng.
+- **Phân quyền:**
+  - Theo annotation và ownership tại controller/service tương ứng.
+- **Mã lỗi:**
+  - Theo quy tắc `BaseResponse` và `GlobalExceptionHandler` của hệ thống.
+- **Hành vi backend và cơ sở dữ liệu:**
+  - Xem controller, service và repository tương ứng trong mục Source.
+- **Kiểm thử:**
+  - **[Happy Path]** [Happy Path] Ghi nhận mức độ hoạt động, PROMs và phản ánh vào GET /doctor/patients/{id}
+  - **[Unhappy Path]** [Unhappy Path] Phiên khám CAP bị từ chối và bệnh nhân khác bị chặn 403
+  - **[Happy Path]** [Happy Path] Tạo phiên khám cho hồ sơ CAP lưu cả phienkham và một dòng phienkhamcap rỗng
+  - **[Happy Path]** [Happy Path] Tạo phiên khám cho hồ sơ MAN lưu cả phienkham và một dòng phienkhamman rỗng
+  - **[Happy Path]** [Happy Path] Tạo phiên khám mặc định draft, cập nhật sang completed và lọc đúng qua API
+  - **[Happy Path]** [Happy Path] Cập nhật phiên khám MAN vừa tạo ghi được hai cột ENUM thời gian phù mạch
+  - **[Happy Path]** [Happy Path] Bệnh nhân gửi, sửa; bác sĩ đọc; mở phiên tái khám thì báo cáo bị khoá
+  - **[Unhappy Path]** [Unhappy Path] Phiên CẤP, phiên chưa hẹn, bệnh nhân khác, bác sĩ ghi và body sai đều bị chặn
+  - **[Happy Path]** [Happy Path] Mẫu CAP_TU_KHAI có 10 phần A.0-A.9, 26 câu hỏi, câu phụ A.7 gắn với câu cha
+  - **[Happy Path]** [Happy Path] Bệnh nhân tạo hồ sơ theo mẫu CAP_TU_KHAI và trả lời câu chọn nhiều có nhập thêm
+  - **[Happy Path]** [Happy Path] Bác sĩ hoặc admin ghi nhận đánh giá hoạt động bệnh thành công
+  - **[Alternate Path]** [Alternate Path] Admin được phép ghi nhận đánh giá
+- **Source:**
+- [`ActivityAssessmentController.java`](./src/main/java/com/example/drmayday/features/medicalrecord/controller/ActivityAssessmentController.java)
+- [`AcuteDiagnosisController.java`](./src/main/java/com/example/drmayday/features/medicalrecord/controller/AcuteDiagnosisController.java)
+- [`ChronicDiagnosisController.java`](./src/main/java/com/example/drmayday/features/medicalrecord/controller/ChronicDiagnosisController.java)
+- [`ExamController.java`](./src/main/java/com/example/drmayday/features/medicalrecord/controller/ExamController.java)
+- [`ExamFindingsController.java`](./src/main/java/com/example/drmayday/features/medicalrecord/controller/ExamFindingsController.java)
+- [`LesionDetailsController.java`](./src/main/java/com/example/drmayday/features/medicalrecord/controller/LesionDetailsController.java)
+- [`MedicalRecordContextController.java`](./src/main/java/com/example/drmayday/features/medicalrecord/controller/MedicalRecordContextController.java)
+- [`MedicalRecordController.java`](./src/main/java/com/example/drmayday/features/medicalrecord/controller/MedicalRecordController.java)
+- [`PatientMedicalRecordController.java`](./src/main/java/com/example/drmayday/features/medicalrecord/controller/PatientMedicalRecordController.java)
+- [`PreVisitReportController.java`](./src/main/java/com/example/drmayday/features/medicalrecord/controller/PreVisitReportController.java)
+- [`PromsController.java`](./src/main/java/com/example/drmayday/features/medicalrecord/controller/PromsController.java)
+- [`VitalSignsController.java`](./src/main/java/com/example/drmayday/features/medicalrecord/controller/VitalSignsController.java)
+- [`ActivityAssessmentResponse.java`](./src/main/java/com/example/drmayday/features/medicalrecord/dto/ActivityAssessmentResponse.java)
+- [`AcuteDiagnosisResponse.java`](./src/main/java/com/example/drmayday/features/medicalrecord/dto/AcuteDiagnosisResponse.java)
+- [`AcuteExamFindingsResponse.java`](./src/main/java/com/example/drmayday/features/medicalrecord/dto/AcuteExamFindingsResponse.java)
+- [`AddLesionDetailsBulkRequest.java`](./src/main/java/com/example/drmayday/features/medicalrecord/dto/AddLesionDetailsBulkRequest.java)
+- [`AddVitalSignsRequest.java`](./src/main/java/com/example/drmayday/features/medicalrecord/dto/AddVitalSignsRequest.java)
+- [`AllergyContextResponse.java`](./src/main/java/com/example/drmayday/features/medicalrecord/dto/AllergyContextResponse.java)
+- [`ChronicDiagnosisResponse.java`](./src/main/java/com/example/drmayday/features/medicalrecord/dto/ChronicDiagnosisResponse.java)
+- [`ChronicExamFindingsResponse.java`](./src/main/java/com/example/drmayday/features/medicalrecord/dto/ChronicExamFindingsResponse.java)
+- [`CreateExamRequest.java`](./src/main/java/com/example/drmayday/features/medicalrecord/dto/CreateExamRequest.java)
+- [`CreateMedicalRecordRequest.java`](./src/main/java/com/example/drmayday/features/medicalrecord/dto/CreateMedicalRecordRequest.java)
+- [`ExamClinicResponse.java`](./src/main/java/com/example/drmayday/features/medicalrecord/dto/ExamClinicResponse.java)
+- [`ExamDetailResponse.java`](./src/main/java/com/example/drmayday/features/medicalrecord/dto/ExamDetailResponse.java)
+- [`ExamDoctorResponse.java`](./src/main/java/com/example/drmayday/features/medicalrecord/dto/ExamDoctorResponse.java)
+- [`ExamHistoryResponse.java`](./src/main/java/com/example/drmayday/features/medicalrecord/dto/ExamHistoryResponse.java)
+- [`ExamResponse.java`](./src/main/java/com/example/drmayday/features/medicalrecord/dto/ExamResponse.java)
+- [`ExamSummaryResponse.java`](./src/main/java/com/example/drmayday/features/medicalrecord/dto/ExamSummaryResponse.java)
+- [`InfectionStatusResponse.java`](./src/main/java/com/example/drmayday/features/medicalrecord/dto/InfectionStatusResponse.java)
+- [`LesionDetailItemRequest.java`](./src/main/java/com/example/drmayday/features/medicalrecord/dto/LesionDetailItemRequest.java)
+- [`LesionDetailResponse.java`](./src/main/java/com/example/drmayday/features/medicalrecord/dto/LesionDetailResponse.java)
+- [`MedicalRecordDetailResponse.java`](./src/main/java/com/example/drmayday/features/medicalrecord/dto/MedicalRecordDetailResponse.java)
+- [`MedicalRecordPageResponse.java`](./src/main/java/com/example/drmayday/features/medicalrecord/dto/MedicalRecordPageResponse.java)
+- [`MedicalRecordResponse.java`](./src/main/java/com/example/drmayday/features/medicalrecord/dto/MedicalRecordResponse.java)
+- [`PreviousEpisodesResponse.java`](./src/main/java/com/example/drmayday/features/medicalrecord/dto/PreviousEpisodesResponse.java)
+- [`PreVisitReportResponse.java`](./src/main/java/com/example/drmayday/features/medicalrecord/dto/PreVisitReportResponse.java)
+- [`PromsResponse.java`](./src/main/java/com/example/drmayday/features/medicalrecord/dto/PromsResponse.java)
+- [`SelfHistoryResponse.java`](./src/main/java/com/example/drmayday/features/medicalrecord/dto/SelfHistoryResponse.java)
+- [`UpdateExamRequest.java`](./src/main/java/com/example/drmayday/features/medicalrecord/dto/UpdateExamRequest.java)
+- [`UpdateLesionDetailRequest.java`](./src/main/java/com/example/drmayday/features/medicalrecord/dto/UpdateLesionDetailRequest.java)
+- [`UpdateMedicalRecordRequest.java`](./src/main/java/com/example/drmayday/features/medicalrecord/dto/UpdateMedicalRecordRequest.java)
+- [`UpsertActivityAssessmentRequest.java`](./src/main/java/com/example/drmayday/features/medicalrecord/dto/UpsertActivityAssessmentRequest.java)
+- [`UpsertAcuteDiagnosisRequest.java`](./src/main/java/com/example/drmayday/features/medicalrecord/dto/UpsertAcuteDiagnosisRequest.java)
+- [`UpsertAcuteExamFindingsRequest.java`](./src/main/java/com/example/drmayday/features/medicalrecord/dto/UpsertAcuteExamFindingsRequest.java)
+- [`UpsertAllergyContextRequest.java`](./src/main/java/com/example/drmayday/features/medicalrecord/dto/UpsertAllergyContextRequest.java)
+- [`UpsertChronicDiagnosisRequest.java`](./src/main/java/com/example/drmayday/features/medicalrecord/dto/UpsertChronicDiagnosisRequest.java)
+- [`UpsertChronicExamFindingsRequest.java`](./src/main/java/com/example/drmayday/features/medicalrecord/dto/UpsertChronicExamFindingsRequest.java)
+- [`UpsertInfectionStatusRequest.java`](./src/main/java/com/example/drmayday/features/medicalrecord/dto/UpsertInfectionStatusRequest.java)
+- [`UpsertPreviousEpisodesRequest.java`](./src/main/java/com/example/drmayday/features/medicalrecord/dto/UpsertPreviousEpisodesRequest.java)
+- [`UpsertPreVisitReportRequest.java`](./src/main/java/com/example/drmayday/features/medicalrecord/dto/UpsertPreVisitReportRequest.java)
+- [`UpsertPromsRequest.java`](./src/main/java/com/example/drmayday/features/medicalrecord/dto/UpsertPromsRequest.java)
+- [`UpsertSelfHistoryRequest.java`](./src/main/java/com/example/drmayday/features/medicalrecord/dto/UpsertSelfHistoryRequest.java)
+- [`VitalSignsResponse.java`](./src/main/java/com/example/drmayday/features/medicalrecord/dto/VitalSignsResponse.java)
+- [`ActivityAssessmentService.java`](./src/main/java/com/example/drmayday/features/medicalrecord/service/ActivityAssessmentService.java)
+- [`AcuteDiagnosisService.java`](./src/main/java/com/example/drmayday/features/medicalrecord/service/AcuteDiagnosisService.java)
+- [`ChronicDiagnosisService.java`](./src/main/java/com/example/drmayday/features/medicalrecord/service/ChronicDiagnosisService.java)
+- [`ExamFindingsService.java`](./src/main/java/com/example/drmayday/features/medicalrecord/service/ExamFindingsService.java)
+- [`ExamService.java`](./src/main/java/com/example/drmayday/features/medicalrecord/service/ExamService.java)
+- [`LesionDetailsService.java`](./src/main/java/com/example/drmayday/features/medicalrecord/service/LesionDetailsService.java)
+- [`MedicalRecordContextService.java`](./src/main/java/com/example/drmayday/features/medicalrecord/service/MedicalRecordContextService.java)
+- [`MedicalRecordCreationService.java`](./src/main/java/com/example/drmayday/features/medicalrecord/service/MedicalRecordCreationService.java)
+- [`MedicalRecordService.java`](./src/main/java/com/example/drmayday/features/medicalrecord/service/MedicalRecordService.java)
+- [`PreVisitReportService.java`](./src/main/java/com/example/drmayday/features/medicalrecord/service/PreVisitReportService.java)
+- [`PromsService.java`](./src/main/java/com/example/drmayday/features/medicalrecord/service/PromsService.java)
+- [`VitalSignsService.java`](./src/main/java/com/example/drmayday/features/medicalrecord/service/VitalSignsService.java)
+- [`ActivityAssessmentServiceImpl.java`](./src/main/java/com/example/drmayday/features/medicalrecord/service/impl/ActivityAssessmentServiceImpl.java)
+- [`AcuteDiagnosisServiceImpl.java`](./src/main/java/com/example/drmayday/features/medicalrecord/service/impl/AcuteDiagnosisServiceImpl.java)
+- [`ChronicDiagnosisServiceImpl.java`](./src/main/java/com/example/drmayday/features/medicalrecord/service/impl/ChronicDiagnosisServiceImpl.java)
+- [`ChronicExamSupport.java`](./src/main/java/com/example/drmayday/features/medicalrecord/service/impl/ChronicExamSupport.java)
+- [`ExamFindingsServiceImpl.java`](./src/main/java/com/example/drmayday/features/medicalrecord/service/impl/ExamFindingsServiceImpl.java)
+- [`ExamServiceImpl.java`](./src/main/java/com/example/drmayday/features/medicalrecord/service/impl/ExamServiceImpl.java)
+- [`LesionDetailsServiceImpl.java`](./src/main/java/com/example/drmayday/features/medicalrecord/service/impl/LesionDetailsServiceImpl.java)
+- [`MedicalRecordContextServiceImpl.java`](./src/main/java/com/example/drmayday/features/medicalrecord/service/impl/MedicalRecordContextServiceImpl.java)
+- [`MedicalRecordCreationServiceImpl.java`](./src/main/java/com/example/drmayday/features/medicalrecord/service/impl/MedicalRecordCreationServiceImpl.java)
+- [`MedicalRecordServiceImpl.java`](./src/main/java/com/example/drmayday/features/medicalrecord/service/impl/MedicalRecordServiceImpl.java)
+- [`PreVisitReportServiceImpl.java`](./src/main/java/com/example/drmayday/features/medicalrecord/service/impl/PreVisitReportServiceImpl.java)
+- [`PromsServiceImpl.java`](./src/main/java/com/example/drmayday/features/medicalrecord/service/impl/PromsServiceImpl.java)
+- [`VitalSignsServiceImpl.java`](./src/main/java/com/example/drmayday/features/medicalrecord/service/impl/VitalSignsServiceImpl.java)
+- **Repository Source:**
+- [`AcuteUrticariaRecordRepository.java`](./src/main/java/com/example/drmayday/repository/AcuteUrticariaRecordRepository.java)
+- [`AcuteVisitRepository.java`](./src/main/java/com/example/drmayday/repository/AcuteVisitRepository.java)
+- [`ChronicUrticariaRecordRepository.java`](./src/main/java/com/example/drmayday/repository/ChronicUrticariaRecordRepository.java)
+- [`ChronicVisitRepository.java`](./src/main/java/com/example/drmayday/repository/ChronicVisitRepository.java)
+- [`DiseaseActivityAssessmentRepository.java`](./src/main/java/com/example/drmayday/repository/DiseaseActivityAssessmentRepository.java)
+- [`MedicalRecordRepository.java`](./src/main/java/com/example/drmayday/repository/MedicalRecordRepository.java)
+- [`MedicalVisitRepository.java`](./src/main/java/com/example/drmayday/repository/MedicalVisitRepository.java)
+- [`PatientRepository.java`](./src/main/java/com/example/drmayday/repository/PatientRepository.java)
+- [`PersonRepository.java`](./src/main/java/com/example/drmayday/repository/PersonRepository.java)
+- [`PreVisitReportRepository.java`](./src/main/java/com/example/drmayday/repository/PreVisitReportRepository.java)
+- [`PromsResultRepository.java`](./src/main/java/com/example/drmayday/repository/PromsResultRepository.java)
+- [`UserAccountRepository.java`](./src/main/java/com/example/drmayday/repository/UserAccountRepository.java)
+- [`VitalSignRepository.java`](./src/main/java/com/example/drmayday/repository/VitalSignRepository.java)
+- **Test Source:**
+- [`ActivityAssessmentAndPromsIntegrationTest.java`](./src/test/java/com/example/drmayday/features/medicalrecord/ActivityAssessmentAndPromsIntegrationTest.java)
+- [`ExamTransactionIntegrationTest.java`](./src/test/java/com/example/drmayday/features/medicalrecord/ExamTransactionIntegrationTest.java)
+- [`PreVisitReportIntegrationTest.java`](./src/test/java/com/example/drmayday/features/medicalrecord/PreVisitReportIntegrationTest.java)
+- [`ActivityAssessmentControllerTest.java`](./src/test/java/com/example/drmayday/features/medicalrecord/controller/ActivityAssessmentControllerTest.java)
+- [`ExamControllerTest.java`](./src/test/java/com/example/drmayday/features/medicalrecord/controller/ExamControllerTest.java)
+- [`ExamFindingsControllerTest.java`](./src/test/java/com/example/drmayday/features/medicalrecord/controller/ExamFindingsControllerTest.java)
+- [`LesionDetailsControllerTest.java`](./src/test/java/com/example/drmayday/features/medicalrecord/controller/LesionDetailsControllerTest.java)
+- [`MedicalRecordContextControllerTest.java`](./src/test/java/com/example/drmayday/features/medicalrecord/controller/MedicalRecordContextControllerTest.java)
+- [`MedicalRecordControllerTest.java`](./src/test/java/com/example/drmayday/features/medicalrecord/controller/MedicalRecordControllerTest.java)
+- [`PatientMedicalRecordControllerTest.java`](./src/test/java/com/example/drmayday/features/medicalrecord/controller/PatientMedicalRecordControllerTest.java)
+- [`PreVisitReportControllerTest.java`](./src/test/java/com/example/drmayday/features/medicalrecord/controller/PreVisitReportControllerTest.java)
+- [`PromsControllerTest.java`](./src/test/java/com/example/drmayday/features/medicalrecord/controller/PromsControllerTest.java)
+- [`VitalSignsControllerTest.java`](./src/test/java/com/example/drmayday/features/medicalrecord/controller/VitalSignsControllerTest.java)
+- [`ActivityAssessmentServiceImplTest.java`](./src/test/java/com/example/drmayday/features/medicalrecord/service/ActivityAssessmentServiceImplTest.java)
+- [`ExamFindingsServiceImplTest.java`](./src/test/java/com/example/drmayday/features/medicalrecord/service/ExamFindingsServiceImplTest.java)
+- [`ExamServiceImplTest.java`](./src/test/java/com/example/drmayday/features/medicalrecord/service/ExamServiceImplTest.java)
+- [`LesionDetailsServiceImplTest.java`](./src/test/java/com/example/drmayday/features/medicalrecord/service/LesionDetailsServiceImplTest.java)
+- [`MedicalRecordHistoryServiceTest.java`](./src/test/java/com/example/drmayday/features/medicalrecord/service/MedicalRecordHistoryServiceTest.java)
+- [`MedicalRecordServiceImplTest.java`](./src/test/java/com/example/drmayday/features/medicalrecord/service/MedicalRecordServiceImplTest.java)
+- [`PreVisitReportServiceImplTest.java`](./src/test/java/com/example/drmayday/features/medicalrecord/service/PreVisitReportServiceImplTest.java)
+- [`PromsServiceImplTest.java`](./src/test/java/com/example/drmayday/features/medicalrecord/service/PromsServiceImplTest.java)
+- [`VitalSignsServiceImplTest.java`](./src/test/java/com/example/drmayday/features/medicalrecord/service/VitalSignsServiceImplTest.java)
+
+#### `MEDICAL_RECORDS_UPDATE_LESION_DETAIL_BY_ID`
+
+- **Phương thức:** `PUT`
+- **Đường dẫn:** `/api/v1/lesion-details/{id}`
+- **Phân hệ:** Quản lý hồ sơ bệnh án
+- **Đầu vào:**
+  - Tham số đường dẫn `id`: chuỗi; bắt buộc.
+  - Tham số truy vấn `loai_benh_an`: chuỗi; tùy chọn.
+  - Thân JSON (`UpdateLesionDetailRequest`):
+    - `vi_tri_ton_thuong`: string.
+    - `vi_tri`: string.
+    - `loai_ton_thuong`: string.
+    - `kich_thuoc_mm`: number.
+    - `mau_sac`: string.
+    - `thoi_gian_ton_tai_gio`: number.
+    - `mo_ta_chi_tiet`: string.
+    - `ma_dac_diem_san_phu`: string.
+    - `gia_tri_ghi_nhan`: string.
+    - `vi_tri_ghi_nhan`: string.
+    - `ghi_chu`: string.
+- **Đầu ra:**
+  - Trạng thái HTTP: `200`.
+  - Envelope phản hồi: `BaseResponse<LesionDetailResponse>`.
+  - `data`: `LesionDetailResponse`.
+    - `lesion_detail_id`: integer.
+    - `exam_id`: integer.
+    - `record_type`: string.
+    - `location`: string.
+    - `lesion_type`: string.
+    - `maximum_size_mm`: number.
+    - `other_lesion_type`: string.
+    - `average_duration`: number.
+    - `special_location_details`: string.
+    - `wheal_characteristic_id`: integer.
+    - `wheal_characteristic_name`: string.
+    - `gia_tri_ghi_nhan`: string.
+    - `vi_tri_ghi_nhan`: string.
+    - `ghi_chu`: string.
+- **Phân quyền:** Người dùng đã xác thực (SecurityConfig yêu cầu Bearer token hợp lệ). Quy tắc phương thức: `hasAnyRole('DOCTOR','ADMIN')`.
+- **Mã lỗi:**
+  - `1001` — Yêu cầu không hợp lệ.
+  - `1004` — Không tìm thấy tài nguyên.
+- **Hành vi backend và cơ sở dữ liệu:**
+  - Cập nhật mục chi tiết tổn thương theo mã định danh trong bảng CAP hoặc MAN được chọn theo loại hồ sơ cung cấp.
+  - Controller gọi `LesionDetailsService.updateLesionDetail(...)`.
+  - Service thao tác với repository: `acuteLesionDetailRepository.findById(...)`, `acuteLesionDetailRepository.save(...)`, `whealFeatureRepository.findById(...)`, `whealLesionDetailRepository.findById(...)`, `whealLesionDetailRepository.save(...)`.
+  - Phương thức service chạy trong transaction.
+- **Kiểm thử:**
+  - **[Happy Path]** Cập nhật hợp lệ trả về chi tiết tổn thương đã cập nhật.
+- **Nguồn:**
+  - [`LesionDetailsController.java`](./src/main/java/com/example/drmayday/features/medicalrecord/controller/LesionDetailsController.java)
+  - [`LesionDetailsServiceImpl.java`](./src/main/java/com/example/drmayday/features/medicalrecord/service/impl/LesionDetailsServiceImpl.java)
+  - [`LesionDetailResponse.java`](./src/main/java/com/example/drmayday/features/medicalrecord/dto/LesionDetailResponse.java)
+  - [`UpdateLesionDetailRequest.java`](./src/main/java/com/example/drmayday/features/medicalrecord/dto/UpdateLesionDetailRequest.java)
+  - [`AcuteLesionDetailRepository.java`](./src/main/java/com/example/drmayday/repository/AcuteLesionDetailRepository.java)
+  - [`WhealFeatureRepository.java`](./src/main/java/com/example/drmayday/repository/WhealFeatureRepository.java)
+  - [`WhealLesionDetailRepository.java`](./src/main/java/com/example/drmayday/repository/WhealLesionDetailRepository.java)
+  - [`LesionDetailsControllerTest.java`](./src/test/java/com/example/drmayday/features/medicalrecord/controller/LesionDetailsControllerTest.java)
+
+#### `MEDICAL_RECORDS_UPDATE_LESION_DETAIL_BY_RECORD_TYPE`
+
+- **Phương thức:** `PUT`
+- **Đường dẫn:** `/api/v1/lesion-details/{record_type}/{lesion_detail_id}`
+- **Phân hệ:** Quản lý hồ sơ bệnh án
+- **Đầu vào:**
+  - Tham số đường dẫn `record_type`: chuỗi; bắt buộc.
+  - Tham số đường dẫn `lesion_detail_id`: chuỗi; bắt buộc.
+  - Thân JSON (`UpdateLesionDetailRequest`):
+    - `vi_tri_ton_thuong`: string.
+    - `vi_tri`: string.
+    - `loai_ton_thuong`: string.
+    - `kich_thuoc_mm`: number.
+    - `mau_sac`: string.
+    - `thoi_gian_ton_tai_gio`: number.
+    - `mo_ta_chi_tiet`: string.
+    - `ma_dac_diem_san_phu`: string.
+    - `gia_tri_ghi_nhan`: string.
+    - `vi_tri_ghi_nhan`: string.
+    - `ghi_chu`: string.
+- **Đầu ra:**
+  - Trạng thái HTTP: `200`.
+  - Envelope phản hồi: `BaseResponse<LesionDetailResponse>`.
+  - `data`: `LesionDetailResponse`.
+    - `lesion_detail_id`: integer.
+    - `exam_id`: integer.
+    - `record_type`: string.
+    - `location`: string.
+    - `lesion_type`: string.
+    - `maximum_size_mm`: number.
+    - `other_lesion_type`: string.
+    - `average_duration`: number.
+    - `special_location_details`: string.
+    - `wheal_characteristic_id`: integer.
+    - `wheal_characteristic_name`: string.
+    - `gia_tri_ghi_nhan`: string.
+    - `vi_tri_ghi_nhan`: string.
+    - `ghi_chu`: string.
+- **Phân quyền:** Người dùng đã xác thực (SecurityConfig yêu cầu Bearer token hợp lệ). Quy tắc phương thức: `hasAnyRole('DOCTOR','ADMIN')`.
+- **Mã lỗi:**
+  - `1001` — Yêu cầu không hợp lệ.
+  - `1004` — Không tìm thấy tài nguyên.
+- **Hành vi backend và cơ sở dữ liệu:**
+  - Cập nhật mục chi tiết tổn thương theo mã định danh trong bảng CAP hoặc MAN được chọn theo loại hồ sơ cung cấp.
+  - Controller gọi `LesionDetailsService.updateLesionDetail(...)`.
+  - Service thao tác với repository: `acuteLesionDetailRepository.findById(...)`, `acuteLesionDetailRepository.save(...)`, `whealFeatureRepository.findById(...)`, `whealLesionDetailRepository.findById(...)`, `whealLesionDetailRepository.save(...)`.
+  - Phương thức service chạy trong transaction.
+- **Kiểm thử:**
+  - **[Happy Path]** Cập nhật hợp lệ trả về chi tiết tổn thương đã cập nhật.
+- **Nguồn:**
+  - [`LesionDetailsController.java`](./src/main/java/com/example/drmayday/features/medicalrecord/controller/LesionDetailsController.java)
+  - [`LesionDetailsServiceImpl.java`](./src/main/java/com/example/drmayday/features/medicalrecord/service/impl/LesionDetailsServiceImpl.java)
+  - [`LesionDetailResponse.java`](./src/main/java/com/example/drmayday/features/medicalrecord/dto/LesionDetailResponse.java)
+  - [`UpdateLesionDetailRequest.java`](./src/main/java/com/example/drmayday/features/medicalrecord/dto/UpdateLesionDetailRequest.java)
+  - [`AcuteLesionDetailRepository.java`](./src/main/java/com/example/drmayday/repository/AcuteLesionDetailRepository.java)
+  - [`WhealFeatureRepository.java`](./src/main/java/com/example/drmayday/repository/WhealFeatureRepository.java)
+  - [`WhealLesionDetailRepository.java`](./src/main/java/com/example/drmayday/repository/WhealLesionDetailRepository.java)
+  - [`LesionDetailsControllerTest.java`](./src/test/java/com/example/drmayday/features/medicalrecord/controller/LesionDetailsControllerTest.java)
+
+#### `MEDICAL_RECORDS_UPSERT_ANSWERS`
+
+- **Phương thức:** `PUT`
+- **Đường dẫn:** `/api/v1/medical_records/{id}/answers`
+- **Phân hệ:** API hiện có trong hệ thống nhưng không có trong workbook
+- **Đầu vào:**
+  - Xem DTO và mapping controller tương ứng trong mục Source.
+- **Đầu ra:**
+  - Envelope `BaseResponse` theo controller tương ứng.
+- **Phân quyền:**
+  - Theo annotation và ownership tại controller/service tương ứng.
+- **Mã lỗi:**
+  - Theo quy tắc `BaseResponse` và `GlobalExceptionHandler` của hệ thống.
+- **Hành vi backend và cơ sở dữ liệu:**
+  - Xem controller, service và repository tương ứng trong mục Source.
+- **Kiểm thử:**
+  - **[Happy Path]** [Happy Path] Xóa mẫu phiếu chưa dùng sẽ xóa cả phần, câu hỏi và lựa chọn
+  - **[Happy Path]** [Happy Path] Xóa phần chứa cả câu hỏi cha và con thì thành công
+  - **[Alternate Path]** [Alternate Path] Xóa câu hỏi cha thì câu hỏi con còn lại và mã cha về NULL
+  - **[Unhappy Path]** [Unhappy Path] Câu hỏi đã có câu trả lời không xóa được, kể cả qua phần và mẫu phiếu
+  - **[Unhappy Path]** [Unhappy Path] Trả lời lần hai cho cùng hồ sơ và câu hỏi bị từ chối
+  - **[Unhappy Path]** [Unhappy Path] Lựa chọn thuộc câu hỏi khác bị từ chối
+  - **[Unhappy Path]** [Unhappy Path] Xóa lựa chọn đã được chọn bị từ chối
+  - **[Alternate Path]** [Alternate Path] Xóa hồ sơ sẽ xóa các câu trả lời của hồ sơ
+  - **[Unhappy Path]** [Unhappy Path] Xóa mẫu phiếu đang được hồ sơ sử dụng bị từ chối
+  - **[Unhappy Path]** [Unhappy Path] Hai lựa chọn cùng giá trị trong một câu hỏi bị từ chối
+  - **[Alternate Path]** [Alternate Path] Cùng giá trị ở hai câu hỏi khác nhau được chấp nhận
+  - **[Happy Path]** [Happy Path] Xóa câu trả lời sẽ xóa các ảnh gắn với nó
+- **Source:**
+- [`FormRecordController.java`](./src/main/java/com/example/drmayday/features/form/controller/FormRecordController.java)
+- [`FormTemplateController.java`](./src/main/java/com/example/drmayday/features/form/controller/FormTemplateController.java)
+- [`AnswerCountResponse.java`](./src/main/java/com/example/drmayday/features/form/dto/AnswerCountResponse.java)
+- [`AnswerItemRequest.java`](./src/main/java/com/example/drmayday/features/form/dto/AnswerItemRequest.java)
+- [`AnswerResponse.java`](./src/main/java/com/example/drmayday/features/form/dto/AnswerResponse.java)
+- [`CreateFormRecordRequest.java`](./src/main/java/com/example/drmayday/features/form/dto/CreateFormRecordRequest.java)
+- [`CreateOptionRequest.java`](./src/main/java/com/example/drmayday/features/form/dto/CreateOptionRequest.java)
+- [`CreateQuestionRequest.java`](./src/main/java/com/example/drmayday/features/form/dto/CreateQuestionRequest.java)
+- [`CreateSectionRequest.java`](./src/main/java/com/example/drmayday/features/form/dto/CreateSectionRequest.java)
+- [`CreateTemplateRequest.java`](./src/main/java/com/example/drmayday/features/form/dto/CreateTemplateRequest.java)
+- [`FormRecordResponse.java`](./src/main/java/com/example/drmayday/features/form/dto/FormRecordResponse.java)
+- [`OptionResponse.java`](./src/main/java/com/example/drmayday/features/form/dto/OptionResponse.java)
+- [`QuestionResponse.java`](./src/main/java/com/example/drmayday/features/form/dto/QuestionResponse.java)
+- [`SectionResponse.java`](./src/main/java/com/example/drmayday/features/form/dto/SectionResponse.java)
+- [`SectionTreeResponse.java`](./src/main/java/com/example/drmayday/features/form/dto/SectionTreeResponse.java)
+- [`TemplateResponse.java`](./src/main/java/com/example/drmayday/features/form/dto/TemplateResponse.java)
+- [`TemplateTreeResponse.java`](./src/main/java/com/example/drmayday/features/form/dto/TemplateTreeResponse.java)
+- [`UpdateOptionRequest.java`](./src/main/java/com/example/drmayday/features/form/dto/UpdateOptionRequest.java)
+- [`UpdateQuestionRequest.java`](./src/main/java/com/example/drmayday/features/form/dto/UpdateQuestionRequest.java)
+- [`UpdateSectionRequest.java`](./src/main/java/com/example/drmayday/features/form/dto/UpdateSectionRequest.java)
+- [`UpdateTemplateRequest.java`](./src/main/java/com/example/drmayday/features/form/dto/UpdateTemplateRequest.java)
+- [`UpsertAnswersRequest.java`](./src/main/java/com/example/drmayday/features/form/dto/UpsertAnswersRequest.java)
+- [`FormRecordService.java`](./src/main/java/com/example/drmayday/features/form/service/FormRecordService.java)
+- [`FormTemplateService.java`](./src/main/java/com/example/drmayday/features/form/service/FormTemplateService.java)
+- [`FormAnswerWriter.java`](./src/main/java/com/example/drmayday/features/form/service/impl/FormAnswerWriter.java)
+- [`FormLockSupport.java`](./src/main/java/com/example/drmayday/features/form/service/impl/FormLockSupport.java)
+- [`FormRecordServiceImpl.java`](./src/main/java/com/example/drmayday/features/form/service/impl/FormRecordServiceImpl.java)
+- [`FormTemplateServiceImpl.java`](./src/main/java/com/example/drmayday/features/form/service/impl/FormTemplateServiceImpl.java)
+- **Repository Source:**
+- [`EmployeeRepository.java`](./src/main/java/com/example/drmayday/repository/EmployeeRepository.java)
+- [`FormAnswerRepository.java`](./src/main/java/com/example/drmayday/repository/FormAnswerRepository.java)
+- [`FormQuestionRepository.java`](./src/main/java/com/example/drmayday/repository/FormQuestionRepository.java)
+- [`FormSectionRepository.java`](./src/main/java/com/example/drmayday/repository/FormSectionRepository.java)
+- [`FormTemplateRepository.java`](./src/main/java/com/example/drmayday/repository/FormTemplateRepository.java)
+- [`MedicalRecordRepository.java`](./src/main/java/com/example/drmayday/repository/MedicalRecordRepository.java)
+- [`PatientRepository.java`](./src/main/java/com/example/drmayday/repository/PatientRepository.java)
+- [`QuestionOptionRepository.java`](./src/main/java/com/example/drmayday/repository/QuestionOptionRepository.java)
+- [`UserAccountRepository.java`](./src/main/java/com/example/drmayday/repository/UserAccountRepository.java)
+- **Test Source:**
+- [`DynamicFormSchemaIntegrationTest.java`](./src/test/java/com/example/drmayday/features/form/DynamicFormSchemaIntegrationTest.java)
+- [`FormRecordApiIntegrationTest.java`](./src/test/java/com/example/drmayday/features/form/FormRecordApiIntegrationTest.java)
+- [`FormRecordTransactionIntegrationTest.java`](./src/test/java/com/example/drmayday/features/form/FormRecordTransactionIntegrationTest.java)
+- [`FormTemplateApiIntegrationTest.java`](./src/test/java/com/example/drmayday/features/form/FormTemplateApiIntegrationTest.java)
+- [`FormTemplateEditApiIntegrationTest.java`](./src/test/java/com/example/drmayday/features/form/FormTemplateEditApiIntegrationTest.java)
+- [`FormTemplateEditRaceIntegrationTest.java`](./src/test/java/com/example/drmayday/features/form/FormTemplateEditRaceIntegrationTest.java)
+- [`FormTemplateManagementApiIntegrationTest.java`](./src/test/java/com/example/drmayday/features/form/FormTemplateManagementApiIntegrationTest.java)
+- [`FormRecordControllerTest.java`](./src/test/java/com/example/drmayday/features/form/controller/FormRecordControllerTest.java)
+- [`FormTemplateControllerTest.java`](./src/test/java/com/example/drmayday/features/form/controller/FormTemplateControllerTest.java)
+- [`FormAnswerWriterTest.java`](./src/test/java/com/example/drmayday/features/form/service/impl/FormAnswerWriterTest.java)
+- [`FormLockSupportTest.java`](./src/test/java/com/example/drmayday/features/form/service/impl/FormLockSupportTest.java)
+- [`FormRecordServiceImplTest.java`](./src/test/java/com/example/drmayday/features/form/service/impl/FormRecordServiceImplTest.java)
+- [`FormTemplateServiceImplTest.java`](./src/test/java/com/example/drmayday/features/form/service/impl/FormTemplateServiceImplTest.java)
+
+#### `MEDICAL_RECORDS_UPSERT_PRE_VISIT_REPORT`
+
+- **Phương thức:** `PUT`
+- **Đường dẫn:** `/api/v1/exams/{exam_id}/pre-visit-report`
+- **Phân hệ:** API hiện có trong hệ thống nhưng không có trong workbook
+- **Đầu vào:**
+  - Xem DTO và mapping controller tương ứng trong mục Source.
+- **Đầu ra:**
+  - Envelope `BaseResponse` theo controller tương ứng.
+- **Phân quyền:**
+  - Theo annotation và ownership tại controller/service tương ứng.
+- **Mã lỗi:**
+  - Theo quy tắc `BaseResponse` và `GlobalExceptionHandler` của hệ thống.
+- **Hành vi backend và cơ sở dữ liệu:**
+  - Xem controller, service và repository tương ứng trong mục Source.
+- **Kiểm thử:**
+  - **[Happy Path]** [Happy Path] Ghi nhận mức độ hoạt động, PROMs và phản ánh vào GET /doctor/patients/{id}
+  - **[Unhappy Path]** [Unhappy Path] Phiên khám CAP bị từ chối và bệnh nhân khác bị chặn 403
+  - **[Happy Path]** [Happy Path] Tạo phiên khám cho hồ sơ CAP lưu cả phienkham và một dòng phienkhamcap rỗng
+  - **[Happy Path]** [Happy Path] Tạo phiên khám cho hồ sơ MAN lưu cả phienkham và một dòng phienkhamman rỗng
+  - **[Happy Path]** [Happy Path] Tạo phiên khám mặc định draft, cập nhật sang completed và lọc đúng qua API
+  - **[Happy Path]** [Happy Path] Cập nhật phiên khám MAN vừa tạo ghi được hai cột ENUM thời gian phù mạch
+  - **[Happy Path]** [Happy Path] Bệnh nhân gửi, sửa; bác sĩ đọc; mở phiên tái khám thì báo cáo bị khoá
+  - **[Unhappy Path]** [Unhappy Path] Phiên CẤP, phiên chưa hẹn, bệnh nhân khác, bác sĩ ghi và body sai đều bị chặn
+  - **[Happy Path]** [Happy Path] Mẫu CAP_TU_KHAI có 10 phần A.0-A.9, 26 câu hỏi, câu phụ A.7 gắn với câu cha
+  - **[Happy Path]** [Happy Path] Bệnh nhân tạo hồ sơ theo mẫu CAP_TU_KHAI và trả lời câu chọn nhiều có nhập thêm
+  - **[Happy Path]** [Happy Path] Bác sĩ hoặc admin ghi nhận đánh giá hoạt động bệnh thành công
+  - **[Alternate Path]** [Alternate Path] Admin được phép ghi nhận đánh giá
+- **Source:**
+- [`ActivityAssessmentController.java`](./src/main/java/com/example/drmayday/features/medicalrecord/controller/ActivityAssessmentController.java)
+- [`AcuteDiagnosisController.java`](./src/main/java/com/example/drmayday/features/medicalrecord/controller/AcuteDiagnosisController.java)
+- [`ChronicDiagnosisController.java`](./src/main/java/com/example/drmayday/features/medicalrecord/controller/ChronicDiagnosisController.java)
+- [`ExamController.java`](./src/main/java/com/example/drmayday/features/medicalrecord/controller/ExamController.java)
+- [`ExamFindingsController.java`](./src/main/java/com/example/drmayday/features/medicalrecord/controller/ExamFindingsController.java)
+- [`LesionDetailsController.java`](./src/main/java/com/example/drmayday/features/medicalrecord/controller/LesionDetailsController.java)
+- [`MedicalRecordContextController.java`](./src/main/java/com/example/drmayday/features/medicalrecord/controller/MedicalRecordContextController.java)
+- [`MedicalRecordController.java`](./src/main/java/com/example/drmayday/features/medicalrecord/controller/MedicalRecordController.java)
+- [`PatientMedicalRecordController.java`](./src/main/java/com/example/drmayday/features/medicalrecord/controller/PatientMedicalRecordController.java)
+- [`PreVisitReportController.java`](./src/main/java/com/example/drmayday/features/medicalrecord/controller/PreVisitReportController.java)
+- [`PromsController.java`](./src/main/java/com/example/drmayday/features/medicalrecord/controller/PromsController.java)
+- [`VitalSignsController.java`](./src/main/java/com/example/drmayday/features/medicalrecord/controller/VitalSignsController.java)
+- [`ActivityAssessmentResponse.java`](./src/main/java/com/example/drmayday/features/medicalrecord/dto/ActivityAssessmentResponse.java)
+- [`AcuteDiagnosisResponse.java`](./src/main/java/com/example/drmayday/features/medicalrecord/dto/AcuteDiagnosisResponse.java)
+- [`AcuteExamFindingsResponse.java`](./src/main/java/com/example/drmayday/features/medicalrecord/dto/AcuteExamFindingsResponse.java)
+- [`AddLesionDetailsBulkRequest.java`](./src/main/java/com/example/drmayday/features/medicalrecord/dto/AddLesionDetailsBulkRequest.java)
+- [`AddVitalSignsRequest.java`](./src/main/java/com/example/drmayday/features/medicalrecord/dto/AddVitalSignsRequest.java)
+- [`AllergyContextResponse.java`](./src/main/java/com/example/drmayday/features/medicalrecord/dto/AllergyContextResponse.java)
+- [`ChronicDiagnosisResponse.java`](./src/main/java/com/example/drmayday/features/medicalrecord/dto/ChronicDiagnosisResponse.java)
+- [`ChronicExamFindingsResponse.java`](./src/main/java/com/example/drmayday/features/medicalrecord/dto/ChronicExamFindingsResponse.java)
+- [`CreateExamRequest.java`](./src/main/java/com/example/drmayday/features/medicalrecord/dto/CreateExamRequest.java)
+- [`CreateMedicalRecordRequest.java`](./src/main/java/com/example/drmayday/features/medicalrecord/dto/CreateMedicalRecordRequest.java)
+- [`ExamClinicResponse.java`](./src/main/java/com/example/drmayday/features/medicalrecord/dto/ExamClinicResponse.java)
+- [`ExamDetailResponse.java`](./src/main/java/com/example/drmayday/features/medicalrecord/dto/ExamDetailResponse.java)
+- [`ExamDoctorResponse.java`](./src/main/java/com/example/drmayday/features/medicalrecord/dto/ExamDoctorResponse.java)
+- [`ExamHistoryResponse.java`](./src/main/java/com/example/drmayday/features/medicalrecord/dto/ExamHistoryResponse.java)
+- [`ExamResponse.java`](./src/main/java/com/example/drmayday/features/medicalrecord/dto/ExamResponse.java)
+- [`ExamSummaryResponse.java`](./src/main/java/com/example/drmayday/features/medicalrecord/dto/ExamSummaryResponse.java)
+- [`InfectionStatusResponse.java`](./src/main/java/com/example/drmayday/features/medicalrecord/dto/InfectionStatusResponse.java)
+- [`LesionDetailItemRequest.java`](./src/main/java/com/example/drmayday/features/medicalrecord/dto/LesionDetailItemRequest.java)
+- [`LesionDetailResponse.java`](./src/main/java/com/example/drmayday/features/medicalrecord/dto/LesionDetailResponse.java)
+- [`MedicalRecordDetailResponse.java`](./src/main/java/com/example/drmayday/features/medicalrecord/dto/MedicalRecordDetailResponse.java)
+- [`MedicalRecordPageResponse.java`](./src/main/java/com/example/drmayday/features/medicalrecord/dto/MedicalRecordPageResponse.java)
+- [`MedicalRecordResponse.java`](./src/main/java/com/example/drmayday/features/medicalrecord/dto/MedicalRecordResponse.java)
+- [`PreviousEpisodesResponse.java`](./src/main/java/com/example/drmayday/features/medicalrecord/dto/PreviousEpisodesResponse.java)
+- [`PreVisitReportResponse.java`](./src/main/java/com/example/drmayday/features/medicalrecord/dto/PreVisitReportResponse.java)
+- [`PromsResponse.java`](./src/main/java/com/example/drmayday/features/medicalrecord/dto/PromsResponse.java)
+- [`SelfHistoryResponse.java`](./src/main/java/com/example/drmayday/features/medicalrecord/dto/SelfHistoryResponse.java)
+- [`UpdateExamRequest.java`](./src/main/java/com/example/drmayday/features/medicalrecord/dto/UpdateExamRequest.java)
+- [`UpdateLesionDetailRequest.java`](./src/main/java/com/example/drmayday/features/medicalrecord/dto/UpdateLesionDetailRequest.java)
+- [`UpdateMedicalRecordRequest.java`](./src/main/java/com/example/drmayday/features/medicalrecord/dto/UpdateMedicalRecordRequest.java)
+- [`UpsertActivityAssessmentRequest.java`](./src/main/java/com/example/drmayday/features/medicalrecord/dto/UpsertActivityAssessmentRequest.java)
+- [`UpsertAcuteDiagnosisRequest.java`](./src/main/java/com/example/drmayday/features/medicalrecord/dto/UpsertAcuteDiagnosisRequest.java)
+- [`UpsertAcuteExamFindingsRequest.java`](./src/main/java/com/example/drmayday/features/medicalrecord/dto/UpsertAcuteExamFindingsRequest.java)
+- [`UpsertAllergyContextRequest.java`](./src/main/java/com/example/drmayday/features/medicalrecord/dto/UpsertAllergyContextRequest.java)
+- [`UpsertChronicDiagnosisRequest.java`](./src/main/java/com/example/drmayday/features/medicalrecord/dto/UpsertChronicDiagnosisRequest.java)
+- [`UpsertChronicExamFindingsRequest.java`](./src/main/java/com/example/drmayday/features/medicalrecord/dto/UpsertChronicExamFindingsRequest.java)
+- [`UpsertInfectionStatusRequest.java`](./src/main/java/com/example/drmayday/features/medicalrecord/dto/UpsertInfectionStatusRequest.java)
+- [`UpsertPreviousEpisodesRequest.java`](./src/main/java/com/example/drmayday/features/medicalrecord/dto/UpsertPreviousEpisodesRequest.java)
+- [`UpsertPreVisitReportRequest.java`](./src/main/java/com/example/drmayday/features/medicalrecord/dto/UpsertPreVisitReportRequest.java)
+- [`UpsertPromsRequest.java`](./src/main/java/com/example/drmayday/features/medicalrecord/dto/UpsertPromsRequest.java)
+- [`UpsertSelfHistoryRequest.java`](./src/main/java/com/example/drmayday/features/medicalrecord/dto/UpsertSelfHistoryRequest.java)
+- [`VitalSignsResponse.java`](./src/main/java/com/example/drmayday/features/medicalrecord/dto/VitalSignsResponse.java)
+- [`ActivityAssessmentService.java`](./src/main/java/com/example/drmayday/features/medicalrecord/service/ActivityAssessmentService.java)
+- [`AcuteDiagnosisService.java`](./src/main/java/com/example/drmayday/features/medicalrecord/service/AcuteDiagnosisService.java)
+- [`ChronicDiagnosisService.java`](./src/main/java/com/example/drmayday/features/medicalrecord/service/ChronicDiagnosisService.java)
+- [`ExamFindingsService.java`](./src/main/java/com/example/drmayday/features/medicalrecord/service/ExamFindingsService.java)
+- [`ExamService.java`](./src/main/java/com/example/drmayday/features/medicalrecord/service/ExamService.java)
+- [`LesionDetailsService.java`](./src/main/java/com/example/drmayday/features/medicalrecord/service/LesionDetailsService.java)
+- [`MedicalRecordContextService.java`](./src/main/java/com/example/drmayday/features/medicalrecord/service/MedicalRecordContextService.java)
+- [`MedicalRecordCreationService.java`](./src/main/java/com/example/drmayday/features/medicalrecord/service/MedicalRecordCreationService.java)
+- [`MedicalRecordService.java`](./src/main/java/com/example/drmayday/features/medicalrecord/service/MedicalRecordService.java)
+- [`PreVisitReportService.java`](./src/main/java/com/example/drmayday/features/medicalrecord/service/PreVisitReportService.java)
+- [`PromsService.java`](./src/main/java/com/example/drmayday/features/medicalrecord/service/PromsService.java)
+- [`VitalSignsService.java`](./src/main/java/com/example/drmayday/features/medicalrecord/service/VitalSignsService.java)
+- [`ActivityAssessmentServiceImpl.java`](./src/main/java/com/example/drmayday/features/medicalrecord/service/impl/ActivityAssessmentServiceImpl.java)
+- [`AcuteDiagnosisServiceImpl.java`](./src/main/java/com/example/drmayday/features/medicalrecord/service/impl/AcuteDiagnosisServiceImpl.java)
+- [`ChronicDiagnosisServiceImpl.java`](./src/main/java/com/example/drmayday/features/medicalrecord/service/impl/ChronicDiagnosisServiceImpl.java)
+- [`ChronicExamSupport.java`](./src/main/java/com/example/drmayday/features/medicalrecord/service/impl/ChronicExamSupport.java)
+- [`ExamFindingsServiceImpl.java`](./src/main/java/com/example/drmayday/features/medicalrecord/service/impl/ExamFindingsServiceImpl.java)
+- [`ExamServiceImpl.java`](./src/main/java/com/example/drmayday/features/medicalrecord/service/impl/ExamServiceImpl.java)
+- [`LesionDetailsServiceImpl.java`](./src/main/java/com/example/drmayday/features/medicalrecord/service/impl/LesionDetailsServiceImpl.java)
+- [`MedicalRecordContextServiceImpl.java`](./src/main/java/com/example/drmayday/features/medicalrecord/service/impl/MedicalRecordContextServiceImpl.java)
+- [`MedicalRecordCreationServiceImpl.java`](./src/main/java/com/example/drmayday/features/medicalrecord/service/impl/MedicalRecordCreationServiceImpl.java)
+- [`MedicalRecordServiceImpl.java`](./src/main/java/com/example/drmayday/features/medicalrecord/service/impl/MedicalRecordServiceImpl.java)
+- [`PreVisitReportServiceImpl.java`](./src/main/java/com/example/drmayday/features/medicalrecord/service/impl/PreVisitReportServiceImpl.java)
+- [`PromsServiceImpl.java`](./src/main/java/com/example/drmayday/features/medicalrecord/service/impl/PromsServiceImpl.java)
+- [`VitalSignsServiceImpl.java`](./src/main/java/com/example/drmayday/features/medicalrecord/service/impl/VitalSignsServiceImpl.java)
+- **Repository Source:**
+- [`AcuteUrticariaRecordRepository.java`](./src/main/java/com/example/drmayday/repository/AcuteUrticariaRecordRepository.java)
+- [`AcuteVisitRepository.java`](./src/main/java/com/example/drmayday/repository/AcuteVisitRepository.java)
+- [`ChronicUrticariaRecordRepository.java`](./src/main/java/com/example/drmayday/repository/ChronicUrticariaRecordRepository.java)
+- [`ChronicVisitRepository.java`](./src/main/java/com/example/drmayday/repository/ChronicVisitRepository.java)
+- [`DiseaseActivityAssessmentRepository.java`](./src/main/java/com/example/drmayday/repository/DiseaseActivityAssessmentRepository.java)
+- [`MedicalRecordRepository.java`](./src/main/java/com/example/drmayday/repository/MedicalRecordRepository.java)
+- [`MedicalVisitRepository.java`](./src/main/java/com/example/drmayday/repository/MedicalVisitRepository.java)
+- [`PatientRepository.java`](./src/main/java/com/example/drmayday/repository/PatientRepository.java)
+- [`PersonRepository.java`](./src/main/java/com/example/drmayday/repository/PersonRepository.java)
+- [`PreVisitReportRepository.java`](./src/main/java/com/example/drmayday/repository/PreVisitReportRepository.java)
+- [`PromsResultRepository.java`](./src/main/java/com/example/drmayday/repository/PromsResultRepository.java)
+- [`UserAccountRepository.java`](./src/main/java/com/example/drmayday/repository/UserAccountRepository.java)
+- [`VitalSignRepository.java`](./src/main/java/com/example/drmayday/repository/VitalSignRepository.java)
+- **Test Source:**
+- [`ActivityAssessmentAndPromsIntegrationTest.java`](./src/test/java/com/example/drmayday/features/medicalrecord/ActivityAssessmentAndPromsIntegrationTest.java)
+- [`ExamTransactionIntegrationTest.java`](./src/test/java/com/example/drmayday/features/medicalrecord/ExamTransactionIntegrationTest.java)
+- [`PreVisitReportIntegrationTest.java`](./src/test/java/com/example/drmayday/features/medicalrecord/PreVisitReportIntegrationTest.java)
+- [`ActivityAssessmentControllerTest.java`](./src/test/java/com/example/drmayday/features/medicalrecord/controller/ActivityAssessmentControllerTest.java)
+- [`ExamControllerTest.java`](./src/test/java/com/example/drmayday/features/medicalrecord/controller/ExamControllerTest.java)
+- [`ExamFindingsControllerTest.java`](./src/test/java/com/example/drmayday/features/medicalrecord/controller/ExamFindingsControllerTest.java)
+- [`LesionDetailsControllerTest.java`](./src/test/java/com/example/drmayday/features/medicalrecord/controller/LesionDetailsControllerTest.java)
+- [`MedicalRecordContextControllerTest.java`](./src/test/java/com/example/drmayday/features/medicalrecord/controller/MedicalRecordContextControllerTest.java)
+- [`MedicalRecordControllerTest.java`](./src/test/java/com/example/drmayday/features/medicalrecord/controller/MedicalRecordControllerTest.java)
+- [`PatientMedicalRecordControllerTest.java`](./src/test/java/com/example/drmayday/features/medicalrecord/controller/PatientMedicalRecordControllerTest.java)
+- [`PreVisitReportControllerTest.java`](./src/test/java/com/example/drmayday/features/medicalrecord/controller/PreVisitReportControllerTest.java)
+- [`PromsControllerTest.java`](./src/test/java/com/example/drmayday/features/medicalrecord/controller/PromsControllerTest.java)
+- [`VitalSignsControllerTest.java`](./src/test/java/com/example/drmayday/features/medicalrecord/controller/VitalSignsControllerTest.java)
+- [`ActivityAssessmentServiceImplTest.java`](./src/test/java/com/example/drmayday/features/medicalrecord/service/ActivityAssessmentServiceImplTest.java)
+- [`ExamFindingsServiceImplTest.java`](./src/test/java/com/example/drmayday/features/medicalrecord/service/ExamFindingsServiceImplTest.java)
+- [`ExamServiceImplTest.java`](./src/test/java/com/example/drmayday/features/medicalrecord/service/ExamServiceImplTest.java)
+- [`LesionDetailsServiceImplTest.java`](./src/test/java/com/example/drmayday/features/medicalrecord/service/LesionDetailsServiceImplTest.java)
+- [`MedicalRecordHistoryServiceTest.java`](./src/test/java/com/example/drmayday/features/medicalrecord/service/MedicalRecordHistoryServiceTest.java)
+- [`MedicalRecordServiceImplTest.java`](./src/test/java/com/example/drmayday/features/medicalrecord/service/MedicalRecordServiceImplTest.java)
+- [`PreVisitReportServiceImplTest.java`](./src/test/java/com/example/drmayday/features/medicalrecord/service/PreVisitReportServiceImplTest.java)
+- [`PromsServiceImplTest.java`](./src/test/java/com/example/drmayday/features/medicalrecord/service/PromsServiceImplTest.java)
+- [`VitalSignsServiceImplTest.java`](./src/test/java/com/example/drmayday/features/medicalrecord/service/VitalSignsServiceImplTest.java)
 
 #### `TRIAGE_ATTACH_PATIENT`
 
@@ -2254,1321 +4282,945 @@ Mọi phản hồi dùng envelope `BaseResponse`: `code` (string, 4 chữ số),
   - [`UserAccountRepository.java`](./src/main/java/com/example/drmayday/repository/UserAccountRepository.java)
   - [`RedFlagScreeningControllerTest.java`](./src/test/java/com/example/drmayday/features/triage/controller/RedFlagScreeningControllerTest.java)
 
-#### `MEDICAL_RECORDS_ADD_LESION_DETAILS_BULK`
+### 7. Mẫu phiếu và câu hỏi động
+
+#### `TEMPLATES_CREATE_QUESTION`
 
 - **Phương thức:** `POST`
-- **Đường dẫn:** `/api/v1/lesion-details`
-- **Phân hệ:** Quản lý hồ sơ bệnh án
+- **Đường dẫn:** `/api/v1/templates/sections/{section_id}/questions`
+- **Phân hệ:** API hiện có trong hệ thống nhưng không có trong workbook
 - **Đầu vào:**
-  - Thân JSON (`AddLesionDetailsBulkRequest`):
-    - `exam_id`: string; bắt buộc.
-    - `items`: array<LesionDetailItemRequest>; bắt buộc.
-      - `vi_tri_ton_thuong`: string.
-      - `vi_tri`: string.
-      - `loai_ton_thuong`: string.
-      - `kich_thuoc_mm`: number.
-      - `mau_sac`: string.
-      - `thoi_gian_ton_tai_gio`: number.
-      - `mo_ta_chi_tiet`: string.
-      - `ma_dac_diem_san_phu`: string.
-      - `gia_tri_ghi_nhan`: string.
-      - `vi_tri_ghi_nhan`: string.
-      - `ghi_chu`: string.
+  - Xem DTO và mapping controller tương ứng trong mục Source.
 - **Đầu ra:**
-  - Trạng thái HTTP: `201`.
-  - Envelope phản hồi: `BaseResponse<List<LesionDetailResponse>>`.
-- **Phân quyền:** Người dùng đã xác thực (SecurityConfig yêu cầu Bearer token hợp lệ). Quy tắc phương thức: `hasAnyRole('DOCTOR','ADMIN')`.
+  - Envelope `BaseResponse` theo controller tương ứng.
+- **Phân quyền:**
+  - Theo annotation và ownership tại controller/service tương ứng.
 - **Mã lỗi:**
-  - `1001` — Yêu cầu không hợp lệ.
-  - `1004` — Không tìm thấy tài nguyên.
+  - Theo quy tắc `BaseResponse` và `GlobalExceptionHandler` của hệ thống.
 - **Hành vi backend và cơ sở dữ liệu:**
-  - Thêm một hoặc nhiều mục chi tiết tổn thương vào lần khám; lưu từng mục vào bảng CAP hoặc MAN tùy theo loại hồ sơ của lần khám.
-  - Controller gọi `LesionDetailsService.addLesionDetailsBulk(...)`.
-  - Service thao tác với repository: `acuteLesionDetailRepository.save(...)`, `medicalVisitRepository.findById(...)`, `whealFeatureRepository.findById(...)`, `whealLesionDetailRepository.save(...)`.
-  - Phương thức service chạy trong transaction.
+  - Xem controller, service và repository tương ứng trong mục Source.
 - **Kiểm thử:**
-  - **[Happy Path]** Chi tiết tổn thương hợp lệ trả về danh sách vừa tạo.
-- **Nguồn:**
-  - [`LesionDetailsController.java`](./src/main/java/com/example/drmayday/features/medicalrecord/controller/LesionDetailsController.java)
-  - [`LesionDetailsServiceImpl.java`](./src/main/java/com/example/drmayday/features/medicalrecord/service/impl/LesionDetailsServiceImpl.java)
-  - [`AddLesionDetailsBulkRequest.java`](./src/main/java/com/example/drmayday/features/medicalrecord/dto/AddLesionDetailsBulkRequest.java)
-  - [`AcuteLesionDetailRepository.java`](./src/main/java/com/example/drmayday/repository/AcuteLesionDetailRepository.java)
-  - [`MedicalVisitRepository.java`](./src/main/java/com/example/drmayday/repository/MedicalVisitRepository.java)
-  - [`WhealFeatureRepository.java`](./src/main/java/com/example/drmayday/repository/WhealFeatureRepository.java)
-  - [`WhealLesionDetailRepository.java`](./src/main/java/com/example/drmayday/repository/WhealLesionDetailRepository.java)
-  - [`LesionDetailsControllerTest.java`](./src/test/java/com/example/drmayday/features/medicalrecord/controller/LesionDetailsControllerTest.java)
+  - **[Happy Path]** [Happy Path] Xóa mẫu phiếu chưa dùng sẽ xóa cả phần, câu hỏi và lựa chọn
+  - **[Happy Path]** [Happy Path] Xóa phần chứa cả câu hỏi cha và con thì thành công
+  - **[Alternate Path]** [Alternate Path] Xóa câu hỏi cha thì câu hỏi con còn lại và mã cha về NULL
+  - **[Unhappy Path]** [Unhappy Path] Câu hỏi đã có câu trả lời không xóa được, kể cả qua phần và mẫu phiếu
+  - **[Unhappy Path]** [Unhappy Path] Trả lời lần hai cho cùng hồ sơ và câu hỏi bị từ chối
+  - **[Unhappy Path]** [Unhappy Path] Lựa chọn thuộc câu hỏi khác bị từ chối
+  - **[Unhappy Path]** [Unhappy Path] Xóa lựa chọn đã được chọn bị từ chối
+  - **[Alternate Path]** [Alternate Path] Xóa hồ sơ sẽ xóa các câu trả lời của hồ sơ
+  - **[Unhappy Path]** [Unhappy Path] Xóa mẫu phiếu đang được hồ sơ sử dụng bị từ chối
+  - **[Unhappy Path]** [Unhappy Path] Hai lựa chọn cùng giá trị trong một câu hỏi bị từ chối
+  - **[Alternate Path]** [Alternate Path] Cùng giá trị ở hai câu hỏi khác nhau được chấp nhận
+  - **[Happy Path]** [Happy Path] Xóa câu trả lời sẽ xóa các ảnh gắn với nó
+- **Source:**
+- [`FormRecordController.java`](./src/main/java/com/example/drmayday/features/form/controller/FormRecordController.java)
+- [`FormTemplateController.java`](./src/main/java/com/example/drmayday/features/form/controller/FormTemplateController.java)
+- [`AnswerCountResponse.java`](./src/main/java/com/example/drmayday/features/form/dto/AnswerCountResponse.java)
+- [`AnswerItemRequest.java`](./src/main/java/com/example/drmayday/features/form/dto/AnswerItemRequest.java)
+- [`AnswerResponse.java`](./src/main/java/com/example/drmayday/features/form/dto/AnswerResponse.java)
+- [`CreateFormRecordRequest.java`](./src/main/java/com/example/drmayday/features/form/dto/CreateFormRecordRequest.java)
+- [`CreateOptionRequest.java`](./src/main/java/com/example/drmayday/features/form/dto/CreateOptionRequest.java)
+- [`CreateQuestionRequest.java`](./src/main/java/com/example/drmayday/features/form/dto/CreateQuestionRequest.java)
+- [`CreateSectionRequest.java`](./src/main/java/com/example/drmayday/features/form/dto/CreateSectionRequest.java)
+- [`CreateTemplateRequest.java`](./src/main/java/com/example/drmayday/features/form/dto/CreateTemplateRequest.java)
+- [`FormRecordResponse.java`](./src/main/java/com/example/drmayday/features/form/dto/FormRecordResponse.java)
+- [`OptionResponse.java`](./src/main/java/com/example/drmayday/features/form/dto/OptionResponse.java)
+- [`QuestionResponse.java`](./src/main/java/com/example/drmayday/features/form/dto/QuestionResponse.java)
+- [`SectionResponse.java`](./src/main/java/com/example/drmayday/features/form/dto/SectionResponse.java)
+- [`SectionTreeResponse.java`](./src/main/java/com/example/drmayday/features/form/dto/SectionTreeResponse.java)
+- [`TemplateResponse.java`](./src/main/java/com/example/drmayday/features/form/dto/TemplateResponse.java)
+- [`TemplateTreeResponse.java`](./src/main/java/com/example/drmayday/features/form/dto/TemplateTreeResponse.java)
+- [`UpdateOptionRequest.java`](./src/main/java/com/example/drmayday/features/form/dto/UpdateOptionRequest.java)
+- [`UpdateQuestionRequest.java`](./src/main/java/com/example/drmayday/features/form/dto/UpdateQuestionRequest.java)
+- [`UpdateSectionRequest.java`](./src/main/java/com/example/drmayday/features/form/dto/UpdateSectionRequest.java)
+- [`UpdateTemplateRequest.java`](./src/main/java/com/example/drmayday/features/form/dto/UpdateTemplateRequest.java)
+- [`UpsertAnswersRequest.java`](./src/main/java/com/example/drmayday/features/form/dto/UpsertAnswersRequest.java)
+- [`FormRecordService.java`](./src/main/java/com/example/drmayday/features/form/service/FormRecordService.java)
+- [`FormTemplateService.java`](./src/main/java/com/example/drmayday/features/form/service/FormTemplateService.java)
+- [`FormAnswerWriter.java`](./src/main/java/com/example/drmayday/features/form/service/impl/FormAnswerWriter.java)
+- [`FormLockSupport.java`](./src/main/java/com/example/drmayday/features/form/service/impl/FormLockSupport.java)
+- [`FormRecordServiceImpl.java`](./src/main/java/com/example/drmayday/features/form/service/impl/FormRecordServiceImpl.java)
+- [`FormTemplateServiceImpl.java`](./src/main/java/com/example/drmayday/features/form/service/impl/FormTemplateServiceImpl.java)
+- **Repository Source:**
+- [`EmployeeRepository.java`](./src/main/java/com/example/drmayday/repository/EmployeeRepository.java)
+- [`FormAnswerRepository.java`](./src/main/java/com/example/drmayday/repository/FormAnswerRepository.java)
+- [`FormQuestionRepository.java`](./src/main/java/com/example/drmayday/repository/FormQuestionRepository.java)
+- [`FormSectionRepository.java`](./src/main/java/com/example/drmayday/repository/FormSectionRepository.java)
+- [`FormTemplateRepository.java`](./src/main/java/com/example/drmayday/repository/FormTemplateRepository.java)
+- [`MedicalRecordRepository.java`](./src/main/java/com/example/drmayday/repository/MedicalRecordRepository.java)
+- [`PatientRepository.java`](./src/main/java/com/example/drmayday/repository/PatientRepository.java)
+- [`QuestionOptionRepository.java`](./src/main/java/com/example/drmayday/repository/QuestionOptionRepository.java)
+- [`UserAccountRepository.java`](./src/main/java/com/example/drmayday/repository/UserAccountRepository.java)
+- **Test Source:**
+- [`DynamicFormSchemaIntegrationTest.java`](./src/test/java/com/example/drmayday/features/form/DynamicFormSchemaIntegrationTest.java)
+- [`FormRecordApiIntegrationTest.java`](./src/test/java/com/example/drmayday/features/form/FormRecordApiIntegrationTest.java)
+- [`FormRecordTransactionIntegrationTest.java`](./src/test/java/com/example/drmayday/features/form/FormRecordTransactionIntegrationTest.java)
+- [`FormTemplateApiIntegrationTest.java`](./src/test/java/com/example/drmayday/features/form/FormTemplateApiIntegrationTest.java)
+- [`FormTemplateEditApiIntegrationTest.java`](./src/test/java/com/example/drmayday/features/form/FormTemplateEditApiIntegrationTest.java)
+- [`FormTemplateEditRaceIntegrationTest.java`](./src/test/java/com/example/drmayday/features/form/FormTemplateEditRaceIntegrationTest.java)
+- [`FormTemplateManagementApiIntegrationTest.java`](./src/test/java/com/example/drmayday/features/form/FormTemplateManagementApiIntegrationTest.java)
+- [`FormRecordControllerTest.java`](./src/test/java/com/example/drmayday/features/form/controller/FormRecordControllerTest.java)
+- [`FormTemplateControllerTest.java`](./src/test/java/com/example/drmayday/features/form/controller/FormTemplateControllerTest.java)
+- [`FormAnswerWriterTest.java`](./src/test/java/com/example/drmayday/features/form/service/impl/FormAnswerWriterTest.java)
+- [`FormLockSupportTest.java`](./src/test/java/com/example/drmayday/features/form/service/impl/FormLockSupportTest.java)
+- [`FormRecordServiceImplTest.java`](./src/test/java/com/example/drmayday/features/form/service/impl/FormRecordServiceImplTest.java)
+- [`FormTemplateServiceImplTest.java`](./src/test/java/com/example/drmayday/features/form/service/impl/FormTemplateServiceImplTest.java)
 
-#### `MEDICAL_RECORDS_ADD_VITAL_SIGNS`
+#### `TEMPLATES_CREATE_SECTION`
 
 - **Phương thức:** `POST`
-- **Đường dẫn:** `/api/v1/vital-signs`
-- **Phân hệ:** Quản lý hồ sơ bệnh án
+- **Đường dẫn:** `/api/v1/templates/{template_id}/sections`
+- **Phân hệ:** API hiện có trong hệ thống nhưng không có trong workbook
 - **Đầu vào:**
-  - Thân JSON (`AddVitalSignsRequest`):
-    - `exam_id`: string; bắt buộc.
-    - `thoi_diem_do`: string.
-    - `mach_lan_phut`: integer.
-    - `huyet_ap_tam_thu`: integer.
-    - `huyet_ap_tam_truong`: integer.
-    - `nhip_tho_lan_phut`: integer.
-    - `spo2_phan_tram`: number.
-    - `consciousness_level`: string.
-    - `temperature`: number.
-    - `co_bat_thuong_co_quan`: boolean.
-    - `bat_thuong_co_quan_ghi_ro`: string.
+  - Xem DTO và mapping controller tương ứng trong mục Source.
 - **Đầu ra:**
-  - Trạng thái HTTP: `201`.
-  - Envelope phản hồi: `BaseResponse<VitalSignsResponse>`.
-  - `data`: `VitalSignsResponse`.
-    - `vital_sign_id`: integer.
-    - `exam_id`: integer.
-    - `measured_at`: string.
-    - `doctor_id`: integer.
-    - `doctor`: `ExamDoctorResponse`.
-    - `consciousness_level`: string.
-    - `temperature`: number.
-    - `heart_rate`: integer.
-    - `systolic_blood_pressure`: integer.
-    - `diastolic_blood_pressure`: integer.
-    - `respiratory_rate`: integer.
-    - `oxygen_saturation`: number.
-    - `created_at`: string.
-    - `updated_at`: string.
-    - `co_bat_thuong_co_quan`: boolean.
-    - `bat_thuong_co_quan_ghi_ro`: string.
-- **Phân quyền:** Người dùng đã xác thực (SecurityConfig yêu cầu Bearer token hợp lệ). Quy tắc phương thức: `hasAnyRole('DOCTOR','ADMIN')`.
+  - Envelope `BaseResponse` theo controller tương ứng.
+- **Phân quyền:**
+  - Theo annotation và ownership tại controller/service tương ứng.
 - **Mã lỗi:**
-  - `1001` — Yêu cầu không hợp lệ.
-  - `1004` — Không tìm thấy tài nguyên.
+  - Theo quy tắc `BaseResponse` và `GlobalExceptionHandler` của hệ thống.
 - **Hành vi backend và cơ sở dữ liệu:**
-  - Thêm lần khám-liên kết measurement of dấu hiệu sinh tồn và physical-organ findings cho CAP monitoring hoặc MAN examination.
-  - Controller gọi `VitalSignsService.addVitalSigns(...)`.
-  - Service thao tác với repository: `medicalVisitRepository.existsById(...)`, `personRepository.findFullNamesByIds(...)`, `vitalSignRepository.save(...)`.
-  - Phương thức service chạy trong transaction.
+  - Xem controller, service và repository tương ứng trong mục Source.
 - **Kiểm thử:**
-  - **[Happy Path]** Dấu hiệu sinh tồn hợp lệ trả về phản hồi vừa tạo.
-- **Nguồn:**
-  - [`VitalSignsController.java`](./src/main/java/com/example/drmayday/features/medicalrecord/controller/VitalSignsController.java)
-  - [`VitalSignsServiceImpl.java`](./src/main/java/com/example/drmayday/features/medicalrecord/service/impl/VitalSignsServiceImpl.java)
-  - [`AddVitalSignsRequest.java`](./src/main/java/com/example/drmayday/features/medicalrecord/dto/AddVitalSignsRequest.java)
-  - [`VitalSignsResponse.java`](./src/main/java/com/example/drmayday/features/medicalrecord/dto/VitalSignsResponse.java)
-  - [`MedicalVisitRepository.java`](./src/main/java/com/example/drmayday/repository/MedicalVisitRepository.java)
-  - [`PersonRepository.java`](./src/main/java/com/example/drmayday/repository/PersonRepository.java)
-  - [`VitalSignRepository.java`](./src/main/java/com/example/drmayday/repository/VitalSignRepository.java)
-  - [`VitalSignsControllerTest.java`](./src/test/java/com/example/drmayday/features/medicalrecord/controller/VitalSignsControllerTest.java)
+  - **[Happy Path]** [Happy Path] Xóa mẫu phiếu chưa dùng sẽ xóa cả phần, câu hỏi và lựa chọn
+  - **[Happy Path]** [Happy Path] Xóa phần chứa cả câu hỏi cha và con thì thành công
+  - **[Alternate Path]** [Alternate Path] Xóa câu hỏi cha thì câu hỏi con còn lại và mã cha về NULL
+  - **[Unhappy Path]** [Unhappy Path] Câu hỏi đã có câu trả lời không xóa được, kể cả qua phần và mẫu phiếu
+  - **[Unhappy Path]** [Unhappy Path] Trả lời lần hai cho cùng hồ sơ và câu hỏi bị từ chối
+  - **[Unhappy Path]** [Unhappy Path] Lựa chọn thuộc câu hỏi khác bị từ chối
+  - **[Unhappy Path]** [Unhappy Path] Xóa lựa chọn đã được chọn bị từ chối
+  - **[Alternate Path]** [Alternate Path] Xóa hồ sơ sẽ xóa các câu trả lời của hồ sơ
+  - **[Unhappy Path]** [Unhappy Path] Xóa mẫu phiếu đang được hồ sơ sử dụng bị từ chối
+  - **[Unhappy Path]** [Unhappy Path] Hai lựa chọn cùng giá trị trong một câu hỏi bị từ chối
+  - **[Alternate Path]** [Alternate Path] Cùng giá trị ở hai câu hỏi khác nhau được chấp nhận
+  - **[Happy Path]** [Happy Path] Xóa câu trả lời sẽ xóa các ảnh gắn với nó
+- **Source:**
+- [`FormRecordController.java`](./src/main/java/com/example/drmayday/features/form/controller/FormRecordController.java)
+- [`FormTemplateController.java`](./src/main/java/com/example/drmayday/features/form/controller/FormTemplateController.java)
+- [`AnswerCountResponse.java`](./src/main/java/com/example/drmayday/features/form/dto/AnswerCountResponse.java)
+- [`AnswerItemRequest.java`](./src/main/java/com/example/drmayday/features/form/dto/AnswerItemRequest.java)
+- [`AnswerResponse.java`](./src/main/java/com/example/drmayday/features/form/dto/AnswerResponse.java)
+- [`CreateFormRecordRequest.java`](./src/main/java/com/example/drmayday/features/form/dto/CreateFormRecordRequest.java)
+- [`CreateOptionRequest.java`](./src/main/java/com/example/drmayday/features/form/dto/CreateOptionRequest.java)
+- [`CreateQuestionRequest.java`](./src/main/java/com/example/drmayday/features/form/dto/CreateQuestionRequest.java)
+- [`CreateSectionRequest.java`](./src/main/java/com/example/drmayday/features/form/dto/CreateSectionRequest.java)
+- [`CreateTemplateRequest.java`](./src/main/java/com/example/drmayday/features/form/dto/CreateTemplateRequest.java)
+- [`FormRecordResponse.java`](./src/main/java/com/example/drmayday/features/form/dto/FormRecordResponse.java)
+- [`OptionResponse.java`](./src/main/java/com/example/drmayday/features/form/dto/OptionResponse.java)
+- [`QuestionResponse.java`](./src/main/java/com/example/drmayday/features/form/dto/QuestionResponse.java)
+- [`SectionResponse.java`](./src/main/java/com/example/drmayday/features/form/dto/SectionResponse.java)
+- [`SectionTreeResponse.java`](./src/main/java/com/example/drmayday/features/form/dto/SectionTreeResponse.java)
+- [`TemplateResponse.java`](./src/main/java/com/example/drmayday/features/form/dto/TemplateResponse.java)
+- [`TemplateTreeResponse.java`](./src/main/java/com/example/drmayday/features/form/dto/TemplateTreeResponse.java)
+- [`UpdateOptionRequest.java`](./src/main/java/com/example/drmayday/features/form/dto/UpdateOptionRequest.java)
+- [`UpdateQuestionRequest.java`](./src/main/java/com/example/drmayday/features/form/dto/UpdateQuestionRequest.java)
+- [`UpdateSectionRequest.java`](./src/main/java/com/example/drmayday/features/form/dto/UpdateSectionRequest.java)
+- [`UpdateTemplateRequest.java`](./src/main/java/com/example/drmayday/features/form/dto/UpdateTemplateRequest.java)
+- [`UpsertAnswersRequest.java`](./src/main/java/com/example/drmayday/features/form/dto/UpsertAnswersRequest.java)
+- [`FormRecordService.java`](./src/main/java/com/example/drmayday/features/form/service/FormRecordService.java)
+- [`FormTemplateService.java`](./src/main/java/com/example/drmayday/features/form/service/FormTemplateService.java)
+- [`FormAnswerWriter.java`](./src/main/java/com/example/drmayday/features/form/service/impl/FormAnswerWriter.java)
+- [`FormLockSupport.java`](./src/main/java/com/example/drmayday/features/form/service/impl/FormLockSupport.java)
+- [`FormRecordServiceImpl.java`](./src/main/java/com/example/drmayday/features/form/service/impl/FormRecordServiceImpl.java)
+- [`FormTemplateServiceImpl.java`](./src/main/java/com/example/drmayday/features/form/service/impl/FormTemplateServiceImpl.java)
+- **Repository Source:**
+- [`EmployeeRepository.java`](./src/main/java/com/example/drmayday/repository/EmployeeRepository.java)
+- [`FormAnswerRepository.java`](./src/main/java/com/example/drmayday/repository/FormAnswerRepository.java)
+- [`FormQuestionRepository.java`](./src/main/java/com/example/drmayday/repository/FormQuestionRepository.java)
+- [`FormSectionRepository.java`](./src/main/java/com/example/drmayday/repository/FormSectionRepository.java)
+- [`FormTemplateRepository.java`](./src/main/java/com/example/drmayday/repository/FormTemplateRepository.java)
+- [`MedicalRecordRepository.java`](./src/main/java/com/example/drmayday/repository/MedicalRecordRepository.java)
+- [`PatientRepository.java`](./src/main/java/com/example/drmayday/repository/PatientRepository.java)
+- [`QuestionOptionRepository.java`](./src/main/java/com/example/drmayday/repository/QuestionOptionRepository.java)
+- [`UserAccountRepository.java`](./src/main/java/com/example/drmayday/repository/UserAccountRepository.java)
+- **Test Source:**
+- [`DynamicFormSchemaIntegrationTest.java`](./src/test/java/com/example/drmayday/features/form/DynamicFormSchemaIntegrationTest.java)
+- [`FormRecordApiIntegrationTest.java`](./src/test/java/com/example/drmayday/features/form/FormRecordApiIntegrationTest.java)
+- [`FormRecordTransactionIntegrationTest.java`](./src/test/java/com/example/drmayday/features/form/FormRecordTransactionIntegrationTest.java)
+- [`FormTemplateApiIntegrationTest.java`](./src/test/java/com/example/drmayday/features/form/FormTemplateApiIntegrationTest.java)
+- [`FormTemplateEditApiIntegrationTest.java`](./src/test/java/com/example/drmayday/features/form/FormTemplateEditApiIntegrationTest.java)
+- [`FormTemplateEditRaceIntegrationTest.java`](./src/test/java/com/example/drmayday/features/form/FormTemplateEditRaceIntegrationTest.java)
+- [`FormTemplateManagementApiIntegrationTest.java`](./src/test/java/com/example/drmayday/features/form/FormTemplateManagementApiIntegrationTest.java)
+- [`FormRecordControllerTest.java`](./src/test/java/com/example/drmayday/features/form/controller/FormRecordControllerTest.java)
+- [`FormTemplateControllerTest.java`](./src/test/java/com/example/drmayday/features/form/controller/FormTemplateControllerTest.java)
+- [`FormAnswerWriterTest.java`](./src/test/java/com/example/drmayday/features/form/service/impl/FormAnswerWriterTest.java)
+- [`FormLockSupportTest.java`](./src/test/java/com/example/drmayday/features/form/service/impl/FormLockSupportTest.java)
+- [`FormRecordServiceImplTest.java`](./src/test/java/com/example/drmayday/features/form/service/impl/FormRecordServiceImplTest.java)
+- [`FormTemplateServiceImplTest.java`](./src/test/java/com/example/drmayday/features/form/service/impl/FormTemplateServiceImplTest.java)
 
-#### `MEDICAL_RECORDS_CREATE_EXAM`
+#### `TEMPLATES_CREATE_TEMPLATE`
 
 - **Phương thức:** `POST`
-- **Đường dẫn:** `/api/v1/exams`
-- **Phân hệ:** Quản lý hồ sơ bệnh án
+- **Đường dẫn:** `/api/v1/templates`
+- **Phân hệ:** API hiện có trong hệ thống nhưng không có trong workbook
 - **Đầu vào:**
-  - Thân JSON (`CreateExamRequest`):
-    - `record_id`: integer.
-    - `clinic_id`: integer.
-    - `exam_date`: string.
-    - `visit_number`: integer.
-    - `exam_session_type`: string.
-    - `serum_sample_collected`: boolean.
-    - `has_fever`: boolean.
-    - `fever_temperature_c`: number.
-    - `follow_up_date`: string.
-    - `visit_summary`: string.
-    - `next_visit_plan`: string.
-    - `instructions`: string.
+  - Xem DTO và mapping controller tương ứng trong mục Source.
 - **Đầu ra:**
-  - Trạng thái HTTP: `201`.
-  - Envelope phản hồi: `BaseResponse<ExamResponse>`.
-  - `data`: `ExamResponse`.
-    - `exam_id`: integer.
-    - `record_id`: integer.
-    - `doctor_id`: integer.
-    - `clinic_id`: integer.
-    - `record_type`: string.
-    - `exam_date`: string.
-    - `visit_number`: integer.
-    - `exam_session_type`: string.
-    - `serum_sample_collected`: boolean.
-    - `has_fever`: boolean.
-    - `fever_temperature_c`: number.
-    - `follow_up_date`: string.
-    - `visit_summary`: string.
-    - `next_visit_plan`: string.
-    - `instructions`: string.
-    - `doctor`: `ExamDoctorResponse`.
-    - `clinic`: `ExamClinicResponse`.
-- **Phân quyền:** Người dùng đã xác thực (SecurityConfig yêu cầu Bearer token hợp lệ). Quy tắc phương thức: `hasAnyRole('DOCTOR','ADMIN')`.
+  - Envelope `BaseResponse` theo controller tương ứng.
+- **Phân quyền:**
+  - Theo annotation và ownership tại controller/service tương ứng.
 - **Mã lỗi:**
-  - `1001` — Yêu cầu không hợp lệ.
-  - `1004` — Không tìm thấy tài nguyên.
-  - `1005` — Xung đột với trạng thái hoặc ràng buộc hiện tại.
+  - Theo quy tắc `BaseResponse` và `GlobalExceptionHandler` của hệ thống.
 - **Hành vi backend và cơ sở dữ liệu:**
-  - Tạo lần khám trong hồ sơ bệnh án và khởi tạo phân hệ CAP hoặc MAN tương ứng nếu chưa có.
-  - Controller gọi `ExamService.createExam(...)`.
-  - Service thao tác với repository: `clinicRoomRepository.existsById(...)`, `employeeRepository.existsById(...)`, `recordRepository.findById(...)`, `visitRepository.existsByMedicalRecordIdAndVisitNumber(...)`, `visitRepository.findMaxVisitNumberByMedicalRecordId(...)`, `visitRepository.saveAndFlush(...)`.
-  - Phương thức service chạy trong transaction.
+  - Xem controller, service và repository tương ứng trong mục Source.
 - **Kiểm thử:**
-  - **[Happy Path]** Yêu cầu khám hợp lệ trả về lần khám vừa tạo.
-- **Nguồn:**
-  - [`ExamController.java`](./src/main/java/com/example/drmayday/features/medicalrecord/controller/ExamController.java)
-  - [`ExamServiceImpl.java`](./src/main/java/com/example/drmayday/features/medicalrecord/service/impl/ExamServiceImpl.java)
-  - [`CreateExamRequest.java`](./src/main/java/com/example/drmayday/features/medicalrecord/dto/CreateExamRequest.java)
-  - [`ExamResponse.java`](./src/main/java/com/example/drmayday/features/medicalrecord/dto/ExamResponse.java)
-  - [`ClinicRoomRepository.java`](./src/main/java/com/example/drmayday/repository/ClinicRoomRepository.java)
-  - [`EmployeeRepository.java`](./src/main/java/com/example/drmayday/repository/EmployeeRepository.java)
-  - [`AcuteUrticariaRecordRepository.java`](./src/main/java/com/example/drmayday/repository/AcuteUrticariaRecordRepository.java)
-  - [`AcuteVisitRepository.java`](./src/main/java/com/example/drmayday/repository/AcuteVisitRepository.java)
-  - [`ExamControllerTest.java`](./src/test/java/com/example/drmayday/features/medicalrecord/controller/ExamControllerTest.java)
+  - **[Happy Path]** [Happy Path] Xóa mẫu phiếu chưa dùng sẽ xóa cả phần, câu hỏi và lựa chọn
+  - **[Happy Path]** [Happy Path] Xóa phần chứa cả câu hỏi cha và con thì thành công
+  - **[Alternate Path]** [Alternate Path] Xóa câu hỏi cha thì câu hỏi con còn lại và mã cha về NULL
+  - **[Unhappy Path]** [Unhappy Path] Câu hỏi đã có câu trả lời không xóa được, kể cả qua phần và mẫu phiếu
+  - **[Unhappy Path]** [Unhappy Path] Trả lời lần hai cho cùng hồ sơ và câu hỏi bị từ chối
+  - **[Unhappy Path]** [Unhappy Path] Lựa chọn thuộc câu hỏi khác bị từ chối
+  - **[Unhappy Path]** [Unhappy Path] Xóa lựa chọn đã được chọn bị từ chối
+  - **[Alternate Path]** [Alternate Path] Xóa hồ sơ sẽ xóa các câu trả lời của hồ sơ
+  - **[Unhappy Path]** [Unhappy Path] Xóa mẫu phiếu đang được hồ sơ sử dụng bị từ chối
+  - **[Unhappy Path]** [Unhappy Path] Hai lựa chọn cùng giá trị trong một câu hỏi bị từ chối
+  - **[Alternate Path]** [Alternate Path] Cùng giá trị ở hai câu hỏi khác nhau được chấp nhận
+  - **[Happy Path]** [Happy Path] Xóa câu trả lời sẽ xóa các ảnh gắn với nó
+- **Source:**
+- [`FormRecordController.java`](./src/main/java/com/example/drmayday/features/form/controller/FormRecordController.java)
+- [`FormTemplateController.java`](./src/main/java/com/example/drmayday/features/form/controller/FormTemplateController.java)
+- [`AnswerCountResponse.java`](./src/main/java/com/example/drmayday/features/form/dto/AnswerCountResponse.java)
+- [`AnswerItemRequest.java`](./src/main/java/com/example/drmayday/features/form/dto/AnswerItemRequest.java)
+- [`AnswerResponse.java`](./src/main/java/com/example/drmayday/features/form/dto/AnswerResponse.java)
+- [`CreateFormRecordRequest.java`](./src/main/java/com/example/drmayday/features/form/dto/CreateFormRecordRequest.java)
+- [`CreateOptionRequest.java`](./src/main/java/com/example/drmayday/features/form/dto/CreateOptionRequest.java)
+- [`CreateQuestionRequest.java`](./src/main/java/com/example/drmayday/features/form/dto/CreateQuestionRequest.java)
+- [`CreateSectionRequest.java`](./src/main/java/com/example/drmayday/features/form/dto/CreateSectionRequest.java)
+- [`CreateTemplateRequest.java`](./src/main/java/com/example/drmayday/features/form/dto/CreateTemplateRequest.java)
+- [`FormRecordResponse.java`](./src/main/java/com/example/drmayday/features/form/dto/FormRecordResponse.java)
+- [`OptionResponse.java`](./src/main/java/com/example/drmayday/features/form/dto/OptionResponse.java)
+- [`QuestionResponse.java`](./src/main/java/com/example/drmayday/features/form/dto/QuestionResponse.java)
+- [`SectionResponse.java`](./src/main/java/com/example/drmayday/features/form/dto/SectionResponse.java)
+- [`SectionTreeResponse.java`](./src/main/java/com/example/drmayday/features/form/dto/SectionTreeResponse.java)
+- [`TemplateResponse.java`](./src/main/java/com/example/drmayday/features/form/dto/TemplateResponse.java)
+- [`TemplateTreeResponse.java`](./src/main/java/com/example/drmayday/features/form/dto/TemplateTreeResponse.java)
+- [`UpdateOptionRequest.java`](./src/main/java/com/example/drmayday/features/form/dto/UpdateOptionRequest.java)
+- [`UpdateQuestionRequest.java`](./src/main/java/com/example/drmayday/features/form/dto/UpdateQuestionRequest.java)
+- [`UpdateSectionRequest.java`](./src/main/java/com/example/drmayday/features/form/dto/UpdateSectionRequest.java)
+- [`UpdateTemplateRequest.java`](./src/main/java/com/example/drmayday/features/form/dto/UpdateTemplateRequest.java)
+- [`UpsertAnswersRequest.java`](./src/main/java/com/example/drmayday/features/form/dto/UpsertAnswersRequest.java)
+- [`FormRecordService.java`](./src/main/java/com/example/drmayday/features/form/service/FormRecordService.java)
+- [`FormTemplateService.java`](./src/main/java/com/example/drmayday/features/form/service/FormTemplateService.java)
+- [`FormAnswerWriter.java`](./src/main/java/com/example/drmayday/features/form/service/impl/FormAnswerWriter.java)
+- [`FormLockSupport.java`](./src/main/java/com/example/drmayday/features/form/service/impl/FormLockSupport.java)
+- [`FormRecordServiceImpl.java`](./src/main/java/com/example/drmayday/features/form/service/impl/FormRecordServiceImpl.java)
+- [`FormTemplateServiceImpl.java`](./src/main/java/com/example/drmayday/features/form/service/impl/FormTemplateServiceImpl.java)
+- **Repository Source:**
+- [`EmployeeRepository.java`](./src/main/java/com/example/drmayday/repository/EmployeeRepository.java)
+- [`FormAnswerRepository.java`](./src/main/java/com/example/drmayday/repository/FormAnswerRepository.java)
+- [`FormQuestionRepository.java`](./src/main/java/com/example/drmayday/repository/FormQuestionRepository.java)
+- [`FormSectionRepository.java`](./src/main/java/com/example/drmayday/repository/FormSectionRepository.java)
+- [`FormTemplateRepository.java`](./src/main/java/com/example/drmayday/repository/FormTemplateRepository.java)
+- [`MedicalRecordRepository.java`](./src/main/java/com/example/drmayday/repository/MedicalRecordRepository.java)
+- [`PatientRepository.java`](./src/main/java/com/example/drmayday/repository/PatientRepository.java)
+- [`QuestionOptionRepository.java`](./src/main/java/com/example/drmayday/repository/QuestionOptionRepository.java)
+- [`UserAccountRepository.java`](./src/main/java/com/example/drmayday/repository/UserAccountRepository.java)
+- **Test Source:**
+- [`DynamicFormSchemaIntegrationTest.java`](./src/test/java/com/example/drmayday/features/form/DynamicFormSchemaIntegrationTest.java)
+- [`FormRecordApiIntegrationTest.java`](./src/test/java/com/example/drmayday/features/form/FormRecordApiIntegrationTest.java)
+- [`FormRecordTransactionIntegrationTest.java`](./src/test/java/com/example/drmayday/features/form/FormRecordTransactionIntegrationTest.java)
+- [`FormTemplateApiIntegrationTest.java`](./src/test/java/com/example/drmayday/features/form/FormTemplateApiIntegrationTest.java)
+- [`FormTemplateEditApiIntegrationTest.java`](./src/test/java/com/example/drmayday/features/form/FormTemplateEditApiIntegrationTest.java)
+- [`FormTemplateEditRaceIntegrationTest.java`](./src/test/java/com/example/drmayday/features/form/FormTemplateEditRaceIntegrationTest.java)
+- [`FormTemplateManagementApiIntegrationTest.java`](./src/test/java/com/example/drmayday/features/form/FormTemplateManagementApiIntegrationTest.java)
+- [`FormRecordControllerTest.java`](./src/test/java/com/example/drmayday/features/form/controller/FormRecordControllerTest.java)
+- [`FormTemplateControllerTest.java`](./src/test/java/com/example/drmayday/features/form/controller/FormTemplateControllerTest.java)
+- [`FormAnswerWriterTest.java`](./src/test/java/com/example/drmayday/features/form/service/impl/FormAnswerWriterTest.java)
+- [`FormLockSupportTest.java`](./src/test/java/com/example/drmayday/features/form/service/impl/FormLockSupportTest.java)
+- [`FormRecordServiceImplTest.java`](./src/test/java/com/example/drmayday/features/form/service/impl/FormRecordServiceImplTest.java)
+- [`FormTemplateServiceImplTest.java`](./src/test/java/com/example/drmayday/features/form/service/impl/FormTemplateServiceImplTest.java)
 
-#### `MEDICAL_RECORDS_CREATE_MEDICAL_RECORD`
-
-- **Phương thức:** `POST`
-- **Đường dẫn:** `/api/v1/patients/{patient_id}/medical-records`
-- **Phân hệ:** Quản lý hồ sơ bệnh án
-- **Đầu vào:**
-  - Tham số đường dẫn `patient_id`: số nguyên; bắt buộc.
-  - Thân JSON (`CreateMedicalRecordRequest`):
-    - `patient_id`: integer.
-    - `loai_benh_an`: string; bắt buộc.
-    - `trang_thai`: string.
-    - `chan_doan_tuyen_truoc`: string.
-    - `chan_doan_ban_dau_phong_kham`: string.
-    - `thoi_gian_khoi_phat_tuan`: number.
-    - `thoi_diem_kham_lan_dau`: string.
-    - `ngay_bat_dau_dieu_tri_ngoai_tru`: string.
-    - `ngay_ket_thuc_dieu_tri_ngoai_tru`: string.
-    - `ket_qua_dieu_tri_bao_hiem`: string.
-    - `tien_su_gia_dinh`: string.
-    - `tien_su_gia_dinh_ghi_ro`: string.
-    - `da_dieu_tri_truoc_kham`: boolean.
-- **Đầu ra:**
-  - Trạng thái HTTP: `201`.
-  - Envelope phản hồi: `BaseResponse<MedicalRecordResponse>`.
-  - `data`: `MedicalRecordResponse`.
-    - `record_id`: integer.
-    - `patient_id`: integer.
-    - `record_type`: string.
-    - `status`: string.
-    - `referral_diagnosis`: string.
-    - `initial_clinic_diagnosis`: string.
-    - `onset_duration_weeks`: number.
-    - `first_examination_at`: string.
-    - `outpatient_treatment_start_date`: string.
-    - `outpatient_treatment_end_date`: string.
-    - `insurance_treatment_outcome`: string.
-    - `family_history`: string.
-    - `family_history_details`: string.
-    - `treated_before_first_visit`: boolean.
-    - `full_name`: string.
-- **Phân quyền:** Người dùng đã xác thực (SecurityConfig yêu cầu Bearer token hợp lệ). Quy tắc phương thức: `hasAnyRole('DOCTOR','ADMIN')`.
-- **Mã lỗi:**
-  - `1001` — Yêu cầu không hợp lệ.
-  - `1004` — Không tìm thấy tài nguyên.
-  - `1005` — Xung đột với trạng thái hoặc ràng buộc hiện tại.
-- **Hành vi backend và cơ sở dữ liệu:**
-  - Tạo bệnh nhân hồ sơ bệnh án, derives its CAP hoặc MAN loại bằng six-week classification threshold, và initializes matching rỗng subtype.
-  - Controller gọi `MedicalRecordService.createMedicalRecord(...)`.
-  - Phương thức service chạy trong transaction.
-- **Kiểm thử:**
-  - **[Happy Path]** Mã bệnh nhân trên đường dẫn và các trường yêu cầu tiếng Anh được dùng để tạo hồ sơ.
-- **Nguồn:**
-  - [`PatientMedicalRecordController.java`](./src/main/java/com/example/drmayday/features/medicalrecord/controller/PatientMedicalRecordController.java)
-  - [`MedicalRecordServiceImpl.java`](./src/main/java/com/example/drmayday/features/medicalrecord/service/impl/MedicalRecordServiceImpl.java)
-  - [`CreateMedicalRecordRequest.java`](./src/main/java/com/example/drmayday/features/medicalrecord/dto/CreateMedicalRecordRequest.java)
-  - [`MedicalRecordResponse.java`](./src/main/java/com/example/drmayday/features/medicalrecord/dto/MedicalRecordResponse.java)
-  - [`PatientMedicalRecordControllerTest.java`](./src/test/java/com/example/drmayday/features/medicalrecord/controller/PatientMedicalRecordControllerTest.java)
-
-#### `MEDICAL_RECORDS_DELETE_LESION_DETAIL_BY_ID`
+#### `TEMPLATES_DELETE_QUESTION`
 
 - **Phương thức:** `DELETE`
-- **Đường dẫn:** `/api/v1/lesion-details/{id}`
-- **Phân hệ:** Quản lý hồ sơ bệnh án
+- **Đường dẫn:** `/api/v1/templates/questions/{question_id}`
+- **Phân hệ:** API hiện có trong hệ thống nhưng không có trong workbook
 - **Đầu vào:**
-  - Tham số đường dẫn `id`: chuỗi; bắt buộc.
-  - Tham số truy vấn `loai_benh_an`: chuỗi; tùy chọn.
+  - Xem DTO và mapping controller tương ứng trong mục Source.
 - **Đầu ra:**
-  - Trạng thái HTTP: `200`.
-  - Envelope phản hồi: `BaseResponse<Void>`.
-  - `data`: không có nội dung (`Void`).
-- **Phân quyền:** Người dùng đã xác thực (SecurityConfig yêu cầu Bearer token hợp lệ). Quy tắc phương thức: `hasAnyRole('DOCTOR','ADMIN')`.
+  - Envelope `BaseResponse` theo controller tương ứng.
+- **Phân quyền:**
+  - Theo annotation và ownership tại controller/service tương ứng.
 - **Mã lỗi:**
-  - `1001` — Yêu cầu không hợp lệ.
-  - `1004` — Không tìm thấy tài nguyên.
+  - Theo quy tắc `BaseResponse` và `GlobalExceptionHandler` của hệ thống.
 - **Hành vi backend và cơ sở dữ liệu:**
-  - Xóa mục chi tiết tổn thương theo mã định danh khỏi bảng CAP hoặc MAN được chọn theo loại hồ sơ cung cấp.
-  - Controller gọi `LesionDetailsService.deleteLesionDetail(...)`.
-  - Service thao tác với repository: `acuteLesionDetailRepository.deleteById(...)`, `acuteLesionDetailRepository.existsById(...)`, `whealLesionDetailRepository.deleteById(...)`, `whealLesionDetailRepository.existsById(...)`.
-  - Phương thức service chạy trong transaction.
+  - Xem controller, service và repository tương ứng trong mục Source.
 - **Kiểm thử:**
-  - **[Happy Path]** Chi tiết tổn thương hiện có được xóa thành công.
-  - **[Unhappy Path]** Thiếu chi tiết tổn thương — trả về lỗi không tìm thấy.
-- **Nguồn:**
-  - [`LesionDetailsController.java`](./src/main/java/com/example/drmayday/features/medicalrecord/controller/LesionDetailsController.java)
-  - [`LesionDetailsServiceImpl.java`](./src/main/java/com/example/drmayday/features/medicalrecord/service/impl/LesionDetailsServiceImpl.java)
-  - [`AcuteLesionDetailRepository.java`](./src/main/java/com/example/drmayday/repository/AcuteLesionDetailRepository.java)
-  - [`WhealLesionDetailRepository.java`](./src/main/java/com/example/drmayday/repository/WhealLesionDetailRepository.java)
-  - [`LesionDetailsControllerTest.java`](./src/test/java/com/example/drmayday/features/medicalrecord/controller/LesionDetailsControllerTest.java)
+  - **[Happy Path]** [Happy Path] Xóa mẫu phiếu chưa dùng sẽ xóa cả phần, câu hỏi và lựa chọn
+  - **[Happy Path]** [Happy Path] Xóa phần chứa cả câu hỏi cha và con thì thành công
+  - **[Alternate Path]** [Alternate Path] Xóa câu hỏi cha thì câu hỏi con còn lại và mã cha về NULL
+  - **[Unhappy Path]** [Unhappy Path] Câu hỏi đã có câu trả lời không xóa được, kể cả qua phần và mẫu phiếu
+  - **[Unhappy Path]** [Unhappy Path] Trả lời lần hai cho cùng hồ sơ và câu hỏi bị từ chối
+  - **[Unhappy Path]** [Unhappy Path] Lựa chọn thuộc câu hỏi khác bị từ chối
+  - **[Unhappy Path]** [Unhappy Path] Xóa lựa chọn đã được chọn bị từ chối
+  - **[Alternate Path]** [Alternate Path] Xóa hồ sơ sẽ xóa các câu trả lời của hồ sơ
+  - **[Unhappy Path]** [Unhappy Path] Xóa mẫu phiếu đang được hồ sơ sử dụng bị từ chối
+  - **[Unhappy Path]** [Unhappy Path] Hai lựa chọn cùng giá trị trong một câu hỏi bị từ chối
+  - **[Alternate Path]** [Alternate Path] Cùng giá trị ở hai câu hỏi khác nhau được chấp nhận
+  - **[Happy Path]** [Happy Path] Xóa câu trả lời sẽ xóa các ảnh gắn với nó
+- **Source:**
+- [`FormRecordController.java`](./src/main/java/com/example/drmayday/features/form/controller/FormRecordController.java)
+- [`FormTemplateController.java`](./src/main/java/com/example/drmayday/features/form/controller/FormTemplateController.java)
+- [`AnswerCountResponse.java`](./src/main/java/com/example/drmayday/features/form/dto/AnswerCountResponse.java)
+- [`AnswerItemRequest.java`](./src/main/java/com/example/drmayday/features/form/dto/AnswerItemRequest.java)
+- [`AnswerResponse.java`](./src/main/java/com/example/drmayday/features/form/dto/AnswerResponse.java)
+- [`CreateFormRecordRequest.java`](./src/main/java/com/example/drmayday/features/form/dto/CreateFormRecordRequest.java)
+- [`CreateOptionRequest.java`](./src/main/java/com/example/drmayday/features/form/dto/CreateOptionRequest.java)
+- [`CreateQuestionRequest.java`](./src/main/java/com/example/drmayday/features/form/dto/CreateQuestionRequest.java)
+- [`CreateSectionRequest.java`](./src/main/java/com/example/drmayday/features/form/dto/CreateSectionRequest.java)
+- [`CreateTemplateRequest.java`](./src/main/java/com/example/drmayday/features/form/dto/CreateTemplateRequest.java)
+- [`FormRecordResponse.java`](./src/main/java/com/example/drmayday/features/form/dto/FormRecordResponse.java)
+- [`OptionResponse.java`](./src/main/java/com/example/drmayday/features/form/dto/OptionResponse.java)
+- [`QuestionResponse.java`](./src/main/java/com/example/drmayday/features/form/dto/QuestionResponse.java)
+- [`SectionResponse.java`](./src/main/java/com/example/drmayday/features/form/dto/SectionResponse.java)
+- [`SectionTreeResponse.java`](./src/main/java/com/example/drmayday/features/form/dto/SectionTreeResponse.java)
+- [`TemplateResponse.java`](./src/main/java/com/example/drmayday/features/form/dto/TemplateResponse.java)
+- [`TemplateTreeResponse.java`](./src/main/java/com/example/drmayday/features/form/dto/TemplateTreeResponse.java)
+- [`UpdateOptionRequest.java`](./src/main/java/com/example/drmayday/features/form/dto/UpdateOptionRequest.java)
+- [`UpdateQuestionRequest.java`](./src/main/java/com/example/drmayday/features/form/dto/UpdateQuestionRequest.java)
+- [`UpdateSectionRequest.java`](./src/main/java/com/example/drmayday/features/form/dto/UpdateSectionRequest.java)
+- [`UpdateTemplateRequest.java`](./src/main/java/com/example/drmayday/features/form/dto/UpdateTemplateRequest.java)
+- [`UpsertAnswersRequest.java`](./src/main/java/com/example/drmayday/features/form/dto/UpsertAnswersRequest.java)
+- [`FormRecordService.java`](./src/main/java/com/example/drmayday/features/form/service/FormRecordService.java)
+- [`FormTemplateService.java`](./src/main/java/com/example/drmayday/features/form/service/FormTemplateService.java)
+- [`FormAnswerWriter.java`](./src/main/java/com/example/drmayday/features/form/service/impl/FormAnswerWriter.java)
+- [`FormLockSupport.java`](./src/main/java/com/example/drmayday/features/form/service/impl/FormLockSupport.java)
+- [`FormRecordServiceImpl.java`](./src/main/java/com/example/drmayday/features/form/service/impl/FormRecordServiceImpl.java)
+- [`FormTemplateServiceImpl.java`](./src/main/java/com/example/drmayday/features/form/service/impl/FormTemplateServiceImpl.java)
+- **Repository Source:**
+- [`EmployeeRepository.java`](./src/main/java/com/example/drmayday/repository/EmployeeRepository.java)
+- [`FormAnswerRepository.java`](./src/main/java/com/example/drmayday/repository/FormAnswerRepository.java)
+- [`FormQuestionRepository.java`](./src/main/java/com/example/drmayday/repository/FormQuestionRepository.java)
+- [`FormSectionRepository.java`](./src/main/java/com/example/drmayday/repository/FormSectionRepository.java)
+- [`FormTemplateRepository.java`](./src/main/java/com/example/drmayday/repository/FormTemplateRepository.java)
+- [`MedicalRecordRepository.java`](./src/main/java/com/example/drmayday/repository/MedicalRecordRepository.java)
+- [`PatientRepository.java`](./src/main/java/com/example/drmayday/repository/PatientRepository.java)
+- [`QuestionOptionRepository.java`](./src/main/java/com/example/drmayday/repository/QuestionOptionRepository.java)
+- [`UserAccountRepository.java`](./src/main/java/com/example/drmayday/repository/UserAccountRepository.java)
+- **Test Source:**
+- [`DynamicFormSchemaIntegrationTest.java`](./src/test/java/com/example/drmayday/features/form/DynamicFormSchemaIntegrationTest.java)
+- [`FormRecordApiIntegrationTest.java`](./src/test/java/com/example/drmayday/features/form/FormRecordApiIntegrationTest.java)
+- [`FormRecordTransactionIntegrationTest.java`](./src/test/java/com/example/drmayday/features/form/FormRecordTransactionIntegrationTest.java)
+- [`FormTemplateApiIntegrationTest.java`](./src/test/java/com/example/drmayday/features/form/FormTemplateApiIntegrationTest.java)
+- [`FormTemplateEditApiIntegrationTest.java`](./src/test/java/com/example/drmayday/features/form/FormTemplateEditApiIntegrationTest.java)
+- [`FormTemplateEditRaceIntegrationTest.java`](./src/test/java/com/example/drmayday/features/form/FormTemplateEditRaceIntegrationTest.java)
+- [`FormTemplateManagementApiIntegrationTest.java`](./src/test/java/com/example/drmayday/features/form/FormTemplateManagementApiIntegrationTest.java)
+- [`FormRecordControllerTest.java`](./src/test/java/com/example/drmayday/features/form/controller/FormRecordControllerTest.java)
+- [`FormTemplateControllerTest.java`](./src/test/java/com/example/drmayday/features/form/controller/FormTemplateControllerTest.java)
+- [`FormAnswerWriterTest.java`](./src/test/java/com/example/drmayday/features/form/service/impl/FormAnswerWriterTest.java)
+- [`FormLockSupportTest.java`](./src/test/java/com/example/drmayday/features/form/service/impl/FormLockSupportTest.java)
+- [`FormRecordServiceImplTest.java`](./src/test/java/com/example/drmayday/features/form/service/impl/FormRecordServiceImplTest.java)
+- [`FormTemplateServiceImplTest.java`](./src/test/java/com/example/drmayday/features/form/service/impl/FormTemplateServiceImplTest.java)
 
-#### `MEDICAL_RECORDS_DELETE_LESION_DETAIL_BY_RECORD_TYPE`
+#### `TEMPLATES_DELETE_SECTION`
 
 - **Phương thức:** `DELETE`
-- **Đường dẫn:** `/api/v1/lesion-details/{record_type}/{lesion_detail_id}`
-- **Phân hệ:** Quản lý hồ sơ bệnh án
+- **Đường dẫn:** `/api/v1/templates/sections/{section_id}`
+- **Phân hệ:** API hiện có trong hệ thống nhưng không có trong workbook
 - **Đầu vào:**
-  - Tham số đường dẫn `record_type`: chuỗi; bắt buộc.
-  - Tham số đường dẫn `lesion_detail_id`: chuỗi; bắt buộc.
+  - Xem DTO và mapping controller tương ứng trong mục Source.
 - **Đầu ra:**
-  - Trạng thái HTTP: `200`.
-  - Envelope phản hồi: `BaseResponse<Void>`.
-  - `data`: không có nội dung (`Void`).
-- **Phân quyền:** Người dùng đã xác thực (SecurityConfig yêu cầu Bearer token hợp lệ). Quy tắc phương thức: `hasAnyRole('DOCTOR','ADMIN')`.
+  - Envelope `BaseResponse` theo controller tương ứng.
+- **Phân quyền:**
+  - Theo annotation và ownership tại controller/service tương ứng.
 - **Mã lỗi:**
-  - `1001` — Yêu cầu không hợp lệ.
-  - `1004` — Không tìm thấy tài nguyên.
+  - Theo quy tắc `BaseResponse` và `GlobalExceptionHandler` của hệ thống.
 - **Hành vi backend và cơ sở dữ liệu:**
-  - Xóa mục chi tiết tổn thương theo mã định danh khỏi bảng CAP hoặc MAN được chọn theo loại hồ sơ cung cấp.
-  - Controller gọi `LesionDetailsService.deleteLesionDetail(...)`.
-  - Service thao tác với repository: `acuteLesionDetailRepository.deleteById(...)`, `acuteLesionDetailRepository.existsById(...)`, `whealLesionDetailRepository.deleteById(...)`, `whealLesionDetailRepository.existsById(...)`.
-  - Phương thức service chạy trong transaction.
+  - Xem controller, service và repository tương ứng trong mục Source.
 - **Kiểm thử:**
-  - **[Happy Path]** Chi tiết tổn thương hiện có được xóa thành công.
-  - **[Unhappy Path]** Thiếu chi tiết tổn thương — trả về lỗi không tìm thấy.
-- **Nguồn:**
-  - [`LesionDetailsController.java`](./src/main/java/com/example/drmayday/features/medicalrecord/controller/LesionDetailsController.java)
-  - [`LesionDetailsServiceImpl.java`](./src/main/java/com/example/drmayday/features/medicalrecord/service/impl/LesionDetailsServiceImpl.java)
-  - [`AcuteLesionDetailRepository.java`](./src/main/java/com/example/drmayday/repository/AcuteLesionDetailRepository.java)
-  - [`WhealLesionDetailRepository.java`](./src/main/java/com/example/drmayday/repository/WhealLesionDetailRepository.java)
-  - [`LesionDetailsControllerTest.java`](./src/test/java/com/example/drmayday/features/medicalrecord/controller/LesionDetailsControllerTest.java)
+  - **[Happy Path]** [Happy Path] Xóa mẫu phiếu chưa dùng sẽ xóa cả phần, câu hỏi và lựa chọn
+  - **[Happy Path]** [Happy Path] Xóa phần chứa cả câu hỏi cha và con thì thành công
+  - **[Alternate Path]** [Alternate Path] Xóa câu hỏi cha thì câu hỏi con còn lại và mã cha về NULL
+  - **[Unhappy Path]** [Unhappy Path] Câu hỏi đã có câu trả lời không xóa được, kể cả qua phần và mẫu phiếu
+  - **[Unhappy Path]** [Unhappy Path] Trả lời lần hai cho cùng hồ sơ và câu hỏi bị từ chối
+  - **[Unhappy Path]** [Unhappy Path] Lựa chọn thuộc câu hỏi khác bị từ chối
+  - **[Unhappy Path]** [Unhappy Path] Xóa lựa chọn đã được chọn bị từ chối
+  - **[Alternate Path]** [Alternate Path] Xóa hồ sơ sẽ xóa các câu trả lời của hồ sơ
+  - **[Unhappy Path]** [Unhappy Path] Xóa mẫu phiếu đang được hồ sơ sử dụng bị từ chối
+  - **[Unhappy Path]** [Unhappy Path] Hai lựa chọn cùng giá trị trong một câu hỏi bị từ chối
+  - **[Alternate Path]** [Alternate Path] Cùng giá trị ở hai câu hỏi khác nhau được chấp nhận
+  - **[Happy Path]** [Happy Path] Xóa câu trả lời sẽ xóa các ảnh gắn với nó
+- **Source:**
+- [`FormRecordController.java`](./src/main/java/com/example/drmayday/features/form/controller/FormRecordController.java)
+- [`FormTemplateController.java`](./src/main/java/com/example/drmayday/features/form/controller/FormTemplateController.java)
+- [`AnswerCountResponse.java`](./src/main/java/com/example/drmayday/features/form/dto/AnswerCountResponse.java)
+- [`AnswerItemRequest.java`](./src/main/java/com/example/drmayday/features/form/dto/AnswerItemRequest.java)
+- [`AnswerResponse.java`](./src/main/java/com/example/drmayday/features/form/dto/AnswerResponse.java)
+- [`CreateFormRecordRequest.java`](./src/main/java/com/example/drmayday/features/form/dto/CreateFormRecordRequest.java)
+- [`CreateOptionRequest.java`](./src/main/java/com/example/drmayday/features/form/dto/CreateOptionRequest.java)
+- [`CreateQuestionRequest.java`](./src/main/java/com/example/drmayday/features/form/dto/CreateQuestionRequest.java)
+- [`CreateSectionRequest.java`](./src/main/java/com/example/drmayday/features/form/dto/CreateSectionRequest.java)
+- [`CreateTemplateRequest.java`](./src/main/java/com/example/drmayday/features/form/dto/CreateTemplateRequest.java)
+- [`FormRecordResponse.java`](./src/main/java/com/example/drmayday/features/form/dto/FormRecordResponse.java)
+- [`OptionResponse.java`](./src/main/java/com/example/drmayday/features/form/dto/OptionResponse.java)
+- [`QuestionResponse.java`](./src/main/java/com/example/drmayday/features/form/dto/QuestionResponse.java)
+- [`SectionResponse.java`](./src/main/java/com/example/drmayday/features/form/dto/SectionResponse.java)
+- [`SectionTreeResponse.java`](./src/main/java/com/example/drmayday/features/form/dto/SectionTreeResponse.java)
+- [`TemplateResponse.java`](./src/main/java/com/example/drmayday/features/form/dto/TemplateResponse.java)
+- [`TemplateTreeResponse.java`](./src/main/java/com/example/drmayday/features/form/dto/TemplateTreeResponse.java)
+- [`UpdateOptionRequest.java`](./src/main/java/com/example/drmayday/features/form/dto/UpdateOptionRequest.java)
+- [`UpdateQuestionRequest.java`](./src/main/java/com/example/drmayday/features/form/dto/UpdateQuestionRequest.java)
+- [`UpdateSectionRequest.java`](./src/main/java/com/example/drmayday/features/form/dto/UpdateSectionRequest.java)
+- [`UpdateTemplateRequest.java`](./src/main/java/com/example/drmayday/features/form/dto/UpdateTemplateRequest.java)
+- [`UpsertAnswersRequest.java`](./src/main/java/com/example/drmayday/features/form/dto/UpsertAnswersRequest.java)
+- [`FormRecordService.java`](./src/main/java/com/example/drmayday/features/form/service/FormRecordService.java)
+- [`FormTemplateService.java`](./src/main/java/com/example/drmayday/features/form/service/FormTemplateService.java)
+- [`FormAnswerWriter.java`](./src/main/java/com/example/drmayday/features/form/service/impl/FormAnswerWriter.java)
+- [`FormLockSupport.java`](./src/main/java/com/example/drmayday/features/form/service/impl/FormLockSupport.java)
+- [`FormRecordServiceImpl.java`](./src/main/java/com/example/drmayday/features/form/service/impl/FormRecordServiceImpl.java)
+- [`FormTemplateServiceImpl.java`](./src/main/java/com/example/drmayday/features/form/service/impl/FormTemplateServiceImpl.java)
+- **Repository Source:**
+- [`EmployeeRepository.java`](./src/main/java/com/example/drmayday/repository/EmployeeRepository.java)
+- [`FormAnswerRepository.java`](./src/main/java/com/example/drmayday/repository/FormAnswerRepository.java)
+- [`FormQuestionRepository.java`](./src/main/java/com/example/drmayday/repository/FormQuestionRepository.java)
+- [`FormSectionRepository.java`](./src/main/java/com/example/drmayday/repository/FormSectionRepository.java)
+- [`FormTemplateRepository.java`](./src/main/java/com/example/drmayday/repository/FormTemplateRepository.java)
+- [`MedicalRecordRepository.java`](./src/main/java/com/example/drmayday/repository/MedicalRecordRepository.java)
+- [`PatientRepository.java`](./src/main/java/com/example/drmayday/repository/PatientRepository.java)
+- [`QuestionOptionRepository.java`](./src/main/java/com/example/drmayday/repository/QuestionOptionRepository.java)
+- [`UserAccountRepository.java`](./src/main/java/com/example/drmayday/repository/UserAccountRepository.java)
+- **Test Source:**
+- [`DynamicFormSchemaIntegrationTest.java`](./src/test/java/com/example/drmayday/features/form/DynamicFormSchemaIntegrationTest.java)
+- [`FormRecordApiIntegrationTest.java`](./src/test/java/com/example/drmayday/features/form/FormRecordApiIntegrationTest.java)
+- [`FormRecordTransactionIntegrationTest.java`](./src/test/java/com/example/drmayday/features/form/FormRecordTransactionIntegrationTest.java)
+- [`FormTemplateApiIntegrationTest.java`](./src/test/java/com/example/drmayday/features/form/FormTemplateApiIntegrationTest.java)
+- [`FormTemplateEditApiIntegrationTest.java`](./src/test/java/com/example/drmayday/features/form/FormTemplateEditApiIntegrationTest.java)
+- [`FormTemplateEditRaceIntegrationTest.java`](./src/test/java/com/example/drmayday/features/form/FormTemplateEditRaceIntegrationTest.java)
+- [`FormTemplateManagementApiIntegrationTest.java`](./src/test/java/com/example/drmayday/features/form/FormTemplateManagementApiIntegrationTest.java)
+- [`FormRecordControllerTest.java`](./src/test/java/com/example/drmayday/features/form/controller/FormRecordControllerTest.java)
+- [`FormTemplateControllerTest.java`](./src/test/java/com/example/drmayday/features/form/controller/FormTemplateControllerTest.java)
+- [`FormAnswerWriterTest.java`](./src/test/java/com/example/drmayday/features/form/service/impl/FormAnswerWriterTest.java)
+- [`FormLockSupportTest.java`](./src/test/java/com/example/drmayday/features/form/service/impl/FormLockSupportTest.java)
+- [`FormRecordServiceImplTest.java`](./src/test/java/com/example/drmayday/features/form/service/impl/FormRecordServiceImplTest.java)
+- [`FormTemplateServiceImplTest.java`](./src/test/java/com/example/drmayday/features/form/service/impl/FormTemplateServiceImplTest.java)
 
-#### `MEDICAL_RECORDS_DELETE_MEDICAL_RECORD`
+#### `TEMPLATES_DELETE_TEMPLATE`
 
 - **Phương thức:** `DELETE`
-- **Đường dẫn:** `/api/v1/medical-records/{id}`
-- **Phân hệ:** Quản lý hồ sơ bệnh án
+- **Đường dẫn:** `/api/v1/templates/{id}`
+- **Phân hệ:** API hiện có trong hệ thống nhưng không có trong workbook
 - **Đầu vào:**
-  - Tham số đường dẫn `id`: chuỗi; bắt buộc.
+  - Xem DTO và mapping controller tương ứng trong mục Source.
 - **Đầu ra:**
-  - Trạng thái HTTP: `200`.
-  - Envelope phản hồi: `BaseResponse<Void>`.
-  - `data`: không có nội dung (`Void`).
-- **Phân quyền:** Người dùng đã xác thực (SecurityConfig yêu cầu Bearer token hợp lệ). Quy tắc phương thức: `hasAnyRole('ADMIN','DOCTOR')`.
+  - Envelope `BaseResponse` theo controller tương ứng.
+- **Phân quyền:**
+  - Theo annotation và ownership tại controller/service tương ứng.
 - **Mã lỗi:**
-  - `1004` — Không tìm thấy tài nguyên.
-  - `1005` — Xung đột với trạng thái hoặc ràng buộc hiện tại.
+  - Theo quy tắc `BaseResponse` và `GlobalExceptionHandler` của hệ thống.
 - **Hành vi backend và cơ sở dữ liệu:**
-  - Chỉ xóa hồ sơ bệnh án khi không còn dữ liệu phụ thuộc như lần khám, đơn thuốc hoặc tệp bị ràng buộc bởi khóa ngoại.
-  - Controller gọi `MedicalRecordService.deleteMedicalRecord(...)`.
-  - Phương thức service chạy trong transaction.
+  - Xem controller, service và repository tương ứng trong mục Source.
 - **Kiểm thử:**
-- **Nguồn:**
-  - [`MedicalRecordController.java`](./src/main/java/com/example/drmayday/features/medicalrecord/controller/MedicalRecordController.java)
-  - [`MedicalRecordServiceImpl.java`](./src/main/java/com/example/drmayday/features/medicalrecord/service/impl/MedicalRecordServiceImpl.java)
+  - **[Happy Path]** [Happy Path] Xóa mẫu phiếu chưa dùng sẽ xóa cả phần, câu hỏi và lựa chọn
+  - **[Happy Path]** [Happy Path] Xóa phần chứa cả câu hỏi cha và con thì thành công
+  - **[Alternate Path]** [Alternate Path] Xóa câu hỏi cha thì câu hỏi con còn lại và mã cha về NULL
+  - **[Unhappy Path]** [Unhappy Path] Câu hỏi đã có câu trả lời không xóa được, kể cả qua phần và mẫu phiếu
+  - **[Unhappy Path]** [Unhappy Path] Trả lời lần hai cho cùng hồ sơ và câu hỏi bị từ chối
+  - **[Unhappy Path]** [Unhappy Path] Lựa chọn thuộc câu hỏi khác bị từ chối
+  - **[Unhappy Path]** [Unhappy Path] Xóa lựa chọn đã được chọn bị từ chối
+  - **[Alternate Path]** [Alternate Path] Xóa hồ sơ sẽ xóa các câu trả lời của hồ sơ
+  - **[Unhappy Path]** [Unhappy Path] Xóa mẫu phiếu đang được hồ sơ sử dụng bị từ chối
+  - **[Unhappy Path]** [Unhappy Path] Hai lựa chọn cùng giá trị trong một câu hỏi bị từ chối
+  - **[Alternate Path]** [Alternate Path] Cùng giá trị ở hai câu hỏi khác nhau được chấp nhận
+  - **[Happy Path]** [Happy Path] Xóa câu trả lời sẽ xóa các ảnh gắn với nó
+- **Source:**
+- [`FormRecordController.java`](./src/main/java/com/example/drmayday/features/form/controller/FormRecordController.java)
+- [`FormTemplateController.java`](./src/main/java/com/example/drmayday/features/form/controller/FormTemplateController.java)
+- [`AnswerCountResponse.java`](./src/main/java/com/example/drmayday/features/form/dto/AnswerCountResponse.java)
+- [`AnswerItemRequest.java`](./src/main/java/com/example/drmayday/features/form/dto/AnswerItemRequest.java)
+- [`AnswerResponse.java`](./src/main/java/com/example/drmayday/features/form/dto/AnswerResponse.java)
+- [`CreateFormRecordRequest.java`](./src/main/java/com/example/drmayday/features/form/dto/CreateFormRecordRequest.java)
+- [`CreateOptionRequest.java`](./src/main/java/com/example/drmayday/features/form/dto/CreateOptionRequest.java)
+- [`CreateQuestionRequest.java`](./src/main/java/com/example/drmayday/features/form/dto/CreateQuestionRequest.java)
+- [`CreateSectionRequest.java`](./src/main/java/com/example/drmayday/features/form/dto/CreateSectionRequest.java)
+- [`CreateTemplateRequest.java`](./src/main/java/com/example/drmayday/features/form/dto/CreateTemplateRequest.java)
+- [`FormRecordResponse.java`](./src/main/java/com/example/drmayday/features/form/dto/FormRecordResponse.java)
+- [`OptionResponse.java`](./src/main/java/com/example/drmayday/features/form/dto/OptionResponse.java)
+- [`QuestionResponse.java`](./src/main/java/com/example/drmayday/features/form/dto/QuestionResponse.java)
+- [`SectionResponse.java`](./src/main/java/com/example/drmayday/features/form/dto/SectionResponse.java)
+- [`SectionTreeResponse.java`](./src/main/java/com/example/drmayday/features/form/dto/SectionTreeResponse.java)
+- [`TemplateResponse.java`](./src/main/java/com/example/drmayday/features/form/dto/TemplateResponse.java)
+- [`TemplateTreeResponse.java`](./src/main/java/com/example/drmayday/features/form/dto/TemplateTreeResponse.java)
+- [`UpdateOptionRequest.java`](./src/main/java/com/example/drmayday/features/form/dto/UpdateOptionRequest.java)
+- [`UpdateQuestionRequest.java`](./src/main/java/com/example/drmayday/features/form/dto/UpdateQuestionRequest.java)
+- [`UpdateSectionRequest.java`](./src/main/java/com/example/drmayday/features/form/dto/UpdateSectionRequest.java)
+- [`UpdateTemplateRequest.java`](./src/main/java/com/example/drmayday/features/form/dto/UpdateTemplateRequest.java)
+- [`UpsertAnswersRequest.java`](./src/main/java/com/example/drmayday/features/form/dto/UpsertAnswersRequest.java)
+- [`FormRecordService.java`](./src/main/java/com/example/drmayday/features/form/service/FormRecordService.java)
+- [`FormTemplateService.java`](./src/main/java/com/example/drmayday/features/form/service/FormTemplateService.java)
+- [`FormAnswerWriter.java`](./src/main/java/com/example/drmayday/features/form/service/impl/FormAnswerWriter.java)
+- [`FormLockSupport.java`](./src/main/java/com/example/drmayday/features/form/service/impl/FormLockSupport.java)
+- [`FormRecordServiceImpl.java`](./src/main/java/com/example/drmayday/features/form/service/impl/FormRecordServiceImpl.java)
+- [`FormTemplateServiceImpl.java`](./src/main/java/com/example/drmayday/features/form/service/impl/FormTemplateServiceImpl.java)
+- **Repository Source:**
+- [`EmployeeRepository.java`](./src/main/java/com/example/drmayday/repository/EmployeeRepository.java)
+- [`FormAnswerRepository.java`](./src/main/java/com/example/drmayday/repository/FormAnswerRepository.java)
+- [`FormQuestionRepository.java`](./src/main/java/com/example/drmayday/repository/FormQuestionRepository.java)
+- [`FormSectionRepository.java`](./src/main/java/com/example/drmayday/repository/FormSectionRepository.java)
+- [`FormTemplateRepository.java`](./src/main/java/com/example/drmayday/repository/FormTemplateRepository.java)
+- [`MedicalRecordRepository.java`](./src/main/java/com/example/drmayday/repository/MedicalRecordRepository.java)
+- [`PatientRepository.java`](./src/main/java/com/example/drmayday/repository/PatientRepository.java)
+- [`QuestionOptionRepository.java`](./src/main/java/com/example/drmayday/repository/QuestionOptionRepository.java)
+- [`UserAccountRepository.java`](./src/main/java/com/example/drmayday/repository/UserAccountRepository.java)
+- **Test Source:**
+- [`DynamicFormSchemaIntegrationTest.java`](./src/test/java/com/example/drmayday/features/form/DynamicFormSchemaIntegrationTest.java)
+- [`FormRecordApiIntegrationTest.java`](./src/test/java/com/example/drmayday/features/form/FormRecordApiIntegrationTest.java)
+- [`FormRecordTransactionIntegrationTest.java`](./src/test/java/com/example/drmayday/features/form/FormRecordTransactionIntegrationTest.java)
+- [`FormTemplateApiIntegrationTest.java`](./src/test/java/com/example/drmayday/features/form/FormTemplateApiIntegrationTest.java)
+- [`FormTemplateEditApiIntegrationTest.java`](./src/test/java/com/example/drmayday/features/form/FormTemplateEditApiIntegrationTest.java)
+- [`FormTemplateEditRaceIntegrationTest.java`](./src/test/java/com/example/drmayday/features/form/FormTemplateEditRaceIntegrationTest.java)
+- [`FormTemplateManagementApiIntegrationTest.java`](./src/test/java/com/example/drmayday/features/form/FormTemplateManagementApiIntegrationTest.java)
+- [`FormRecordControllerTest.java`](./src/test/java/com/example/drmayday/features/form/controller/FormRecordControllerTest.java)
+- [`FormTemplateControllerTest.java`](./src/test/java/com/example/drmayday/features/form/controller/FormTemplateControllerTest.java)
+- [`FormAnswerWriterTest.java`](./src/test/java/com/example/drmayday/features/form/service/impl/FormAnswerWriterTest.java)
+- [`FormLockSupportTest.java`](./src/test/java/com/example/drmayday/features/form/service/impl/FormLockSupportTest.java)
+- [`FormRecordServiceImplTest.java`](./src/test/java/com/example/drmayday/features/form/service/impl/FormRecordServiceImplTest.java)
+- [`FormTemplateServiceImplTest.java`](./src/test/java/com/example/drmayday/features/form/service/impl/FormTemplateServiceImplTest.java)
 
-#### `MEDICAL_RECORDS_GET_EXAM_DETAILS`
+#### `TEMPLATES_GET_LIST_TEMPLATES`
 
 - **Phương thức:** `GET`
-- **Đường dẫn:** `/api/v1/exams/{exam_id}`
-- **Phân hệ:** Quản lý hồ sơ bệnh án
+- **Đường dẫn:** `/api/v1/templates/all`
+- **Phân hệ:** API hiện có trong hệ thống nhưng không có trong workbook
 - **Đầu vào:**
-  - Tham số đường dẫn `exam_id`: số nguyên; bắt buộc.
+  - Xem DTO và mapping controller tương ứng trong mục Source.
 - **Đầu ra:**
-  - Trạng thái HTTP: `200`.
-  - Envelope phản hồi: `BaseResponse<ExamDetailResponse>`.
-  - `data`: `ExamDetailResponse`.
-    - `exam_id`: integer.
-    - `record_id`: integer.
-    - `record_type`: string.
-    - `doctor`: `ExamDoctorResponse`.
-    - `clinic`: `ExamClinicResponse`.
-    - `visit_number`: integer.
-    - `exam_date`: string.
-    - `exam_session_type`: string.
-    - `serum_sample_collected`: boolean.
-    - `has_fever`: boolean.
-    - `fever_temperature_c`: number.
-    - `follow_up_date`: string.
-    - `visit_summary`: string.
-    - `next_visit_plan`: string.
-    - `instructions`: string.
-    - `clinical_findings`: `Object`.
-- **Phân quyền:** Người dùng đã xác thực (SecurityConfig yêu cầu Bearer token hợp lệ). Quy tắc phương thức: `hasAnyRole('PATIENT','DOCTOR','ADMIN')`.
+  - Envelope `BaseResponse` theo controller tương ứng.
+- **Phân quyền:**
+  - Theo annotation và ownership tại controller/service tương ứng.
 - **Mã lỗi:**
-  - `1003` — Không được phép truy cập.
-  - `1004` — Không tìm thấy tài nguyên.
+  - Theo quy tắc `BaseResponse` và `GlobalExceptionHandler` của hệ thống.
 - **Hành vi backend và cơ sở dữ liệu:**
-  - Trả về thông tin chung của lần khám cùng dữ liệu phân hệ CAP hoặc MAN cho lần khám được yêu cầu.
-  - Controller gọi `ExamService.getExamDetails(...)`.
-  - Service thao tác với repository: `clinicRoomRepository.findById(...)`, `employeeRepository.findById(...)`, `recordRepository.findById(...)`, `visitRepository.findById(...)`.
-  - Phương thức service chạy trong transaction.
+  - Xem controller, service và repository tương ứng trong mục Source.
 - **Kiểm thử:**
-  - **[Happy Path]** Lần khám hiện có trả về thông tin lần khám và phát hiện lâm sàng đã làm phẳng.
-- **Nguồn:**
-  - [`ExamController.java`](./src/main/java/com/example/drmayday/features/medicalrecord/controller/ExamController.java)
-  - [`ExamServiceImpl.java`](./src/main/java/com/example/drmayday/features/medicalrecord/service/impl/ExamServiceImpl.java)
-  - [`ExamDetailResponse.java`](./src/main/java/com/example/drmayday/features/medicalrecord/dto/ExamDetailResponse.java)
-  - [`ClinicRoomRepository.java`](./src/main/java/com/example/drmayday/repository/ClinicRoomRepository.java)
-  - [`EmployeeRepository.java`](./src/main/java/com/example/drmayday/repository/EmployeeRepository.java)
-  - [`AcuteUrticariaRecordRepository.java`](./src/main/java/com/example/drmayday/repository/AcuteUrticariaRecordRepository.java)
-  - [`AcuteVisitRepository.java`](./src/main/java/com/example/drmayday/repository/AcuteVisitRepository.java)
-  - [`ExamControllerTest.java`](./src/test/java/com/example/drmayday/features/medicalrecord/controller/ExamControllerTest.java)
+  - **[Happy Path]** [Happy Path] Xóa mẫu phiếu chưa dùng sẽ xóa cả phần, câu hỏi và lựa chọn
+  - **[Happy Path]** [Happy Path] Xóa phần chứa cả câu hỏi cha và con thì thành công
+  - **[Alternate Path]** [Alternate Path] Xóa câu hỏi cha thì câu hỏi con còn lại và mã cha về NULL
+  - **[Unhappy Path]** [Unhappy Path] Câu hỏi đã có câu trả lời không xóa được, kể cả qua phần và mẫu phiếu
+  - **[Unhappy Path]** [Unhappy Path] Trả lời lần hai cho cùng hồ sơ và câu hỏi bị từ chối
+  - **[Unhappy Path]** [Unhappy Path] Lựa chọn thuộc câu hỏi khác bị từ chối
+  - **[Unhappy Path]** [Unhappy Path] Xóa lựa chọn đã được chọn bị từ chối
+  - **[Alternate Path]** [Alternate Path] Xóa hồ sơ sẽ xóa các câu trả lời của hồ sơ
+  - **[Unhappy Path]** [Unhappy Path] Xóa mẫu phiếu đang được hồ sơ sử dụng bị từ chối
+  - **[Unhappy Path]** [Unhappy Path] Hai lựa chọn cùng giá trị trong một câu hỏi bị từ chối
+  - **[Alternate Path]** [Alternate Path] Cùng giá trị ở hai câu hỏi khác nhau được chấp nhận
+  - **[Happy Path]** [Happy Path] Xóa câu trả lời sẽ xóa các ảnh gắn với nó
+- **Source:**
+- [`FormRecordController.java`](./src/main/java/com/example/drmayday/features/form/controller/FormRecordController.java)
+- [`FormTemplateController.java`](./src/main/java/com/example/drmayday/features/form/controller/FormTemplateController.java)
+- [`AnswerCountResponse.java`](./src/main/java/com/example/drmayday/features/form/dto/AnswerCountResponse.java)
+- [`AnswerItemRequest.java`](./src/main/java/com/example/drmayday/features/form/dto/AnswerItemRequest.java)
+- [`AnswerResponse.java`](./src/main/java/com/example/drmayday/features/form/dto/AnswerResponse.java)
+- [`CreateFormRecordRequest.java`](./src/main/java/com/example/drmayday/features/form/dto/CreateFormRecordRequest.java)
+- [`CreateOptionRequest.java`](./src/main/java/com/example/drmayday/features/form/dto/CreateOptionRequest.java)
+- [`CreateQuestionRequest.java`](./src/main/java/com/example/drmayday/features/form/dto/CreateQuestionRequest.java)
+- [`CreateSectionRequest.java`](./src/main/java/com/example/drmayday/features/form/dto/CreateSectionRequest.java)
+- [`CreateTemplateRequest.java`](./src/main/java/com/example/drmayday/features/form/dto/CreateTemplateRequest.java)
+- [`FormRecordResponse.java`](./src/main/java/com/example/drmayday/features/form/dto/FormRecordResponse.java)
+- [`OptionResponse.java`](./src/main/java/com/example/drmayday/features/form/dto/OptionResponse.java)
+- [`QuestionResponse.java`](./src/main/java/com/example/drmayday/features/form/dto/QuestionResponse.java)
+- [`SectionResponse.java`](./src/main/java/com/example/drmayday/features/form/dto/SectionResponse.java)
+- [`SectionTreeResponse.java`](./src/main/java/com/example/drmayday/features/form/dto/SectionTreeResponse.java)
+- [`TemplateResponse.java`](./src/main/java/com/example/drmayday/features/form/dto/TemplateResponse.java)
+- [`TemplateTreeResponse.java`](./src/main/java/com/example/drmayday/features/form/dto/TemplateTreeResponse.java)
+- [`UpdateOptionRequest.java`](./src/main/java/com/example/drmayday/features/form/dto/UpdateOptionRequest.java)
+- [`UpdateQuestionRequest.java`](./src/main/java/com/example/drmayday/features/form/dto/UpdateQuestionRequest.java)
+- [`UpdateSectionRequest.java`](./src/main/java/com/example/drmayday/features/form/dto/UpdateSectionRequest.java)
+- [`UpdateTemplateRequest.java`](./src/main/java/com/example/drmayday/features/form/dto/UpdateTemplateRequest.java)
+- [`UpsertAnswersRequest.java`](./src/main/java/com/example/drmayday/features/form/dto/UpsertAnswersRequest.java)
+- [`FormRecordService.java`](./src/main/java/com/example/drmayday/features/form/service/FormRecordService.java)
+- [`FormTemplateService.java`](./src/main/java/com/example/drmayday/features/form/service/FormTemplateService.java)
+- [`FormAnswerWriter.java`](./src/main/java/com/example/drmayday/features/form/service/impl/FormAnswerWriter.java)
+- [`FormLockSupport.java`](./src/main/java/com/example/drmayday/features/form/service/impl/FormLockSupport.java)
+- [`FormRecordServiceImpl.java`](./src/main/java/com/example/drmayday/features/form/service/impl/FormRecordServiceImpl.java)
+- [`FormTemplateServiceImpl.java`](./src/main/java/com/example/drmayday/features/form/service/impl/FormTemplateServiceImpl.java)
+- **Repository Source:**
+- [`EmployeeRepository.java`](./src/main/java/com/example/drmayday/repository/EmployeeRepository.java)
+- [`FormAnswerRepository.java`](./src/main/java/com/example/drmayday/repository/FormAnswerRepository.java)
+- [`FormQuestionRepository.java`](./src/main/java/com/example/drmayday/repository/FormQuestionRepository.java)
+- [`FormSectionRepository.java`](./src/main/java/com/example/drmayday/repository/FormSectionRepository.java)
+- [`FormTemplateRepository.java`](./src/main/java/com/example/drmayday/repository/FormTemplateRepository.java)
+- [`MedicalRecordRepository.java`](./src/main/java/com/example/drmayday/repository/MedicalRecordRepository.java)
+- [`PatientRepository.java`](./src/main/java/com/example/drmayday/repository/PatientRepository.java)
+- [`QuestionOptionRepository.java`](./src/main/java/com/example/drmayday/repository/QuestionOptionRepository.java)
+- [`UserAccountRepository.java`](./src/main/java/com/example/drmayday/repository/UserAccountRepository.java)
+- **Test Source:**
+- [`DynamicFormSchemaIntegrationTest.java`](./src/test/java/com/example/drmayday/features/form/DynamicFormSchemaIntegrationTest.java)
+- [`FormRecordApiIntegrationTest.java`](./src/test/java/com/example/drmayday/features/form/FormRecordApiIntegrationTest.java)
+- [`FormRecordTransactionIntegrationTest.java`](./src/test/java/com/example/drmayday/features/form/FormRecordTransactionIntegrationTest.java)
+- [`FormTemplateApiIntegrationTest.java`](./src/test/java/com/example/drmayday/features/form/FormTemplateApiIntegrationTest.java)
+- [`FormTemplateEditApiIntegrationTest.java`](./src/test/java/com/example/drmayday/features/form/FormTemplateEditApiIntegrationTest.java)
+- [`FormTemplateEditRaceIntegrationTest.java`](./src/test/java/com/example/drmayday/features/form/FormTemplateEditRaceIntegrationTest.java)
+- [`FormTemplateManagementApiIntegrationTest.java`](./src/test/java/com/example/drmayday/features/form/FormTemplateManagementApiIntegrationTest.java)
+- [`FormRecordControllerTest.java`](./src/test/java/com/example/drmayday/features/form/controller/FormRecordControllerTest.java)
+- [`FormTemplateControllerTest.java`](./src/test/java/com/example/drmayday/features/form/controller/FormTemplateControllerTest.java)
+- [`FormAnswerWriterTest.java`](./src/test/java/com/example/drmayday/features/form/service/impl/FormAnswerWriterTest.java)
+- [`FormLockSupportTest.java`](./src/test/java/com/example/drmayday/features/form/service/impl/FormLockSupportTest.java)
+- [`FormRecordServiceImplTest.java`](./src/test/java/com/example/drmayday/features/form/service/impl/FormRecordServiceImplTest.java)
+- [`FormTemplateServiceImplTest.java`](./src/test/java/com/example/drmayday/features/form/service/impl/FormTemplateServiceImplTest.java)
 
-#### `MEDICAL_RECORDS_GET_LIST_EXAMS`
+#### `TEMPLATES_GET_TEMPLATE_DETAIL`
 
 - **Phương thức:** `GET`
-- **Đường dẫn:** `/api/v1/exams`
-- **Phân hệ:** Quản lý hồ sơ bệnh án
+- **Đường dẫn:** `/api/v1/templates/{id}`
+- **Phân hệ:** API hiện có trong hệ thống nhưng không có trong workbook
 - **Đầu vào:**
-  - Tham số truy vấn `record_id`: số nguyên.
-  - Tham số truy vấn `page`: số nguyên; tùy chọn.
-  - Tham số truy vấn `page_size`: số nguyên; tùy chọn.
+  - Xem DTO và mapping controller tương ứng trong mục Source.
 - **Đầu ra:**
-  - Trạng thái HTTP: `200`.
-  - Envelope phản hồi: `BaseResponse<?>`.
-  - `data`: `?`.
-- **Phân quyền:** Người dùng đã xác thực (SecurityConfig yêu cầu Bearer token hợp lệ). Quy tắc phương thức: `hasAnyRole('PATIENT','DOCTOR','ADMIN')`.
+  - Envelope `BaseResponse` theo controller tương ứng.
+- **Phân quyền:**
+  - Theo annotation và ownership tại controller/service tương ứng.
 - **Mã lỗi:**
-  - `1003` — Không được phép truy cập.
-  - `1004` — Không tìm thấy tài nguyên.
+  - Theo quy tắc `BaseResponse` và `GlobalExceptionHandler` của hệ thống.
 - **Hành vi backend và cơ sở dữ liệu:**
-  - Trả về toàn bộ bản tóm tắt lần khám của hồ sơ bệnh án, sắp xếp theo số lần khám hoặc ngày khám; trả theo trang khi có tham số phân trang.
-  - Controller gọi `ExamService.getListExams(...)`.
-  - Service thao tác với repository: `recordRepository.findById(...)`, `visitRepository.findByMedicalRecordIdOrderByVisitNumberAsc(...)`.
-  - Phương thức service chạy trong transaction.
+  - Xem controller, service và repository tương ứng trong mục Source.
 - **Kiểm thử:**
-  - **[Happy Path]** Hồ sơ hiện có trả về các lần khám.
-  - **[Alternate Path]** Tham số phân trang trả về trang tóm tắt các lần khám.
-- **Nguồn:**
-  - [`ExamController.java`](./src/main/java/com/example/drmayday/features/medicalrecord/controller/ExamController.java)
-  - [`ExamServiceImpl.java`](./src/main/java/com/example/drmayday/features/medicalrecord/service/impl/ExamServiceImpl.java)
-  - [`AcuteUrticariaRecordRepository.java`](./src/main/java/com/example/drmayday/repository/AcuteUrticariaRecordRepository.java)
-  - [`AcuteVisitRepository.java`](./src/main/java/com/example/drmayday/repository/AcuteVisitRepository.java)
-  - [`ExamControllerTest.java`](./src/test/java/com/example/drmayday/features/medicalrecord/controller/ExamControllerTest.java)
+  - **[Happy Path]** [Happy Path] Xóa mẫu phiếu chưa dùng sẽ xóa cả phần, câu hỏi và lựa chọn
+  - **[Happy Path]** [Happy Path] Xóa phần chứa cả câu hỏi cha và con thì thành công
+  - **[Alternate Path]** [Alternate Path] Xóa câu hỏi cha thì câu hỏi con còn lại và mã cha về NULL
+  - **[Unhappy Path]** [Unhappy Path] Câu hỏi đã có câu trả lời không xóa được, kể cả qua phần và mẫu phiếu
+  - **[Unhappy Path]** [Unhappy Path] Trả lời lần hai cho cùng hồ sơ và câu hỏi bị từ chối
+  - **[Unhappy Path]** [Unhappy Path] Lựa chọn thuộc câu hỏi khác bị từ chối
+  - **[Unhappy Path]** [Unhappy Path] Xóa lựa chọn đã được chọn bị từ chối
+  - **[Alternate Path]** [Alternate Path] Xóa hồ sơ sẽ xóa các câu trả lời của hồ sơ
+  - **[Unhappy Path]** [Unhappy Path] Xóa mẫu phiếu đang được hồ sơ sử dụng bị từ chối
+  - **[Unhappy Path]** [Unhappy Path] Hai lựa chọn cùng giá trị trong một câu hỏi bị từ chối
+  - **[Alternate Path]** [Alternate Path] Cùng giá trị ở hai câu hỏi khác nhau được chấp nhận
+  - **[Happy Path]** [Happy Path] Xóa câu trả lời sẽ xóa các ảnh gắn với nó
+- **Source:**
+- [`FormRecordController.java`](./src/main/java/com/example/drmayday/features/form/controller/FormRecordController.java)
+- [`FormTemplateController.java`](./src/main/java/com/example/drmayday/features/form/controller/FormTemplateController.java)
+- [`AnswerCountResponse.java`](./src/main/java/com/example/drmayday/features/form/dto/AnswerCountResponse.java)
+- [`AnswerItemRequest.java`](./src/main/java/com/example/drmayday/features/form/dto/AnswerItemRequest.java)
+- [`AnswerResponse.java`](./src/main/java/com/example/drmayday/features/form/dto/AnswerResponse.java)
+- [`CreateFormRecordRequest.java`](./src/main/java/com/example/drmayday/features/form/dto/CreateFormRecordRequest.java)
+- [`CreateOptionRequest.java`](./src/main/java/com/example/drmayday/features/form/dto/CreateOptionRequest.java)
+- [`CreateQuestionRequest.java`](./src/main/java/com/example/drmayday/features/form/dto/CreateQuestionRequest.java)
+- [`CreateSectionRequest.java`](./src/main/java/com/example/drmayday/features/form/dto/CreateSectionRequest.java)
+- [`CreateTemplateRequest.java`](./src/main/java/com/example/drmayday/features/form/dto/CreateTemplateRequest.java)
+- [`FormRecordResponse.java`](./src/main/java/com/example/drmayday/features/form/dto/FormRecordResponse.java)
+- [`OptionResponse.java`](./src/main/java/com/example/drmayday/features/form/dto/OptionResponse.java)
+- [`QuestionResponse.java`](./src/main/java/com/example/drmayday/features/form/dto/QuestionResponse.java)
+- [`SectionResponse.java`](./src/main/java/com/example/drmayday/features/form/dto/SectionResponse.java)
+- [`SectionTreeResponse.java`](./src/main/java/com/example/drmayday/features/form/dto/SectionTreeResponse.java)
+- [`TemplateResponse.java`](./src/main/java/com/example/drmayday/features/form/dto/TemplateResponse.java)
+- [`TemplateTreeResponse.java`](./src/main/java/com/example/drmayday/features/form/dto/TemplateTreeResponse.java)
+- [`UpdateOptionRequest.java`](./src/main/java/com/example/drmayday/features/form/dto/UpdateOptionRequest.java)
+- [`UpdateQuestionRequest.java`](./src/main/java/com/example/drmayday/features/form/dto/UpdateQuestionRequest.java)
+- [`UpdateSectionRequest.java`](./src/main/java/com/example/drmayday/features/form/dto/UpdateSectionRequest.java)
+- [`UpdateTemplateRequest.java`](./src/main/java/com/example/drmayday/features/form/dto/UpdateTemplateRequest.java)
+- [`UpsertAnswersRequest.java`](./src/main/java/com/example/drmayday/features/form/dto/UpsertAnswersRequest.java)
+- [`FormRecordService.java`](./src/main/java/com/example/drmayday/features/form/service/FormRecordService.java)
+- [`FormTemplateService.java`](./src/main/java/com/example/drmayday/features/form/service/FormTemplateService.java)
+- [`FormAnswerWriter.java`](./src/main/java/com/example/drmayday/features/form/service/impl/FormAnswerWriter.java)
+- [`FormLockSupport.java`](./src/main/java/com/example/drmayday/features/form/service/impl/FormLockSupport.java)
+- [`FormRecordServiceImpl.java`](./src/main/java/com/example/drmayday/features/form/service/impl/FormRecordServiceImpl.java)
+- [`FormTemplateServiceImpl.java`](./src/main/java/com/example/drmayday/features/form/service/impl/FormTemplateServiceImpl.java)
+- **Repository Source:**
+- [`EmployeeRepository.java`](./src/main/java/com/example/drmayday/repository/EmployeeRepository.java)
+- [`FormAnswerRepository.java`](./src/main/java/com/example/drmayday/repository/FormAnswerRepository.java)
+- [`FormQuestionRepository.java`](./src/main/java/com/example/drmayday/repository/FormQuestionRepository.java)
+- [`FormSectionRepository.java`](./src/main/java/com/example/drmayday/repository/FormSectionRepository.java)
+- [`FormTemplateRepository.java`](./src/main/java/com/example/drmayday/repository/FormTemplateRepository.java)
+- [`MedicalRecordRepository.java`](./src/main/java/com/example/drmayday/repository/MedicalRecordRepository.java)
+- [`PatientRepository.java`](./src/main/java/com/example/drmayday/repository/PatientRepository.java)
+- [`QuestionOptionRepository.java`](./src/main/java/com/example/drmayday/repository/QuestionOptionRepository.java)
+- [`UserAccountRepository.java`](./src/main/java/com/example/drmayday/repository/UserAccountRepository.java)
+- **Test Source:**
+- [`DynamicFormSchemaIntegrationTest.java`](./src/test/java/com/example/drmayday/features/form/DynamicFormSchemaIntegrationTest.java)
+- [`FormRecordApiIntegrationTest.java`](./src/test/java/com/example/drmayday/features/form/FormRecordApiIntegrationTest.java)
+- [`FormRecordTransactionIntegrationTest.java`](./src/test/java/com/example/drmayday/features/form/FormRecordTransactionIntegrationTest.java)
+- [`FormTemplateApiIntegrationTest.java`](./src/test/java/com/example/drmayday/features/form/FormTemplateApiIntegrationTest.java)
+- [`FormTemplateEditApiIntegrationTest.java`](./src/test/java/com/example/drmayday/features/form/FormTemplateEditApiIntegrationTest.java)
+- [`FormTemplateEditRaceIntegrationTest.java`](./src/test/java/com/example/drmayday/features/form/FormTemplateEditRaceIntegrationTest.java)
+- [`FormTemplateManagementApiIntegrationTest.java`](./src/test/java/com/example/drmayday/features/form/FormTemplateManagementApiIntegrationTest.java)
+- [`FormRecordControllerTest.java`](./src/test/java/com/example/drmayday/features/form/controller/FormRecordControllerTest.java)
+- [`FormTemplateControllerTest.java`](./src/test/java/com/example/drmayday/features/form/controller/FormTemplateControllerTest.java)
+- [`FormAnswerWriterTest.java`](./src/test/java/com/example/drmayday/features/form/service/impl/FormAnswerWriterTest.java)
+- [`FormLockSupportTest.java`](./src/test/java/com/example/drmayday/features/form/service/impl/FormLockSupportTest.java)
+- [`FormRecordServiceImplTest.java`](./src/test/java/com/example/drmayday/features/form/service/impl/FormRecordServiceImplTest.java)
+- [`FormTemplateServiceImplTest.java`](./src/test/java/com/example/drmayday/features/form/service/impl/FormTemplateServiceImplTest.java)
 
-#### `MEDICAL_RECORDS_GET_LIST_LESION_DETAILS`
+#### `TEMPLATES_UPDATE_QUESTION`
+
+- **Phương thức:** `PUT`
+- **Đường dẫn:** `/api/v1/templates/questions/{question_id}`
+- **Phân hệ:** API hiện có trong hệ thống nhưng không có trong workbook
+- **Đầu vào:**
+  - Xem DTO và mapping controller tương ứng trong mục Source.
+- **Đầu ra:**
+  - Envelope `BaseResponse` theo controller tương ứng.
+- **Phân quyền:**
+  - Theo annotation và ownership tại controller/service tương ứng.
+- **Mã lỗi:**
+  - Theo quy tắc `BaseResponse` và `GlobalExceptionHandler` của hệ thống.
+- **Hành vi backend và cơ sở dữ liệu:**
+  - Xem controller, service và repository tương ứng trong mục Source.
+- **Kiểm thử:**
+  - **[Happy Path]** [Happy Path] Xóa mẫu phiếu chưa dùng sẽ xóa cả phần, câu hỏi và lựa chọn
+  - **[Happy Path]** [Happy Path] Xóa phần chứa cả câu hỏi cha và con thì thành công
+  - **[Alternate Path]** [Alternate Path] Xóa câu hỏi cha thì câu hỏi con còn lại và mã cha về NULL
+  - **[Unhappy Path]** [Unhappy Path] Câu hỏi đã có câu trả lời không xóa được, kể cả qua phần và mẫu phiếu
+  - **[Unhappy Path]** [Unhappy Path] Trả lời lần hai cho cùng hồ sơ và câu hỏi bị từ chối
+  - **[Unhappy Path]** [Unhappy Path] Lựa chọn thuộc câu hỏi khác bị từ chối
+  - **[Unhappy Path]** [Unhappy Path] Xóa lựa chọn đã được chọn bị từ chối
+  - **[Alternate Path]** [Alternate Path] Xóa hồ sơ sẽ xóa các câu trả lời của hồ sơ
+  - **[Unhappy Path]** [Unhappy Path] Xóa mẫu phiếu đang được hồ sơ sử dụng bị từ chối
+  - **[Unhappy Path]** [Unhappy Path] Hai lựa chọn cùng giá trị trong một câu hỏi bị từ chối
+  - **[Alternate Path]** [Alternate Path] Cùng giá trị ở hai câu hỏi khác nhau được chấp nhận
+  - **[Happy Path]** [Happy Path] Xóa câu trả lời sẽ xóa các ảnh gắn với nó
+- **Source:**
+- [`FormRecordController.java`](./src/main/java/com/example/drmayday/features/form/controller/FormRecordController.java)
+- [`FormTemplateController.java`](./src/main/java/com/example/drmayday/features/form/controller/FormTemplateController.java)
+- [`AnswerCountResponse.java`](./src/main/java/com/example/drmayday/features/form/dto/AnswerCountResponse.java)
+- [`AnswerItemRequest.java`](./src/main/java/com/example/drmayday/features/form/dto/AnswerItemRequest.java)
+- [`AnswerResponse.java`](./src/main/java/com/example/drmayday/features/form/dto/AnswerResponse.java)
+- [`CreateFormRecordRequest.java`](./src/main/java/com/example/drmayday/features/form/dto/CreateFormRecordRequest.java)
+- [`CreateOptionRequest.java`](./src/main/java/com/example/drmayday/features/form/dto/CreateOptionRequest.java)
+- [`CreateQuestionRequest.java`](./src/main/java/com/example/drmayday/features/form/dto/CreateQuestionRequest.java)
+- [`CreateSectionRequest.java`](./src/main/java/com/example/drmayday/features/form/dto/CreateSectionRequest.java)
+- [`CreateTemplateRequest.java`](./src/main/java/com/example/drmayday/features/form/dto/CreateTemplateRequest.java)
+- [`FormRecordResponse.java`](./src/main/java/com/example/drmayday/features/form/dto/FormRecordResponse.java)
+- [`OptionResponse.java`](./src/main/java/com/example/drmayday/features/form/dto/OptionResponse.java)
+- [`QuestionResponse.java`](./src/main/java/com/example/drmayday/features/form/dto/QuestionResponse.java)
+- [`SectionResponse.java`](./src/main/java/com/example/drmayday/features/form/dto/SectionResponse.java)
+- [`SectionTreeResponse.java`](./src/main/java/com/example/drmayday/features/form/dto/SectionTreeResponse.java)
+- [`TemplateResponse.java`](./src/main/java/com/example/drmayday/features/form/dto/TemplateResponse.java)
+- [`TemplateTreeResponse.java`](./src/main/java/com/example/drmayday/features/form/dto/TemplateTreeResponse.java)
+- [`UpdateOptionRequest.java`](./src/main/java/com/example/drmayday/features/form/dto/UpdateOptionRequest.java)
+- [`UpdateQuestionRequest.java`](./src/main/java/com/example/drmayday/features/form/dto/UpdateQuestionRequest.java)
+- [`UpdateSectionRequest.java`](./src/main/java/com/example/drmayday/features/form/dto/UpdateSectionRequest.java)
+- [`UpdateTemplateRequest.java`](./src/main/java/com/example/drmayday/features/form/dto/UpdateTemplateRequest.java)
+- [`UpsertAnswersRequest.java`](./src/main/java/com/example/drmayday/features/form/dto/UpsertAnswersRequest.java)
+- [`FormRecordService.java`](./src/main/java/com/example/drmayday/features/form/service/FormRecordService.java)
+- [`FormTemplateService.java`](./src/main/java/com/example/drmayday/features/form/service/FormTemplateService.java)
+- [`FormAnswerWriter.java`](./src/main/java/com/example/drmayday/features/form/service/impl/FormAnswerWriter.java)
+- [`FormLockSupport.java`](./src/main/java/com/example/drmayday/features/form/service/impl/FormLockSupport.java)
+- [`FormRecordServiceImpl.java`](./src/main/java/com/example/drmayday/features/form/service/impl/FormRecordServiceImpl.java)
+- [`FormTemplateServiceImpl.java`](./src/main/java/com/example/drmayday/features/form/service/impl/FormTemplateServiceImpl.java)
+- **Repository Source:**
+- [`EmployeeRepository.java`](./src/main/java/com/example/drmayday/repository/EmployeeRepository.java)
+- [`FormAnswerRepository.java`](./src/main/java/com/example/drmayday/repository/FormAnswerRepository.java)
+- [`FormQuestionRepository.java`](./src/main/java/com/example/drmayday/repository/FormQuestionRepository.java)
+- [`FormSectionRepository.java`](./src/main/java/com/example/drmayday/repository/FormSectionRepository.java)
+- [`FormTemplateRepository.java`](./src/main/java/com/example/drmayday/repository/FormTemplateRepository.java)
+- [`MedicalRecordRepository.java`](./src/main/java/com/example/drmayday/repository/MedicalRecordRepository.java)
+- [`PatientRepository.java`](./src/main/java/com/example/drmayday/repository/PatientRepository.java)
+- [`QuestionOptionRepository.java`](./src/main/java/com/example/drmayday/repository/QuestionOptionRepository.java)
+- [`UserAccountRepository.java`](./src/main/java/com/example/drmayday/repository/UserAccountRepository.java)
+- **Test Source:**
+- [`DynamicFormSchemaIntegrationTest.java`](./src/test/java/com/example/drmayday/features/form/DynamicFormSchemaIntegrationTest.java)
+- [`FormRecordApiIntegrationTest.java`](./src/test/java/com/example/drmayday/features/form/FormRecordApiIntegrationTest.java)
+- [`FormRecordTransactionIntegrationTest.java`](./src/test/java/com/example/drmayday/features/form/FormRecordTransactionIntegrationTest.java)
+- [`FormTemplateApiIntegrationTest.java`](./src/test/java/com/example/drmayday/features/form/FormTemplateApiIntegrationTest.java)
+- [`FormTemplateEditApiIntegrationTest.java`](./src/test/java/com/example/drmayday/features/form/FormTemplateEditApiIntegrationTest.java)
+- [`FormTemplateEditRaceIntegrationTest.java`](./src/test/java/com/example/drmayday/features/form/FormTemplateEditRaceIntegrationTest.java)
+- [`FormTemplateManagementApiIntegrationTest.java`](./src/test/java/com/example/drmayday/features/form/FormTemplateManagementApiIntegrationTest.java)
+- [`FormRecordControllerTest.java`](./src/test/java/com/example/drmayday/features/form/controller/FormRecordControllerTest.java)
+- [`FormTemplateControllerTest.java`](./src/test/java/com/example/drmayday/features/form/controller/FormTemplateControllerTest.java)
+- [`FormAnswerWriterTest.java`](./src/test/java/com/example/drmayday/features/form/service/impl/FormAnswerWriterTest.java)
+- [`FormLockSupportTest.java`](./src/test/java/com/example/drmayday/features/form/service/impl/FormLockSupportTest.java)
+- [`FormRecordServiceImplTest.java`](./src/test/java/com/example/drmayday/features/form/service/impl/FormRecordServiceImplTest.java)
+- [`FormTemplateServiceImplTest.java`](./src/test/java/com/example/drmayday/features/form/service/impl/FormTemplateServiceImplTest.java)
+
+#### `TEMPLATES_UPDATE_SECTION`
+
+- **Phương thức:** `PUT`
+- **Đường dẫn:** `/api/v1/templates/sections/{section_id}`
+- **Phân hệ:** API hiện có trong hệ thống nhưng không có trong workbook
+- **Đầu vào:**
+  - Xem DTO và mapping controller tương ứng trong mục Source.
+- **Đầu ra:**
+  - Envelope `BaseResponse` theo controller tương ứng.
+- **Phân quyền:**
+  - Theo annotation và ownership tại controller/service tương ứng.
+- **Mã lỗi:**
+  - Theo quy tắc `BaseResponse` và `GlobalExceptionHandler` của hệ thống.
+- **Hành vi backend và cơ sở dữ liệu:**
+  - Xem controller, service và repository tương ứng trong mục Source.
+- **Kiểm thử:**
+  - **[Happy Path]** [Happy Path] Xóa mẫu phiếu chưa dùng sẽ xóa cả phần, câu hỏi và lựa chọn
+  - **[Happy Path]** [Happy Path] Xóa phần chứa cả câu hỏi cha và con thì thành công
+  - **[Alternate Path]** [Alternate Path] Xóa câu hỏi cha thì câu hỏi con còn lại và mã cha về NULL
+  - **[Unhappy Path]** [Unhappy Path] Câu hỏi đã có câu trả lời không xóa được, kể cả qua phần và mẫu phiếu
+  - **[Unhappy Path]** [Unhappy Path] Trả lời lần hai cho cùng hồ sơ và câu hỏi bị từ chối
+  - **[Unhappy Path]** [Unhappy Path] Lựa chọn thuộc câu hỏi khác bị từ chối
+  - **[Unhappy Path]** [Unhappy Path] Xóa lựa chọn đã được chọn bị từ chối
+  - **[Alternate Path]** [Alternate Path] Xóa hồ sơ sẽ xóa các câu trả lời của hồ sơ
+  - **[Unhappy Path]** [Unhappy Path] Xóa mẫu phiếu đang được hồ sơ sử dụng bị từ chối
+  - **[Unhappy Path]** [Unhappy Path] Hai lựa chọn cùng giá trị trong một câu hỏi bị từ chối
+  - **[Alternate Path]** [Alternate Path] Cùng giá trị ở hai câu hỏi khác nhau được chấp nhận
+  - **[Happy Path]** [Happy Path] Xóa câu trả lời sẽ xóa các ảnh gắn với nó
+- **Source:**
+- [`FormRecordController.java`](./src/main/java/com/example/drmayday/features/form/controller/FormRecordController.java)
+- [`FormTemplateController.java`](./src/main/java/com/example/drmayday/features/form/controller/FormTemplateController.java)
+- [`AnswerCountResponse.java`](./src/main/java/com/example/drmayday/features/form/dto/AnswerCountResponse.java)
+- [`AnswerItemRequest.java`](./src/main/java/com/example/drmayday/features/form/dto/AnswerItemRequest.java)
+- [`AnswerResponse.java`](./src/main/java/com/example/drmayday/features/form/dto/AnswerResponse.java)
+- [`CreateFormRecordRequest.java`](./src/main/java/com/example/drmayday/features/form/dto/CreateFormRecordRequest.java)
+- [`CreateOptionRequest.java`](./src/main/java/com/example/drmayday/features/form/dto/CreateOptionRequest.java)
+- [`CreateQuestionRequest.java`](./src/main/java/com/example/drmayday/features/form/dto/CreateQuestionRequest.java)
+- [`CreateSectionRequest.java`](./src/main/java/com/example/drmayday/features/form/dto/CreateSectionRequest.java)
+- [`CreateTemplateRequest.java`](./src/main/java/com/example/drmayday/features/form/dto/CreateTemplateRequest.java)
+- [`FormRecordResponse.java`](./src/main/java/com/example/drmayday/features/form/dto/FormRecordResponse.java)
+- [`OptionResponse.java`](./src/main/java/com/example/drmayday/features/form/dto/OptionResponse.java)
+- [`QuestionResponse.java`](./src/main/java/com/example/drmayday/features/form/dto/QuestionResponse.java)
+- [`SectionResponse.java`](./src/main/java/com/example/drmayday/features/form/dto/SectionResponse.java)
+- [`SectionTreeResponse.java`](./src/main/java/com/example/drmayday/features/form/dto/SectionTreeResponse.java)
+- [`TemplateResponse.java`](./src/main/java/com/example/drmayday/features/form/dto/TemplateResponse.java)
+- [`TemplateTreeResponse.java`](./src/main/java/com/example/drmayday/features/form/dto/TemplateTreeResponse.java)
+- [`UpdateOptionRequest.java`](./src/main/java/com/example/drmayday/features/form/dto/UpdateOptionRequest.java)
+- [`UpdateQuestionRequest.java`](./src/main/java/com/example/drmayday/features/form/dto/UpdateQuestionRequest.java)
+- [`UpdateSectionRequest.java`](./src/main/java/com/example/drmayday/features/form/dto/UpdateSectionRequest.java)
+- [`UpdateTemplateRequest.java`](./src/main/java/com/example/drmayday/features/form/dto/UpdateTemplateRequest.java)
+- [`UpsertAnswersRequest.java`](./src/main/java/com/example/drmayday/features/form/dto/UpsertAnswersRequest.java)
+- [`FormRecordService.java`](./src/main/java/com/example/drmayday/features/form/service/FormRecordService.java)
+- [`FormTemplateService.java`](./src/main/java/com/example/drmayday/features/form/service/FormTemplateService.java)
+- [`FormAnswerWriter.java`](./src/main/java/com/example/drmayday/features/form/service/impl/FormAnswerWriter.java)
+- [`FormLockSupport.java`](./src/main/java/com/example/drmayday/features/form/service/impl/FormLockSupport.java)
+- [`FormRecordServiceImpl.java`](./src/main/java/com/example/drmayday/features/form/service/impl/FormRecordServiceImpl.java)
+- [`FormTemplateServiceImpl.java`](./src/main/java/com/example/drmayday/features/form/service/impl/FormTemplateServiceImpl.java)
+- **Repository Source:**
+- [`EmployeeRepository.java`](./src/main/java/com/example/drmayday/repository/EmployeeRepository.java)
+- [`FormAnswerRepository.java`](./src/main/java/com/example/drmayday/repository/FormAnswerRepository.java)
+- [`FormQuestionRepository.java`](./src/main/java/com/example/drmayday/repository/FormQuestionRepository.java)
+- [`FormSectionRepository.java`](./src/main/java/com/example/drmayday/repository/FormSectionRepository.java)
+- [`FormTemplateRepository.java`](./src/main/java/com/example/drmayday/repository/FormTemplateRepository.java)
+- [`MedicalRecordRepository.java`](./src/main/java/com/example/drmayday/repository/MedicalRecordRepository.java)
+- [`PatientRepository.java`](./src/main/java/com/example/drmayday/repository/PatientRepository.java)
+- [`QuestionOptionRepository.java`](./src/main/java/com/example/drmayday/repository/QuestionOptionRepository.java)
+- [`UserAccountRepository.java`](./src/main/java/com/example/drmayday/repository/UserAccountRepository.java)
+- **Test Source:**
+- [`DynamicFormSchemaIntegrationTest.java`](./src/test/java/com/example/drmayday/features/form/DynamicFormSchemaIntegrationTest.java)
+- [`FormRecordApiIntegrationTest.java`](./src/test/java/com/example/drmayday/features/form/FormRecordApiIntegrationTest.java)
+- [`FormRecordTransactionIntegrationTest.java`](./src/test/java/com/example/drmayday/features/form/FormRecordTransactionIntegrationTest.java)
+- [`FormTemplateApiIntegrationTest.java`](./src/test/java/com/example/drmayday/features/form/FormTemplateApiIntegrationTest.java)
+- [`FormTemplateEditApiIntegrationTest.java`](./src/test/java/com/example/drmayday/features/form/FormTemplateEditApiIntegrationTest.java)
+- [`FormTemplateEditRaceIntegrationTest.java`](./src/test/java/com/example/drmayday/features/form/FormTemplateEditRaceIntegrationTest.java)
+- [`FormTemplateManagementApiIntegrationTest.java`](./src/test/java/com/example/drmayday/features/form/FormTemplateManagementApiIntegrationTest.java)
+- [`FormRecordControllerTest.java`](./src/test/java/com/example/drmayday/features/form/controller/FormRecordControllerTest.java)
+- [`FormTemplateControllerTest.java`](./src/test/java/com/example/drmayday/features/form/controller/FormTemplateControllerTest.java)
+- [`FormAnswerWriterTest.java`](./src/test/java/com/example/drmayday/features/form/service/impl/FormAnswerWriterTest.java)
+- [`FormLockSupportTest.java`](./src/test/java/com/example/drmayday/features/form/service/impl/FormLockSupportTest.java)
+- [`FormRecordServiceImplTest.java`](./src/test/java/com/example/drmayday/features/form/service/impl/FormRecordServiceImplTest.java)
+- [`FormTemplateServiceImplTest.java`](./src/test/java/com/example/drmayday/features/form/service/impl/FormTemplateServiceImplTest.java)
+
+#### `TEMPLATES_UPDATE_TEMPLATE`
+
+- **Phương thức:** `PUT`
+- **Đường dẫn:** `/api/v1/templates/{id}`
+- **Phân hệ:** API hiện có trong hệ thống nhưng không có trong workbook
+- **Đầu vào:**
+  - Xem DTO và mapping controller tương ứng trong mục Source.
+- **Đầu ra:**
+  - Envelope `BaseResponse` theo controller tương ứng.
+- **Phân quyền:**
+  - Theo annotation và ownership tại controller/service tương ứng.
+- **Mã lỗi:**
+  - Theo quy tắc `BaseResponse` và `GlobalExceptionHandler` của hệ thống.
+- **Hành vi backend và cơ sở dữ liệu:**
+  - Xem controller, service và repository tương ứng trong mục Source.
+- **Kiểm thử:**
+  - **[Happy Path]** [Happy Path] Xóa mẫu phiếu chưa dùng sẽ xóa cả phần, câu hỏi và lựa chọn
+  - **[Happy Path]** [Happy Path] Xóa phần chứa cả câu hỏi cha và con thì thành công
+  - **[Alternate Path]** [Alternate Path] Xóa câu hỏi cha thì câu hỏi con còn lại và mã cha về NULL
+  - **[Unhappy Path]** [Unhappy Path] Câu hỏi đã có câu trả lời không xóa được, kể cả qua phần và mẫu phiếu
+  - **[Unhappy Path]** [Unhappy Path] Trả lời lần hai cho cùng hồ sơ và câu hỏi bị từ chối
+  - **[Unhappy Path]** [Unhappy Path] Lựa chọn thuộc câu hỏi khác bị từ chối
+  - **[Unhappy Path]** [Unhappy Path] Xóa lựa chọn đã được chọn bị từ chối
+  - **[Alternate Path]** [Alternate Path] Xóa hồ sơ sẽ xóa các câu trả lời của hồ sơ
+  - **[Unhappy Path]** [Unhappy Path] Xóa mẫu phiếu đang được hồ sơ sử dụng bị từ chối
+  - **[Unhappy Path]** [Unhappy Path] Hai lựa chọn cùng giá trị trong một câu hỏi bị từ chối
+  - **[Alternate Path]** [Alternate Path] Cùng giá trị ở hai câu hỏi khác nhau được chấp nhận
+  - **[Happy Path]** [Happy Path] Xóa câu trả lời sẽ xóa các ảnh gắn với nó
+- **Source:**
+- [`FormRecordController.java`](./src/main/java/com/example/drmayday/features/form/controller/FormRecordController.java)
+- [`FormTemplateController.java`](./src/main/java/com/example/drmayday/features/form/controller/FormTemplateController.java)
+- [`AnswerCountResponse.java`](./src/main/java/com/example/drmayday/features/form/dto/AnswerCountResponse.java)
+- [`AnswerItemRequest.java`](./src/main/java/com/example/drmayday/features/form/dto/AnswerItemRequest.java)
+- [`AnswerResponse.java`](./src/main/java/com/example/drmayday/features/form/dto/AnswerResponse.java)
+- [`CreateFormRecordRequest.java`](./src/main/java/com/example/drmayday/features/form/dto/CreateFormRecordRequest.java)
+- [`CreateOptionRequest.java`](./src/main/java/com/example/drmayday/features/form/dto/CreateOptionRequest.java)
+- [`CreateQuestionRequest.java`](./src/main/java/com/example/drmayday/features/form/dto/CreateQuestionRequest.java)
+- [`CreateSectionRequest.java`](./src/main/java/com/example/drmayday/features/form/dto/CreateSectionRequest.java)
+- [`CreateTemplateRequest.java`](./src/main/java/com/example/drmayday/features/form/dto/CreateTemplateRequest.java)
+- [`FormRecordResponse.java`](./src/main/java/com/example/drmayday/features/form/dto/FormRecordResponse.java)
+- [`OptionResponse.java`](./src/main/java/com/example/drmayday/features/form/dto/OptionResponse.java)
+- [`QuestionResponse.java`](./src/main/java/com/example/drmayday/features/form/dto/QuestionResponse.java)
+- [`SectionResponse.java`](./src/main/java/com/example/drmayday/features/form/dto/SectionResponse.java)
+- [`SectionTreeResponse.java`](./src/main/java/com/example/drmayday/features/form/dto/SectionTreeResponse.java)
+- [`TemplateResponse.java`](./src/main/java/com/example/drmayday/features/form/dto/TemplateResponse.java)
+- [`TemplateTreeResponse.java`](./src/main/java/com/example/drmayday/features/form/dto/TemplateTreeResponse.java)
+- [`UpdateOptionRequest.java`](./src/main/java/com/example/drmayday/features/form/dto/UpdateOptionRequest.java)
+- [`UpdateQuestionRequest.java`](./src/main/java/com/example/drmayday/features/form/dto/UpdateQuestionRequest.java)
+- [`UpdateSectionRequest.java`](./src/main/java/com/example/drmayday/features/form/dto/UpdateSectionRequest.java)
+- [`UpdateTemplateRequest.java`](./src/main/java/com/example/drmayday/features/form/dto/UpdateTemplateRequest.java)
+- [`UpsertAnswersRequest.java`](./src/main/java/com/example/drmayday/features/form/dto/UpsertAnswersRequest.java)
+- [`FormRecordService.java`](./src/main/java/com/example/drmayday/features/form/service/FormRecordService.java)
+- [`FormTemplateService.java`](./src/main/java/com/example/drmayday/features/form/service/FormTemplateService.java)
+- [`FormAnswerWriter.java`](./src/main/java/com/example/drmayday/features/form/service/impl/FormAnswerWriter.java)
+- [`FormLockSupport.java`](./src/main/java/com/example/drmayday/features/form/service/impl/FormLockSupport.java)
+- [`FormRecordServiceImpl.java`](./src/main/java/com/example/drmayday/features/form/service/impl/FormRecordServiceImpl.java)
+- [`FormTemplateServiceImpl.java`](./src/main/java/com/example/drmayday/features/form/service/impl/FormTemplateServiceImpl.java)
+- **Repository Source:**
+- [`EmployeeRepository.java`](./src/main/java/com/example/drmayday/repository/EmployeeRepository.java)
+- [`FormAnswerRepository.java`](./src/main/java/com/example/drmayday/repository/FormAnswerRepository.java)
+- [`FormQuestionRepository.java`](./src/main/java/com/example/drmayday/repository/FormQuestionRepository.java)
+- [`FormSectionRepository.java`](./src/main/java/com/example/drmayday/repository/FormSectionRepository.java)
+- [`FormTemplateRepository.java`](./src/main/java/com/example/drmayday/repository/FormTemplateRepository.java)
+- [`MedicalRecordRepository.java`](./src/main/java/com/example/drmayday/repository/MedicalRecordRepository.java)
+- [`PatientRepository.java`](./src/main/java/com/example/drmayday/repository/PatientRepository.java)
+- [`QuestionOptionRepository.java`](./src/main/java/com/example/drmayday/repository/QuestionOptionRepository.java)
+- [`UserAccountRepository.java`](./src/main/java/com/example/drmayday/repository/UserAccountRepository.java)
+- **Test Source:**
+- [`DynamicFormSchemaIntegrationTest.java`](./src/test/java/com/example/drmayday/features/form/DynamicFormSchemaIntegrationTest.java)
+- [`FormRecordApiIntegrationTest.java`](./src/test/java/com/example/drmayday/features/form/FormRecordApiIntegrationTest.java)
+- [`FormRecordTransactionIntegrationTest.java`](./src/test/java/com/example/drmayday/features/form/FormRecordTransactionIntegrationTest.java)
+- [`FormTemplateApiIntegrationTest.java`](./src/test/java/com/example/drmayday/features/form/FormTemplateApiIntegrationTest.java)
+- [`FormTemplateEditApiIntegrationTest.java`](./src/test/java/com/example/drmayday/features/form/FormTemplateEditApiIntegrationTest.java)
+- [`FormTemplateEditRaceIntegrationTest.java`](./src/test/java/com/example/drmayday/features/form/FormTemplateEditRaceIntegrationTest.java)
+- [`FormTemplateManagementApiIntegrationTest.java`](./src/test/java/com/example/drmayday/features/form/FormTemplateManagementApiIntegrationTest.java)
+- [`FormRecordControllerTest.java`](./src/test/java/com/example/drmayday/features/form/controller/FormRecordControllerTest.java)
+- [`FormTemplateControllerTest.java`](./src/test/java/com/example/drmayday/features/form/controller/FormTemplateControllerTest.java)
+- [`FormAnswerWriterTest.java`](./src/test/java/com/example/drmayday/features/form/service/impl/FormAnswerWriterTest.java)
+- [`FormLockSupportTest.java`](./src/test/java/com/example/drmayday/features/form/service/impl/FormLockSupportTest.java)
+- [`FormRecordServiceImplTest.java`](./src/test/java/com/example/drmayday/features/form/service/impl/FormRecordServiceImplTest.java)
+- [`FormTemplateServiceImplTest.java`](./src/test/java/com/example/drmayday/features/form/service/impl/FormTemplateServiceImplTest.java)
+
+### 8. Thang điểm UAS7
+
+#### `UAS7_SCORE_GET_ELIGIBILITY`
 
 - **Phương thức:** `GET`
-- **Đường dẫn:** `/api/v1/lesion-details`
-- **Phân hệ:** Quản lý hồ sơ bệnh án
-- **Đầu vào:**
-  - Tham số truy vấn `exam_id`: chuỗi; tùy chọn.
-- **Đầu ra:**
-  - Trạng thái HTTP: `200`.
-  - Envelope phản hồi: `BaseResponse<List<LesionDetailResponse>>`.
-- **Phân quyền:** Người dùng đã xác thực (SecurityConfig yêu cầu Bearer token hợp lệ). Quy tắc phương thức: `hasAnyRole('PATIENT','DOCTOR','ADMIN')`.
-- **Mã lỗi:**
-  - `1001` — Yêu cầu không hợp lệ.
-  - `1003` — Không được phép truy cập.
-  - `1004` — Không tìm thấy tài nguyên.
-- **Hành vi backend và cơ sở dữ liệu:**
-  - Trả về chi tiết tổn thương của lần khám từ bảng CAP hoặc MAN được chọn theo loại hồ sơ của lần khám.
-  - Controller gọi `LesionDetailsService.getListLesionDetails(...)`.
-  - Service thao tác với repository: `acuteLesionDetailRepository.findByMedicalVisitId(...)`, `medicalRecordRepository.findById(...)`, `medicalVisitRepository.findById(...)`, `whealFeatureRepository.findAll(...)`, `whealLesionDetailRepository.findByMedicalVisitId(...)`.
-  - Phương thức service chạy trong transaction.
-- **Kiểm thử:**
-  - **[Happy Path]** Phát hiện hiện có trả về danh sách chi tiết tổn thương.
-- **Nguồn:**
-  - [`LesionDetailsController.java`](./src/main/java/com/example/drmayday/features/medicalrecord/controller/LesionDetailsController.java)
-  - [`LesionDetailsServiceImpl.java`](./src/main/java/com/example/drmayday/features/medicalrecord/service/impl/LesionDetailsServiceImpl.java)
-  - [`AcuteLesionDetailRepository.java`](./src/main/java/com/example/drmayday/repository/AcuteLesionDetailRepository.java)
-  - [`MedicalRecordRepository.java`](./src/main/java/com/example/drmayday/repository/MedicalRecordRepository.java)
-  - [`MedicalVisitRepository.java`](./src/main/java/com/example/drmayday/repository/MedicalVisitRepository.java)
-  - [`WhealFeatureRepository.java`](./src/main/java/com/example/drmayday/repository/WhealFeatureRepository.java)
-  - [`WhealLesionDetailRepository.java`](./src/main/java/com/example/drmayday/repository/WhealLesionDetailRepository.java)
-  - [`LesionDetailsControllerTest.java`](./src/test/java/com/example/drmayday/features/medicalrecord/controller/LesionDetailsControllerTest.java)
-
-#### `MEDICAL_RECORDS_GET_LIST_VITAL_SIGNS`
-
-- **Phương thức:** `GET`
-- **Đường dẫn:** `/api/v1/vital-signs`
-- **Phân hệ:** Quản lý hồ sơ bệnh án
-- **Đầu vào:**
-  - Tham số truy vấn `exam_id`: chuỗi; tùy chọn.
-- **Đầu ra:**
-  - Trạng thái HTTP: `200`.
-  - Envelope phản hồi: `BaseResponse<List<VitalSignsResponse>>`.
-- **Phân quyền:** Người dùng đã xác thực (SecurityConfig yêu cầu Bearer token hợp lệ). Quy tắc phương thức: `hasAnyRole('PATIENT','DOCTOR','ADMIN')`.
-- **Mã lỗi:**
-  - `1001` — Yêu cầu không hợp lệ.
-  - `1003` — Không được phép truy cập.
-  - `1004` — Không tìm thấy tài nguyên.
-- **Hành vi backend và cơ sở dữ liệu:**
-  - Trả về vital-signs và physical-examination entries cho lần khám, ordered theo measurement time.
-  - Controller gọi `VitalSignsService.getListVitalSigns(...)`.
-  - Service thao tác với repository: `medicalRecordRepository.findById(...)`, `medicalVisitRepository.findById(...)`, `personRepository.findFullNamesByIds(...)`, `vitalSignRepository.findByMedicalVisitIdOrderByTimestampAsc(...)`.
-  - Phương thức service chạy trong transaction.
-- **Kiểm thử:**
-  - **[Happy Path]** Dấu hiệu sinh tồn hiện có được trả về cho lần khám.
-  - **[Unhappy Path]** thiếu exam_id trả về bắt buộc-parameter lỗi.
-- **Nguồn:**
-  - [`VitalSignsController.java`](./src/main/java/com/example/drmayday/features/medicalrecord/controller/VitalSignsController.java)
-  - [`VitalSignsServiceImpl.java`](./src/main/java/com/example/drmayday/features/medicalrecord/service/impl/VitalSignsServiceImpl.java)
-  - [`MedicalRecordRepository.java`](./src/main/java/com/example/drmayday/repository/MedicalRecordRepository.java)
-  - [`MedicalVisitRepository.java`](./src/main/java/com/example/drmayday/repository/MedicalVisitRepository.java)
-  - [`PersonRepository.java`](./src/main/java/com/example/drmayday/repository/PersonRepository.java)
-  - [`VitalSignRepository.java`](./src/main/java/com/example/drmayday/repository/VitalSignRepository.java)
-  - [`VitalSignsControllerTest.java`](./src/test/java/com/example/drmayday/features/medicalrecord/controller/VitalSignsControllerTest.java)
-
-#### `MEDICAL_RECORDS_GET_MEDICAL_RECORD`
-
-- **Phương thức:** `GET`
-- **Đường dẫn:** `/api/v1/medical-records/{id}`
-- **Phân hệ:** Quản lý hồ sơ bệnh án
-- **Đầu vào:**
-  - Tham số đường dẫn `id`: chuỗi; bắt buộc.
-- **Đầu ra:**
-  - Trạng thái HTTP: `200`.
-  - Envelope phản hồi: `BaseResponse<MedicalRecordDetailResponse>`.
-  - `data`: `MedicalRecordDetailResponse`.
-    - `diagnosis`: `Object`.
-    - `self_history`: `Object`.
-    - `allergy_context`: `Object`.
-    - `previous_episodes`: `Object`.
-    - `infection_status`: `Object`.
-- **Phân quyền:** Người dùng đã xác thực (SecurityConfig yêu cầu Bearer token hợp lệ). Quy tắc phương thức: `hasAnyRole('ADMIN','DOCTOR','PATIENT')`.
-- **Mã lỗi:**
-  - `1003` — Không được phép truy cập.
-  - `1004` — Không tìm thấy tài nguyên.
-- **Hành vi backend và cơ sở dữ liệu:**
-  - Trả về hồ sơ bệnh án trường, CAP hoặc MAN subtype, diagnosis, personal tiền sử, allergy context, và applicable trước đó-episodes hoặc infection-trạng thái context.
-  - Controller gọi `MedicalRecordService.getMedicalRecord(...)`.
-  - Phương thức service chạy trong transaction.
-- **Kiểm thử:**
-- **Nguồn:**
-  - [`MedicalRecordController.java`](./src/main/java/com/example/drmayday/features/medicalrecord/controller/MedicalRecordController.java)
-  - [`MedicalRecordServiceImpl.java`](./src/main/java/com/example/drmayday/features/medicalrecord/service/impl/MedicalRecordServiceImpl.java)
-  - [`MedicalRecordDetailResponse.java`](./src/main/java/com/example/drmayday/features/medicalrecord/dto/MedicalRecordDetailResponse.java)
-
-#### `MEDICAL_RECORDS_GET_PATIENT_RECORD_HISTORY`
-
-- **Phương thức:** `GET`
-- **Đường dẫn:** `/api/v1/patients/{patient_id}/medical-records/history`
-- **Phân hệ:** Quản lý hồ sơ bệnh án
-- **Đầu vào:**
-  - Tham số đường dẫn `patient_id`: chuỗi; bắt buộc.
-- **Đầu ra:**
-  - Trạng thái HTTP: `200`.
-  - Envelope phản hồi: `BaseResponse<List<ExamHistoryResponse>>`.
-- **Phân quyền:** Người dùng đã xác thực (SecurityConfig yêu cầu Bearer token hợp lệ). Quy tắc phương thức: `hasAnyRole('PATIENT','DOCTOR','ADMIN')`.
-- **Mã lỗi:**
-  - `1003` — Không được phép truy cập.
-  - `1004` — Không tìm thấy tài nguyên.
-- **Hành vi backend và cơ sở dữ liệu:**
-  - Trả về lần khám tiền sử associated với specified bệnh nhân.
-  - Controller gọi `MedicalRecordService.getPatientRecordHistory(...)`.
-  - Phương thức service chạy trong transaction.
-- **Kiểm thử:**
-  - **[Happy Path]** Tiền sử bệnh nhân được trả về theo patient_id đã chỉ định.
-- **Nguồn:**
-  - [`PatientMedicalRecordController.java`](./src/main/java/com/example/drmayday/features/medicalrecord/controller/PatientMedicalRecordController.java)
-  - [`MedicalRecordServiceImpl.java`](./src/main/java/com/example/drmayday/features/medicalrecord/service/impl/MedicalRecordServiceImpl.java)
-  - [`PatientMedicalRecordControllerTest.java`](./src/test/java/com/example/drmayday/features/medicalrecord/controller/PatientMedicalRecordControllerTest.java)
-
-#### `MEDICAL_RECORDS_LIST_MEDICAL_RECORDS`
-
-- **Phương thức:** `GET`
-- **Đường dẫn:** `/api/v1/medical-records`
-- **Phân hệ:** Quản lý hồ sơ bệnh án
-- **Đầu vào:**
-  - Tham số truy vấn `patient_id`: chuỗi; tùy chọn.
-  - Tham số truy vấn `record_type`: chuỗi; tùy chọn.
-  - Tham số truy vấn `status`: chuỗi; tùy chọn.
-  - Tham số truy vấn `page`: số nguyên.
-  - Tham số truy vấn `page_size`: số nguyên.
-- **Đầu ra:**
-  - Trạng thái HTTP: `200`.
-  - Envelope phản hồi: `BaseResponse<MedicalRecordPageResponse>`.
-  - `data`: `MedicalRecordPageResponse`.
-    - `content`: `[MedicalRecordResponse] (fields: record_id: integer; patient_id: integer; record_type: string; status: string; referral_diagnosis: string; initial_clinic_diagnosis: string; onset_duration_weeks: number; first_examination_at: string; outpatient_treatment_start_date: string; outpatient_treatment_end_date: string; insurance_treatment_outcome: string; family_history: string; family_history_details: string; treated_before_first_visit: boolean; full_name: string)`.
-    - `number`: integer.
-    - `size`: integer.
-    - `totalElements`: integer.
-    - `totalPages`: integer.
-- **Phân quyền:** Người dùng đã xác thực (SecurityConfig yêu cầu Bearer token hợp lệ). Quy tắc phương thức: `hasAnyRole('ADMIN','DOCTOR')`.
-- **Mã lỗi:**
-  - `1001` — Yêu cầu không hợp lệ.
-- **Hành vi backend và cơ sở dữ liệu:**
-  - Trả về paginated hồ sơ bệnh án list với tùy chọn bệnh nhân, loại hồ sơ, và trạng thái bộ lọc.
-  - Controller gọi `MedicalRecordService.listMedicalRecords(...)`.
-  - Phương thức service chạy trong transaction.
-- **Kiểm thử:**
-- **Nguồn:**
-  - [`MedicalRecordController.java`](./src/main/java/com/example/drmayday/features/medicalrecord/controller/MedicalRecordController.java)
-  - [`MedicalRecordServiceImpl.java`](./src/main/java/com/example/drmayday/features/medicalrecord/service/impl/MedicalRecordServiceImpl.java)
-  - [`MedicalRecordPageResponse.java`](./src/main/java/com/example/drmayday/features/medicalrecord/dto/MedicalRecordPageResponse.java)
-
-#### `MEDICAL_RECORDS_UPDATE_EXAM`
-
-- **Phương thức:** `PUT`
-- **Đường dẫn:** `/api/v1/exams/{exam_id}`
-- **Phân hệ:** Quản lý hồ sơ bệnh án
-- **Đầu vào:**
-  - Tham số đường dẫn `exam_id`: số nguyên; bắt buộc.
-  - Thân JSON (`UpdateExamRequest`):
-    - `clinic_id`: integer.
-    - `exam_date`: string.
-    - `exam_session_type`: string.
-    - `serum_sample_collected`: boolean.
-    - `has_fever`: boolean.
-    - `fever_temperature_c`: number.
-    - `follow_up_date`: string.
-    - `visit_summary`: string.
-    - `next_visit_plan`: string.
-    - `instructions`: string.
-- **Đầu ra:**
-  - Trạng thái HTTP: `200`.
-  - Envelope phản hồi: `BaseResponse<ExamResponse>`.
-  - `data`: `ExamResponse`.
-    - `exam_id`: integer.
-    - `record_id`: integer.
-    - `doctor_id`: integer.
-    - `clinic_id`: integer.
-    - `record_type`: string.
-    - `exam_date`: string.
-    - `visit_number`: integer.
-    - `exam_session_type`: string.
-    - `serum_sample_collected`: boolean.
-    - `has_fever`: boolean.
-    - `fever_temperature_c`: number.
-    - `follow_up_date`: string.
-    - `visit_summary`: string.
-    - `next_visit_plan`: string.
-    - `instructions`: string.
-    - `doctor`: `ExamDoctorResponse`.
-    - `clinic`: `ExamClinicResponse`.
-- **Phân quyền:** Người dùng đã xác thực (SecurityConfig yêu cầu Bearer token hợp lệ). Quy tắc phương thức: `hasAnyRole('DOCTOR','ADMIN')`.
-- **Mã lỗi:**
-  - `1001` — Yêu cầu không hợp lệ.
-  - `1004` — Không tìm thấy tài nguyên.
-- **Hành vi backend và cơ sở dữ liệu:**
-  - Cập nhật các trường chung của lần khám như sốt, nhiệt độ, lấy mẫu huyết thanh, ngày tái khám, tóm tắt lần khám, kế hoạch tái khám và hướng dẫn.
-  - Controller gọi `ExamService.updateExam(...)`.
-  - Service thao tác với repository: `clinicRoomRepository.existsById(...)`, `visitRepository.findById(...)`, `visitRepository.saveAndFlush(...)`.
-  - Phương thức service chạy trong transaction.
-- **Kiểm thử:**
-  - **[Happy Path]** Thay đổi lần khám hợp lệ trả về lần khám đã cập nhật.
-- **Nguồn:**
-  - [`ExamController.java`](./src/main/java/com/example/drmayday/features/medicalrecord/controller/ExamController.java)
-  - [`ExamServiceImpl.java`](./src/main/java/com/example/drmayday/features/medicalrecord/service/impl/ExamServiceImpl.java)
-  - [`ExamResponse.java`](./src/main/java/com/example/drmayday/features/medicalrecord/dto/ExamResponse.java)
-  - [`UpdateExamRequest.java`](./src/main/java/com/example/drmayday/features/medicalrecord/dto/UpdateExamRequest.java)
-  - [`ClinicRoomRepository.java`](./src/main/java/com/example/drmayday/repository/ClinicRoomRepository.java)
-  - [`AcuteVisitRepository.java`](./src/main/java/com/example/drmayday/repository/AcuteVisitRepository.java)
-  - [`ExamControllerTest.java`](./src/test/java/com/example/drmayday/features/medicalrecord/controller/ExamControllerTest.java)
-
-#### `MEDICAL_RECORDS_UPDATE_LESION_DETAIL_BY_ID`
-
-- **Phương thức:** `PUT`
-- **Đường dẫn:** `/api/v1/lesion-details/{id}`
-- **Phân hệ:** Quản lý hồ sơ bệnh án
-- **Đầu vào:**
-  - Tham số đường dẫn `id`: chuỗi; bắt buộc.
-  - Tham số truy vấn `loai_benh_an`: chuỗi; tùy chọn.
-  - Thân JSON (`UpdateLesionDetailRequest`):
-    - `vi_tri_ton_thuong`: string.
-    - `vi_tri`: string.
-    - `loai_ton_thuong`: string.
-    - `kich_thuoc_mm`: number.
-    - `mau_sac`: string.
-    - `thoi_gian_ton_tai_gio`: number.
-    - `mo_ta_chi_tiet`: string.
-    - `ma_dac_diem_san_phu`: string.
-    - `gia_tri_ghi_nhan`: string.
-    - `vi_tri_ghi_nhan`: string.
-    - `ghi_chu`: string.
-- **Đầu ra:**
-  - Trạng thái HTTP: `200`.
-  - Envelope phản hồi: `BaseResponse<LesionDetailResponse>`.
-  - `data`: `LesionDetailResponse`.
-    - `lesion_detail_id`: integer.
-    - `exam_id`: integer.
-    - `record_type`: string.
-    - `location`: string.
-    - `lesion_type`: string.
-    - `maximum_size_mm`: number.
-    - `other_lesion_type`: string.
-    - `average_duration`: number.
-    - `special_location_details`: string.
-    - `wheal_characteristic_id`: integer.
-    - `wheal_characteristic_name`: string.
-    - `gia_tri_ghi_nhan`: string.
-    - `vi_tri_ghi_nhan`: string.
-    - `ghi_chu`: string.
-- **Phân quyền:** Người dùng đã xác thực (SecurityConfig yêu cầu Bearer token hợp lệ). Quy tắc phương thức: `hasAnyRole('DOCTOR','ADMIN')`.
-- **Mã lỗi:**
-  - `1001` — Yêu cầu không hợp lệ.
-  - `1004` — Không tìm thấy tài nguyên.
-- **Hành vi backend và cơ sở dữ liệu:**
-  - Cập nhật mục chi tiết tổn thương theo mã định danh trong bảng CAP hoặc MAN được chọn theo loại hồ sơ cung cấp.
-  - Controller gọi `LesionDetailsService.updateLesionDetail(...)`.
-  - Service thao tác với repository: `acuteLesionDetailRepository.findById(...)`, `acuteLesionDetailRepository.save(...)`, `whealFeatureRepository.findById(...)`, `whealLesionDetailRepository.findById(...)`, `whealLesionDetailRepository.save(...)`.
-  - Phương thức service chạy trong transaction.
-- **Kiểm thử:**
-  - **[Happy Path]** Cập nhật hợp lệ trả về chi tiết tổn thương đã cập nhật.
-- **Nguồn:**
-  - [`LesionDetailsController.java`](./src/main/java/com/example/drmayday/features/medicalrecord/controller/LesionDetailsController.java)
-  - [`LesionDetailsServiceImpl.java`](./src/main/java/com/example/drmayday/features/medicalrecord/service/impl/LesionDetailsServiceImpl.java)
-  - [`LesionDetailResponse.java`](./src/main/java/com/example/drmayday/features/medicalrecord/dto/LesionDetailResponse.java)
-  - [`UpdateLesionDetailRequest.java`](./src/main/java/com/example/drmayday/features/medicalrecord/dto/UpdateLesionDetailRequest.java)
-  - [`AcuteLesionDetailRepository.java`](./src/main/java/com/example/drmayday/repository/AcuteLesionDetailRepository.java)
-  - [`WhealFeatureRepository.java`](./src/main/java/com/example/drmayday/repository/WhealFeatureRepository.java)
-  - [`WhealLesionDetailRepository.java`](./src/main/java/com/example/drmayday/repository/WhealLesionDetailRepository.java)
-  - [`LesionDetailsControllerTest.java`](./src/test/java/com/example/drmayday/features/medicalrecord/controller/LesionDetailsControllerTest.java)
-
-#### `MEDICAL_RECORDS_UPDATE_LESION_DETAIL_BY_RECORD_TYPE`
-
-- **Phương thức:** `PUT`
-- **Đường dẫn:** `/api/v1/lesion-details/{record_type}/{lesion_detail_id}`
-- **Phân hệ:** Quản lý hồ sơ bệnh án
-- **Đầu vào:**
-  - Tham số đường dẫn `record_type`: chuỗi; bắt buộc.
-  - Tham số đường dẫn `lesion_detail_id`: chuỗi; bắt buộc.
-  - Thân JSON (`UpdateLesionDetailRequest`):
-    - `vi_tri_ton_thuong`: string.
-    - `vi_tri`: string.
-    - `loai_ton_thuong`: string.
-    - `kich_thuoc_mm`: number.
-    - `mau_sac`: string.
-    - `thoi_gian_ton_tai_gio`: number.
-    - `mo_ta_chi_tiet`: string.
-    - `ma_dac_diem_san_phu`: string.
-    - `gia_tri_ghi_nhan`: string.
-    - `vi_tri_ghi_nhan`: string.
-    - `ghi_chu`: string.
-- **Đầu ra:**
-  - Trạng thái HTTP: `200`.
-  - Envelope phản hồi: `BaseResponse<LesionDetailResponse>`.
-  - `data`: `LesionDetailResponse`.
-    - `lesion_detail_id`: integer.
-    - `exam_id`: integer.
-    - `record_type`: string.
-    - `location`: string.
-    - `lesion_type`: string.
-    - `maximum_size_mm`: number.
-    - `other_lesion_type`: string.
-    - `average_duration`: number.
-    - `special_location_details`: string.
-    - `wheal_characteristic_id`: integer.
-    - `wheal_characteristic_name`: string.
-    - `gia_tri_ghi_nhan`: string.
-    - `vi_tri_ghi_nhan`: string.
-    - `ghi_chu`: string.
-- **Phân quyền:** Người dùng đã xác thực (SecurityConfig yêu cầu Bearer token hợp lệ). Quy tắc phương thức: `hasAnyRole('DOCTOR','ADMIN')`.
-- **Mã lỗi:**
-  - `1001` — Yêu cầu không hợp lệ.
-  - `1004` — Không tìm thấy tài nguyên.
-- **Hành vi backend và cơ sở dữ liệu:**
-  - Cập nhật mục chi tiết tổn thương theo mã định danh trong bảng CAP hoặc MAN được chọn theo loại hồ sơ cung cấp.
-  - Controller gọi `LesionDetailsService.updateLesionDetail(...)`.
-  - Service thao tác với repository: `acuteLesionDetailRepository.findById(...)`, `acuteLesionDetailRepository.save(...)`, `whealFeatureRepository.findById(...)`, `whealLesionDetailRepository.findById(...)`, `whealLesionDetailRepository.save(...)`.
-  - Phương thức service chạy trong transaction.
-- **Kiểm thử:**
-  - **[Happy Path]** Cập nhật hợp lệ trả về chi tiết tổn thương đã cập nhật.
-- **Nguồn:**
-  - [`LesionDetailsController.java`](./src/main/java/com/example/drmayday/features/medicalrecord/controller/LesionDetailsController.java)
-  - [`LesionDetailsServiceImpl.java`](./src/main/java/com/example/drmayday/features/medicalrecord/service/impl/LesionDetailsServiceImpl.java)
-  - [`LesionDetailResponse.java`](./src/main/java/com/example/drmayday/features/medicalrecord/dto/LesionDetailResponse.java)
-  - [`UpdateLesionDetailRequest.java`](./src/main/java/com/example/drmayday/features/medicalrecord/dto/UpdateLesionDetailRequest.java)
-  - [`AcuteLesionDetailRepository.java`](./src/main/java/com/example/drmayday/repository/AcuteLesionDetailRepository.java)
-  - [`WhealFeatureRepository.java`](./src/main/java/com/example/drmayday/repository/WhealFeatureRepository.java)
-  - [`WhealLesionDetailRepository.java`](./src/main/java/com/example/drmayday/repository/WhealLesionDetailRepository.java)
-  - [`LesionDetailsControllerTest.java`](./src/test/java/com/example/drmayday/features/medicalrecord/controller/LesionDetailsControllerTest.java)
-
-#### `MEDICAL_RECORDS_UPDATE_MEDICAL_RECORD`
-
-- **Phương thức:** `PUT`
-- **Đường dẫn:** `/api/v1/medical-records/{id}`
-- **Phân hệ:** Quản lý hồ sơ bệnh án
-- **Đầu vào:**
-  - Tham số đường dẫn `id`: chuỗi; bắt buộc.
-  - Thân JSON (`UpdateMedicalRecordRequest`):
-    - `trang_thai`: string.
-    - `chan_doan_tuyen_truoc`: string.
-    - `chan_doan_ban_dau_phong_kham`: string.
-    - `thoi_gian_khoi_phat_tuan`: number.
-    - `thoi_diem_kham_lan_dau`: string.
-    - `ngay_bat_dau_dieu_tri_ngoai_tru`: string.
-    - `ngay_ket_thuc_dieu_tri_ngoai_tru`: string.
-    - `ket_qua_dieu_tri_bao_hiem`: string.
-    - `tien_su_gia_dinh`: string.
-    - `tien_su_gia_dinh_ghi_ro`: string.
-    - `da_dieu_tri_truoc_kham`: boolean.
-- **Đầu ra:**
-  - Trạng thái HTTP: `200`.
-  - Envelope phản hồi: `BaseResponse<MedicalRecordResponse>`.
-  - `data`: `MedicalRecordResponse`.
-    - `record_id`: integer.
-    - `patient_id`: integer.
-    - `record_type`: string.
-    - `status`: string.
-    - `referral_diagnosis`: string.
-    - `initial_clinic_diagnosis`: string.
-    - `onset_duration_weeks`: number.
-    - `first_examination_at`: string.
-    - `outpatient_treatment_start_date`: string.
-    - `outpatient_treatment_end_date`: string.
-    - `insurance_treatment_outcome`: string.
-    - `family_history`: string.
-    - `family_history_details`: string.
-    - `treated_before_first_visit`: boolean.
-    - `full_name`: string.
-- **Phân quyền:** Người dùng đã xác thực (SecurityConfig yêu cầu Bearer token hợp lệ). Quy tắc phương thức: `hasAnyRole('ADMIN','DOCTOR')`.
-- **Mã lỗi:**
-  - `1001` — Yêu cầu không hợp lệ.
-  - `1004` — Không tìm thấy tài nguyên.
-- **Hành vi backend và cơ sở dữ liệu:**
-  - Cập nhật các trường quản trị và định hướng chăm sóc của hồ sơ bệnh án mà không thay đổi dữ liệu phân hệ lâm sàng.
-  - Controller gọi `MedicalRecordService.updateMedicalRecord(...)`.
-  - Phương thức service chạy trong transaction.
-- **Kiểm thử:**
-- **Nguồn:**
-  - [`MedicalRecordController.java`](./src/main/java/com/example/drmayday/features/medicalrecord/controller/MedicalRecordController.java)
-  - [`MedicalRecordServiceImpl.java`](./src/main/java/com/example/drmayday/features/medicalrecord/service/impl/MedicalRecordServiceImpl.java)
-  - [`MedicalRecordResponse.java`](./src/main/java/com/example/drmayday/features/medicalrecord/dto/MedicalRecordResponse.java)
-  - [`UpdateMedicalRecordRequest.java`](./src/main/java/com/example/drmayday/features/medicalrecord/dto/UpdateMedicalRecordRequest.java)
-
-#### `MEDICAL_RECORDS_UPSERT_ACUTE_DIAGNOSIS`
-
-- **Phương thức:** `PUT`
-- **Đường dẫn:** `/api/v1/acute-diagnosis`
-- **Phân hệ:** Quản lý hồ sơ bệnh án
-- **Đầu vào:**
-  - Thân JSON (`UpsertAcuteDiagnosisRequest`):
-    - `record_id`: integer; bắt buộc.
-- **Đầu ra:**
-  - Trạng thái HTTP: `200`.
-  - Envelope phản hồi: `BaseResponse<AcuteDiagnosisResponse>`.
-  - `data`: `AcuteDiagnosisResponse`.
-    - `record_id`: integer.
-    - `record_type`: string.
-    - `hospitalized`: boolean.
-    - `diagnosed_anaphylactic_shock`: boolean.
-    - `diagnosed_anaphylaxis`: boolean.
-    - `diagnosed_severe_acute_urticaria`: boolean.
-    - `diagnosed_common_acute_urticaria`: boolean.
-    - `underlying_skin_disease_history`: string.
-    - `underlying_respiratory_disease_history`: string.
-    - `underlying_circulatory_disease_history`: string.
-    - `cardiovascular_history_details`: string.
-    - `chronic_gastrointestinal_history_details`: string.
-    - `underlying_gastrointestinal_disease_history`: string.
-    - `suspected_trigger_group`: string.
-    - `suspected_trigger_this_episode`: boolean.
-    - `suspected_trigger_name`: string.
-    - `history_type`: string.
-    - `previous_reaction`: boolean.
-    - `exposure_to_onset_duration`: string.
-    - `average_duration`: string.
-    - `time_since_last_episode`: string.
-    - `anaphylaxis_history_details`: string.
-    - `allergy_history_details`: string.
-    - `treated_for_current_episode`: boolean.
-    - `age_at_first_onset`: integer.
-    - `previous_acute_urticaria_episode_count`: integer.
-    - `comorbid_conditions`: string.
-- **Phân quyền:** Người dùng đã xác thực (SecurityConfig yêu cầu Bearer token hợp lệ). Quy tắc phương thức: `hasAnyRole('ADMIN','DOCTOR')`.
-- **Mã lỗi:**
-  - `1001` — Yêu cầu không hợp lệ.
-  - `1004` — Không tìm thấy tài nguyên.
-- **Hành vi backend và cơ sở dữ liệu:**
-  - Tạo mới hoặc cập nhật thông tin lâm sàng cấp CAP, gồm chẩn đoán, yếu tố nghi ngờ và tiền sử liên quan; chỉ áp dụng cho hồ sơ CAP.
-  - Controller gọi `AcuteDiagnosisService.upsertAcuteDiagnosis(...)`.
-  - Phương thức service chạy trong transaction.
-- **Kiểm thử:**
-- **Nguồn:**
-  - [`AcuteDiagnosisController.java`](./src/main/java/com/example/drmayday/features/medicalrecord/controller/AcuteDiagnosisController.java)
-  - [`AcuteDiagnosisServiceImpl.java`](./src/main/java/com/example/drmayday/features/medicalrecord/service/impl/AcuteDiagnosisServiceImpl.java)
-  - [`AcuteDiagnosisResponse.java`](./src/main/java/com/example/drmayday/features/medicalrecord/dto/AcuteDiagnosisResponse.java)
-  - [`UpsertAcuteDiagnosisRequest.java`](./src/main/java/com/example/drmayday/features/medicalrecord/dto/UpsertAcuteDiagnosisRequest.java)
-
-#### `MEDICAL_RECORDS_UPSERT_ACUTE_EXAM_FINDINGS`
-
-- **Phương thức:** `PUT`
-- **Đường dẫn:** `/api/v1/acute-exam-findings`
-- **Phân hệ:** Quản lý hồ sơ bệnh án
-- **Đầu vào:**
-  - Thân JSON (`UpsertAcuteExamFindingsRequest`):
-    - `exam_id`: string; bắt buộc.
-    - `co_san_phu`: boolean.
-    - `co_anh_san_phu`: boolean.
-    - `trieu_chung_da_niem_mac`: boolean.
-    - `trieu_chung_da_ghi_ro`: string.
-    - `trieu_chung_ho_hap`: boolean.
-    - `trieu_chung_ho_hap_ghi_ro`: string.
-    - `trieu_chung_tuan_hoan`: boolean.
-    - `trieu_chung_tuan_hoan_ghi_ro`: string.
-    - `trieu_chung_tieu_hoa`: boolean.
-    - `trieu_chung_tieu_hoa_ghi_ro`: string.
-    - `so_lan_non`: integer.
-    - `trieu_chung_khac`: string.
-    - `respiratory_symptoms_vs_usual`: string.
-    - `cardiovascular_symptoms_vs_usual`: string.
-    - `gastrointestinal_symptoms_vs_usual`: string.
-- **Đầu ra:**
-  - Trạng thái HTTP: `200`.
-  - Envelope phản hồi: `BaseResponse<AcuteExamFindingsResponse>`.
-  - `data`: `AcuteExamFindingsResponse`.
-    - `exam_id`: integer.
-    - `record_type`: string.
-    - `has_wheals`: boolean.
-    - `has_wheal_photos`: boolean.
-    - `trieu_chung_da_niem_mac`: boolean.
-    - `skin_symptoms`: string.
-    - `trieu_chung_ho_hap`: boolean.
-    - `respiratory_symptoms`: string.
-    - `trieu_chung_tuan_hoan`: boolean.
-    - `cardiovascular_symptoms`: string.
-    - `trieu_chung_tieu_hoa`: boolean.
-    - `gastrointestinal_symptoms`: string.
-    - `vomiting_count`: integer.
-    - `trieu_chung_khac`: string.
-    - `respiratory_symptoms_vs_usual`: string.
-    - `cardiovascular_symptoms_vs_usual`: string.
-    - `gastrointestinal_symptoms_vs_usual`: string.
-- **Phân quyền:** Người dùng đã xác thực (SecurityConfig yêu cầu Bearer token hợp lệ). Quy tắc phương thức: `hasAnyRole('DOCTOR','ADMIN')`.
-- **Mã lỗi:**
-  - `1001` — Yêu cầu không hợp lệ.
-  - `1004` — Không tìm thấy tài nguyên.
-- **Hành vi backend và cơ sở dữ liệu:**
-  - Tạo mới hoặc cập nhật CAP lần khám findings covering skin và mucosal, respiratory, circulatory, và digestive symptoms, sẩn phù, và vomiting frequency.
-  - Controller gọi `ExamFindingsService.upsertAcuteExamFindings(...)`.
-  - Service thao tác với repository: `acuteVisitRepository.findById(...)`, `acuteVisitRepository.save(...)`, `medicalVisitRepository.findById(...)`.
-  - Phương thức service chạy trong transaction.
-- **Kiểm thử:**
-  - **[Happy Path]** hợp lệ CAP findings return đã cập nhật phản hồi.
-  - **[Unhappy Path]** Lần khám MAN trả về lỗi không khớp loại hồ sơ.
-- **Nguồn:**
-  - [`ExamFindingsController.java`](./src/main/java/com/example/drmayday/features/medicalrecord/controller/ExamFindingsController.java)
-  - [`ExamFindingsServiceImpl.java`](./src/main/java/com/example/drmayday/features/medicalrecord/service/impl/ExamFindingsServiceImpl.java)
-  - [`AcuteExamFindingsResponse.java`](./src/main/java/com/example/drmayday/features/medicalrecord/dto/AcuteExamFindingsResponse.java)
-  - [`UpsertAcuteExamFindingsRequest.java`](./src/main/java/com/example/drmayday/features/medicalrecord/dto/UpsertAcuteExamFindingsRequest.java)
-  - [`AcuteVisitRepository.java`](./src/main/java/com/example/drmayday/repository/AcuteVisitRepository.java)
-  - [`MedicalVisitRepository.java`](./src/main/java/com/example/drmayday/repository/MedicalVisitRepository.java)
-  - [`ExamFindingsControllerTest.java`](./src/test/java/com/example/drmayday/features/medicalrecord/controller/ExamFindingsControllerTest.java)
-
-#### `MEDICAL_RECORDS_UPSERT_ALLERGY_CONTEXT`
-
-- **Phương thức:** `PUT`
-- **Đường dẫn:** `/api/v1/allergy-context`
-- **Phân hệ:** Quản lý hồ sơ bệnh án
-- **Đầu vào:**
-  - Thân JSON (`UpsertAllergyContextRequest`):
-    - `record_id`: integer.
-    - `suspected_food`: string.
-    - `food_exposure_duration`: number.
-    - `previous_food_reaction`: boolean.
-    - `food_history_type`: string.
-    - `food_history_details`: string.
-    - `suspected_medication`: string.
-    - `medication_exposure_duration`: number.
-    - `previous_medication_reaction`: boolean.
-    - `medication_history_type`: string.
-    - `medication_history_details`: string.
-    - `suspected_insect`: string.
-    - `insect_exposure_duration`: number.
-    - `previous_insect_reaction`: boolean.
-    - `insect_history_type`: string.
-    - `insect_history_details`: string.
-    - `other_suspected_trigger`: string.
-    - `other_symptom_duration`: number.
-    - `previous_other_trigger_reaction`: boolean.
-    - `other_trigger_history_type`: string.
-    - `other_trigger_history_details`: string.
-- **Đầu ra:**
-  - Trạng thái HTTP: `200`.
-  - Envelope phản hồi: `BaseResponse<AllergyContextResponse>`.
-  - `data`: `AllergyContextResponse`.
-    - `record_id`: integer.
-    - `allergy_context_id`: integer.
-    - `suspected_food`: string.
-    - `food_exposure_duration`: number.
-    - `previous_food_reaction`: boolean.
-    - `food_history_type`: string.
-    - `food_history_details`: string.
-    - `suspected_medication`: string.
-    - `medication_exposure_duration`: number.
-    - `previous_medication_reaction`: boolean.
-    - `medication_history_type`: string.
-    - `medication_history_details`: string.
-    - `suspected_insect`: string.
-    - `insect_exposure_duration`: number.
-    - `previous_insect_reaction`: boolean.
-    - `insect_history_type`: string.
-    - `insect_history_details`: string.
-    - `other_suspected_trigger`: string.
-    - `other_symptom_duration`: number.
-    - `previous_other_trigger_reaction`: boolean.
-    - `other_trigger_history_type`: string.
-    - `other_trigger_history_details`: string.
-- **Phân quyền:** Người dùng đã xác thực (SecurityConfig yêu cầu Bearer token hợp lệ).
-- **Mã lỗi:**
-  - `1001` — Yêu cầu không hợp lệ.
-  - `1004` — Không tìm thấy tài nguyên.
-- **Hành vi backend và cơ sở dữ liệu:**
-  - Tạo mới hoặc cập nhật yếu tố nghi ngờ gây dị ứng, khoảng thời gian từ phơi nhiễm đến khởi phát và tiền sử phản ứng của hồ sơ bệnh án.
-  - Controller gọi `MedicalRecordContextService.upsertAllergyContext(...)`.
-  - Service thao tác với repository: `allergyRepository.findByMedicalRecordId(...)`, `allergyRepository.saveAndFlush(...)`, `medicalRecordRepository.findById(...)`.
-  - Phương thức service chạy trong transaction.
-- **Kiểm thử:**
-  - **[Happy Path]** Thông tin dị ứng hợp lệ được lưu.
-- **Nguồn:**
-  - [`MedicalRecordContextController.java`](./src/main/java/com/example/drmayday/features/medicalrecord/controller/MedicalRecordContextController.java)
-  - [`MedicalRecordContextServiceImpl.java`](./src/main/java/com/example/drmayday/features/medicalrecord/service/impl/MedicalRecordContextServiceImpl.java)
-  - [`AllergyContextResponse.java`](./src/main/java/com/example/drmayday/features/medicalrecord/dto/AllergyContextResponse.java)
-  - [`UpsertAllergyContextRequest.java`](./src/main/java/com/example/drmayday/features/medicalrecord/dto/UpsertAllergyContextRequest.java)
-  - [`AllergyOnsetContextRepository.java`](./src/main/java/com/example/drmayday/repository/AllergyOnsetContextRepository.java)
-  - [`MedicalRecordRepository.java`](./src/main/java/com/example/drmayday/repository/MedicalRecordRepository.java)
-  - [`MedicalRecordContextControllerTest.java`](./src/test/java/com/example/drmayday/features/medicalrecord/controller/MedicalRecordContextControllerTest.java)
-
-#### `MEDICAL_RECORDS_UPSERT_CHRONIC_DIAGNOSIS`
-
-- **Phương thức:** `PUT`
-- **Đường dẫn:** `/api/v1/chronic-diagnosis`
-- **Phân hệ:** Quản lý hồ sơ bệnh án
-- **Đầu vào:**
-  - Thân JSON (`UpsertChronicDiagnosisRequest`):
-    - `record_id`: integer; bắt buộc.
-- **Đầu ra:**
-  - Trạng thái HTTP: `200`.
-  - Envelope phản hồi: `BaseResponse<ChronicDiagnosisResponse>`.
-  - `data`: `ChronicDiagnosisResponse`.
-    - `record_id`: integer.
-    - `record_type`: string.
-    - `primary_diagnosis`: string.
-    - `csu_subtype`: string.
-    - `dermographism`: boolean.
-    - `cholinergic_urticaria`: boolean.
-    - `cold_urticaria`: boolean.
-    - `adrenergic_urticaria`: boolean.
-    - `aquagenic_urticaria`: boolean.
-    - `solar_urticaria`: boolean.
-    - `other_inducible_urticaria`: boolean.
-    - `other_inducible_urticaria_details`: string.
-    - `disease_course_manifestation`: string.
-- **Phân quyền:** Người dùng đã xác thực (SecurityConfig yêu cầu Bearer token hợp lệ). Quy tắc phương thức: `hasAnyRole('ADMIN','DOCTOR')`.
-- **Mã lỗi:**
-  - `1001` — Yêu cầu không hợp lệ.
-  - `1004` — Không tìm thấy tài nguyên.
-- **Hành vi backend và cơ sở dữ liệu:**
-  - Tạo mới hoặc cập nhật thông tin lâm sàng cấp MAN, gồm chẩn đoán CSU/CIndU, phân nhóm, loại khởi phát và diễn tiến bệnh; chỉ áp dụng cho hồ sơ MAN.
-  - Controller gọi `ChronicDiagnosisService.upsertChronicDiagnosis(...)`.
-  - Phương thức service chạy trong transaction.
-- **Kiểm thử:**
-- **Nguồn:**
-  - [`ChronicDiagnosisController.java`](./src/main/java/com/example/drmayday/features/medicalrecord/controller/ChronicDiagnosisController.java)
-  - [`ChronicDiagnosisServiceImpl.java`](./src/main/java/com/example/drmayday/features/medicalrecord/service/impl/ChronicDiagnosisServiceImpl.java)
-  - [`ChronicDiagnosisResponse.java`](./src/main/java/com/example/drmayday/features/medicalrecord/dto/ChronicDiagnosisResponse.java)
-  - [`UpsertChronicDiagnosisRequest.java`](./src/main/java/com/example/drmayday/features/medicalrecord/dto/UpsertChronicDiagnosisRequest.java)
-
-#### `MEDICAL_RECORDS_UPSERT_CHRONIC_EXAM_FINDINGS`
-
-- **Phương thức:** `PUT`
-- **Đường dẫn:** `/api/v1/chronic-exam-findings`
-- **Phân hệ:** Quản lý hồ sơ bệnh án
-- **Đầu vào:**
-  - Thân JSON (`UpsertChronicExamFindingsRequest`):
-    - `exam_id`: string; bắt buộc.
-    - `hien_tai_co_san_phu`: boolean.
-    - `co_anh_san_phu`: boolean.
-    - `uu_the_ngau_nhien`: boolean.
-    - `thoi_gian_ton_tai_san_phu`: string.
-    - `trong_dot_co_phu_mach`: boolean.
-    - `hien_tai_co_phu_mach`: boolean.
-    - `co_anh_phu_mach`: boolean.
-    - `phu_vi_tri_mat`: boolean.
-    - `phu_vi_tri_moi`: boolean.
-    - `phu_vi_tri_luoi`: boolean.
-    - `phu_vi_tri_thanh_quan`: boolean.
-    - `phu_vi_tri_ban_tay_chan`: boolean.
-    - `phu_vi_tri_bo_phan_sinh_duc`: boolean.
-    - `phu_vi_tri_khac`: boolean.
-    - `phu_vi_tri_khac_ghi_ro`: string.
-    - `thoi_gian_ton_tai_phu_mach`: string.
-    - `diem_aas7`: integer.
-    - `chan_doan_tai_kham`: string.
-    - `wheal_locations`: string.
-    - `wheal_exacerbating_factors`: string.
-    - `wheal_occurrence_context`: string.
-    - `angioedema_episode_count`: integer.
-    - `angioedema_occurrence_context`: string.
-    - `severe_angioedema_hospitalization_count`: integer.
-    - `angioedema_duration_with_medication`: string.
-    - `angioedema_side`: string.
-    - `spontaneous_urticaria_duration_weeks`: number.
-    - `inducible_urticaria_predominant`: boolean.
-    - `inducible_urticaria_duration_weeks`: number.
-    - `equivalent_urticaria_pattern`: boolean.
-    - `urticaria_pattern_unknown`: boolean.
-    - `onset_order_relative_to_wheals`: string.
-    - `angioedema_within_last_week`: boolean.
-    - `occurrence_interval`: string.
-    - `other_facial_swelling`: boolean.
-    - `foot_swelling`: boolean.
-    - `hand_swelling`: boolean.
-    - `other_organ_abnormalities`: boolean.
-    - `other_organ_abnormality_details`: string.
-- **Đầu ra:**
-  - Trạng thái HTTP: `200`.
-  - Envelope phản hồi: `BaseResponse<ChronicExamFindingsResponse>`.
-  - `data`: `ChronicExamFindingsResponse`.
-    - `exam_id`: integer.
-    - `record_type`: string.
-    - `currently_has_wheals`: boolean.
-    - `co_anh_san_phu`: boolean.
-    - `spontaneous_urticaria_predominant`: boolean.
-    - `thoi_gian_ton_tai_san_phu`: string.
-    - `angioedema_during_episode`: boolean.
-    - `currently_has_angioedema`: boolean.
-    - `co_anh_phu_mach`: boolean.
-    - `eyelid_swelling`: boolean.
-    - `lip_swelling`: boolean.
-    - `tongue_swelling`: boolean.
-    - `laryngeal_swelling`: boolean.
-    - `phu_vi_tri_ban_tay_chan`: boolean.
-    - `genital_swelling`: boolean.
-    - `swelling_at_other_sites`: boolean.
-    - `other_swelling_site_details`: string.
-    - `angioedema_duration_without_medication`: string.
-    - `aas7_score`: integer.
-    - `follow_up_diagnosis`: string.
-- **Phân quyền:** Người dùng đã xác thực (SecurityConfig yêu cầu Bearer token hợp lệ). Quy tắc phương thức: `hasAnyRole('DOCTOR','ADMIN')`.
-- **Mã lỗi:**
-  - `1001` — Yêu cầu không hợp lệ.
-  - `1004` — Không tìm thấy tài nguyên.
-- **Hành vi backend và cơ sở dữ liệu:**
-  - Tạo mới hoặc cập nhật MAN lần khám findings covering đặc điểm sẩn phùs, angioedema sites, physician-entered AAS7 điểm, và follow-up diagnosis.
-  - Controller gọi `ExamFindingsService.upsertChronicExamFindings(...)`.
-  - Service thao tác với repository: `chronicVisitRepository.findById(...)`, `chronicVisitRepository.save(...)`, `medicalVisitRepository.findById(...)`.
-  - Phương thức service chạy trong transaction.
-- **Kiểm thử:**
-  - **[Happy Path]** hợp lệ MAN findings return đã cập nhật phản hồi.
-- **Nguồn:**
-  - [`ExamFindingsController.java`](./src/main/java/com/example/drmayday/features/medicalrecord/controller/ExamFindingsController.java)
-  - [`ExamFindingsServiceImpl.java`](./src/main/java/com/example/drmayday/features/medicalrecord/service/impl/ExamFindingsServiceImpl.java)
-  - [`ChronicExamFindingsResponse.java`](./src/main/java/com/example/drmayday/features/medicalrecord/dto/ChronicExamFindingsResponse.java)
-  - [`UpsertChronicExamFindingsRequest.java`](./src/main/java/com/example/drmayday/features/medicalrecord/dto/UpsertChronicExamFindingsRequest.java)
-  - [`ChronicVisitRepository.java`](./src/main/java/com/example/drmayday/repository/ChronicVisitRepository.java)
-  - [`MedicalVisitRepository.java`](./src/main/java/com/example/drmayday/repository/MedicalVisitRepository.java)
-  - [`ExamFindingsControllerTest.java`](./src/test/java/com/example/drmayday/features/medicalrecord/controller/ExamFindingsControllerTest.java)
-
-#### `MEDICAL_RECORDS_UPSERT_INFECTION_STATUS`
-
-- **Phương thức:** `PUT`
-- **Đường dẫn:** `/api/v1/infection-status`
-- **Phân hệ:** Quản lý hồ sơ bệnh án
-- **Đầu vào:**
-  - Thân JSON (`UpsertInfectionStatusRequest`):
-    - `record_id`: integer.
-    - `cough`: boolean.
-    - `sore_throat`: boolean.
-    - `sneezing`: boolean.
-    - `runny_nose`: boolean.
-    - `respiratory_symptom_duration`: number.
-    - `respiratory_symptom_interval`: number.
-    - `painful_urination`: boolean.
-    - `burning_urination`: boolean.
-    - `urinary_symptom_duration`: number.
-    - `urinary_symptom_interval`: number.
-    - `acne`: boolean.
-    - `skin_abscess`: boolean.
-    - `skin_symptom_duration`: number.
-    - `skin_symptom_interval`: number.
-    - `other_infection_details`: string.
-    - `other_symptom_duration`: number.
-    - `other_symptom_interval`: number.
-- **Đầu ra:**
-  - Trạng thái HTTP: `200`.
-  - Envelope phản hồi: `BaseResponse<InfectionStatusResponse>`.
-  - `data`: `InfectionStatusResponse`.
-    - `record_id`: integer.
-    - `infection_status_id`: integer.
-    - `cough`: boolean.
-    - `sore_throat`: boolean.
-    - `sneezing`: boolean.
-    - `runny_nose`: boolean.
-    - `respiratory_symptom_duration`: number.
-    - `respiratory_symptom_interval`: number.
-    - `painful_urination`: boolean.
-    - `burning_urination`: boolean.
-    - `urinary_symptom_duration`: number.
-    - `urinary_symptom_interval`: number.
-    - `acne`: boolean.
-    - `skin_abscess`: boolean.
-    - `skin_symptom_duration`: number.
-    - `skin_symptom_interval`: number.
-    - `other_infection_details`: string.
-    - `other_symptom_duration`: number.
-    - `other_symptom_interval`: number.
-- **Phân quyền:** Người dùng đã xác thực (SecurityConfig yêu cầu Bearer token hợp lệ).
-- **Mã lỗi:**
-  - `1001` — Yêu cầu không hợp lệ.
-  - `1004` — Không tìm thấy tài nguyên.
-- **Hành vi backend và cơ sở dữ liệu:**
-  - Tạo mới hoặc cập nhật related infection symptoms, affected systems, và timing cho acute-urticaria hồ sơ bệnh án.
-  - Controller gọi `MedicalRecordContextService.upsertInfectionStatus(...)`.
-  - Service thao tác với repository: `infectionRepository.findByMedicalRecordId(...)`, `infectionRepository.saveAndFlush(...)`, `medicalRecordRepository.findById(...)`.
-  - Phương thức service chạy trong transaction.
-- **Kiểm thử:**
-  - **[Happy Path]** Trạng thái nhiễm trùng hợp lệ được lưu.
-- **Nguồn:**
-  - [`MedicalRecordContextController.java`](./src/main/java/com/example/drmayday/features/medicalrecord/controller/MedicalRecordContextController.java)
-  - [`MedicalRecordContextServiceImpl.java`](./src/main/java/com/example/drmayday/features/medicalrecord/service/impl/MedicalRecordContextServiceImpl.java)
-  - [`InfectionStatusResponse.java`](./src/main/java/com/example/drmayday/features/medicalrecord/dto/InfectionStatusResponse.java)
-  - [`UpsertInfectionStatusRequest.java`](./src/main/java/com/example/drmayday/features/medicalrecord/dto/UpsertInfectionStatusRequest.java)
-  - [`InfectionStatusRepository.java`](./src/main/java/com/example/drmayday/repository/InfectionStatusRepository.java)
-  - [`MedicalRecordRepository.java`](./src/main/java/com/example/drmayday/repository/MedicalRecordRepository.java)
-  - [`MedicalRecordContextControllerTest.java`](./src/test/java/com/example/drmayday/features/medicalrecord/controller/MedicalRecordContextControllerTest.java)
-
-#### `MEDICAL_RECORDS_UPSERT_PREVIOUS_EPISODES`
-
-- **Phương thức:** `PUT`
-- **Đường dẫn:** `/api/v1/previous-episodes`
-- **Phân hệ:** Quản lý hồ sơ bệnh án
-- **Đầu vào:**
-  - Thân JSON (`UpsertPreviousEpisodesRequest`):
-    - `record_id`: integer.
-    - `had_similar_previous_episodes`: boolean.
-    - `age_at_onset`: integer.
-    - `previous_episode_count`: integer.
-    - `episode_course`: string.
-    - `wheal_manifestation`: boolean.
-    - `angioedema_manifestation`: boolean.
-    - `other_manifestation_details`: string.
-    - `previous_hospitalization`: string.
-    - `hospitalization_count`: integer.
-    - `time_since_last_episode`: number.
-    - `previous_episode_course`: string.
-- **Đầu ra:**
-  - Trạng thái HTTP: `200`.
-  - Envelope phản hồi: `BaseResponse<PreviousEpisodesResponse>`.
-  - `data`: `PreviousEpisodesResponse`.
-    - `record_id`: integer.
-    - `previous_episode_history_id`: integer.
-    - `had_similar_previous_episodes`: boolean.
-    - `age_at_onset`: integer.
-    - `previous_episode_count`: integer.
-    - `episode_course`: string.
-    - `wheal_manifestation`: boolean.
-    - `angioedema_manifestation`: boolean.
-    - `other_manifestation_details`: string.
-    - `previous_hospitalization`: string.
-    - `hospitalization_count`: integer.
-    - `time_since_last_episode`: number.
-    - `previous_episode_course`: string.
-- **Phân quyền:** Người dùng đã xác thực (SecurityConfig yêu cầu Bearer token hợp lệ).
-- **Mã lỗi:**
-  - `1001` — Yêu cầu không hợp lệ.
-  - `1004` — Không tìm thấy tài nguyên.
-- **Hành vi backend và cơ sở dữ liệu:**
-  - Tạo mới hoặc cập nhật prior chronic-urticaria đợt bệnh tiền sử, including onset age, đợt bệnh count, course, manifestations, và emergency hoặc inpatient care.
-  - Controller gọi `MedicalRecordContextService.upsertPreviousEpisodes(...)`.
-  - Service thao tác với repository: `medicalRecordRepository.findById(...)`, `previousEpisodesRepository.saveAndFlush(...)`.
-  - Phương thức service chạy trong transaction.
-- **Kiểm thử:**
-  - **[Happy Path]** hợp lệ trước đó đợt bệnh tiền sử là persisted.
-- **Nguồn:**
-  - [`MedicalRecordContextController.java`](./src/main/java/com/example/drmayday/features/medicalrecord/controller/MedicalRecordContextController.java)
-  - [`MedicalRecordContextServiceImpl.java`](./src/main/java/com/example/drmayday/features/medicalrecord/service/impl/MedicalRecordContextServiceImpl.java)
-  - [`PreviousEpisodesResponse.java`](./src/main/java/com/example/drmayday/features/medicalrecord/dto/PreviousEpisodesResponse.java)
-  - [`UpsertPreviousEpisodesRequest.java`](./src/main/java/com/example/drmayday/features/medicalrecord/dto/UpsertPreviousEpisodesRequest.java)
-  - [`MedicalRecordRepository.java`](./src/main/java/com/example/drmayday/repository/MedicalRecordRepository.java)
-  - [`MedicalRecordContextControllerTest.java`](./src/test/java/com/example/drmayday/features/medicalrecord/controller/MedicalRecordContextControllerTest.java)
-
-#### `MEDICAL_RECORDS_UPSERT_SELF_HISTORY`
-
-- **Phương thức:** `PUT`
-- **Đường dẫn:** `/api/v1/self-history`
-- **Phân hệ:** Quản lý hồ sơ bệnh án
-- **Đầu vào:**
-  - Thân JSON (`UpsertSelfHistoryRequest`):
-    - `record_id`: integer; bắt buộc.
-- **Đầu ra:**
-  - Trạng thái HTTP: `201`.
-  - Envelope phản hồi: `BaseResponse<SelfHistoryResponse>`.
-  - `data`: `SelfHistoryResponse`.
-    - `created`: boolean.
-    - `record_id`: integer.
-    - `personal_history_id`: integer.
-    - `atopic_history`: string.
-    - `atopic_dermatitis`: boolean.
-    - `asthma`: boolean.
-    - `allergic_rhinitis`: boolean.
-    - `other_atopic_condition`: boolean.
-    - `other_atopic_condition_details`: string.
-    - `thyroid_disease_history`: boolean.
-    - `thyroid_disease_details`: string.
-    - `autoimmune_disease_history`: boolean.
-    - `autoimmune_disease_details`: string.
-    - `allergy_history`: string.
-    - `drug_allergy`: boolean.
-    - `drug_allergy_details`: string.
-    - `food_allergy`: boolean.
-    - `food_allergy_details`: string.
-    - `other_allergen_allergy`: boolean.
-    - `other_allergen_allergy_details`: string.
-    - `anaphylaxis_history`: boolean.
-    - `anaphylaxis_history_details`: string.
-    - `chronic_infection_history`: boolean.
-    - `chronic_infection_history_details`: string.
-    - `other_disease_history`: boolean.
-    - `other_disease_history_details`: string.
-- **Phân quyền:** Người dùng đã xác thực (SecurityConfig yêu cầu Bearer token hợp lệ). Quy tắc phương thức: `hasAnyRole('ADMIN','DOCTOR')`.
-- **Mã lỗi:**
-  - `1001` — Yêu cầu không hợp lệ.
-  - `1004` — Không tìm thấy tài nguyên.
-- **Hành vi backend và cơ sở dữ liệu:**
-  - Tạo mới hoặc cập nhật bệnh nhân's hồ sơ-level tiền sử, including atopic, thyroid, autoimmune, allergy, anaphylaxis, chronic infection, và other disease tiền sử.
-  - Controller gọi `MedicalRecordService.upsertSelfHistory(...)`.
-  - Phương thức service chạy trong transaction.
-- **Kiểm thử:**
-- **Nguồn:**
-  - [`MedicalRecordController.java`](./src/main/java/com/example/drmayday/features/medicalrecord/controller/MedicalRecordController.java)
-  - [`MedicalRecordServiceImpl.java`](./src/main/java/com/example/drmayday/features/medicalrecord/service/impl/MedicalRecordServiceImpl.java)
-  - [`SelfHistoryResponse.java`](./src/main/java/com/example/drmayday/features/medicalrecord/dto/SelfHistoryResponse.java)
-  - [`UpsertSelfHistoryRequest.java`](./src/main/java/com/example/drmayday/features/medicalrecord/dto/UpsertSelfHistoryRequest.java)
-
-### 7. Đánh giá thang điểm UAS7
-
-#### `UAS7_SCORE_CREATE_CYCLE`
-
-- **Phương thức:** `POST`
-- **Đường dẫn:** `/api/v1/patients/{patient_id}/uas7-cycles`
+- **Đường dẫn:** `/api/v1/uas7-scores/eligibility`
 - **Phân hệ:** Đánh giá thang điểm UAS7
 - **Đầu vào:**
-  - Tham số đường dẫn `patient_id`: chuỗi; bắt buộc.
-  - Thân JSON (`CreateUas7CycleRequest`):
-    - `start_date`: string; bắt buộc.
+  - Không có tham số hoặc thân yêu cầu.
 - **Đầu ra:**
-  - Trạng thái HTTP: `201`.
-  - Envelope phản hồi: `BaseResponse<Uas7CycleResponse>`.
-  - `data`: `Uas7CycleResponse`.
-    - `cycle_id`: string.
-    - `patient_id`: string.
-    - `start_date`: string.
-    - `end_date`: string.
-    - `cycle_status`: string.
-    - `eligible_day_count`: integer.
-    - `created_at`: string.
-    - `updated_at`: string.
-- **Phân quyền:** Người dùng đã xác thực (SecurityConfig yêu cầu Bearer token hợp lệ). Quy tắc phương thức: `hasAnyRole('PATIENT','BENH_NHAN','ADMIN')`.
+  - Trạng thái HTTP: `200`.
+  - Envelope phản hồi: `BaseResponse<Uas7EligibilityResponse>`.
+  - `data`: `Uas7EligibilityResponse`.
+    - `is_eligible`: boolean.
+    - `active_record_id`: string.
+    - `active_cycle_id`: string.
+    - `current_day_in_cycle`: integer.
+    - `scored_today`: boolean.
+    - `today_score_id`: string.
+- **Phân quyền:** Người dùng đã xác thực (SecurityConfig yêu cầu Bearer token hợp lệ). Quy tắc phương thức: `hasAnyRole('PATIENT','BENH_NHAN')`.
 - **Mã lỗi:**
-  - `1001` — Yêu cầu không hợp lệ.
-  - `1003` — Không được phép truy cập.
-  - `1004` — Không tìm thấy tài nguyên.
   - `1005` — Xung đột với trạng thái hoặc ràng buộc hiện tại.
 - **Hành vi backend và cơ sở dữ liệu:**
-  - Tạo chu kỳ DANG_THEO_DOI kéo dài bảy ngày cho bệnh nhân nếu không có chu kỳ đang hoạt động chồng lấn khoảng ngày.
-  - Controller gọi `Uas7Service.createCycle(...)`.
-  - Service thao tác với repository: `cycleRepository.existsOverlappingActive(...)`, `cycleRepository.saveAndFlush(...)`, `patientRepository.existsById(...)`, `userAccountRepository.findById(...)`.
+  - Checks cho đang hoạt động MAN hồ sơ bệnh án và DANG_THEO_DOI chu kỳ covering today, và reports today's điểm if present.
+  - Controller gọi `Uas7Service.checkEligibility(...)`.
+  - Service thao tác với repository: `chronicUrticariaRecordRepository.existsById(...)`, `dailyUasLogRepository.findByPatientIdAndScoreDate(...)`, `userAccountRepository.findById(...)`.
   - Phương thức service chạy trong transaction.
 - **Kiểm thử:**
-  - **[Happy Path]** Yêu cầu tạo chu kỳ hợp lệ trả về chu kỳ vừa tạo.
-  - **[Unhappy Path]** Overlapping đang hoạt động chu kỳ trả về xung đột.
+  - **[Happy Path]** trả về eligibility including explicit null trường.
+  - **[Unhappy Path]** Kiểm tra điều kiện khi không có hồ sơ.
 - **Nguồn:**
   - [`Uas7Controller.java`](./src/main/java/com/example/drmayday/features/uas7/controller/Uas7Controller.java)
-  - [`CreateUas7CycleRequest.java`](./src/main/java/com/example/drmayday/features/uas7/dto/CreateUas7CycleRequest.java)
-  - [`Uas7CycleResponse.java`](./src/main/java/com/example/drmayday/features/uas7/dto/Uas7CycleResponse.java)
-  - [`Uas7TrackingCycleRepository.java`](./src/main/java/com/example/drmayday/repository/Uas7TrackingCycleRepository.java)
-  - [`PatientRepository.java`](./src/main/java/com/example/drmayday/repository/PatientRepository.java)
+  - [`Uas7EligibilityResponse.java`](./src/main/java/com/example/drmayday/features/uas7/dto/Uas7EligibilityResponse.java)
+  - [`ChronicUrticariaRecordRepository.java`](./src/main/java/com/example/drmayday/repository/ChronicUrticariaRecordRepository.java)
+  - [`DailyUasLogRepository.java`](./src/main/java/com/example/drmayday/repository/DailyUasLogRepository.java)
   - [`UserAccountRepository.java`](./src/main/java/com/example/drmayday/repository/UserAccountRepository.java)
   - [`Uas7ControllerTest.java`](./src/test/java/com/example/drmayday/features/uas7/controller/Uas7ControllerTest.java)
 
@@ -3620,185 +5272,6 @@ Mọi phản hồi dùng envelope `BaseResponse`: `code` (string, 4 chữ số),
   - [`Uas7TrackingCycleRepository.java`](./src/main/java/com/example/drmayday/repository/Uas7TrackingCycleRepository.java)
   - [`DailyUasLogRepository.java`](./src/main/java/com/example/drmayday/repository/DailyUasLogRepository.java)
   - [`MedicalRecordRepository.java`](./src/main/java/com/example/drmayday/repository/MedicalRecordRepository.java)
-  - [`UserAccountRepository.java`](./src/main/java/com/example/drmayday/repository/UserAccountRepository.java)
-  - [`Uas7ControllerTest.java`](./src/test/java/com/example/drmayday/features/uas7/controller/Uas7ControllerTest.java)
-
-#### `UAS7_SCORE_GET_CYCLE`
-
-- **Phương thức:** `GET`
-- **Đường dẫn:** `/api/v1/uas7-cycles/{id}`
-- **Phân hệ:** Đánh giá thang điểm UAS7
-- **Đầu vào:**
-  - Tham số đường dẫn `id`: chuỗi; bắt buộc.
-- **Đầu ra:**
-  - Trạng thái HTTP: `200`.
-  - Envelope phản hồi: `BaseResponse<Uas7CycleDetailResponse>`.
-  - `data`: `Uas7CycleDetailResponse`.
-    - `cycle_id`: string.
-    - `patient_id`: string.
-    - `start_date`: string.
-    - `end_date`: string.
-    - `cycle_status`: string.
-    - `eligible_day_count`: integer.
-    - `created_at`: string.
-    - `logs`: `[Uas7ScoreResponse] (fields: uas7_id: string; record_id: string; cycle_id: string; hss_score: integer; iss_score: integer; total_score: integer; score_date: string; cycle_day_number: integer; daily_status: string; medication_adherence_status: string; created_at: string)`.
-- **Phân quyền:** Người dùng đã xác thực (SecurityConfig yêu cầu Bearer token hợp lệ). Quy tắc phương thức: `isAuthenticated()`.
-- **Mã lỗi:**
-  - `1003` — Không được phép truy cập.
-  - `1004` — Không tìm thấy tài nguyên.
-- **Hành vi backend và cơ sở dữ liệu:**
-  - Trả về chu kỳ theo dõi cùng nhật ký điểm theo thứ tự ngày.
-  - Controller gọi `Uas7Service.getCycleDetail(...)`.
-  - Service thao tác với repository: `cycleRepository.findById(...)`, `dailyUasLogRepository.findByTrackingCycleIdOrderByScoreDateAsc(...)`, `userAccountRepository.findById(...)`.
-  - Phương thức service chạy trong transaction.
-- **Kiểm thử:**
-  - **[Happy Path]** hiện có chu kỳ trả về chi tiết và điểm logs.
-  - **[Unhappy Path]** Không tìm thấy chu kỳ — trả về phản hồi tương ứng.
-- **Nguồn:**
-  - [`Uas7Controller.java`](./src/main/java/com/example/drmayday/features/uas7/controller/Uas7Controller.java)
-  - [`Uas7CycleDetailResponse.java`](./src/main/java/com/example/drmayday/features/uas7/dto/Uas7CycleDetailResponse.java)
-  - [`Uas7TrackingCycleRepository.java`](./src/main/java/com/example/drmayday/repository/Uas7TrackingCycleRepository.java)
-  - [`DailyUasLogRepository.java`](./src/main/java/com/example/drmayday/repository/DailyUasLogRepository.java)
-  - [`UserAccountRepository.java`](./src/main/java/com/example/drmayday/repository/UserAccountRepository.java)
-  - [`Uas7ControllerTest.java`](./src/test/java/com/example/drmayday/features/uas7/controller/Uas7ControllerTest.java)
-
-#### `UAS7_SCORE_GET_ELIGIBILITY`
-
-- **Phương thức:** `GET`
-- **Đường dẫn:** `/api/v1/uas7-scores/eligibility`
-- **Phân hệ:** Đánh giá thang điểm UAS7
-- **Đầu vào:**
-  - Không có tham số hoặc thân yêu cầu.
-- **Đầu ra:**
-  - Trạng thái HTTP: `200`.
-  - Envelope phản hồi: `BaseResponse<Uas7EligibilityResponse>`.
-  - `data`: `Uas7EligibilityResponse`.
-    - `is_eligible`: boolean.
-    - `active_record_id`: string.
-    - `active_cycle_id`: string.
-    - `current_day_in_cycle`: integer.
-    - `scored_today`: boolean.
-    - `today_score_id`: string.
-- **Phân quyền:** Người dùng đã xác thực (SecurityConfig yêu cầu Bearer token hợp lệ). Quy tắc phương thức: `hasAnyRole('PATIENT','BENH_NHAN')`.
-- **Mã lỗi:**
-  - `1005` — Xung đột với trạng thái hoặc ràng buộc hiện tại.
-- **Hành vi backend và cơ sở dữ liệu:**
-  - Checks cho đang hoạt động MAN hồ sơ bệnh án và DANG_THEO_DOI chu kỳ covering today, và reports today's điểm if present.
-  - Controller gọi `Uas7Service.checkEligibility(...)`.
-  - Service thao tác với repository: `chronicUrticariaRecordRepository.existsById(...)`, `dailyUasLogRepository.findByPatientIdAndScoreDate(...)`, `userAccountRepository.findById(...)`.
-  - Phương thức service chạy trong transaction.
-- **Kiểm thử:**
-  - **[Happy Path]** trả về eligibility including explicit null trường.
-  - **[Unhappy Path]** Kiểm tra điều kiện khi không có hồ sơ.
-- **Nguồn:**
-  - [`Uas7Controller.java`](./src/main/java/com/example/drmayday/features/uas7/controller/Uas7Controller.java)
-  - [`Uas7EligibilityResponse.java`](./src/main/java/com/example/drmayday/features/uas7/dto/Uas7EligibilityResponse.java)
-  - [`ChronicUrticariaRecordRepository.java`](./src/main/java/com/example/drmayday/repository/ChronicUrticariaRecordRepository.java)
-  - [`DailyUasLogRepository.java`](./src/main/java/com/example/drmayday/repository/DailyUasLogRepository.java)
-  - [`UserAccountRepository.java`](./src/main/java/com/example/drmayday/repository/UserAccountRepository.java)
-  - [`Uas7ControllerTest.java`](./src/test/java/com/example/drmayday/features/uas7/controller/Uas7ControllerTest.java)
-
-#### `UAS7_SCORE_LIST_CYCLES`
-
-- **Phương thức:** `GET`
-- **Đường dẫn:** `/api/v1/patients/{patient_id}/uas7-cycles`
-- **Phân hệ:** Đánh giá thang điểm UAS7
-- **Đầu vào:**
-  - Tham số đường dẫn `patient_id`: chuỗi; bắt buộc.
-- **Đầu ra:**
-  - Trạng thái HTTP: `200`.
-  - Envelope phản hồi: `BaseResponse<List<Uas7CycleResponse>>`.
-- **Phân quyền:** Người dùng đã xác thực (SecurityConfig yêu cầu Bearer token hợp lệ). Quy tắc phương thức: `isAuthenticated()`.
-- **Mã lỗi:**
-  - `1003` — Không được phép truy cập.
-  - `1004` — Không tìm thấy tài nguyên.
-- **Hành vi backend và cơ sở dữ liệu:**
-  - Trả về bệnh nhân's tracking cycles với count of hợp lệ điểm days cho each chu kỳ.
-  - Controller gọi `Uas7Service.getPatientCycles(...)`.
-  - Service thao tác với repository: `dailyUasLogRepository.countByTrackingCycleIdsAndDayStatus(...)`, `patientRepository.existsById(...)`, `userAccountRepository.findById(...)`.
-  - Phương thức service chạy trong transaction.
-- **Kiểm thử:**
-  - **[Happy Path]** hiện có cycles được returned với their hợp lệ-day counts.
-- **Nguồn:**
-  - [`Uas7Controller.java`](./src/main/java/com/example/drmayday/features/uas7/controller/Uas7Controller.java)
-  - [`DailyUasLogRepository.java`](./src/main/java/com/example/drmayday/repository/DailyUasLogRepository.java)
-  - [`PatientRepository.java`](./src/main/java/com/example/drmayday/repository/PatientRepository.java)
-  - [`UserAccountRepository.java`](./src/main/java/com/example/drmayday/repository/UserAccountRepository.java)
-  - [`Uas7ControllerTest.java`](./src/test/java/com/example/drmayday/features/uas7/controller/Uas7ControllerTest.java)
-
-#### `UAS7_SCORE_LIST_PATIENT_SCORES`
-
-- **Phương thức:** `GET`
-- **Đường dẫn:** `/api/v1/uas7-scores/patient/{patient_id}`
-- **Phân hệ:** Đánh giá thang điểm UAS7
-- **Đầu vào:**
-  - Tham số đường dẫn `patient_id`: chuỗi; bắt buộc.
-  - Tham số truy vấn `from_date`: chuỗi; tùy chọn.
-  - Tham số truy vấn `to_date`: chuỗi; tùy chọn.
-  - Tham số truy vấn `cycle_id`: chuỗi; tùy chọn.
-- **Đầu ra:**
-  - Trạng thái HTTP: `200`.
-  - Envelope phản hồi: `BaseResponse<List<Uas7ScoreResponse>>`.
-- **Phân quyền:** Người dùng đã xác thực (SecurityConfig yêu cầu Bearer token hợp lệ). Quy tắc phương thức: `isAuthenticated()`.
-- **Mã lỗi:**
-  - `1001` — Yêu cầu không hợp lệ.
-  - `1003` — Không được phép truy cập.
-  - `1004` — Không tìm thấy tài nguyên.
-- **Hành vi backend và cơ sở dữ liệu:**
-  - Trả về lịch sử UAS7 của bệnh nhân, có thể lọc theo khoảng ngày và chu kỳ theo dõi.
-  - Controller gọi `Uas7Service.getPatientScores(...)`.
-  - Service thao tác với repository: `dailyUasLogRepository.findByPatientIdFiltered(...)`, `patientRepository.existsById(...)`, `userAccountRepository.findById(...)`.
-  - Phương thức service chạy trong transaction.
-- **Kiểm thử:**
-  - **[Happy Path]** trả về filtered scores.
-  - **[Unhappy Path]** Lấy điểm với ngày không hợp lệ.
-- **Nguồn:**
-  - [`Uas7Controller.java`](./src/main/java/com/example/drmayday/features/uas7/controller/Uas7Controller.java)
-  - [`DailyUasLogRepository.java`](./src/main/java/com/example/drmayday/repository/DailyUasLogRepository.java)
-  - [`PatientRepository.java`](./src/main/java/com/example/drmayday/repository/PatientRepository.java)
-  - [`UserAccountRepository.java`](./src/main/java/com/example/drmayday/repository/UserAccountRepository.java)
-  - [`Uas7ControllerTest.java`](./src/test/java/com/example/drmayday/features/uas7/controller/Uas7ControllerTest.java)
-
-#### `UAS7_SCORE_UPDATE_CYCLE_STATUS`
-
-- **Phương thức:** `PUT`
-- **Đường dẫn:** `/api/v1/uas7-cycles/{id}`
-- **Phân hệ:** Đánh giá thang điểm UAS7
-- **Đầu vào:**
-  - Tham số đường dẫn `id`: chuỗi; bắt buộc.
-  - Thân JSON (`UpdateUas7CycleStatusRequest`):
-    - `cycle_status`: string; bắt buộc.
-- **Đầu ra:**
-  - Trạng thái HTTP: `200`.
-  - Envelope phản hồi: `BaseResponse<Uas7CycleResponse>`.
-  - `data`: `Uas7CycleResponse`.
-    - `cycle_id`: string.
-    - `patient_id`: string.
-    - `start_date`: string.
-    - `end_date`: string.
-    - `cycle_status`: string.
-    - `eligible_day_count`: integer.
-    - `created_at`: string.
-    - `updated_at`: string.
-- **Phân quyền:** Người dùng đã xác thực (SecurityConfig yêu cầu Bearer token hợp lệ). Quy tắc phương thức: `hasAnyRole('PATIENT','BENH_NHAN','ADMIN')`.
-- **Mã lỗi:**
-  - `1001` — Yêu cầu không hợp lệ.
-  - `1003` — Không được phép truy cập.
-  - `1004` — Không tìm thấy tài nguyên.
-- **Hành vi backend và cơ sở dữ liệu:**
-  - Chuyển chu kỳ đang hoạt động sang HOAN_THANH hoặc HUY; không thể mở lại chu kỳ đã kết thúc.
-  - Controller gọi `Uas7Service.updateCycleStatus(...)`.
-  - Service thao tác với repository: `cycleRepository.findById(...)`, `cycleRepository.saveAndFlush(...)`, `dailyUasLogRepository.countByTrackingCycleIdAndDayStatus(...)`, `userAccountRepository.findById(...)`.
-  - Phương thức service chạy trong transaction.
-- **Kiểm thử:**
-  - **[Happy Path]** hợp lệ trạng thái transition Trả về chu kỳ đã cập nhật.
-  - **[Unhappy Path]** Chuyển trạng thái không hợp lệ — trả về lỗi yêu cầu không hợp lệ.
-- **Nguồn:**
-  - [`Uas7Controller.java`](./src/main/java/com/example/drmayday/features/uas7/controller/Uas7Controller.java)
-  - [`Uas7CycleResponse.java`](./src/main/java/com/example/drmayday/features/uas7/dto/Uas7CycleResponse.java)
-  - [`UpdateUas7CycleStatusRequest.java`](./src/main/java/com/example/drmayday/features/uas7/dto/UpdateUas7CycleStatusRequest.java)
-  - [`Uas7TrackingCycleRepository.java`](./src/main/java/com/example/drmayday/repository/Uas7TrackingCycleRepository.java)
-  - [`DailyUasLogRepository.java`](./src/main/java/com/example/drmayday/repository/DailyUasLogRepository.java)
   - [`UserAccountRepository.java`](./src/main/java/com/example/drmayday/repository/UserAccountRepository.java)
   - [`Uas7ControllerTest.java`](./src/test/java/com/example/drmayday/features/uas7/controller/Uas7ControllerTest.java)
 
@@ -3854,111 +5327,524 @@ Mọi phản hồi dùng envelope `BaseResponse`: `code` (string, 4 chữ số),
   - [`UserAccountRepository.java`](./src/main/java/com/example/drmayday/repository/UserAccountRepository.java)
   - [`Uas7ControllerTest.java`](./src/test/java/com/example/drmayday/features/uas7/controller/Uas7ControllerTest.java)
 
-### 8. Đơn thuốc và cận lâm sàng
-
-#### `LAB_GET_LAB_RESULTS`
+#### `UAS7_SCORE_LIST_PATIENT_SCORES`
 
 - **Phương thức:** `GET`
-- **Đường dẫn:** `/api/v1/lab-results`
-- **Phân hệ:** Quản lý cận lâm sàng
+- **Đường dẫn:** `/api/v1/uas7-scores/patient/{patient_id}`
+- **Phân hệ:** Đánh giá thang điểm UAS7
 - **Đầu vào:**
-  - Tham số truy vấn `exam_id`: số nguyên; tùy chọn.
+  - Tham số đường dẫn `patient_id`: chuỗi; bắt buộc.
+  - Tham số truy vấn `from_date`: chuỗi; tùy chọn.
+  - Tham số truy vấn `to_date`: chuỗi; tùy chọn.
+  - Tham số truy vấn `cycle_id`: chuỗi; tùy chọn.
 - **Đầu ra:**
   - Trạng thái HTTP: `200`.
-  - Envelope phản hồi: `BaseResponse<LabResultResponse>`.
-  - `data`: `LabResultResponse`.
-    - `created`: boolean.
+  - Envelope phản hồi: `BaseResponse<List<Uas7ScoreResponse>>`.
 - **Phân quyền:** Người dùng đã xác thực (SecurityConfig yêu cầu Bearer token hợp lệ). Quy tắc phương thức: `isAuthenticated()`.
 - **Mã lỗi:**
   - `1001` — Yêu cầu không hợp lệ.
   - `1003` — Không được phép truy cập.
   - `1004` — Không tìm thấy tài nguyên.
 - **Hành vi backend và cơ sở dữ liệu:**
-  - Trả về kết quả xét nghiệm liên kết với phiên khám được yêu cầu.
-  - Controller gọi `LabResultService.getLabResults(...)`.
-  - Service thao tác với repository: `acuteRepository.findById(...)`, `chronicRepository.findById(...)`, `medicalRecordRepository.findById(...)`, `medicalVisitRepository.findById(...)`.
+  - Trả về lịch sử UAS7 của bệnh nhân, có thể lọc theo khoảng ngày và chu kỳ theo dõi.
+  - Controller gọi `Uas7Service.getPatientScores(...)`.
+  - Service thao tác với repository: `dailyUasLogRepository.findByPatientIdFiltered(...)`, `patientRepository.existsById(...)`, `userAccountRepository.findById(...)`.
   - Phương thức service chạy trong transaction.
 - **Kiểm thử:**
-  - **[Happy Path]** trả về kết quả.
-  - **[Exception Path]** Không tìm thấy kết quả.
-  - **[Unhappy Path]** thiếu visit id.
+  - **[Happy Path]** trả về filtered scores.
+  - **[Unhappy Path]** Lấy điểm với ngày không hợp lệ.
 - **Nguồn:**
-  - [`LabResultController.java`](./src/main/java/com/example/drmayday/features/lab/controller/LabResultController.java)
-  - [`LabResultServiceImpl.java`](./src/main/java/com/example/drmayday/features/lab/service/impl/LabResultServiceImpl.java)
-  - [`LabResultResponse.java`](./src/main/java/com/example/drmayday/features/lab/dto/LabResultResponse.java)
-  - [`AcuteClinicalTestResultRepository.java`](./src/main/java/com/example/drmayday/repository/AcuteClinicalTestResultRepository.java)
-  - [`ChronicClinicalTestResultRepository.java`](./src/main/java/com/example/drmayday/repository/ChronicClinicalTestResultRepository.java)
-  - [`MedicalRecordRepository.java`](./src/main/java/com/example/drmayday/repository/MedicalRecordRepository.java)
-  - [`MedicalVisitRepository.java`](./src/main/java/com/example/drmayday/repository/MedicalVisitRepository.java)
-  - [`LabResultControllerTest.java`](./src/test/java/com/example/drmayday/features/lab/controller/LabResultControllerTest.java)
+  - [`Uas7Controller.java`](./src/main/java/com/example/drmayday/features/uas7/controller/Uas7Controller.java)
+  - [`DailyUasLogRepository.java`](./src/main/java/com/example/drmayday/repository/DailyUasLogRepository.java)
+  - [`PatientRepository.java`](./src/main/java/com/example/drmayday/repository/PatientRepository.java)
+  - [`UserAccountRepository.java`](./src/main/java/com/example/drmayday/repository/UserAccountRepository.java)
+  - [`Uas7ControllerTest.java`](./src/test/java/com/example/drmayday/features/uas7/controller/Uas7ControllerTest.java)
 
-#### `LAB_UPSERT_LAB_RESULTS`
+#### `UAS7_SCORE_CREATE_CYCLE`
 
-- **Phương thức:** `PUT`
-- **Đường dẫn:** `/api/v1/lab-results`
-- **Phân hệ:** Quản lý cận lâm sàng
+- **Phương thức:** `POST`
+- **Đường dẫn:** `/api/v1/patients/{patient_id}/uas7-cycles`
+- **Phân hệ:** Đánh giá thang điểm UAS7
 - **Đầu vào:**
-  - Thân JSON (`UpsertLabResultsRequest`):
-    - `record_id`: integer.
-    - `exam_id`: integer.
-    - `wbc`: number.
-    - `crp`: number.
-    - `total_ige`: number.
-    - `other_tests`: string.
-    - `other_lab_notes`: string.
-    - `performed_at`: string.
-    - `lymphocytes`: number.
-    - `neutrophils`: number.
-    - `platelets`: number.
-    - `acute_tryptase`: number.
-    - `baseline_tryptase`: number.
-    - `autologous_serum_skin_test_result`: string.
-    - `anti_tpo_ige_result`: string.
-    - `basophil_activation_test_result`: string.
-    - `anti_il24_ige_result`: string.
-    - `ana_hep2_result`: string.
-    - `asst_wheal_diameter_mm`: number.
-    - `eosinophils`: number.
-    - `basophils`: number.
-    - `anti_tpo`: number.
-    - `tsh`: number.
-    - `ft4`: number.
-    - `ft3`: number.
-    - `esr_2h`: number.
-    - `esr_1h`: number.
-    - `thyroid_ultrasound`: string.
+  - Tham số đường dẫn `patient_id`: chuỗi; bắt buộc.
+  - Thân JSON (`CreateUas7CycleRequest`):
+    - `start_date`: string; bắt buộc.
 - **Đầu ra:**
   - Trạng thái HTTP: `201`.
-  - Envelope phản hồi: `BaseResponse<LabResultResponse>`.
-  - `data`: `LabResultResponse`.
-    - `created`: boolean.
-- **Phân quyền:** Người dùng đã xác thực (SecurityConfig yêu cầu Bearer token hợp lệ). Quy tắc phương thức: `hasAnyRole('ADMIN','BAC_SI')`.
+  - Envelope phản hồi: `BaseResponse<Uas7CycleResponse>`.
+  - `data`: `Uas7CycleResponse`.
+    - `cycle_id`: string.
+    - `patient_id`: string.
+    - `start_date`: string.
+    - `end_date`: string.
+    - `cycle_status`: string.
+    - `eligible_day_count`: integer.
+    - `created_at`: string.
+    - `updated_at`: string.
+- **Phân quyền:** Người dùng đã xác thực (SecurityConfig yêu cầu Bearer token hợp lệ). Quy tắc phương thức: `hasAnyRole('PATIENT','BENH_NHAN','ADMIN')`.
 - **Mã lỗi:**
   - `1001` — Yêu cầu không hợp lệ.
+  - `1003` — Không được phép truy cập.
   - `1004` — Không tìm thấy tài nguyên.
+  - `1005` — Xung đột với trạng thái hoặc ràng buộc hiện tại.
 - **Hành vi backend và cơ sở dữ liệu:**
-  - Tạo mới hoặc thay thế laboratory results cho phiên khám.
-  - Controller gọi `LabResultService.upsertLabResults(...)`.
-  - Service thao tác với repository: `acuteRepository.findById(...)`, `acuteRepository.saveAndFlush(...)`, `chronicRepository.findById(...)`, `chronicRepository.saveAndFlush(...)`, `clinicalTestResultRepository.saveAndFlush(...)`, `medicalRecordRepository.findById(...)`, `medicalVisitRepository.findById(...)`.
+  - Tạo chu kỳ DANG_THEO_DOI kéo dài bảy ngày cho bệnh nhân nếu không có chu kỳ đang hoạt động chồng lấn khoảng ngày.
+  - Controller gọi `Uas7Service.createCycle(...)`.
+  - Service thao tác với repository: `cycleRepository.existsOverlappingActive(...)`, `cycleRepository.saveAndFlush(...)`, `patientRepository.existsById(...)`, `userAccountRepository.findById(...)`.
   - Phương thức service chạy trong transaction.
 - **Kiểm thử:**
-  - **[Happy Path]** trả về vừa tạo.
-  - **[Happy Path]** trả về ok.
-  - **[Unhappy Path]** Kiểu dữ liệu trường không khớp.
-  - **[Unhappy Path]** ASST khi không có xét nghiệm huyết thanh dương tính.
-  - **[Unhappy Path]** Non numeric giá trị.
-  - **[Exception Path]** Không tìm thấy hồ sơ.
+  - **[Happy Path]** Yêu cầu tạo chu kỳ hợp lệ trả về chu kỳ vừa tạo.
+  - **[Unhappy Path]** Overlapping đang hoạt động chu kỳ trả về xung đột.
 - **Nguồn:**
-  - [`LabResultController.java`](./src/main/java/com/example/drmayday/features/lab/controller/LabResultController.java)
-  - [`LabResultServiceImpl.java`](./src/main/java/com/example/drmayday/features/lab/service/impl/LabResultServiceImpl.java)
-  - [`LabResultResponse.java`](./src/main/java/com/example/drmayday/features/lab/dto/LabResultResponse.java)
-  - [`UpsertLabResultsRequest.java`](./src/main/java/com/example/drmayday/features/lab/dto/UpsertLabResultsRequest.java)
-  - [`AcuteClinicalTestResultRepository.java`](./src/main/java/com/example/drmayday/repository/AcuteClinicalTestResultRepository.java)
-  - [`ChronicClinicalTestResultRepository.java`](./src/main/java/com/example/drmayday/repository/ChronicClinicalTestResultRepository.java)
-  - [`ClinicalTestResultRepository.java`](./src/main/java/com/example/drmayday/repository/ClinicalTestResultRepository.java)
-  - [`MedicalRecordRepository.java`](./src/main/java/com/example/drmayday/repository/MedicalRecordRepository.java)
-  - [`MedicalVisitRepository.java`](./src/main/java/com/example/drmayday/repository/MedicalVisitRepository.java)
-  - [`LabResultControllerTest.java`](./src/test/java/com/example/drmayday/features/lab/controller/LabResultControllerTest.java)
+  - [`Uas7Controller.java`](./src/main/java/com/example/drmayday/features/uas7/controller/Uas7Controller.java)
+  - [`CreateUas7CycleRequest.java`](./src/main/java/com/example/drmayday/features/uas7/dto/CreateUas7CycleRequest.java)
+  - [`Uas7CycleResponse.java`](./src/main/java/com/example/drmayday/features/uas7/dto/Uas7CycleResponse.java)
+  - [`Uas7TrackingCycleRepository.java`](./src/main/java/com/example/drmayday/repository/Uas7TrackingCycleRepository.java)
+  - [`PatientRepository.java`](./src/main/java/com/example/drmayday/repository/PatientRepository.java)
+  - [`UserAccountRepository.java`](./src/main/java/com/example/drmayday/repository/UserAccountRepository.java)
+  - [`Uas7ControllerTest.java`](./src/test/java/com/example/drmayday/features/uas7/controller/Uas7ControllerTest.java)
+
+#### `UAS7_SCORE_LIST_CYCLES`
+
+- **Phương thức:** `GET`
+- **Đường dẫn:** `/api/v1/patients/{patient_id}/uas7-cycles`
+- **Phân hệ:** Đánh giá thang điểm UAS7
+- **Đầu vào:**
+  - Tham số đường dẫn `patient_id`: chuỗi; bắt buộc.
+- **Đầu ra:**
+  - Trạng thái HTTP: `200`.
+  - Envelope phản hồi: `BaseResponse<List<Uas7CycleResponse>>`.
+- **Phân quyền:** Người dùng đã xác thực (SecurityConfig yêu cầu Bearer token hợp lệ). Quy tắc phương thức: `isAuthenticated()`.
+- **Mã lỗi:**
+  - `1003` — Không được phép truy cập.
+  - `1004` — Không tìm thấy tài nguyên.
+- **Hành vi backend và cơ sở dữ liệu:**
+  - Trả về bệnh nhân's tracking cycles với count of hợp lệ điểm days cho each chu kỳ.
+  - Controller gọi `Uas7Service.getPatientCycles(...)`.
+  - Service thao tác với repository: `dailyUasLogRepository.countByTrackingCycleIdsAndDayStatus(...)`, `patientRepository.existsById(...)`, `userAccountRepository.findById(...)`.
+  - Phương thức service chạy trong transaction.
+- **Kiểm thử:**
+  - **[Happy Path]** hiện có cycles được returned với their hợp lệ-day counts.
+- **Nguồn:**
+  - [`Uas7Controller.java`](./src/main/java/com/example/drmayday/features/uas7/controller/Uas7Controller.java)
+  - [`DailyUasLogRepository.java`](./src/main/java/com/example/drmayday/repository/DailyUasLogRepository.java)
+  - [`PatientRepository.java`](./src/main/java/com/example/drmayday/repository/PatientRepository.java)
+  - [`UserAccountRepository.java`](./src/main/java/com/example/drmayday/repository/UserAccountRepository.java)
+  - [`Uas7ControllerTest.java`](./src/test/java/com/example/drmayday/features/uas7/controller/Uas7ControllerTest.java)
+
+#### `UAS7_SCORE_GET_CYCLE`
+
+- **Phương thức:** `GET`
+- **Đường dẫn:** `/api/v1/uas7-cycles/{id}`
+- **Phân hệ:** Đánh giá thang điểm UAS7
+- **Đầu vào:**
+  - Tham số đường dẫn `id`: chuỗi; bắt buộc.
+- **Đầu ra:**
+  - Trạng thái HTTP: `200`.
+  - Envelope phản hồi: `BaseResponse<Uas7CycleDetailResponse>`.
+  - `data`: `Uas7CycleDetailResponse`.
+    - `cycle_id`: string.
+    - `patient_id`: string.
+    - `start_date`: string.
+    - `end_date`: string.
+    - `cycle_status`: string.
+    - `eligible_day_count`: integer.
+    - `created_at`: string.
+    - `logs`: `[Uas7ScoreResponse] (fields: uas7_id: string; record_id: string; cycle_id: string; hss_score: integer; iss_score: integer; total_score: integer; score_date: string; cycle_day_number: integer; daily_status: string; medication_adherence_status: string; created_at: string)`.
+- **Phân quyền:** Người dùng đã xác thực (SecurityConfig yêu cầu Bearer token hợp lệ). Quy tắc phương thức: `isAuthenticated()`.
+- **Mã lỗi:**
+  - `1003` — Không được phép truy cập.
+  - `1004` — Không tìm thấy tài nguyên.
+- **Hành vi backend và cơ sở dữ liệu:**
+  - Trả về chu kỳ theo dõi cùng nhật ký điểm theo thứ tự ngày.
+  - Controller gọi `Uas7Service.getCycleDetail(...)`.
+  - Service thao tác với repository: `cycleRepository.findById(...)`, `dailyUasLogRepository.findByTrackingCycleIdOrderByScoreDateAsc(...)`, `userAccountRepository.findById(...)`.
+  - Phương thức service chạy trong transaction.
+- **Kiểm thử:**
+  - **[Happy Path]** hiện có chu kỳ trả về chi tiết và điểm logs.
+  - **[Unhappy Path]** Không tìm thấy chu kỳ — trả về phản hồi tương ứng.
+- **Nguồn:**
+  - [`Uas7Controller.java`](./src/main/java/com/example/drmayday/features/uas7/controller/Uas7Controller.java)
+  - [`Uas7CycleDetailResponse.java`](./src/main/java/com/example/drmayday/features/uas7/dto/Uas7CycleDetailResponse.java)
+  - [`Uas7TrackingCycleRepository.java`](./src/main/java/com/example/drmayday/repository/Uas7TrackingCycleRepository.java)
+  - [`DailyUasLogRepository.java`](./src/main/java/com/example/drmayday/repository/DailyUasLogRepository.java)
+  - [`UserAccountRepository.java`](./src/main/java/com/example/drmayday/repository/UserAccountRepository.java)
+  - [`Uas7ControllerTest.java`](./src/test/java/com/example/drmayday/features/uas7/controller/Uas7ControllerTest.java)
+
+#### `UAS7_SCORE_UPDATE_CYCLE_STATUS`
+
+- **Phương thức:** `PUT`
+- **Đường dẫn:** `/api/v1/uas7-cycles/{id}`
+- **Phân hệ:** Đánh giá thang điểm UAS7
+- **Đầu vào:**
+  - Tham số đường dẫn `id`: chuỗi; bắt buộc.
+  - Thân JSON (`UpdateUas7CycleStatusRequest`):
+    - `cycle_status`: string; bắt buộc.
+- **Đầu ra:**
+  - Trạng thái HTTP: `200`.
+  - Envelope phản hồi: `BaseResponse<Uas7CycleResponse>`.
+  - `data`: `Uas7CycleResponse`.
+    - `cycle_id`: string.
+    - `patient_id`: string.
+    - `start_date`: string.
+    - `end_date`: string.
+    - `cycle_status`: string.
+    - `eligible_day_count`: integer.
+    - `created_at`: string.
+    - `updated_at`: string.
+- **Phân quyền:** Người dùng đã xác thực (SecurityConfig yêu cầu Bearer token hợp lệ). Quy tắc phương thức: `hasAnyRole('PATIENT','BENH_NHAN','ADMIN')`.
+- **Mã lỗi:**
+  - `1001` — Yêu cầu không hợp lệ.
+  - `1003` — Không được phép truy cập.
+  - `1004` — Không tìm thấy tài nguyên.
+- **Hành vi backend và cơ sở dữ liệu:**
+  - Chuyển chu kỳ đang hoạt động sang HOAN_THANH hoặc HUY; không thể mở lại chu kỳ đã kết thúc.
+  - Controller gọi `Uas7Service.updateCycleStatus(...)`.
+  - Service thao tác với repository: `cycleRepository.findById(...)`, `cycleRepository.saveAndFlush(...)`, `dailyUasLogRepository.countByTrackingCycleIdAndDayStatus(...)`, `userAccountRepository.findById(...)`.
+  - Phương thức service chạy trong transaction.
+- **Kiểm thử:**
+  - **[Happy Path]** hợp lệ trạng thái transition Trả về chu kỳ đã cập nhật.
+  - **[Unhappy Path]** Chuyển trạng thái không hợp lệ — trả về lỗi yêu cầu không hợp lệ.
+- **Nguồn:**
+  - [`Uas7Controller.java`](./src/main/java/com/example/drmayday/features/uas7/controller/Uas7Controller.java)
+  - [`Uas7CycleResponse.java`](./src/main/java/com/example/drmayday/features/uas7/dto/Uas7CycleResponse.java)
+  - [`UpdateUas7CycleStatusRequest.java`](./src/main/java/com/example/drmayday/features/uas7/dto/UpdateUas7CycleStatusRequest.java)
+  - [`Uas7TrackingCycleRepository.java`](./src/main/java/com/example/drmayday/repository/Uas7TrackingCycleRepository.java)
+  - [`DailyUasLogRepository.java`](./src/main/java/com/example/drmayday/repository/DailyUasLogRepository.java)
+  - [`UserAccountRepository.java`](./src/main/java/com/example/drmayday/repository/UserAccountRepository.java)
+  - [`Uas7ControllerTest.java`](./src/test/java/com/example/drmayday/features/uas7/controller/Uas7ControllerTest.java)
+
+### 9. Đánh giá hoạt động bệnh, AAS7 và PROMs
+
+#### `AAS7_SCORE_CREATE_DAILY_SCORE`
+
+- **Phương thức:** `POST`
+- **Đường dẫn:** `/api/v1/aas7-scores`
+- **Phân hệ:** Nhật ký AAS7 (phù mạch)
+- **Đầu vào:**
+  - Thân JSON (`CreateAasScoreRequest`):
+    - `record_id`: integer; tùy chọn, hồ sơ mạn của chính bệnh nhân.
+    - `date`: string `YYYY-MM-DD`; tùy chọn, mặc định hôm nay theo giờ Việt Nam (`Asia/Ho_Chi_Minh`), không được sau ngày đó.
+    - `has_swelling_episode`: boolean; bắt buộc.
+    - `onset_at`: string; tùy chọn, tối đa 50 ký tự.
+    - `discomfort_level`: integer (0 đến 3).
+    - `activity_limitation`: integer (0 đến 3).
+    - `appearance_impact`: integer (0 đến 3).
+    - `overall_severity`: integer (0 đến 3).
+- **Đầu ra:**
+  - Trạng thái HTTP: `201`.
+  - Envelope phản hồi: `BaseResponse<AasScoreResponse>`.
+  - `data`: `AasScoreResponse`.
+    - `aas_id`: integer.
+    - `patient_id`: integer.
+    - `record_id`: integer hoặc null.
+    - `tracking_date`: string.
+    - `has_swelling_episode`: boolean.
+    - `onset_at`: string hoặc null.
+    - `discomfort_level`: integer hoặc null.
+    - `activity_limitation`: integer hoặc null.
+    - `appearance_impact`: integer hoặc null.
+    - `overall_severity`: integer hoặc null.
+    - `daily_aas_score`: integer (0 đến 12).
+    - `updated_at`: string.
+- **Phân quyền:** `hasAnyRole('PATIENT','BENH_NHAN')`. `patient_id` lấy từ tài khoản đang đăng nhập.
+- **Mã lỗi:**
+  - `1001` — Thiếu `has_swelling_episode`, điểm ngoài khoảng 0 đến 3, điểm không khớp `has_swelling_episode`, `onset_at` quá dài, `date` sau ngày hôm nay (giờ Việt Nam), hoặc `record_id` không phải hồ sơ MẠN.
+  - `1003` — Sai vai trò, hoặc `record_id` không thuộc bệnh nhân (kể cả không tồn tại).
+  - `1005` — Đã tồn tại nhật ký AAS trong ngày.
+- **Hành vi backend và cơ sở dữ liệu:**
+  - Mỗi bệnh nhân một nhật ký mỗi ngày (`uq_nhatkyaas_benhnhan_ngay`).
+  - Ngày có phù mạch phải đủ 4 điểm; ngày không phù mạch không được gửi điểm.
+  - `daily_aas_score` do cột sinh `diem_aas_ngay` tính.
+- **Nguồn:**
+  - [`Aas7Controller.java`](./src/main/java/com/example/drmayday/features/aas7/controller/Aas7Controller.java)
+  - [`CreateAasScoreRequest.java`](./src/main/java/com/example/drmayday/features/aas7/dto/CreateAasScoreRequest.java)
+  - [`AasScoreResponse.java`](./src/main/java/com/example/drmayday/features/aas7/dto/AasScoreResponse.java)
+  - [`Aas7ServiceImpl.java`](./src/main/java/com/example/drmayday/features/aas7/service/impl/Aas7ServiceImpl.java)
+  - [`DailyAasLogRepository.java`](./src/main/java/com/example/drmayday/repository/DailyAasLogRepository.java)
+
+#### `AAS7_SCORE_UPDATE_DAILY_SCORE`
+
+- **Phương thức:** `PUT`
+- **Đường dẫn:** `/api/v1/aas7-scores/{aas7_score_id}`
+- **Phân hệ:** Nhật ký AAS7 (phù mạch)
+- **Đầu vào:**
+  - Tham số đường dẫn `aas7_score_id`: số nguyên; bắt buộc.
+  - Thân JSON (`UpdateAasScoreRequest`), gửi ít nhất một trường:
+    - `has_swelling_episode`: boolean.
+    - `onset_at`: string; chuỗi rỗng sẽ xóa giá trị.
+    - `discomfort_level`: integer (0 đến 3).
+    - `activity_limitation`: integer (0 đến 3).
+    - `appearance_impact`: integer (0 đến 3).
+    - `overall_severity`: integer (0 đến 3).
+- **Đầu ra:**
+  - Trạng thái HTTP: `200`.
+  - Envelope phản hồi: `BaseResponse<AasScoreResponse>`.
+  - `data`: `AasScoreResponse`.
+    - `aas_id`: integer.
+    - `patient_id`: integer.
+    - `record_id`: integer hoặc null.
+    - `tracking_date`: string.
+    - `has_swelling_episode`: boolean.
+    - `onset_at`: string hoặc null.
+    - `discomfort_level`: integer hoặc null.
+    - `activity_limitation`: integer hoặc null.
+    - `appearance_impact`: integer hoặc null.
+    - `overall_severity`: integer hoặc null.
+    - `daily_aas_score`: integer (0 đến 12).
+    - `updated_at`: string.
+- **Phân quyền:** `hasAnyRole('PATIENT','BENH_NHAN')`, và chỉ chủ sở hữu nhật ký.
+- **Mã lỗi:**
+  - `1001` — Không gửi trường nào, điểm ngoài khoảng 0 đến 3, điểm không khớp `has_swelling_episode`, hoặc `onset_at` quá dài.
+  - `1003` — Sai vai trò, hoặc nhật ký của người khác.
+  - `1004` — Không tìm thấy nhật ký AAS.
+- **Hành vi backend và cơ sở dữ liệu:**
+  - Trường không gửi được giữ nguyên. Không sửa được ngày và bệnh nhân.
+  - Gửi `has_swelling_episode=false` sẽ xóa cả 4 điểm (điểm gửi kèm bị bỏ qua); `onset_at` được giữ.
+  - Nhật ký đang không phù mạch mà gửi điểm nhưng không gửi `has_swelling_episode=true` thì bị từ chối.
+  - Trả về tổng điểm mới do cơ sở dữ liệu tính.
+- **Nguồn:**
+  - [`Aas7Controller.java`](./src/main/java/com/example/drmayday/features/aas7/controller/Aas7Controller.java)
+  - [`UpdateAasScoreRequest.java`](./src/main/java/com/example/drmayday/features/aas7/dto/UpdateAasScoreRequest.java)
+  - [`AasScoreResponse.java`](./src/main/java/com/example/drmayday/features/aas7/dto/AasScoreResponse.java)
+  - [`Aas7ServiceImpl.java`](./src/main/java/com/example/drmayday/features/aas7/service/impl/Aas7ServiceImpl.java)
+  - [`DailyAasLogRepository.java`](./src/main/java/com/example/drmayday/repository/DailyAasLogRepository.java)
+
+#### `AAS7_SCORE_LIST_PATIENT_SCORES`
+
+- **Phương thức:** `GET`
+- **Đường dẫn:** `/api/v1/aas7-scores/patient/{patient_id}`
+- **Phân hệ:** Nhật ký AAS7 (phù mạch)
+- **Đầu vào:**
+  - Tham số đường dẫn `patient_id`: số nguyên; bắt buộc.
+  - Query `from_date`, `to_date`: string `YYYY-MM-DD`; tùy chọn, tính cả hai đầu.
+- **Đầu ra:**
+  - Trạng thái HTTP: `200`.
+  - Envelope phản hồi: `BaseResponse<List<Aas7DailyScoreResponse>>`.
+  - `data`: `Aas7DailyScoreResponse[]`.
+    - `aas7_score_id`: integer.
+    - `patient_id`: integer.
+    - `chronic_record_id`: integer hoặc null.
+    - `tracking_date`: string.
+    - `has_swelling_episode`: boolean.
+    - `onset_time`: string hoặc null.
+    - `discomfort_level`: integer hoặc null.
+    - `activity_limitation`: integer hoặc null.
+    - `appearance_impact`: integer hoặc null.
+    - `overall_severity`: integer hoặc null.
+    - `daily_aas_score`: integer (0 đến 12).
+    - `updated_at`: string.
+- **Phân quyền:** `hasAnyRole('PATIENT','DOCTOR','ADMIN')`. Bệnh nhân chỉ xem dữ liệu của mình; bác sĩ và quản trị viên xem được mọi bệnh nhân.
+- **Mã lỗi:**
+  - `1001` — `from_date` lớn hơn `to_date`, hoặc sai kiểu tham số.
+  - `1003` — Sai vai trò, hoặc bệnh nhân xem dữ liệu của người khác.
+- **Hành vi backend và cơ sở dữ liệu:**
+  - Sắp xếp theo ngày, mới nhất trước.
+  - Không có dữ liệu trả về HTTP 200 với danh sách rỗng.
+  - Tên trường khác với API tạo và cập nhật: `aas7_score_id`, `chronic_record_id`, `onset_time`.
+- **Nguồn:**
+  - [`Aas7Controller.java`](./src/main/java/com/example/drmayday/features/aas7/controller/Aas7Controller.java)
+  - [`Aas7DailyScoreResponse.java`](./src/main/java/com/example/drmayday/features/aas7/dto/Aas7DailyScoreResponse.java)
+  - [`Aas7ServiceImpl.java`](./src/main/java/com/example/drmayday/features/aas7/service/impl/Aas7ServiceImpl.java)
+  - [`DailyAasLogRepository.java`](./src/main/java/com/example/drmayday/repository/DailyAasLogRepository.java)
+
+### 10. Đơn thuốc và cận lâm sàng
+
+#### `CHRONIC_UPSERT_ACTIVITY_ASSESSMENT`
+
+- **Phương thức:** `PUT`
+- **Đường dẫn:** `/api/v1/activity-assessments`
+- **Phân hệ:** Đánh giá mức độ hoạt động bệnh và PROMs
+- **Đầu vào:**
+  - Xem DTO và controller tương ứng trong mục Source.
+- **Đầu ra:**
+  - `BaseResponse` chứa response DTO tương ứng.
+- **Phân quyền:**
+  - Doctor/Admin
+- **Mã lỗi:**
+  - Theo quy tắc validation, record/ exam type mismatch và response chuẩn của hệ thống.
+- **Hành vi backend và cơ sở dữ liệu:**
+  - Tạo hoặc cập nhật đánh giá mức độ hoạt động của phiên khám MAN.
+- **Kiểm thử:**
+  - **[Happy Path]** [Happy Path] Ghi nhận mức độ hoạt động, PROMs và phản ánh vào GET /doctor/patients/{id}
+  - **[Unhappy Path]** [Unhappy Path] Phiên khám CAP bị từ chối và bệnh nhân khác bị chặn 403
+  - **[Happy Path]** [Happy Path] Bác sĩ hoặc admin ghi nhận đánh giá hoạt động bệnh thành công
+  - **[Alternate Path]** [Alternate Path] Admin được phép ghi nhận đánh giá
+  - **[Unhappy Path]** [Unhappy Path] Bệnh nhân và điều dưỡng không được ghi nhận đánh giá
+  - **[Unhappy Path]** [Unhappy Path] Chưa xác thực trả về 401
+  - **[Happy Path]** [Happy Path] Điều dưỡng hoặc bệnh nhân lấy đánh giá hoạt động bệnh thành công
+  - **[Unhappy Path]** [Unhappy Path] Thiếu exam_id trả về 400 mã 1001
+  - **[Happy Path]** [Happy Path] Tạo mới đánh giá mức độ hoạt động và tự cộng UAS7 khi thiếu tổng nhưng có HSS7+ISS7
+  - **[Happy Path]** [Happy Path] Cập nhật bản ghi đánh giá đã tồn tại và cho phép lưu nháp một phần trường
+  - **[Unhappy Path]** [Unhappy Path] Thiếu exam_id hoặc exam_id không dương báo lỗi tương ứng
+  - **[Unhappy Path]** [Unhappy Path] Không tìm thấy phiên khám báo EXAM_NOT_FOUND
+- **Source:**
+- [`ActivityAssessmentController.java`](./src/main/java/com/example/drmayday/features/medicalrecord/controller/ActivityAssessmentController.java)
+- [`PromsController.java`](./src/main/java/com/example/drmayday/features/medicalrecord/controller/PromsController.java)
+- [`ActivityAssessmentResponse.java`](./src/main/java/com/example/drmayday/features/medicalrecord/dto/ActivityAssessmentResponse.java)
+- [`PromsResponse.java`](./src/main/java/com/example/drmayday/features/medicalrecord/dto/PromsResponse.java)
+- [`UpsertActivityAssessmentRequest.java`](./src/main/java/com/example/drmayday/features/medicalrecord/dto/UpsertActivityAssessmentRequest.java)
+- [`UpsertPromsRequest.java`](./src/main/java/com/example/drmayday/features/medicalrecord/dto/UpsertPromsRequest.java)
+- [`ActivityAssessmentService.java`](./src/main/java/com/example/drmayday/features/medicalrecord/service/ActivityAssessmentService.java)
+- [`PromsService.java`](./src/main/java/com/example/drmayday/features/medicalrecord/service/PromsService.java)
+- [`ActivityAssessmentServiceImpl.java`](./src/main/java/com/example/drmayday/features/medicalrecord/service/impl/ActivityAssessmentServiceImpl.java)
+- [`PromsServiceImpl.java`](./src/main/java/com/example/drmayday/features/medicalrecord/service/impl/PromsServiceImpl.java)
+- [`DiseaseActivityAssessmentRepository.java`](./src/main/java/com/example/drmayday/repository/DiseaseActivityAssessmentRepository.java)
+- [`PromsResultRepository.java`](./src/main/java/com/example/drmayday/repository/PromsResultRepository.java)
+- **Test Source:**
+- [`ActivityAssessmentAndPromsIntegrationTest.java`](./src/test/java/com/example/drmayday/features/medicalrecord/ActivityAssessmentAndPromsIntegrationTest.java)
+- [`ActivityAssessmentControllerTest.java`](./src/test/java/com/example/drmayday/features/medicalrecord/controller/ActivityAssessmentControllerTest.java)
+- [`ActivityAssessmentServiceImplTest.java`](./src/test/java/com/example/drmayday/features/medicalrecord/service/ActivityAssessmentServiceImplTest.java)
+- [`ActivityAssessmentAndPromsIntegrationTest.java`](./src/test/java/com/example/drmayday/features/medicalrecord/ActivityAssessmentAndPromsIntegrationTest.java)
+- [`PromsControllerTest.java`](./src/test/java/com/example/drmayday/features/medicalrecord/controller/PromsControllerTest.java)
+- [`PromsServiceImplTest.java`](./src/test/java/com/example/drmayday/features/medicalrecord/service/PromsServiceImplTest.java)
+
+#### `CHRONIC_GET_ACTIVITY_ASSESSMENT`
+
+- **Phương thức:** `GET`
+- **Đường dẫn:** `/api/v1/activity-assessments?exam_id={exam_id}`
+- **Phân hệ:** Đánh giá mức độ hoạt động bệnh và PROMs
+- **Đầu vào:**
+  - Xem DTO và controller tương ứng trong mục Source.
+- **Đầu ra:**
+  - `BaseResponse` chứa response DTO tương ứng.
+- **Phân quyền:**
+  - Patient/Doctor/Nurse/Admin
+- **Mã lỗi:**
+  - Theo quy tắc validation, record/ exam type mismatch và response chuẩn của hệ thống.
+- **Hành vi backend và cơ sở dữ liệu:**
+  - Lấy đánh giá mức độ hoạt động theo exam_id.
+- **Kiểm thử:**
+  - **[Happy Path]** [Happy Path] Ghi nhận mức độ hoạt động, PROMs và phản ánh vào GET /doctor/patients/{id}
+  - **[Unhappy Path]** [Unhappy Path] Phiên khám CAP bị từ chối và bệnh nhân khác bị chặn 403
+  - **[Happy Path]** [Happy Path] Bác sĩ hoặc admin ghi nhận đánh giá hoạt động bệnh thành công
+  - **[Alternate Path]** [Alternate Path] Admin được phép ghi nhận đánh giá
+  - **[Unhappy Path]** [Unhappy Path] Bệnh nhân và điều dưỡng không được ghi nhận đánh giá
+  - **[Unhappy Path]** [Unhappy Path] Chưa xác thực trả về 401
+  - **[Happy Path]** [Happy Path] Điều dưỡng hoặc bệnh nhân lấy đánh giá hoạt động bệnh thành công
+  - **[Unhappy Path]** [Unhappy Path] Thiếu exam_id trả về 400 mã 1001
+  - **[Happy Path]** [Happy Path] Tạo mới đánh giá mức độ hoạt động và tự cộng UAS7 khi thiếu tổng nhưng có HSS7+ISS7
+  - **[Happy Path]** [Happy Path] Cập nhật bản ghi đánh giá đã tồn tại và cho phép lưu nháp một phần trường
+  - **[Unhappy Path]** [Unhappy Path] Thiếu exam_id hoặc exam_id không dương báo lỗi tương ứng
+  - **[Unhappy Path]** [Unhappy Path] Không tìm thấy phiên khám báo EXAM_NOT_FOUND
+- **Source:**
+- [`ActivityAssessmentController.java`](./src/main/java/com/example/drmayday/features/medicalrecord/controller/ActivityAssessmentController.java)
+- [`PromsController.java`](./src/main/java/com/example/drmayday/features/medicalrecord/controller/PromsController.java)
+- [`ActivityAssessmentResponse.java`](./src/main/java/com/example/drmayday/features/medicalrecord/dto/ActivityAssessmentResponse.java)
+- [`PromsResponse.java`](./src/main/java/com/example/drmayday/features/medicalrecord/dto/PromsResponse.java)
+- [`UpsertActivityAssessmentRequest.java`](./src/main/java/com/example/drmayday/features/medicalrecord/dto/UpsertActivityAssessmentRequest.java)
+- [`UpsertPromsRequest.java`](./src/main/java/com/example/drmayday/features/medicalrecord/dto/UpsertPromsRequest.java)
+- [`ActivityAssessmentService.java`](./src/main/java/com/example/drmayday/features/medicalrecord/service/ActivityAssessmentService.java)
+- [`PromsService.java`](./src/main/java/com/example/drmayday/features/medicalrecord/service/PromsService.java)
+- [`ActivityAssessmentServiceImpl.java`](./src/main/java/com/example/drmayday/features/medicalrecord/service/impl/ActivityAssessmentServiceImpl.java)
+- [`PromsServiceImpl.java`](./src/main/java/com/example/drmayday/features/medicalrecord/service/impl/PromsServiceImpl.java)
+- [`DiseaseActivityAssessmentRepository.java`](./src/main/java/com/example/drmayday/repository/DiseaseActivityAssessmentRepository.java)
+- [`PromsResultRepository.java`](./src/main/java/com/example/drmayday/repository/PromsResultRepository.java)
+- **Test Source:**
+- [`ActivityAssessmentAndPromsIntegrationTest.java`](./src/test/java/com/example/drmayday/features/medicalrecord/ActivityAssessmentAndPromsIntegrationTest.java)
+- [`ActivityAssessmentControllerTest.java`](./src/test/java/com/example/drmayday/features/medicalrecord/controller/ActivityAssessmentControllerTest.java)
+- [`ActivityAssessmentServiceImplTest.java`](./src/test/java/com/example/drmayday/features/medicalrecord/service/ActivityAssessmentServiceImplTest.java)
+- [`ActivityAssessmentAndPromsIntegrationTest.java`](./src/test/java/com/example/drmayday/features/medicalrecord/ActivityAssessmentAndPromsIntegrationTest.java)
+- [`PromsControllerTest.java`](./src/test/java/com/example/drmayday/features/medicalrecord/controller/PromsControllerTest.java)
+- [`PromsServiceImplTest.java`](./src/test/java/com/example/drmayday/features/medicalrecord/service/PromsServiceImplTest.java)
+
+#### `CHRONIC_UPSERT_PROMS`
+
+- **Phương thức:** `PUT`
+- **Đường dẫn:** `/api/v1/proms`
+- **Phân hệ:** Đánh giá mức độ hoạt động bệnh và PROMs
+- **Đầu vào:**
+  - Xem DTO và controller tương ứng trong mục Source.
+- **Đầu ra:**
+  - `BaseResponse` chứa response DTO tương ứng.
+- **Phân quyền:**
+  - Doctor/Admin
+- **Mã lỗi:**
+  - Theo quy tắc validation, record/ exam type mismatch và response chuẩn của hệ thống.
+- **Hành vi backend và cơ sở dữ liệu:**
+  - Tạo hoặc cập nhật PROMs của phiên khám MAN.
+- **Kiểm thử:**
+  - **[Happy Path]** [Happy Path] Ghi nhận mức độ hoạt động, PROMs và phản ánh vào GET /doctor/patients/{id}
+  - **[Unhappy Path]** [Unhappy Path] Phiên khám CAP bị từ chối và bệnh nhân khác bị chặn 403
+  - **[Happy Path]** [Happy Path] Bác sĩ hoặc admin ghi nhận đánh giá hoạt động bệnh thành công
+  - **[Alternate Path]** [Alternate Path] Admin được phép ghi nhận đánh giá
+  - **[Unhappy Path]** [Unhappy Path] Bệnh nhân và điều dưỡng không được ghi nhận đánh giá
+  - **[Unhappy Path]** [Unhappy Path] Chưa xác thực trả về 401
+  - **[Happy Path]** [Happy Path] Điều dưỡng hoặc bệnh nhân lấy đánh giá hoạt động bệnh thành công
+  - **[Unhappy Path]** [Unhappy Path] Thiếu exam_id trả về 400 mã 1001
+  - **[Happy Path]** [Happy Path] Tạo mới đánh giá mức độ hoạt động và tự cộng UAS7 khi thiếu tổng nhưng có HSS7+ISS7
+  - **[Happy Path]** [Happy Path] Cập nhật bản ghi đánh giá đã tồn tại và cho phép lưu nháp một phần trường
+  - **[Unhappy Path]** [Unhappy Path] Thiếu exam_id hoặc exam_id không dương báo lỗi tương ứng
+  - **[Unhappy Path]** [Unhappy Path] Không tìm thấy phiên khám báo EXAM_NOT_FOUND
+- **Source:**
+- [`ActivityAssessmentController.java`](./src/main/java/com/example/drmayday/features/medicalrecord/controller/ActivityAssessmentController.java)
+- [`PromsController.java`](./src/main/java/com/example/drmayday/features/medicalrecord/controller/PromsController.java)
+- [`ActivityAssessmentResponse.java`](./src/main/java/com/example/drmayday/features/medicalrecord/dto/ActivityAssessmentResponse.java)
+- [`PromsResponse.java`](./src/main/java/com/example/drmayday/features/medicalrecord/dto/PromsResponse.java)
+- [`UpsertActivityAssessmentRequest.java`](./src/main/java/com/example/drmayday/features/medicalrecord/dto/UpsertActivityAssessmentRequest.java)
+- [`UpsertPromsRequest.java`](./src/main/java/com/example/drmayday/features/medicalrecord/dto/UpsertPromsRequest.java)
+- [`ActivityAssessmentService.java`](./src/main/java/com/example/drmayday/features/medicalrecord/service/ActivityAssessmentService.java)
+- [`PromsService.java`](./src/main/java/com/example/drmayday/features/medicalrecord/service/PromsService.java)
+- [`ActivityAssessmentServiceImpl.java`](./src/main/java/com/example/drmayday/features/medicalrecord/service/impl/ActivityAssessmentServiceImpl.java)
+- [`PromsServiceImpl.java`](./src/main/java/com/example/drmayday/features/medicalrecord/service/impl/PromsServiceImpl.java)
+- [`DiseaseActivityAssessmentRepository.java`](./src/main/java/com/example/drmayday/repository/DiseaseActivityAssessmentRepository.java)
+- [`PromsResultRepository.java`](./src/main/java/com/example/drmayday/repository/PromsResultRepository.java)
+- **Test Source:**
+- [`ActivityAssessmentAndPromsIntegrationTest.java`](./src/test/java/com/example/drmayday/features/medicalrecord/ActivityAssessmentAndPromsIntegrationTest.java)
+- [`ActivityAssessmentControllerTest.java`](./src/test/java/com/example/drmayday/features/medicalrecord/controller/ActivityAssessmentControllerTest.java)
+- [`ActivityAssessmentServiceImplTest.java`](./src/test/java/com/example/drmayday/features/medicalrecord/service/ActivityAssessmentServiceImplTest.java)
+- [`ActivityAssessmentAndPromsIntegrationTest.java`](./src/test/java/com/example/drmayday/features/medicalrecord/ActivityAssessmentAndPromsIntegrationTest.java)
+- [`PromsControllerTest.java`](./src/test/java/com/example/drmayday/features/medicalrecord/controller/PromsControllerTest.java)
+- [`PromsServiceImplTest.java`](./src/test/java/com/example/drmayday/features/medicalrecord/service/PromsServiceImplTest.java)
+
+#### `CHRONIC_GET_PROMS`
+
+- **Phương thức:** `GET`
+- **Đường dẫn:** `/api/v1/proms?exam_id={exam_id}`
+- **Phân hệ:** Đánh giá mức độ hoạt động bệnh và PROMs
+- **Đầu vào:**
+  - Xem DTO và controller tương ứng trong mục Source.
+- **Đầu ra:**
+  - `BaseResponse` chứa response DTO tương ứng.
+- **Phân quyền:**
+  - Patient/Doctor/Nurse/Admin
+- **Mã lỗi:**
+  - Theo quy tắc validation, record/ exam type mismatch và response chuẩn của hệ thống.
+- **Hành vi backend và cơ sở dữ liệu:**
+  - Lấy PROMs theo exam_id.
+- **Kiểm thử:**
+  - **[Happy Path]** [Happy Path] Ghi nhận mức độ hoạt động, PROMs và phản ánh vào GET /doctor/patients/{id}
+  - **[Unhappy Path]** [Unhappy Path] Phiên khám CAP bị từ chối và bệnh nhân khác bị chặn 403
+  - **[Happy Path]** [Happy Path] Bác sĩ hoặc admin ghi nhận đánh giá hoạt động bệnh thành công
+  - **[Alternate Path]** [Alternate Path] Admin được phép ghi nhận đánh giá
+  - **[Unhappy Path]** [Unhappy Path] Bệnh nhân và điều dưỡng không được ghi nhận đánh giá
+  - **[Unhappy Path]** [Unhappy Path] Chưa xác thực trả về 401
+  - **[Happy Path]** [Happy Path] Điều dưỡng hoặc bệnh nhân lấy đánh giá hoạt động bệnh thành công
+  - **[Unhappy Path]** [Unhappy Path] Thiếu exam_id trả về 400 mã 1001
+  - **[Happy Path]** [Happy Path] Tạo mới đánh giá mức độ hoạt động và tự cộng UAS7 khi thiếu tổng nhưng có HSS7+ISS7
+  - **[Happy Path]** [Happy Path] Cập nhật bản ghi đánh giá đã tồn tại và cho phép lưu nháp một phần trường
+  - **[Unhappy Path]** [Unhappy Path] Thiếu exam_id hoặc exam_id không dương báo lỗi tương ứng
+  - **[Unhappy Path]** [Unhappy Path] Không tìm thấy phiên khám báo EXAM_NOT_FOUND
+- **Source:**
+- [`ActivityAssessmentController.java`](./src/main/java/com/example/drmayday/features/medicalrecord/controller/ActivityAssessmentController.java)
+- [`PromsController.java`](./src/main/java/com/example/drmayday/features/medicalrecord/controller/PromsController.java)
+- [`ActivityAssessmentResponse.java`](./src/main/java/com/example/drmayday/features/medicalrecord/dto/ActivityAssessmentResponse.java)
+- [`PromsResponse.java`](./src/main/java/com/example/drmayday/features/medicalrecord/dto/PromsResponse.java)
+- [`UpsertActivityAssessmentRequest.java`](./src/main/java/com/example/drmayday/features/medicalrecord/dto/UpsertActivityAssessmentRequest.java)
+- [`UpsertPromsRequest.java`](./src/main/java/com/example/drmayday/features/medicalrecord/dto/UpsertPromsRequest.java)
+- [`ActivityAssessmentService.java`](./src/main/java/com/example/drmayday/features/medicalrecord/service/ActivityAssessmentService.java)
+- [`PromsService.java`](./src/main/java/com/example/drmayday/features/medicalrecord/service/PromsService.java)
+- [`ActivityAssessmentServiceImpl.java`](./src/main/java/com/example/drmayday/features/medicalrecord/service/impl/ActivityAssessmentServiceImpl.java)
+- [`PromsServiceImpl.java`](./src/main/java/com/example/drmayday/features/medicalrecord/service/impl/PromsServiceImpl.java)
+- [`DiseaseActivityAssessmentRepository.java`](./src/main/java/com/example/drmayday/repository/DiseaseActivityAssessmentRepository.java)
+- [`PromsResultRepository.java`](./src/main/java/com/example/drmayday/repository/PromsResultRepository.java)
+- **Test Source:**
+- [`ActivityAssessmentAndPromsIntegrationTest.java`](./src/test/java/com/example/drmayday/features/medicalrecord/ActivityAssessmentAndPromsIntegrationTest.java)
+- [`ActivityAssessmentControllerTest.java`](./src/test/java/com/example/drmayday/features/medicalrecord/controller/ActivityAssessmentControllerTest.java)
+- [`ActivityAssessmentServiceImplTest.java`](./src/test/java/com/example/drmayday/features/medicalrecord/service/ActivityAssessmentServiceImplTest.java)
+- [`ActivityAssessmentAndPromsIntegrationTest.java`](./src/test/java/com/example/drmayday/features/medicalrecord/ActivityAssessmentAndPromsIntegrationTest.java)
+- [`PromsControllerTest.java`](./src/test/java/com/example/drmayday/features/medicalrecord/controller/PromsControllerTest.java)
+- [`PromsServiceImplTest.java`](./src/test/java/com/example/drmayday/features/medicalrecord/service/PromsServiceImplTest.java)
 
 #### `PRESCRIPTIONS_CREATE_PRESCRIPTIONS`
 
@@ -4053,43 +5939,6 @@ Mọi phản hồi dùng envelope `BaseResponse`: `code` (string, 4 chữ số),
   - [`PrescriptionServiceImpl.java`](./src/main/java/com/example/drmayday/features/prescription/service/impl/PrescriptionServiceImpl.java)
   - [`MedicalRecordRepository.java`](./src/main/java/com/example/drmayday/repository/MedicalRecordRepository.java)
   - [`MedicationRepository.java`](./src/main/java/com/example/drmayday/repository/MedicationRepository.java)
-  - [`PrescriptionRepository.java`](./src/main/java/com/example/drmayday/repository/PrescriptionRepository.java)
-  - [`PrescriptionControllerTest.java`](./src/test/java/com/example/drmayday/features/prescription/controller/PrescriptionControllerTest.java)
-
-#### `PRESCRIPTIONS_GET_STOP_MEDICATION`
-
-- **Phương thức:** `GET`
-- **Đường dẫn:** `/api/v1/stop-instructions`
-- **Phân hệ:** Quản lý đơn thuốc
-- **Đầu vào:**
-  - Tham số truy vấn `prescription_id`: số nguyên; tùy chọn.
-- **Đầu ra:**
-  - Trạng thái HTTP: `200`.
-  - Envelope phản hồi: `BaseResponse<StopMedicationResponse>`.
-  - `data`: `StopMedicationResponse`.
-    - `prescription_id`: string.
-    - `stop_medication_next_time`: boolean.
-    - `instructions`: `[StopInstructionResponse] (fields: stop_instruction_id: string; medication_to_stop: string; stop_from_date: string; duration_off_days: integer; purpose: string; other_purpose_details: string)`.
-- **Phân quyền:** Người dùng đã xác thực (SecurityConfig yêu cầu Bearer token hợp lệ). Quy tắc phương thức: `isAuthenticated()`.
-- **Mã lỗi:**
-  - `1001` — Yêu cầu không hợp lệ.
-  - `1003` — Không được phép truy cập.
-  - `1004` — Không tìm thấy tài nguyên.
-- **Hành vi backend và cơ sở dữ liệu:**
-  - Gets stop-thuốc instructions cho đơn thuốc.
-  - Controller gọi `PrescriptionService.getStopMedication(...)`.
-  - Service thao tác với repository: `discontinuationRepository.findByPrescriptionIdOrderByDiscontinuationIdAsc(...)`, `medicalRecordRepository.findById(...)`, `prescriptionRepository.findById(...)`.
-  - Phương thức service chạy trong transaction.
-- **Kiểm thử:**
-  - **[Happy Path]** Trả về hướng dẫn.
-  - **[Unhappy Path]** thiếu đơn thuốc id.
-  - **[Exception Path]** Không tìm thấy đơn thuốc.
-- **Nguồn:**
-  - [`PrescriptionController.java`](./src/main/java/com/example/drmayday/features/prescription/controller/PrescriptionController.java)
-  - [`PrescriptionServiceImpl.java`](./src/main/java/com/example/drmayday/features/prescription/service/impl/PrescriptionServiceImpl.java)
-  - [`StopMedicationResponse.java`](./src/main/java/com/example/drmayday/features/prescription/dto/StopMedicationResponse.java)
-  - [`MedicationDiscontinuationRepository.java`](./src/main/java/com/example/drmayday/repository/MedicationDiscontinuationRepository.java)
-  - [`MedicalRecordRepository.java`](./src/main/java/com/example/drmayday/repository/MedicalRecordRepository.java)
   - [`PrescriptionRepository.java`](./src/main/java/com/example/drmayday/repository/PrescriptionRepository.java)
   - [`PrescriptionControllerTest.java`](./src/test/java/com/example/drmayday/features/prescription/controller/PrescriptionControllerTest.java)
 
@@ -4191,7 +6040,148 @@ Mọi phản hồi dùng envelope `BaseResponse`: `code` (string, 4 chữ số),
   - [`PrescriptionRepository.java`](./src/main/java/com/example/drmayday/repository/PrescriptionRepository.java)
   - [`PrescriptionControllerTest.java`](./src/test/java/com/example/drmayday/features/prescription/controller/PrescriptionControllerTest.java)
 
-### 9. Kho ảnh và tệp đính kèm
+#### `PRESCRIPTIONS_GET_STOP_MEDICATION`
+
+- **Phương thức:** `GET`
+- **Đường dẫn:** `/api/v1/stop-instructions`
+- **Phân hệ:** Quản lý đơn thuốc
+- **Đầu vào:**
+  - Tham số truy vấn `prescription_id`: số nguyên; tùy chọn.
+- **Đầu ra:**
+  - Trạng thái HTTP: `200`.
+  - Envelope phản hồi: `BaseResponse<StopMedicationResponse>`.
+  - `data`: `StopMedicationResponse`.
+    - `prescription_id`: string.
+    - `stop_medication_next_time`: boolean.
+    - `instructions`: `[StopInstructionResponse] (fields: stop_instruction_id: string; medication_to_stop: string; stop_from_date: string; duration_off_days: integer; purpose: string; other_purpose_details: string)`.
+- **Phân quyền:** Người dùng đã xác thực (SecurityConfig yêu cầu Bearer token hợp lệ). Quy tắc phương thức: `isAuthenticated()`.
+- **Mã lỗi:**
+  - `1001` — Yêu cầu không hợp lệ.
+  - `1003` — Không được phép truy cập.
+  - `1004` — Không tìm thấy tài nguyên.
+- **Hành vi backend và cơ sở dữ liệu:**
+  - Gets stop-thuốc instructions cho đơn thuốc.
+  - Controller gọi `PrescriptionService.getStopMedication(...)`.
+  - Service thao tác với repository: `discontinuationRepository.findByPrescriptionIdOrderByDiscontinuationIdAsc(...)`, `medicalRecordRepository.findById(...)`, `prescriptionRepository.findById(...)`.
+  - Phương thức service chạy trong transaction.
+- **Kiểm thử:**
+  - **[Happy Path]** Trả về hướng dẫn.
+  - **[Unhappy Path]** thiếu đơn thuốc id.
+  - **[Exception Path]** Không tìm thấy đơn thuốc.
+- **Nguồn:**
+  - [`PrescriptionController.java`](./src/main/java/com/example/drmayday/features/prescription/controller/PrescriptionController.java)
+  - [`PrescriptionServiceImpl.java`](./src/main/java/com/example/drmayday/features/prescription/service/impl/PrescriptionServiceImpl.java)
+  - [`StopMedicationResponse.java`](./src/main/java/com/example/drmayday/features/prescription/dto/StopMedicationResponse.java)
+  - [`MedicationDiscontinuationRepository.java`](./src/main/java/com/example/drmayday/repository/MedicationDiscontinuationRepository.java)
+  - [`MedicalRecordRepository.java`](./src/main/java/com/example/drmayday/repository/MedicalRecordRepository.java)
+  - [`PrescriptionRepository.java`](./src/main/java/com/example/drmayday/repository/PrescriptionRepository.java)
+  - [`PrescriptionControllerTest.java`](./src/test/java/com/example/drmayday/features/prescription/controller/PrescriptionControllerTest.java)
+
+#### `LAB_UPSERT_LAB_RESULTS`
+
+- **Phương thức:** `PUT`
+- **Đường dẫn:** `/api/v1/lab-results`
+- **Phân hệ:** Quản lý cận lâm sàng
+- **Đầu vào:**
+  - Thân JSON (`UpsertLabResultsRequest`):
+    - `record_id`: integer.
+    - `exam_id`: integer.
+    - `wbc`: number.
+    - `crp`: number.
+    - `total_ige`: number.
+    - `other_tests`: string.
+    - `other_lab_notes`: string.
+    - `performed_at`: string.
+    - `lymphocytes`: number.
+    - `neutrophils`: number.
+    - `platelets`: number.
+    - `acute_tryptase`: number.
+    - `baseline_tryptase`: number.
+    - `autologous_serum_skin_test_result`: string.
+    - `anti_tpo_ige_result`: string.
+    - `basophil_activation_test_result`: string.
+    - `anti_il24_ige_result`: string.
+    - `ana_hep2_result`: string.
+    - `asst_wheal_diameter_mm`: number.
+    - `eosinophils`: number.
+    - `basophils`: number.
+    - `anti_tpo`: number.
+    - `tsh`: number.
+    - `ft4`: number.
+    - `ft3`: number.
+    - `esr_2h`: number.
+    - `esr_1h`: number.
+    - `thyroid_ultrasound`: string.
+- **Đầu ra:**
+  - Trạng thái HTTP: `201`.
+  - Envelope phản hồi: `BaseResponse<LabResultResponse>`.
+  - `data`: `LabResultResponse`.
+    - `created`: boolean.
+- **Phân quyền:** Người dùng đã xác thực (SecurityConfig yêu cầu Bearer token hợp lệ). Quy tắc phương thức: `hasAnyRole('ADMIN','BAC_SI')`.
+- **Mã lỗi:**
+  - `1001` — Yêu cầu không hợp lệ.
+  - `1004` — Không tìm thấy tài nguyên.
+- **Hành vi backend và cơ sở dữ liệu:**
+  - Tạo mới hoặc thay thế laboratory results cho phiên khám.
+  - Controller gọi `LabResultService.upsertLabResults(...)`.
+  - Service thao tác với repository: `acuteRepository.findById(...)`, `acuteRepository.saveAndFlush(...)`, `chronicRepository.findById(...)`, `chronicRepository.saveAndFlush(...)`, `clinicalTestResultRepository.saveAndFlush(...)`, `medicalRecordRepository.findById(...)`, `medicalVisitRepository.findById(...)`.
+  - Phương thức service chạy trong transaction.
+- **Kiểm thử:**
+  - **[Happy Path]** trả về vừa tạo.
+  - **[Happy Path]** trả về ok.
+  - **[Unhappy Path]** Kiểu dữ liệu trường không khớp.
+  - **[Unhappy Path]** ASST khi không có xét nghiệm huyết thanh dương tính.
+  - **[Unhappy Path]** Non numeric giá trị.
+  - **[Exception Path]** Không tìm thấy hồ sơ.
+- **Nguồn:**
+  - [`LabResultController.java`](./src/main/java/com/example/drmayday/features/lab/controller/LabResultController.java)
+  - [`LabResultServiceImpl.java`](./src/main/java/com/example/drmayday/features/lab/service/impl/LabResultServiceImpl.java)
+  - [`LabResultResponse.java`](./src/main/java/com/example/drmayday/features/lab/dto/LabResultResponse.java)
+  - [`UpsertLabResultsRequest.java`](./src/main/java/com/example/drmayday/features/lab/dto/UpsertLabResultsRequest.java)
+  - [`AcuteClinicalTestResultRepository.java`](./src/main/java/com/example/drmayday/repository/AcuteClinicalTestResultRepository.java)
+  - [`ChronicClinicalTestResultRepository.java`](./src/main/java/com/example/drmayday/repository/ChronicClinicalTestResultRepository.java)
+  - [`ClinicalTestResultRepository.java`](./src/main/java/com/example/drmayday/repository/ClinicalTestResultRepository.java)
+  - [`MedicalRecordRepository.java`](./src/main/java/com/example/drmayday/repository/MedicalRecordRepository.java)
+  - [`MedicalVisitRepository.java`](./src/main/java/com/example/drmayday/repository/MedicalVisitRepository.java)
+  - [`LabResultControllerTest.java`](./src/test/java/com/example/drmayday/features/lab/controller/LabResultControllerTest.java)
+
+#### `LAB_GET_LAB_RESULTS`
+
+- **Phương thức:** `GET`
+- **Đường dẫn:** `/api/v1/lab-results`
+- **Phân hệ:** Quản lý cận lâm sàng
+- **Đầu vào:**
+  - Tham số truy vấn `exam_id`: số nguyên; tùy chọn.
+- **Đầu ra:**
+  - Trạng thái HTTP: `200`.
+  - Envelope phản hồi: `BaseResponse<LabResultResponse>`.
+  - `data`: `LabResultResponse`.
+    - `created`: boolean.
+- **Phân quyền:** Người dùng đã xác thực (SecurityConfig yêu cầu Bearer token hợp lệ). Quy tắc phương thức: `isAuthenticated()`.
+- **Mã lỗi:**
+  - `1001` — Yêu cầu không hợp lệ.
+  - `1003` — Không được phép truy cập.
+  - `1004` — Không tìm thấy tài nguyên.
+- **Hành vi backend và cơ sở dữ liệu:**
+  - Trả về kết quả xét nghiệm liên kết với phiên khám được yêu cầu.
+  - Controller gọi `LabResultService.getLabResults(...)`.
+  - Service thao tác với repository: `acuteRepository.findById(...)`, `chronicRepository.findById(...)`, `medicalRecordRepository.findById(...)`, `medicalVisitRepository.findById(...)`.
+  - Phương thức service chạy trong transaction.
+- **Kiểm thử:**
+  - **[Happy Path]** trả về kết quả.
+  - **[Exception Path]** Không tìm thấy kết quả.
+  - **[Unhappy Path]** thiếu visit id.
+- **Nguồn:**
+  - [`LabResultController.java`](./src/main/java/com/example/drmayday/features/lab/controller/LabResultController.java)
+  - [`LabResultServiceImpl.java`](./src/main/java/com/example/drmayday/features/lab/service/impl/LabResultServiceImpl.java)
+  - [`LabResultResponse.java`](./src/main/java/com/example/drmayday/features/lab/dto/LabResultResponse.java)
+  - [`AcuteClinicalTestResultRepository.java`](./src/main/java/com/example/drmayday/repository/AcuteClinicalTestResultRepository.java)
+  - [`ChronicClinicalTestResultRepository.java`](./src/main/java/com/example/drmayday/repository/ChronicClinicalTestResultRepository.java)
+  - [`MedicalRecordRepository.java`](./src/main/java/com/example/drmayday/repository/MedicalRecordRepository.java)
+  - [`MedicalVisitRepository.java`](./src/main/java/com/example/drmayday/repository/MedicalVisitRepository.java)
+  - [`LabResultControllerTest.java`](./src/test/java/com/example/drmayday/features/lab/controller/LabResultControllerTest.java)
+
+### 11. Kho ảnh và tệp đính kèm
 
 #### `MEDIA_CREATE_ATTACHMENT`
 
@@ -4249,40 +6239,6 @@ Mọi phản hồi dùng envelope `BaseResponse`: `code` (string, 4 chữ số),
   - [`UserAccountRepository.java`](./src/main/java/com/example/drmayday/repository/UserAccountRepository.java)
   - [`AttachmentControllerTest.java`](./src/test/java/com/example/drmayday/features/media/controller/AttachmentControllerTest.java)
 
-#### `MEDIA_DELETE_ATTACHMENT`
-
-- **Phương thức:** `DELETE`
-- **Đường dẫn:** `/api/v1/attachments/{attachment_id}`
-- **Phân hệ:** Quản lý kho ảnh và tệp đính kèm
-- **Đầu vào:**
-  - Tham số đường dẫn `attachment_id`: chuỗi; bắt buộc.
-- **Đầu ra:**
-  - Trạng thái HTTP: `200`.
-  - Envelope phản hồi: `BaseResponse<Void>`.
-  - `data`: không có nội dung (`Void`).
-- **Phân quyền:** Người dùng đã xác thực (SecurityConfig yêu cầu Bearer token hợp lệ). Quy tắc phương thức: `hasAnyRole('PATIENT','DOCTOR','ADMIN')`.
-- **Mã lỗi:**
-  - `1001` — Yêu cầu không hợp lệ.
-  - `1003` — Không được phép truy cập.
-  - `1004` — Không tìm thấy tài nguyên.
-  - `1005` — Xung đột với trạng thái hoặc ràng buộc hiện tại.
-  - `1012` — Lỗi máy chủ nội bộ không mong đợi.
-- **Hành vi backend và cơ sở dữ liệu:**
-  - Chỉ xóa tệp đính kèm chưa được sử dụng; sau khi xóa siêu dữ liệu, xóa đối tượng lưu trữ tương ứng.
-  - Controller gọi `AttachmentService.deleteAttachment(...)`.
-  - Service thao tác với repository: `attachmentRepository.delete(...)`, `attachmentRepository.findById(...)`, `attachmentRepository.flush(...)`, `lesionPhotoRepository.existsByAttachmentId(...)`, `medicalRecordRepository.findById(...)`, `userAccountRepository.findById(...)`.
-  - Phương thức service chạy trong transaction.
-- **Kiểm thử:**
-  - **[Alternate Path]** xóa tệp đính kèm hoặc trả về its corresponding lỗi.
-- **Nguồn:**
-  - [`AttachmentController.java`](./src/main/java/com/example/drmayday/features/media/controller/AttachmentController.java)
-  - [`AttachmentServiceImpl.java`](./src/main/java/com/example/drmayday/features/media/service/impl/AttachmentServiceImpl.java)
-  - [`AttachmentRepository.java`](./src/main/java/com/example/drmayday/repository/AttachmentRepository.java)
-  - [`LesionPhotoRepository.java`](./src/main/java/com/example/drmayday/repository/LesionPhotoRepository.java)
-  - [`MedicalRecordRepository.java`](./src/main/java/com/example/drmayday/repository/MedicalRecordRepository.java)
-  - [`UserAccountRepository.java`](./src/main/java/com/example/drmayday/repository/UserAccountRepository.java)
-  - [`AttachmentControllerTest.java`](./src/test/java/com/example/drmayday/features/media/controller/AttachmentControllerTest.java)
-
 #### `MEDIA_GET_ATTACHMENTS`
 
 - **Phương thức:** `GET`
@@ -4321,6 +6277,170 @@ Mọi phản hồi dùng envelope `BaseResponse`: `code` (string, 4 chữ số),
   - [`UserAccountRepository.java`](./src/main/java/com/example/drmayday/repository/UserAccountRepository.java)
   - [`AttachmentControllerTest.java`](./src/test/java/com/example/drmayday/features/media/controller/AttachmentControllerTest.java)
 
+#### `MEDIA_DELETE_ATTACHMENT`
+
+- **Phương thức:** `DELETE`
+- **Đường dẫn:** `/api/v1/attachments/{attachment_id}`
+- **Phân hệ:** Quản lý kho ảnh và tệp đính kèm
+- **Đầu vào:**
+  - Tham số đường dẫn `attachment_id`: chuỗi; bắt buộc.
+- **Đầu ra:**
+  - Trạng thái HTTP: `200`.
+  - Envelope phản hồi: `BaseResponse<Void>`.
+  - `data`: không có nội dung (`Void`).
+- **Phân quyền:** Người dùng đã xác thực (SecurityConfig yêu cầu Bearer token hợp lệ). Quy tắc phương thức: `hasAnyRole('PATIENT','DOCTOR','ADMIN')`.
+- **Mã lỗi:**
+  - `1001` — Yêu cầu không hợp lệ.
+  - `1003` — Không được phép truy cập.
+  - `1004` — Không tìm thấy tài nguyên.
+  - `1005` — Xung đột với trạng thái hoặc ràng buộc hiện tại.
+  - `1012` — Lỗi máy chủ nội bộ không mong đợi.
+- **Hành vi backend và cơ sở dữ liệu:**
+  - Chỉ xóa tệp đính kèm chưa được sử dụng; sau khi xóa siêu dữ liệu, xóa đối tượng lưu trữ tương ứng.
+  - Controller gọi `AttachmentService.deleteAttachment(...)`.
+  - Service thao tác với repository: `attachmentRepository.delete(...)`, `attachmentRepository.findById(...)`, `attachmentRepository.flush(...)`, `lesionPhotoRepository.existsByAttachmentId(...)`, `medicalRecordRepository.findById(...)`, `userAccountRepository.findById(...)`.
+  - Phương thức service chạy trong transaction.
+- **Kiểm thử:**
+  - **[Alternate Path]** xóa tệp đính kèm hoặc trả về its corresponding lỗi.
+- **Nguồn:**
+  - [`AttachmentController.java`](./src/main/java/com/example/drmayday/features/media/controller/AttachmentController.java)
+  - [`AttachmentServiceImpl.java`](./src/main/java/com/example/drmayday/features/media/service/impl/AttachmentServiceImpl.java)
+  - [`AttachmentRepository.java`](./src/main/java/com/example/drmayday/repository/AttachmentRepository.java)
+  - [`LesionPhotoRepository.java`](./src/main/java/com/example/drmayday/repository/LesionPhotoRepository.java)
+  - [`MedicalRecordRepository.java`](./src/main/java/com/example/drmayday/repository/MedicalRecordRepository.java)
+  - [`UserAccountRepository.java`](./src/main/java/com/example/drmayday/repository/UserAccountRepository.java)
+  - [`AttachmentControllerTest.java`](./src/test/java/com/example/drmayday/features/media/controller/AttachmentControllerTest.java)
+
+#### `MEDIA_CREATE_ANSWER_IMAGE`
+
+- **Phương thức:** `POST`
+- **Đường dẫn:** `/api/v1/answer-images`
+- **Phân hệ:** API hiện có trong hệ thống nhưng không có trong workbook
+- **Đầu vào:**
+  - Xem DTO và mapping controller tương ứng trong mục Source.
+- **Đầu ra:**
+  - Envelope `BaseResponse` theo controller tương ứng.
+- **Phân quyền:**
+  - Theo annotation và ownership tại controller/service tương ứng.
+- **Mã lỗi:**
+  - Theo quy tắc `BaseResponse` và `GlobalExceptionHandler` của hệ thống.
+- **Hành vi backend và cơ sở dữ liệu:**
+  - Xem controller, service và repository tương ứng trong mục Source.
+- **Kiểm thử:**
+  - **[Happy Path]** [Happy Path] file_url là presigned URL mở được ngay (200, đúng nội dung); DB vẫn lưu URL gốc không ký
+  - **[Happy Path]** [Happy Path] Mỗi lần lấy danh sách trả presigned URL mới, tải được đúng tệp đã upload
+  - **[Alternate Path]** [Alternate Path] URL gốc không ký lưu trong DB vẫn bị MinIO từ chối (403) vì bucket private
+  - **[Unhappy Path]** [Unhappy Path] Sửa chữ ký trong presigned URL → MinIO trả 403
+  - **[Unhappy Path]** [Unhappy Path] Dùng presigned URL của tệp này để đọc tệp khác → MinIO trả 403
+  - **[Happy Path]** [Happy Path] file_url khi upload là link ký, mở không cần JWT được đúng tệp và content-type
+  - **[Happy Path]** [Happy Path] file_url trong danh sách tệp mở được, tệp nằm trong thư mục upload-dir
+  - **[Unhappy Path]** [Unhappy Path] Bỏ chữ ký khỏi link → 403 FILE_URL_SIGNATURE_INVALID
+  - **[Unhappy Path]** [Unhappy Path] Sửa chữ ký hoặc kéo dài expires → 403
+  - **[Unhappy Path]** [Unhappy Path] Dùng chữ ký của tệp này để tải tệp khác → 403
+  - **[Alternate Path]** [Alternate Path] Link còn hạn nhưng tệp đã bị xóa qua MEDIA_DELETE_ATTACHMENT → 404
+  - **[Happy Path]** [Happy Path] Gắn ảnh câu trả lời hợp lệ trả 201 Created
+- **Source:**
+- [`StorageProperties.java`](./src/main/java/com/example/drmayday/features/media/config/StorageProperties.java)
+- [`AnswerImageController.java`](./src/main/java/com/example/drmayday/features/media/controller/AnswerImageController.java)
+- [`AttachmentController.java`](./src/main/java/com/example/drmayday/features/media/controller/AttachmentController.java)
+- [`LocalFileController.java`](./src/main/java/com/example/drmayday/features/media/controller/LocalFileController.java)
+- [`AnswerImageItemResponse.java`](./src/main/java/com/example/drmayday/features/media/dto/AnswerImageItemResponse.java)
+- [`AnswerImageResponse.java`](./src/main/java/com/example/drmayday/features/media/dto/AnswerImageResponse.java)
+- [`AttachmentResponse.java`](./src/main/java/com/example/drmayday/features/media/dto/AttachmentResponse.java)
+- [`CreateAnswerImageRequest.java`](./src/main/java/com/example/drmayday/features/media/dto/CreateAnswerImageRequest.java)
+- [`AnswerImageService.java`](./src/main/java/com/example/drmayday/features/media/service/AnswerImageService.java)
+- [`AttachmentService.java`](./src/main/java/com/example/drmayday/features/media/service/AttachmentService.java)
+- [`StorageService.java`](./src/main/java/com/example/drmayday/features/media/service/StorageService.java)
+- [`AnswerImageServiceImpl.java`](./src/main/java/com/example/drmayday/features/media/service/impl/AnswerImageServiceImpl.java)
+- [`AttachmentServiceImpl.java`](./src/main/java/com/example/drmayday/features/media/service/impl/AttachmentServiceImpl.java)
+- [`LocalFileUrlSigner.java`](./src/main/java/com/example/drmayday/features/media/service/impl/LocalFileUrlSigner.java)
+- [`LocalStorageService.java`](./src/main/java/com/example/drmayday/features/media/service/impl/LocalStorageService.java)
+- [`MinioStorageConfiguration.java`](./src/main/java/com/example/drmayday/features/media/service/impl/MinioStorageConfiguration.java)
+- [`MinioStorageService.java`](./src/main/java/com/example/drmayday/features/media/service/impl/MinioStorageService.java)
+- [`StoredFileMetadata.java`](./src/main/java/com/example/drmayday/features/media/service/impl/StoredFileMetadata.java)
+- **Repository Source:**
+- [`AnswerImageRepository.java`](./src/main/java/com/example/drmayday/repository/AnswerImageRepository.java)
+- [`AttachmentRepository.java`](./src/main/java/com/example/drmayday/repository/AttachmentRepository.java)
+- [`FormAnswerRepository.java`](./src/main/java/com/example/drmayday/repository/FormAnswerRepository.java)
+- [`LesionPhotoRepository.java`](./src/main/java/com/example/drmayday/repository/LesionPhotoRepository.java)
+- [`MedicalRecordRepository.java`](./src/main/java/com/example/drmayday/repository/MedicalRecordRepository.java)
+- [`UserAccountRepository.java`](./src/main/java/com/example/drmayday/repository/UserAccountRepository.java)
+- **Test Source:**
+- [`AttachmentPresignedUrlIntegrationTest.java`](./src/test/java/com/example/drmayday/features/media/AttachmentPresignedUrlIntegrationTest.java)
+- [`LocalStorageSignedUrlIntegrationTest.java`](./src/test/java/com/example/drmayday/features/media/LocalStorageSignedUrlIntegrationTest.java)
+- [`AnswerImageControllerTest.java`](./src/test/java/com/example/drmayday/features/media/controller/AnswerImageControllerTest.java)
+- [`AttachmentControllerTest.java`](./src/test/java/com/example/drmayday/features/media/controller/AttachmentControllerTest.java)
+- [`AnswerImageServiceImplTest.java`](./src/test/java/com/example/drmayday/features/media/service/AnswerImageServiceImplTest.java)
+- [`AttachmentServiceImplTest.java`](./src/test/java/com/example/drmayday/features/media/service/AttachmentServiceImplTest.java)
+- [`LocalFileUrlSignerTest.java`](./src/test/java/com/example/drmayday/features/media/service/impl/LocalFileUrlSignerTest.java)
+- [`LocalStorageServiceTest.java`](./src/test/java/com/example/drmayday/features/media/service/impl/LocalStorageServiceTest.java)
+- [`MinioStorageServiceTest.java`](./src/test/java/com/example/drmayday/features/media/service/impl/MinioStorageServiceTest.java)
+
+#### `MEDIA_DELETE_ANSWER_IMAGE`
+
+- **Phương thức:** `DELETE`
+- **Đường dẫn:** `/api/v1/answer-images/{id}`
+- **Phân hệ:** API hiện có trong hệ thống nhưng không có trong workbook
+- **Đầu vào:**
+  - Xem DTO và mapping controller tương ứng trong mục Source.
+- **Đầu ra:**
+  - Envelope `BaseResponse` theo controller tương ứng.
+- **Phân quyền:**
+  - Theo annotation và ownership tại controller/service tương ứng.
+- **Mã lỗi:**
+  - Theo quy tắc `BaseResponse` và `GlobalExceptionHandler` của hệ thống.
+- **Hành vi backend và cơ sở dữ liệu:**
+  - Xem controller, service và repository tương ứng trong mục Source.
+- **Kiểm thử:**
+  - **[Happy Path]** [Happy Path] file_url là presigned URL mở được ngay (200, đúng nội dung); DB vẫn lưu URL gốc không ký
+  - **[Happy Path]** [Happy Path] Mỗi lần lấy danh sách trả presigned URL mới, tải được đúng tệp đã upload
+  - **[Alternate Path]** [Alternate Path] URL gốc không ký lưu trong DB vẫn bị MinIO từ chối (403) vì bucket private
+  - **[Unhappy Path]** [Unhappy Path] Sửa chữ ký trong presigned URL → MinIO trả 403
+  - **[Unhappy Path]** [Unhappy Path] Dùng presigned URL của tệp này để đọc tệp khác → MinIO trả 403
+  - **[Happy Path]** [Happy Path] file_url khi upload là link ký, mở không cần JWT được đúng tệp và content-type
+  - **[Happy Path]** [Happy Path] file_url trong danh sách tệp mở được, tệp nằm trong thư mục upload-dir
+  - **[Unhappy Path]** [Unhappy Path] Bỏ chữ ký khỏi link → 403 FILE_URL_SIGNATURE_INVALID
+  - **[Unhappy Path]** [Unhappy Path] Sửa chữ ký hoặc kéo dài expires → 403
+  - **[Unhappy Path]** [Unhappy Path] Dùng chữ ký của tệp này để tải tệp khác → 403
+  - **[Alternate Path]** [Alternate Path] Link còn hạn nhưng tệp đã bị xóa qua MEDIA_DELETE_ATTACHMENT → 404
+  - **[Happy Path]** [Happy Path] Gắn ảnh câu trả lời hợp lệ trả 201 Created
+- **Source:**
+- [`StorageProperties.java`](./src/main/java/com/example/drmayday/features/media/config/StorageProperties.java)
+- [`AnswerImageController.java`](./src/main/java/com/example/drmayday/features/media/controller/AnswerImageController.java)
+- [`AttachmentController.java`](./src/main/java/com/example/drmayday/features/media/controller/AttachmentController.java)
+- [`LocalFileController.java`](./src/main/java/com/example/drmayday/features/media/controller/LocalFileController.java)
+- [`AnswerImageItemResponse.java`](./src/main/java/com/example/drmayday/features/media/dto/AnswerImageItemResponse.java)
+- [`AnswerImageResponse.java`](./src/main/java/com/example/drmayday/features/media/dto/AnswerImageResponse.java)
+- [`AttachmentResponse.java`](./src/main/java/com/example/drmayday/features/media/dto/AttachmentResponse.java)
+- [`CreateAnswerImageRequest.java`](./src/main/java/com/example/drmayday/features/media/dto/CreateAnswerImageRequest.java)
+- [`AnswerImageService.java`](./src/main/java/com/example/drmayday/features/media/service/AnswerImageService.java)
+- [`AttachmentService.java`](./src/main/java/com/example/drmayday/features/media/service/AttachmentService.java)
+- [`StorageService.java`](./src/main/java/com/example/drmayday/features/media/service/StorageService.java)
+- [`AnswerImageServiceImpl.java`](./src/main/java/com/example/drmayday/features/media/service/impl/AnswerImageServiceImpl.java)
+- [`AttachmentServiceImpl.java`](./src/main/java/com/example/drmayday/features/media/service/impl/AttachmentServiceImpl.java)
+- [`LocalFileUrlSigner.java`](./src/main/java/com/example/drmayday/features/media/service/impl/LocalFileUrlSigner.java)
+- [`LocalStorageService.java`](./src/main/java/com/example/drmayday/features/media/service/impl/LocalStorageService.java)
+- [`MinioStorageConfiguration.java`](./src/main/java/com/example/drmayday/features/media/service/impl/MinioStorageConfiguration.java)
+- [`MinioStorageService.java`](./src/main/java/com/example/drmayday/features/media/service/impl/MinioStorageService.java)
+- [`StoredFileMetadata.java`](./src/main/java/com/example/drmayday/features/media/service/impl/StoredFileMetadata.java)
+- **Repository Source:**
+- [`AnswerImageRepository.java`](./src/main/java/com/example/drmayday/repository/AnswerImageRepository.java)
+- [`AttachmentRepository.java`](./src/main/java/com/example/drmayday/repository/AttachmentRepository.java)
+- [`FormAnswerRepository.java`](./src/main/java/com/example/drmayday/repository/FormAnswerRepository.java)
+- [`LesionPhotoRepository.java`](./src/main/java/com/example/drmayday/repository/LesionPhotoRepository.java)
+- [`MedicalRecordRepository.java`](./src/main/java/com/example/drmayday/repository/MedicalRecordRepository.java)
+- [`UserAccountRepository.java`](./src/main/java/com/example/drmayday/repository/UserAccountRepository.java)
+- **Test Source:**
+- [`AttachmentPresignedUrlIntegrationTest.java`](./src/test/java/com/example/drmayday/features/media/AttachmentPresignedUrlIntegrationTest.java)
+- [`LocalStorageSignedUrlIntegrationTest.java`](./src/test/java/com/example/drmayday/features/media/LocalStorageSignedUrlIntegrationTest.java)
+- [`AnswerImageControllerTest.java`](./src/test/java/com/example/drmayday/features/media/controller/AnswerImageControllerTest.java)
+- [`AttachmentControllerTest.java`](./src/test/java/com/example/drmayday/features/media/controller/AttachmentControllerTest.java)
+- [`AnswerImageServiceImplTest.java`](./src/test/java/com/example/drmayday/features/media/service/AnswerImageServiceImplTest.java)
+- [`AttachmentServiceImplTest.java`](./src/test/java/com/example/drmayday/features/media/service/AttachmentServiceImplTest.java)
+- [`LocalFileUrlSignerTest.java`](./src/test/java/com/example/drmayday/features/media/service/impl/LocalFileUrlSignerTest.java)
+- [`LocalStorageServiceTest.java`](./src/test/java/com/example/drmayday/features/media/service/impl/LocalStorageServiceTest.java)
+- [`MinioStorageServiceTest.java`](./src/test/java/com/example/drmayday/features/media/service/impl/MinioStorageServiceTest.java)
+
 #### `MEDIA_DOWNLOAD_LOCAL_FILE`
 
 - **Phương thức:** `GET`
@@ -4348,7 +6468,72 @@ Mọi phản hồi dùng envelope `BaseResponse`: `code` (string, 4 chữ số),
   - [`BaseResponse.java`](./src/main/java/com/example/drmayday/common/dto/BaseResponse.java)
   - [`LocalStorageSignedUrlIntegrationTest.java`](./src/test/java/com/example/drmayday/features/media/LocalStorageSignedUrlIntegrationTest.java)
 
-### 10. Theo dõi tổn thương da
+#### `MEDIA_GET_ANSWER_IMAGES`
+
+- **Phương thức:** `GET`
+- **Đường dẫn:** `/api/v1/answer-images/{answer_id}`
+- **Phân hệ:** API hiện có trong hệ thống nhưng không có trong workbook
+- **Đầu vào:**
+  - Xem DTO và mapping controller tương ứng trong mục Source.
+- **Đầu ra:**
+  - Envelope `BaseResponse` theo controller tương ứng.
+- **Phân quyền:**
+  - Theo annotation và ownership tại controller/service tương ứng.
+- **Mã lỗi:**
+  - Theo quy tắc `BaseResponse` và `GlobalExceptionHandler` của hệ thống.
+- **Hành vi backend và cơ sở dữ liệu:**
+  - Xem controller, service và repository tương ứng trong mục Source.
+- **Kiểm thử:**
+  - **[Happy Path]** [Happy Path] file_url là presigned URL mở được ngay (200, đúng nội dung); DB vẫn lưu URL gốc không ký
+  - **[Happy Path]** [Happy Path] Mỗi lần lấy danh sách trả presigned URL mới, tải được đúng tệp đã upload
+  - **[Alternate Path]** [Alternate Path] URL gốc không ký lưu trong DB vẫn bị MinIO từ chối (403) vì bucket private
+  - **[Unhappy Path]** [Unhappy Path] Sửa chữ ký trong presigned URL → MinIO trả 403
+  - **[Unhappy Path]** [Unhappy Path] Dùng presigned URL của tệp này để đọc tệp khác → MinIO trả 403
+  - **[Happy Path]** [Happy Path] file_url khi upload là link ký, mở không cần JWT được đúng tệp và content-type
+  - **[Happy Path]** [Happy Path] file_url trong danh sách tệp mở được, tệp nằm trong thư mục upload-dir
+  - **[Unhappy Path]** [Unhappy Path] Bỏ chữ ký khỏi link → 403 FILE_URL_SIGNATURE_INVALID
+  - **[Unhappy Path]** [Unhappy Path] Sửa chữ ký hoặc kéo dài expires → 403
+  - **[Unhappy Path]** [Unhappy Path] Dùng chữ ký của tệp này để tải tệp khác → 403
+  - **[Alternate Path]** [Alternate Path] Link còn hạn nhưng tệp đã bị xóa qua MEDIA_DELETE_ATTACHMENT → 404
+  - **[Happy Path]** [Happy Path] Gắn ảnh câu trả lời hợp lệ trả 201 Created
+- **Source:**
+- [`StorageProperties.java`](./src/main/java/com/example/drmayday/features/media/config/StorageProperties.java)
+- [`AnswerImageController.java`](./src/main/java/com/example/drmayday/features/media/controller/AnswerImageController.java)
+- [`AttachmentController.java`](./src/main/java/com/example/drmayday/features/media/controller/AttachmentController.java)
+- [`LocalFileController.java`](./src/main/java/com/example/drmayday/features/media/controller/LocalFileController.java)
+- [`AnswerImageItemResponse.java`](./src/main/java/com/example/drmayday/features/media/dto/AnswerImageItemResponse.java)
+- [`AnswerImageResponse.java`](./src/main/java/com/example/drmayday/features/media/dto/AnswerImageResponse.java)
+- [`AttachmentResponse.java`](./src/main/java/com/example/drmayday/features/media/dto/AttachmentResponse.java)
+- [`CreateAnswerImageRequest.java`](./src/main/java/com/example/drmayday/features/media/dto/CreateAnswerImageRequest.java)
+- [`AnswerImageService.java`](./src/main/java/com/example/drmayday/features/media/service/AnswerImageService.java)
+- [`AttachmentService.java`](./src/main/java/com/example/drmayday/features/media/service/AttachmentService.java)
+- [`StorageService.java`](./src/main/java/com/example/drmayday/features/media/service/StorageService.java)
+- [`AnswerImageServiceImpl.java`](./src/main/java/com/example/drmayday/features/media/service/impl/AnswerImageServiceImpl.java)
+- [`AttachmentServiceImpl.java`](./src/main/java/com/example/drmayday/features/media/service/impl/AttachmentServiceImpl.java)
+- [`LocalFileUrlSigner.java`](./src/main/java/com/example/drmayday/features/media/service/impl/LocalFileUrlSigner.java)
+- [`LocalStorageService.java`](./src/main/java/com/example/drmayday/features/media/service/impl/LocalStorageService.java)
+- [`MinioStorageConfiguration.java`](./src/main/java/com/example/drmayday/features/media/service/impl/MinioStorageConfiguration.java)
+- [`MinioStorageService.java`](./src/main/java/com/example/drmayday/features/media/service/impl/MinioStorageService.java)
+- [`StoredFileMetadata.java`](./src/main/java/com/example/drmayday/features/media/service/impl/StoredFileMetadata.java)
+- **Repository Source:**
+- [`AnswerImageRepository.java`](./src/main/java/com/example/drmayday/repository/AnswerImageRepository.java)
+- [`AttachmentRepository.java`](./src/main/java/com/example/drmayday/repository/AttachmentRepository.java)
+- [`FormAnswerRepository.java`](./src/main/java/com/example/drmayday/repository/FormAnswerRepository.java)
+- [`LesionPhotoRepository.java`](./src/main/java/com/example/drmayday/repository/LesionPhotoRepository.java)
+- [`MedicalRecordRepository.java`](./src/main/java/com/example/drmayday/repository/MedicalRecordRepository.java)
+- [`UserAccountRepository.java`](./src/main/java/com/example/drmayday/repository/UserAccountRepository.java)
+- **Test Source:**
+- [`AttachmentPresignedUrlIntegrationTest.java`](./src/test/java/com/example/drmayday/features/media/AttachmentPresignedUrlIntegrationTest.java)
+- [`LocalStorageSignedUrlIntegrationTest.java`](./src/test/java/com/example/drmayday/features/media/LocalStorageSignedUrlIntegrationTest.java)
+- [`AnswerImageControllerTest.java`](./src/test/java/com/example/drmayday/features/media/controller/AnswerImageControllerTest.java)
+- [`AttachmentControllerTest.java`](./src/test/java/com/example/drmayday/features/media/controller/AttachmentControllerTest.java)
+- [`AnswerImageServiceImplTest.java`](./src/test/java/com/example/drmayday/features/media/service/AnswerImageServiceImplTest.java)
+- [`AttachmentServiceImplTest.java`](./src/test/java/com/example/drmayday/features/media/service/AttachmentServiceImplTest.java)
+- [`LocalFileUrlSignerTest.java`](./src/test/java/com/example/drmayday/features/media/service/impl/LocalFileUrlSignerTest.java)
+- [`LocalStorageServiceTest.java`](./src/test/java/com/example/drmayday/features/media/service/impl/LocalStorageServiceTest.java)
+- [`MinioStorageServiceTest.java`](./src/test/java/com/example/drmayday/features/media/service/impl/MinioStorageServiceTest.java)
+
+### 12. Quản lý theo dõi tổn thương da
 
 #### `LESION_CREATE_LESION_EPISODE`
 
@@ -4409,6 +6594,166 @@ Mọi phản hồi dùng envelope `BaseResponse`: `code` (string, 4 chữ số),
   - [`UserAccountRepository.java`](./src/main/java/com/example/drmayday/repository/UserAccountRepository.java)
   - [`LesionEpisodeControllerTest.java`](./src/test/java/com/example/drmayday/features/lesion/controller/LesionEpisodeControllerTest.java)
 
+#### `LESION_GET_MY_LESION_EPISODES`
+
+- **Phương thức:** `GET`
+- **Đường dẫn:** `/api/v1/lesion-episodes`
+- **Phân hệ:** Theo dõi tổn thương da
+- **Đầu vào:**
+  - Tham số truy vấn `chronic_record_id`: chuỗi; tùy chọn.
+- **Đầu ra:**
+  - Trạng thái HTTP: `200`.
+  - Envelope phản hồi: `BaseResponse<List<LesionEpisodeResponse>>`.
+- **Phân quyền:** Người dùng đã xác thực (SecurityConfig yêu cầu Bearer token hợp lệ). Quy tắc phương thức: `hasAnyRole('PATIENT','DOCTOR','ADMIN')`.
+- **Mã lỗi:**
+  - `1001` — Yêu cầu không hợp lệ.
+  - `1003` — Không được phép truy cập.
+  - `1004` — Không tìm thấy tài nguyên.
+- **Hành vi backend và cơ sở dữ liệu:**
+  - Liệt kê episodes cho caller hoặc được cấp quyền nhân viên query.
+  - Controller gọi `LesionEpisodeService.getMyLesionEpisodes(...)`.
+  - Service thao tác với repository: `medicalRecordRepository.findById(...)`, `skinLesionEpisodeRepository.findAllOrderByOnsetAtDesc(...)`, `skinLesionEpisodeRepository.findByChronicMedicalRecordIdOrderByOnsetAtDesc(...)`, `skinLesionEpisodeRepository.findByPatientIdAndChronicMedicalRecordIdOrderByOnsetAtDesc(...)`, `skinLesionEpisodeRepository.findByPatientIdOrderByOnsetAtDesc(...)`, `userAccountRepository.findById(...)`.
+  - Phương thức service chạy trong transaction.
+- **Kiểm thử:**
+  - **[Alternate Path]** Kiểm thử danh sách đợt tổn thương với hồ sơ hợp lệ và hồ sơ thuộc người khác.
+- **Nguồn:**
+  - [`LesionEpisodeController.java`](./src/main/java/com/example/drmayday/features/lesion/controller/LesionEpisodeController.java)
+  - [`LesionEpisodeServiceImpl.java`](./src/main/java/com/example/drmayday/features/lesion/service/impl/LesionEpisodeServiceImpl.java)
+  - [`MedicalRecordRepository.java`](./src/main/java/com/example/drmayday/repository/MedicalRecordRepository.java)
+  - [`SkinLesionEpisodeRepository.java`](./src/main/java/com/example/drmayday/repository/SkinLesionEpisodeRepository.java)
+  - [`UserAccountRepository.java`](./src/main/java/com/example/drmayday/repository/UserAccountRepository.java)
+  - [`LesionEpisodeControllerTest.java`](./src/test/java/com/example/drmayday/features/lesion/controller/LesionEpisodeControllerTest.java)
+
+#### `LESION_GET_LESION_EPISODE`
+
+- **Phương thức:** `GET`
+- **Đường dẫn:** `/api/v1/lesion-episodes/{lesion_episode_id}`
+- **Phân hệ:** Theo dõi tổn thương da
+- **Đầu vào:**
+  - Tham số đường dẫn `lesion_episode_id`: chuỗi; bắt buộc.
+- **Đầu ra:**
+  - Trạng thái HTTP: `200`.
+  - Envelope phản hồi: `BaseResponse<LesionEpisodeResponse>`.
+  - `data`: `LesionEpisodeResponse`.
+    - `episode_id`: integer.
+    - `patient_id`: integer.
+    - `chronic_record_id`: integer.
+    - `lesion_episode_name`: string.
+    - `onset_at`: string.
+    - `occurrence_context`: string.
+    - `other_occurrence_context`: string.
+    - `medication_used_near_onset`: string.
+    - `medication_duration_before_onset`: string.
+    - `time_unit`: string.
+    - `episode_details`: string.
+    - `created_at`: string.
+- **Phân quyền:** Người dùng đã xác thực (SecurityConfig yêu cầu Bearer token hợp lệ). Quy tắc phương thức: `hasAnyRole('PATIENT','DOCTOR','ADMIN')`.
+- **Mã lỗi:**
+  - `1001` — Yêu cầu không hợp lệ.
+  - `1003` — Không được phép truy cập.
+  - `1004` — Không tìm thấy tài nguyên.
+- **Hành vi backend và cơ sở dữ liệu:**
+  - Trả về đợt tổn thương sau khi kiểm tra quyền sở hữu của bệnh nhân.
+  - Controller gọi `LesionEpisodeService.getLesionEpisode(...)`.
+  - Service thao tác với repository: `skinLesionEpisodeRepository.findById(...)`, `userAccountRepository.findById(...)`.
+  - Phương thức service chạy trong transaction.
+- **Kiểm thử:**
+  - **[Happy Path]** Kiểm thử thao tác đợt tổn thương với mã định danh hiện có.
+  - **[Unhappy Path]** Kiểm thử thao tác đợt tổn thương khi thiếu mã định danh.
+- **Nguồn:**
+  - [`LesionEpisodeController.java`](./src/main/java/com/example/drmayday/features/lesion/controller/LesionEpisodeController.java)
+  - [`LesionEpisodeServiceImpl.java`](./src/main/java/com/example/drmayday/features/lesion/service/impl/LesionEpisodeServiceImpl.java)
+  - [`LesionEpisodeResponse.java`](./src/main/java/com/example/drmayday/features/lesion/dto/LesionEpisodeResponse.java)
+  - [`SkinLesionEpisodeRepository.java`](./src/main/java/com/example/drmayday/repository/SkinLesionEpisodeRepository.java)
+  - [`UserAccountRepository.java`](./src/main/java/com/example/drmayday/repository/UserAccountRepository.java)
+  - [`LesionEpisodeControllerTest.java`](./src/test/java/com/example/drmayday/features/lesion/controller/LesionEpisodeControllerTest.java)
+
+#### `LESION_EDIT_LESION_EPISODE`
+
+- **Phương thức:** `PUT`
+- **Đường dẫn:** `/api/v1/lesion-episodes/{lesion_episode_id}`
+- **Phân hệ:** Theo dõi tổn thương da
+- **Đầu vào:**
+  - Tham số đường dẫn `lesion_episode_id`: chuỗi; bắt buộc.
+  - Thân JSON (`UpdateLesionEpisodeRequest`):
+    - `lesion_episode_name`: string.
+    - `onset_at`: string.
+    - `occurrence_context`: string.
+    - `other_occurrence_context`: string.
+    - `medication_used_near_onset`: string.
+    - `medication_duration_before_onset`: string.
+    - `time_unit`: string.
+    - `episode_details`: string.
+- **Đầu ra:**
+  - Trạng thái HTTP: `200`.
+  - Envelope phản hồi: `BaseResponse<LesionEpisodeResponse>`.
+  - `data`: `LesionEpisodeResponse`.
+    - `episode_id`: integer.
+    - `patient_id`: integer.
+    - `chronic_record_id`: integer.
+    - `lesion_episode_name`: string.
+    - `onset_at`: string.
+    - `occurrence_context`: string.
+    - `other_occurrence_context`: string.
+    - `medication_used_near_onset`: string.
+    - `medication_duration_before_onset`: string.
+    - `time_unit`: string.
+    - `episode_details`: string.
+    - `created_at`: string.
+- **Phân quyền:** Người dùng đã xác thực (SecurityConfig yêu cầu Bearer token hợp lệ). Quy tắc phương thức: `hasAnyRole('PATIENT')`.
+- **Mã lỗi:**
+  - `1001` — Yêu cầu không hợp lệ.
+  - `1003` — Không được phép truy cập.
+  - `1004` — Không tìm thấy tài nguyên.
+- **Hành vi backend và cơ sở dữ liệu:**
+  - Cập nhật được cung cấp đợt bệnh trường cho its bệnh nhân owner.
+  - Controller gọi `LesionEpisodeService.editLesionEpisode(...)`.
+  - Service thao tác với repository: `skinLesionEpisodeRepository.findById(...)`, `skinLesionEpisodeRepository.saveAndFlush(...)`, `userAccountRepository.findById(...)`.
+  - Phương thức service chạy trong transaction.
+- **Kiểm thử:**
+  - **[Alternate Path]** Kiểm thử cập nhật đợt tổn thương với dữ liệu hợp lệ và không hợp lệ.
+- **Nguồn:**
+  - [`LesionEpisodeController.java`](./src/main/java/com/example/drmayday/features/lesion/controller/LesionEpisodeController.java)
+  - [`LesionEpisodeServiceImpl.java`](./src/main/java/com/example/drmayday/features/lesion/service/impl/LesionEpisodeServiceImpl.java)
+  - [`LesionEpisodeResponse.java`](./src/main/java/com/example/drmayday/features/lesion/dto/LesionEpisodeResponse.java)
+  - [`UpdateLesionEpisodeRequest.java`](./src/main/java/com/example/drmayday/features/lesion/dto/UpdateLesionEpisodeRequest.java)
+  - [`SkinLesionEpisodeRepository.java`](./src/main/java/com/example/drmayday/repository/SkinLesionEpisodeRepository.java)
+  - [`UserAccountRepository.java`](./src/main/java/com/example/drmayday/repository/UserAccountRepository.java)
+  - [`LesionEpisodeControllerTest.java`](./src/test/java/com/example/drmayday/features/lesion/controller/LesionEpisodeControllerTest.java)
+
+#### `LESION_DELETE_LESION_EPISODE`
+
+- **Phương thức:** `DELETE`
+- **Đường dẫn:** `/api/v1/lesion-episodes/{lesion_episode_id}`
+- **Phân hệ:** Theo dõi tổn thương da
+- **Đầu vào:**
+  - Tham số đường dẫn `lesion_episode_id`: chuỗi; bắt buộc.
+- **Đầu ra:**
+  - Trạng thái HTTP: `200`.
+  - Envelope phản hồi: `BaseResponse<Void>`.
+  - `data`: không có nội dung (`Void`).
+- **Phân quyền:** Người dùng đã xác thực (SecurityConfig yêu cầu Bearer token hợp lệ). Quy tắc phương thức: `hasAnyRole('PATIENT')`.
+- **Mã lỗi:**
+  - `1001` — Yêu cầu không hợp lệ.
+  - `1003` — Không được phép truy cập.
+  - `1004` — Không tìm thấy tài nguyên.
+  - `1005` — Xung đột với trạng thái hoặc ràng buộc hiện tại.
+- **Hành vi backend và cơ sở dữ liệu:**
+  - Chỉ xóa đợt tổn thương khi không có dữ liệu con.
+  - Controller gọi `LesionEpisodeService.deleteLesionEpisode(...)`.
+  - Service thao tác với repository: `lesionLocationRepository.existsBySkinLesionEpisodeId(...)`, `lesionPhotoRepository.existsBySkinLesionEpisodeId(...)`, `skinLesionEpisodeRepository.delete(...)`, `skinLesionEpisodeRepository.findById(...)`, `skinLesionEpisodeRepository.flush(...)`, `userAccountRepository.findById(...)`.
+  - Phương thức service chạy trong transaction.
+- **Kiểm thử:**
+  - **[Exception Path]** Kiểm thử thao tác đợt tổn thương khi đợt rỗng hoặc đang được tham chiếu.
+- **Nguồn:**
+  - [`LesionEpisodeController.java`](./src/main/java/com/example/drmayday/features/lesion/controller/LesionEpisodeController.java)
+  - [`LesionEpisodeServiceImpl.java`](./src/main/java/com/example/drmayday/features/lesion/service/impl/LesionEpisodeServiceImpl.java)
+  - [`LesionLocationRepository.java`](./src/main/java/com/example/drmayday/repository/LesionLocationRepository.java)
+  - [`LesionPhotoRepository.java`](./src/main/java/com/example/drmayday/repository/LesionPhotoRepository.java)
+  - [`SkinLesionEpisodeRepository.java`](./src/main/java/com/example/drmayday/repository/SkinLesionEpisodeRepository.java)
+  - [`UserAccountRepository.java`](./src/main/java/com/example/drmayday/repository/UserAccountRepository.java)
+  - [`LesionEpisodeControllerTest.java`](./src/test/java/com/example/drmayday/features/lesion/controller/LesionEpisodeControllerTest.java)
+
 #### `LESION_CREATE_LESION_LOCATION`
 
 - **Phương thức:** `POST`
@@ -4458,6 +6803,119 @@ Mọi phản hồi dùng envelope `BaseResponse`: `code` (string, 4 chữ số),
   - [`CreateLesionLocationRequest.java`](./src/main/java/com/example/drmayday/features/lesion/dto/CreateLesionLocationRequest.java)
   - [`LesionLocationResponse.java`](./src/main/java/com/example/drmayday/features/lesion/dto/LesionLocationResponse.java)
   - [`LesionLocationRepository.java`](./src/main/java/com/example/drmayday/repository/LesionLocationRepository.java)
+  - [`SkinLesionEpisodeRepository.java`](./src/main/java/com/example/drmayday/repository/SkinLesionEpisodeRepository.java)
+  - [`LesionLocationControllerTest.java`](./src/test/java/com/example/drmayday/features/lesion/controller/LesionLocationControllerTest.java)
+
+#### `LESION_GET_LESION_LOCATIONS`
+
+- **Phương thức:** `GET`
+- **Đường dẫn:** `/api/v1/lesion-locations`
+- **Phân hệ:** Theo dõi tổn thương da
+- **Đầu vào:**
+  - Tham số truy vấn `episode_id`: chuỗi; tùy chọn.
+- **Đầu ra:**
+  - Trạng thái HTTP: `200`.
+  - Envelope phản hồi: `BaseResponse<List<LesionLocationResponse>>`.
+- **Phân quyền:** Người dùng đã xác thực (SecurityConfig yêu cầu Bearer token hợp lệ). Quy tắc phương thức: `hasAnyRole('PATIENT','DOCTOR','ADMIN')`.
+- **Mã lỗi:**
+  - `1001` — Yêu cầu không hợp lệ.
+  - `1004` — Không tìm thấy tài nguyên.
+- **Hành vi backend và cơ sở dữ liệu:**
+  - Liệt kê vị trí sau khi kiểm tra quyền sở hữu đợt tổn thương.
+  - Controller gọi `LesionLocationService.getLesionLocations(...)`.
+  - Service thao tác với repository: `lesionLocationRepository.findByEpisodeOrdered(...)`, `skinLesionEpisodeRepository.findById(...)`.
+  - Phương thức service chạy trong transaction.
+- **Kiểm thử:**
+  - **[Happy Path]** Trả về các vị trí của đợt bệnh được phép truy cập.
+  - **[Unhappy Path]** chuyển thiếu đợt bệnh ID cho bắt buộc-parameter validation.
+- **Nguồn:**
+  - [`LesionLocationController.java`](./src/main/java/com/example/drmayday/features/lesion/controller/LesionLocationController.java)
+  - [`LesionLocationServiceImpl.java`](./src/main/java/com/example/drmayday/features/lesion/service/impl/LesionLocationServiceImpl.java)
+  - [`LesionLocationRepository.java`](./src/main/java/com/example/drmayday/repository/LesionLocationRepository.java)
+  - [`SkinLesionEpisodeRepository.java`](./src/main/java/com/example/drmayday/repository/SkinLesionEpisodeRepository.java)
+  - [`LesionLocationControllerTest.java`](./src/test/java/com/example/drmayday/features/lesion/controller/LesionLocationControllerTest.java)
+
+#### `LESION_EDIT_LESION_LOCATION`
+
+- **Phương thức:** `PUT`
+- **Đường dẫn:** `/api/v1/lesion-locations/{lesion_location_id}`
+- **Phân hệ:** Theo dõi tổn thương da
+- **Đầu vào:**
+  - Tham số đường dẫn `lesion_location_id`: chuỗi; bắt buộc.
+  - Thân JSON (`UpdateLesionLocationRequest`):
+    - `body_location`: string.
+    - `onset_at`: string.
+    - `related_medicine_name`: string.
+    - `medication_duration_before_onset`: string.
+    - `occurrence_context`: string.
+    - `other_occurrence_context`: string.
+    - `time_unit`: string.
+- **Đầu ra:**
+  - Trạng thái HTTP: `200`.
+  - Envelope phản hồi: `BaseResponse<LesionLocationResponse>`.
+  - `data`: `LesionLocationResponse`.
+    - `location_id`: integer.
+    - `episode_id`: integer.
+    - `body_location`: string.
+    - `onset_at`: string.
+    - `related_medicine_name`: string.
+    - `medication_duration_before_onset`: string.
+    - `occurrence_context`: string.
+    - `other_occurrence_context`: string.
+    - `time_unit`: string.
+    - `created_at`: string.
+- **Phân quyền:** Người dùng đã xác thực (SecurityConfig yêu cầu Bearer token hợp lệ). Quy tắc phương thức: `hasAnyRole('PATIENT')`.
+- **Mã lỗi:**
+  - `1001` — Yêu cầu không hợp lệ.
+  - `1004` — Không tìm thấy tài nguyên.
+- **Hành vi backend và cơ sở dữ liệu:**
+  - Cập nhật được cung cấp vị trí trường mà không changing its parent.
+  - Controller gọi `LesionLocationService.editLesionLocation(...)`.
+  - Service thao tác với repository: `lesionLocationRepository.findById(...)`, `lesionLocationRepository.saveAndFlush(...)`, `skinLesionEpisodeRepository.findById(...)`.
+  - Phương thức service chạy trong transaction.
+- **Kiểm thử:**
+  - **[Happy Path]** Trả về vị trí đã cập nhật.
+  - **[Alternate Path]** Chuyển body rỗng thành DTO yêu cầu rỗng.
+  - **[Unhappy Path]** Từ chối JSON sai định dạng.
+  - **[Exception Path]** Vị trí không tồn tại — trả về lỗi không tìm thấy.
+- **Nguồn:**
+  - [`LesionLocationController.java`](./src/main/java/com/example/drmayday/features/lesion/controller/LesionLocationController.java)
+  - [`LesionLocationServiceImpl.java`](./src/main/java/com/example/drmayday/features/lesion/service/impl/LesionLocationServiceImpl.java)
+  - [`LesionLocationResponse.java`](./src/main/java/com/example/drmayday/features/lesion/dto/LesionLocationResponse.java)
+  - [`UpdateLesionLocationRequest.java`](./src/main/java/com/example/drmayday/features/lesion/dto/UpdateLesionLocationRequest.java)
+  - [`LesionLocationRepository.java`](./src/main/java/com/example/drmayday/repository/LesionLocationRepository.java)
+  - [`SkinLesionEpisodeRepository.java`](./src/main/java/com/example/drmayday/repository/SkinLesionEpisodeRepository.java)
+  - [`LesionLocationControllerTest.java`](./src/test/java/com/example/drmayday/features/lesion/controller/LesionLocationControllerTest.java)
+
+#### `LESION_DELETE_LESION_LOCATION`
+
+- **Phương thức:** `DELETE`
+- **Đường dẫn:** `/api/v1/lesion-locations/{lesion_location_id}`
+- **Phân hệ:** Theo dõi tổn thương da
+- **Đầu vào:**
+  - Tham số đường dẫn `lesion_location_id`: chuỗi; bắt buộc.
+- **Đầu ra:**
+  - Trạng thái HTTP: `200`.
+  - Envelope phản hồi: `BaseResponse<Void>`.
+  - `data`: không có nội dung (`Void`).
+- **Phân quyền:** Người dùng đã xác thực (SecurityConfig yêu cầu Bearer token hợp lệ). Quy tắc phương thức: `hasAnyRole('PATIENT')`.
+- **Mã lỗi:**
+  - `1001` — Yêu cầu không hợp lệ.
+  - `1004` — Không tìm thấy tài nguyên.
+  - `1005` — Xung đột với trạng thái hoặc ràng buộc hiện tại.
+- **Hành vi backend và cơ sở dữ liệu:**
+  - Chỉ xóa vị trí khi không có ảnh.
+  - Controller gọi `LesionLocationService.deleteLesionLocation(...)`.
+  - Service thao tác với repository: `lesionLocationRepository.delete(...)`, `lesionLocationRepository.findById(...)`, `lesionLocationRepository.flush(...)`, `lesionPhotoRepository.existsByLesionLocationId(...)`, `skinLesionEpisodeRepository.findById(...)`.
+  - Phương thức service chạy trong transaction.
+- **Kiểm thử:**
+  - **[Happy Path]** Xóa vị trí và trả về thành công.
+  - **[Exception Path]** trả về xung đột khi photos still reference vị trí.
+- **Nguồn:**
+  - [`LesionLocationController.java`](./src/main/java/com/example/drmayday/features/lesion/controller/LesionLocationController.java)
+  - [`LesionLocationServiceImpl.java`](./src/main/java/com/example/drmayday/features/lesion/service/impl/LesionLocationServiceImpl.java)
+  - [`LesionLocationRepository.java`](./src/main/java/com/example/drmayday/repository/LesionLocationRepository.java)
+  - [`LesionPhotoRepository.java`](./src/main/java/com/example/drmayday/repository/LesionPhotoRepository.java)
   - [`SkinLesionEpisodeRepository.java`](./src/main/java/com/example/drmayday/repository/SkinLesionEpisodeRepository.java)
   - [`LesionLocationControllerTest.java`](./src/test/java/com/example/drmayday/features/lesion/controller/LesionLocationControllerTest.java)
 
@@ -4523,206 +6981,36 @@ Mọi phản hồi dùng envelope `BaseResponse`: `code` (string, 4 chữ số),
   - [`SkinLesionEpisodeRepository.java`](./src/main/java/com/example/drmayday/repository/SkinLesionEpisodeRepository.java)
   - [`LesionPhotoControllerTest.java`](./src/test/java/com/example/drmayday/features/lesion/controller/LesionPhotoControllerTest.java)
 
-#### `LESION_DELETE_LESION_EPISODE`
+#### `LESION_GET_LESION_PHOTOS`
 
-- **Phương thức:** `DELETE`
-- **Đường dẫn:** `/api/v1/lesion-episodes/{lesion_episode_id}`
+- **Phương thức:** `GET`
+- **Đường dẫn:** `/api/v1/lesion-photos`
 - **Phân hệ:** Theo dõi tổn thương da
 - **Đầu vào:**
-  - Tham số đường dẫn `lesion_episode_id`: chuỗi; bắt buộc.
+  - Tham số truy vấn `location_id`: chuỗi; tùy chọn.
+  - Tham số truy vấn `episode_id`: chuỗi; tùy chọn.
 - **Đầu ra:**
   - Trạng thái HTTP: `200`.
-  - Envelope phản hồi: `BaseResponse<Void>`.
-  - `data`: không có nội dung (`Void`).
-- **Phân quyền:** Người dùng đã xác thực (SecurityConfig yêu cầu Bearer token hợp lệ). Quy tắc phương thức: `hasAnyRole('PATIENT')`.
-- **Mã lỗi:**
-  - `1001` — Yêu cầu không hợp lệ.
-  - `1003` — Không được phép truy cập.
-  - `1004` — Không tìm thấy tài nguyên.
-  - `1005` — Xung đột với trạng thái hoặc ràng buộc hiện tại.
-- **Hành vi backend và cơ sở dữ liệu:**
-  - Chỉ xóa đợt tổn thương khi không có dữ liệu con.
-  - Controller gọi `LesionEpisodeService.deleteLesionEpisode(...)`.
-  - Service thao tác với repository: `lesionLocationRepository.existsBySkinLesionEpisodeId(...)`, `lesionPhotoRepository.existsBySkinLesionEpisodeId(...)`, `skinLesionEpisodeRepository.delete(...)`, `skinLesionEpisodeRepository.findById(...)`, `skinLesionEpisodeRepository.flush(...)`, `userAccountRepository.findById(...)`.
-  - Phương thức service chạy trong transaction.
-- **Kiểm thử:**
-  - **[Exception Path]** Kiểm thử thao tác đợt tổn thương khi đợt rỗng hoặc đang được tham chiếu.
-- **Nguồn:**
-  - [`LesionEpisodeController.java`](./src/main/java/com/example/drmayday/features/lesion/controller/LesionEpisodeController.java)
-  - [`LesionEpisodeServiceImpl.java`](./src/main/java/com/example/drmayday/features/lesion/service/impl/LesionEpisodeServiceImpl.java)
-  - [`LesionLocationRepository.java`](./src/main/java/com/example/drmayday/repository/LesionLocationRepository.java)
-  - [`LesionPhotoRepository.java`](./src/main/java/com/example/drmayday/repository/LesionPhotoRepository.java)
-  - [`SkinLesionEpisodeRepository.java`](./src/main/java/com/example/drmayday/repository/SkinLesionEpisodeRepository.java)
-  - [`UserAccountRepository.java`](./src/main/java/com/example/drmayday/repository/UserAccountRepository.java)
-  - [`LesionEpisodeControllerTest.java`](./src/test/java/com/example/drmayday/features/lesion/controller/LesionEpisodeControllerTest.java)
-
-#### `LESION_DELETE_LESION_LOCATION`
-
-- **Phương thức:** `DELETE`
-- **Đường dẫn:** `/api/v1/lesion-locations/{lesion_location_id}`
-- **Phân hệ:** Theo dõi tổn thương da
-- **Đầu vào:**
-  - Tham số đường dẫn `lesion_location_id`: chuỗi; bắt buộc.
-- **Đầu ra:**
-  - Trạng thái HTTP: `200`.
-  - Envelope phản hồi: `BaseResponse<Void>`.
-  - `data`: không có nội dung (`Void`).
-- **Phân quyền:** Người dùng đã xác thực (SecurityConfig yêu cầu Bearer token hợp lệ). Quy tắc phương thức: `hasAnyRole('PATIENT')`.
+  - Envelope phản hồi: `BaseResponse<List<LesionPhotoResponse>>`.
+- **Phân quyền:** Người dùng đã xác thực (SecurityConfig yêu cầu Bearer token hợp lệ). Quy tắc phương thức: `hasAnyRole('PATIENT','DOCTOR','ADMIN')`.
 - **Mã lỗi:**
   - `1001` — Yêu cầu không hợp lệ.
   - `1004` — Không tìm thấy tài nguyên.
-  - `1005` — Xung đột với trạng thái hoặc ràng buộc hiện tại.
 - **Hành vi backend và cơ sở dữ liệu:**
-  - Chỉ xóa vị trí khi không có ảnh.
-  - Controller gọi `LesionLocationService.deleteLesionLocation(...)`.
-  - Service thao tác với repository: `lesionLocationRepository.delete(...)`, `lesionLocationRepository.findById(...)`, `lesionLocationRepository.flush(...)`, `lesionPhotoRepository.existsByLesionLocationId(...)`, `skinLesionEpisodeRepository.findById(...)`.
+  - Liệt kê photos filtered theo đợt bệnh và/hoặc vị trí.
+  - Controller gọi `LesionPhotoService.getLesionPhotos(...)`.
+  - Service thao tác với repository: `lesionLocationRepository.findById(...)`, `lesionPhotoRepository.findByLesionLocationIdOrderByPhotographedAtAscPhotoIdAsc(...)`, `lesionPhotoRepository.findBySkinLesionEpisodeIdOrderByPhotographedAtAscPhotoIdAsc(...)`, `skinLesionEpisodeRepository.findById(...)`.
   - Phương thức service chạy trong transaction.
 - **Kiểm thử:**
-  - **[Happy Path]** Xóa vị trí và trả về thành công.
-  - **[Exception Path]** trả về xung đột khi photos still reference vị trí.
-- **Nguồn:**
-  - [`LesionLocationController.java`](./src/main/java/com/example/drmayday/features/lesion/controller/LesionLocationController.java)
-  - [`LesionLocationServiceImpl.java`](./src/main/java/com/example/drmayday/features/lesion/service/impl/LesionLocationServiceImpl.java)
-  - [`LesionLocationRepository.java`](./src/main/java/com/example/drmayday/repository/LesionLocationRepository.java)
-  - [`LesionPhotoRepository.java`](./src/main/java/com/example/drmayday/repository/LesionPhotoRepository.java)
-  - [`SkinLesionEpisodeRepository.java`](./src/main/java/com/example/drmayday/repository/SkinLesionEpisodeRepository.java)
-  - [`LesionLocationControllerTest.java`](./src/test/java/com/example/drmayday/features/lesion/controller/LesionLocationControllerTest.java)
-
-#### `LESION_DELETE_LESION_PHOTO`
-
-- **Phương thức:** `DELETE`
-- **Đường dẫn:** `/api/v1/lesion-photos/{photo_id}`
-- **Phân hệ:** Theo dõi tổn thương da
-- **Đầu vào:**
-  - Tham số đường dẫn `photo_id`: chuỗi; bắt buộc.
-- **Đầu ra:**
-  - Trạng thái HTTP: `200`.
-  - Envelope phản hồi: `BaseResponse<Void>`.
-  - `data`: không có nội dung (`Void`).
-- **Phân quyền:** Người dùng đã xác thực (SecurityConfig yêu cầu Bearer token hợp lệ). Quy tắc phương thức: `hasAnyRole('PATIENT')`.
-- **Mã lỗi:**
-  - `1001` — Yêu cầu không hợp lệ.
-  - `1003` — Không được phép truy cập.
-  - `1004` — Không tìm thấy tài nguyên.
-- **Hành vi backend và cơ sở dữ liệu:**
-  - Xóa lâm sàng siêu dữ liệu mà không removing tệp đính kèm.
-  - Controller gọi `LesionPhotoService.deleteLesionPhoto(...)`.
-  - Service thao tác với repository: `lesionPhotoRepository.delete(...)`, `lesionPhotoRepository.findById(...)`, `lesionPhotoRepository.flush(...)`, `skinLesionEpisodeRepository.findById(...)`.
-  - Phương thức service chạy trong transaction.
-- **Kiểm thử:**
-  - **[Happy Path]** Xóa siêu dữ liệu ảnh và trả về thành công.
-  - **[Exception Path]** Forbids deleting another bệnh nhân's ảnh.
+  - **[Happy Path]** Trả về ảnh được lọc theo vị trí và đợt bệnh.
+  - **[Unhappy Path]** chuyển thiếu bộ lọc cho bắt buộc-parameter validation.
 - **Nguồn:**
   - [`LesionPhotoController.java`](./src/main/java/com/example/drmayday/features/lesion/controller/LesionPhotoController.java)
   - [`LesionPhotoServiceImpl.java`](./src/main/java/com/example/drmayday/features/lesion/service/impl/LesionPhotoServiceImpl.java)
+  - [`LesionLocationRepository.java`](./src/main/java/com/example/drmayday/repository/LesionLocationRepository.java)
   - [`LesionPhotoRepository.java`](./src/main/java/com/example/drmayday/repository/LesionPhotoRepository.java)
   - [`SkinLesionEpisodeRepository.java`](./src/main/java/com/example/drmayday/repository/SkinLesionEpisodeRepository.java)
   - [`LesionPhotoControllerTest.java`](./src/test/java/com/example/drmayday/features/lesion/controller/LesionPhotoControllerTest.java)
-
-#### `LESION_EDIT_LESION_EPISODE`
-
-- **Phương thức:** `PUT`
-- **Đường dẫn:** `/api/v1/lesion-episodes/{lesion_episode_id}`
-- **Phân hệ:** Theo dõi tổn thương da
-- **Đầu vào:**
-  - Tham số đường dẫn `lesion_episode_id`: chuỗi; bắt buộc.
-  - Thân JSON (`UpdateLesionEpisodeRequest`):
-    - `lesion_episode_name`: string.
-    - `onset_at`: string.
-    - `occurrence_context`: string.
-    - `other_occurrence_context`: string.
-    - `medication_used_near_onset`: string.
-    - `medication_duration_before_onset`: string.
-    - `time_unit`: string.
-    - `episode_details`: string.
-- **Đầu ra:**
-  - Trạng thái HTTP: `200`.
-  - Envelope phản hồi: `BaseResponse<LesionEpisodeResponse>`.
-  - `data`: `LesionEpisodeResponse`.
-    - `episode_id`: integer.
-    - `patient_id`: integer.
-    - `chronic_record_id`: integer.
-    - `lesion_episode_name`: string.
-    - `onset_at`: string.
-    - `occurrence_context`: string.
-    - `other_occurrence_context`: string.
-    - `medication_used_near_onset`: string.
-    - `medication_duration_before_onset`: string.
-    - `time_unit`: string.
-    - `episode_details`: string.
-    - `created_at`: string.
-- **Phân quyền:** Người dùng đã xác thực (SecurityConfig yêu cầu Bearer token hợp lệ). Quy tắc phương thức: `hasAnyRole('PATIENT')`.
-- **Mã lỗi:**
-  - `1001` — Yêu cầu không hợp lệ.
-  - `1003` — Không được phép truy cập.
-  - `1004` — Không tìm thấy tài nguyên.
-- **Hành vi backend và cơ sở dữ liệu:**
-  - Cập nhật được cung cấp đợt bệnh trường cho its bệnh nhân owner.
-  - Controller gọi `LesionEpisodeService.editLesionEpisode(...)`.
-  - Service thao tác với repository: `skinLesionEpisodeRepository.findById(...)`, `skinLesionEpisodeRepository.saveAndFlush(...)`, `userAccountRepository.findById(...)`.
-  - Phương thức service chạy trong transaction.
-- **Kiểm thử:**
-  - **[Alternate Path]** Kiểm thử cập nhật đợt tổn thương với dữ liệu hợp lệ và không hợp lệ.
-- **Nguồn:**
-  - [`LesionEpisodeController.java`](./src/main/java/com/example/drmayday/features/lesion/controller/LesionEpisodeController.java)
-  - [`LesionEpisodeServiceImpl.java`](./src/main/java/com/example/drmayday/features/lesion/service/impl/LesionEpisodeServiceImpl.java)
-  - [`LesionEpisodeResponse.java`](./src/main/java/com/example/drmayday/features/lesion/dto/LesionEpisodeResponse.java)
-  - [`UpdateLesionEpisodeRequest.java`](./src/main/java/com/example/drmayday/features/lesion/dto/UpdateLesionEpisodeRequest.java)
-  - [`SkinLesionEpisodeRepository.java`](./src/main/java/com/example/drmayday/repository/SkinLesionEpisodeRepository.java)
-  - [`UserAccountRepository.java`](./src/main/java/com/example/drmayday/repository/UserAccountRepository.java)
-  - [`LesionEpisodeControllerTest.java`](./src/test/java/com/example/drmayday/features/lesion/controller/LesionEpisodeControllerTest.java)
-
-#### `LESION_EDIT_LESION_LOCATION`
-
-- **Phương thức:** `PUT`
-- **Đường dẫn:** `/api/v1/lesion-locations/{lesion_location_id}`
-- **Phân hệ:** Theo dõi tổn thương da
-- **Đầu vào:**
-  - Tham số đường dẫn `lesion_location_id`: chuỗi; bắt buộc.
-  - Thân JSON (`UpdateLesionLocationRequest`):
-    - `body_location`: string.
-    - `onset_at`: string.
-    - `related_medicine_name`: string.
-    - `medication_duration_before_onset`: string.
-    - `occurrence_context`: string.
-    - `other_occurrence_context`: string.
-    - `time_unit`: string.
-- **Đầu ra:**
-  - Trạng thái HTTP: `200`.
-  - Envelope phản hồi: `BaseResponse<LesionLocationResponse>`.
-  - `data`: `LesionLocationResponse`.
-    - `location_id`: integer.
-    - `episode_id`: integer.
-    - `body_location`: string.
-    - `onset_at`: string.
-    - `related_medicine_name`: string.
-    - `medication_duration_before_onset`: string.
-    - `occurrence_context`: string.
-    - `other_occurrence_context`: string.
-    - `time_unit`: string.
-    - `created_at`: string.
-- **Phân quyền:** Người dùng đã xác thực (SecurityConfig yêu cầu Bearer token hợp lệ). Quy tắc phương thức: `hasAnyRole('PATIENT')`.
-- **Mã lỗi:**
-  - `1001` — Yêu cầu không hợp lệ.
-  - `1004` — Không tìm thấy tài nguyên.
-- **Hành vi backend và cơ sở dữ liệu:**
-  - Cập nhật được cung cấp vị trí trường mà không changing its parent.
-  - Controller gọi `LesionLocationService.editLesionLocation(...)`.
-  - Service thao tác với repository: `lesionLocationRepository.findById(...)`, `lesionLocationRepository.saveAndFlush(...)`, `skinLesionEpisodeRepository.findById(...)`.
-  - Phương thức service chạy trong transaction.
-- **Kiểm thử:**
-  - **[Happy Path]** Trả về vị trí đã cập nhật.
-  - **[Alternate Path]** Chuyển body rỗng thành DTO yêu cầu rỗng.
-  - **[Unhappy Path]** Từ chối JSON sai định dạng.
-  - **[Exception Path]** Vị trí không tồn tại — trả về lỗi không tìm thấy.
-- **Nguồn:**
-  - [`LesionLocationController.java`](./src/main/java/com/example/drmayday/features/lesion/controller/LesionLocationController.java)
-  - [`LesionLocationServiceImpl.java`](./src/main/java/com/example/drmayday/features/lesion/service/impl/LesionLocationServiceImpl.java)
-  - [`LesionLocationResponse.java`](./src/main/java/com/example/drmayday/features/lesion/dto/LesionLocationResponse.java)
-  - [`UpdateLesionLocationRequest.java`](./src/main/java/com/example/drmayday/features/lesion/dto/UpdateLesionLocationRequest.java)
-  - [`LesionLocationRepository.java`](./src/main/java/com/example/drmayday/repository/LesionLocationRepository.java)
-  - [`SkinLesionEpisodeRepository.java`](./src/main/java/com/example/drmayday/repository/SkinLesionEpisodeRepository.java)
-  - [`LesionLocationControllerTest.java`](./src/test/java/com/example/drmayday/features/lesion/controller/LesionLocationControllerTest.java)
 
 #### `LESION_EDIT_LESION_PHOTO`
 
@@ -4781,141 +7069,216 @@ Mọi phản hồi dùng envelope `BaseResponse`: `code` (string, 4 chữ số),
   - [`SkinLesionEpisodeRepository.java`](./src/main/java/com/example/drmayday/repository/SkinLesionEpisodeRepository.java)
   - [`LesionPhotoControllerTest.java`](./src/test/java/com/example/drmayday/features/lesion/controller/LesionPhotoControllerTest.java)
 
-#### `LESION_GET_LESION_EPISODE`
+#### `LESION_DELETE_LESION_PHOTO`
 
-- **Phương thức:** `GET`
-- **Đường dẫn:** `/api/v1/lesion-episodes/{lesion_episode_id}`
+- **Phương thức:** `DELETE`
+- **Đường dẫn:** `/api/v1/lesion-photos/{photo_id}`
 - **Phân hệ:** Theo dõi tổn thương da
 - **Đầu vào:**
-  - Tham số đường dẫn `lesion_episode_id`: chuỗi; bắt buộc.
+  - Tham số đường dẫn `photo_id`: chuỗi; bắt buộc.
 - **Đầu ra:**
   - Trạng thái HTTP: `200`.
-  - Envelope phản hồi: `BaseResponse<LesionEpisodeResponse>`.
-  - `data`: `LesionEpisodeResponse`.
-    - `episode_id`: integer.
-    - `patient_id`: integer.
-    - `chronic_record_id`: integer.
-    - `lesion_episode_name`: string.
-    - `onset_at`: string.
-    - `occurrence_context`: string.
-    - `other_occurrence_context`: string.
-    - `medication_used_near_onset`: string.
-    - `medication_duration_before_onset`: string.
-    - `time_unit`: string.
-    - `episode_details`: string.
-    - `created_at`: string.
-- **Phân quyền:** Người dùng đã xác thực (SecurityConfig yêu cầu Bearer token hợp lệ). Quy tắc phương thức: `hasAnyRole('PATIENT','DOCTOR','ADMIN')`.
+  - Envelope phản hồi: `BaseResponse<Void>`.
+  - `data`: không có nội dung (`Void`).
+- **Phân quyền:** Người dùng đã xác thực (SecurityConfig yêu cầu Bearer token hợp lệ). Quy tắc phương thức: `hasAnyRole('PATIENT')`.
 - **Mã lỗi:**
   - `1001` — Yêu cầu không hợp lệ.
   - `1003` — Không được phép truy cập.
   - `1004` — Không tìm thấy tài nguyên.
 - **Hành vi backend và cơ sở dữ liệu:**
-  - Trả về đợt tổn thương sau khi kiểm tra quyền sở hữu của bệnh nhân.
-  - Controller gọi `LesionEpisodeService.getLesionEpisode(...)`.
-  - Service thao tác với repository: `skinLesionEpisodeRepository.findById(...)`, `userAccountRepository.findById(...)`.
+  - Xóa lâm sàng siêu dữ liệu mà không removing tệp đính kèm.
+  - Controller gọi `LesionPhotoService.deleteLesionPhoto(...)`.
+  - Service thao tác với repository: `lesionPhotoRepository.delete(...)`, `lesionPhotoRepository.findById(...)`, `lesionPhotoRepository.flush(...)`, `skinLesionEpisodeRepository.findById(...)`.
   - Phương thức service chạy trong transaction.
 - **Kiểm thử:**
-  - **[Happy Path]** Kiểm thử thao tác đợt tổn thương với mã định danh hiện có.
-  - **[Unhappy Path]** Kiểm thử thao tác đợt tổn thương khi thiếu mã định danh.
-- **Nguồn:**
-  - [`LesionEpisodeController.java`](./src/main/java/com/example/drmayday/features/lesion/controller/LesionEpisodeController.java)
-  - [`LesionEpisodeServiceImpl.java`](./src/main/java/com/example/drmayday/features/lesion/service/impl/LesionEpisodeServiceImpl.java)
-  - [`LesionEpisodeResponse.java`](./src/main/java/com/example/drmayday/features/lesion/dto/LesionEpisodeResponse.java)
-  - [`SkinLesionEpisodeRepository.java`](./src/main/java/com/example/drmayday/repository/SkinLesionEpisodeRepository.java)
-  - [`UserAccountRepository.java`](./src/main/java/com/example/drmayday/repository/UserAccountRepository.java)
-  - [`LesionEpisodeControllerTest.java`](./src/test/java/com/example/drmayday/features/lesion/controller/LesionEpisodeControllerTest.java)
-
-#### `LESION_GET_LESION_LOCATIONS`
-
-- **Phương thức:** `GET`
-- **Đường dẫn:** `/api/v1/lesion-locations`
-- **Phân hệ:** Theo dõi tổn thương da
-- **Đầu vào:**
-  - Tham số truy vấn `episode_id`: chuỗi; tùy chọn.
-- **Đầu ra:**
-  - Trạng thái HTTP: `200`.
-  - Envelope phản hồi: `BaseResponse<List<LesionLocationResponse>>`.
-- **Phân quyền:** Người dùng đã xác thực (SecurityConfig yêu cầu Bearer token hợp lệ). Quy tắc phương thức: `hasAnyRole('PATIENT','DOCTOR','ADMIN')`.
-- **Mã lỗi:**
-  - `1001` — Yêu cầu không hợp lệ.
-  - `1004` — Không tìm thấy tài nguyên.
-- **Hành vi backend và cơ sở dữ liệu:**
-  - Liệt kê vị trí sau khi kiểm tra quyền sở hữu đợt tổn thương.
-  - Controller gọi `LesionLocationService.getLesionLocations(...)`.
-  - Service thao tác với repository: `lesionLocationRepository.findByEpisodeOrdered(...)`, `skinLesionEpisodeRepository.findById(...)`.
-  - Phương thức service chạy trong transaction.
-- **Kiểm thử:**
-  - **[Happy Path]** Trả về các vị trí của đợt bệnh được phép truy cập.
-  - **[Unhappy Path]** chuyển thiếu đợt bệnh ID cho bắt buộc-parameter validation.
-- **Nguồn:**
-  - [`LesionLocationController.java`](./src/main/java/com/example/drmayday/features/lesion/controller/LesionLocationController.java)
-  - [`LesionLocationServiceImpl.java`](./src/main/java/com/example/drmayday/features/lesion/service/impl/LesionLocationServiceImpl.java)
-  - [`LesionLocationRepository.java`](./src/main/java/com/example/drmayday/repository/LesionLocationRepository.java)
-  - [`SkinLesionEpisodeRepository.java`](./src/main/java/com/example/drmayday/repository/SkinLesionEpisodeRepository.java)
-  - [`LesionLocationControllerTest.java`](./src/test/java/com/example/drmayday/features/lesion/controller/LesionLocationControllerTest.java)
-
-#### `LESION_GET_LESION_PHOTOS`
-
-- **Phương thức:** `GET`
-- **Đường dẫn:** `/api/v1/lesion-photos`
-- **Phân hệ:** Theo dõi tổn thương da
-- **Đầu vào:**
-  - Tham số truy vấn `location_id`: chuỗi; tùy chọn.
-  - Tham số truy vấn `episode_id`: chuỗi; tùy chọn.
-- **Đầu ra:**
-  - Trạng thái HTTP: `200`.
-  - Envelope phản hồi: `BaseResponse<List<LesionPhotoResponse>>`.
-- **Phân quyền:** Người dùng đã xác thực (SecurityConfig yêu cầu Bearer token hợp lệ). Quy tắc phương thức: `hasAnyRole('PATIENT','DOCTOR','ADMIN')`.
-- **Mã lỗi:**
-  - `1001` — Yêu cầu không hợp lệ.
-  - `1004` — Không tìm thấy tài nguyên.
-- **Hành vi backend và cơ sở dữ liệu:**
-  - Liệt kê photos filtered theo đợt bệnh và/hoặc vị trí.
-  - Controller gọi `LesionPhotoService.getLesionPhotos(...)`.
-  - Service thao tác với repository: `lesionLocationRepository.findById(...)`, `lesionPhotoRepository.findByLesionLocationIdOrderByPhotographedAtAscPhotoIdAsc(...)`, `lesionPhotoRepository.findBySkinLesionEpisodeIdOrderByPhotographedAtAscPhotoIdAsc(...)`, `skinLesionEpisodeRepository.findById(...)`.
-  - Phương thức service chạy trong transaction.
-- **Kiểm thử:**
-  - **[Happy Path]** Trả về ảnh được lọc theo vị trí và đợt bệnh.
-  - **[Unhappy Path]** chuyển thiếu bộ lọc cho bắt buộc-parameter validation.
+  - **[Happy Path]** Xóa siêu dữ liệu ảnh và trả về thành công.
+  - **[Exception Path]** Forbids deleting another bệnh nhân's ảnh.
 - **Nguồn:**
   - [`LesionPhotoController.java`](./src/main/java/com/example/drmayday/features/lesion/controller/LesionPhotoController.java)
   - [`LesionPhotoServiceImpl.java`](./src/main/java/com/example/drmayday/features/lesion/service/impl/LesionPhotoServiceImpl.java)
-  - [`LesionLocationRepository.java`](./src/main/java/com/example/drmayday/repository/LesionLocationRepository.java)
   - [`LesionPhotoRepository.java`](./src/main/java/com/example/drmayday/repository/LesionPhotoRepository.java)
   - [`SkinLesionEpisodeRepository.java`](./src/main/java/com/example/drmayday/repository/SkinLesionEpisodeRepository.java)
   - [`LesionPhotoControllerTest.java`](./src/test/java/com/example/drmayday/features/lesion/controller/LesionPhotoControllerTest.java)
 
-#### `LESION_GET_MY_LESION_EPISODES`
+### 13. Thông báo đẩy
+
+#### `NOTIFICATIONS_SET_DEVTOKEN`
+
+- **Phương thức:** `POST`
+- **Đường dẫn:** `/api/v1/notifications/token`
+- **Phân hệ:** API hiện có trong hệ thống nhưng không có trong workbook
+- **Đầu vào:**
+  - Xem DTO và mapping controller tương ứng trong mục Source.
+- **Đầu ra:**
+  - Envelope `BaseResponse` theo controller tương ứng.
+- **Phân quyền:**
+  - Theo annotation và ownership tại controller/service tương ứng.
+- **Mã lỗi:**
+  - Theo quy tắc `BaseResponse` và `GlobalExceptionHandler` của hệ thống.
+- **Hành vi backend và cơ sở dữ liệu:**
+  - Xem controller, service và repository tương ứng trong mục Source.
+- **Kiểm thử:**
+  - **[Unhappy Path]** [Unhappy Path] Không có bearer token trả 401 cho cả bốn API
+  - **[Happy Path]** [Happy Path] Tài khoản admin dùng được cả bốn API
+  - **[Happy Path]** [Happy Path] Mọi vai trò đều dùng được cả bốn API
+  - **[Happy Path]** [Happy Path] Token mới trả 201, gửi lại trả 200 và vẫn chỉ một dòng
+  - **[Alternate Path]** [Alternate Path] Người khác gửi cùng token thì dòng chuyển sang họ
+  - **[Exception Path]** [Exception Path] Hai lần gửi đồng thời cùng token mới đều thành công và chỉ còn một dòng
+  - **[Unhappy Path]** [Unhappy Path] device_type sai, token trống, có khoảng trắng hoặc quá dài trả 400 và không lưu gì
+  - **[Happy Path]** [Happy Path] Chỉ thấy thông báo của mình, mới nhất trước, đúng phân trang
+  - **[Alternate Path]** [Alternate Path] Trang vượt quá cuối trả content rỗng với 200
+  - **[Unhappy Path]** [Unhappy Path] page, page_size sai khoảng hoặc không phải số trả 400
+  - **[Happy Path]** [Happy Path] Đánh dấu đã đọc, gọi lại giữ nguyên read_at và updated_at
+  - **[Exception Path]** [Exception Path] Hai lần đọc đồng thời đều trả 200 và read_at là của lần đầu
+- **Source:**
+- [`NotificationController.java`](./src/main/java/com/example/drmayday/features/notification/controller/NotificationController.java)
+- [`FcmTokenResponse.java`](./src/main/java/com/example/drmayday/features/notification/dto/FcmTokenResponse.java)
+- [`FcmTokenResult.java`](./src/main/java/com/example/drmayday/features/notification/dto/FcmTokenResult.java)
+- [`NotificationResponse.java`](./src/main/java/com/example/drmayday/features/notification/dto/NotificationResponse.java)
+- [`SetDevTokenRequest.java`](./src/main/java/com/example/drmayday/features/notification/dto/SetDevTokenRequest.java)
+- [`NotificationService.java`](./src/main/java/com/example/drmayday/features/notification/service/NotificationService.java)
+- [`NotificationServiceImpl.java`](./src/main/java/com/example/drmayday/features/notification/service/impl/NotificationServiceImpl.java)
+- **Repository Source:**
+- [`NotificationRepository.java`](./src/main/java/com/example/drmayday/repository/NotificationRepository.java)
+- [`UserAccountRepository.java`](./src/main/java/com/example/drmayday/repository/UserAccountRepository.java)
+- **Test Source:**
+- [`NotificationApiIntegrationTest.java`](./src/test/java/com/example/drmayday/features/notification/NotificationApiIntegrationTest.java)
+- [`NotificationControllerTest.java`](./src/test/java/com/example/drmayday/features/notification/controller/NotificationControllerTest.java)
+- [`NotificationServiceImplTest.java`](./src/test/java/com/example/drmayday/features/notification/service/NotificationServiceImplTest.java)
+
+#### `NOTIFICATIONS_GET_NOTIFICATION`
 
 - **Phương thức:** `GET`
-- **Đường dẫn:** `/api/v1/lesion-episodes`
-- **Phân hệ:** Theo dõi tổn thương da
+- **Đường dẫn:** `/api/v1/notifications`
+- **Phân hệ:** API hiện có trong hệ thống nhưng không có trong workbook
 - **Đầu vào:**
-  - Tham số truy vấn `chronic_record_id`: chuỗi; tùy chọn.
+  - Xem DTO và mapping controller tương ứng trong mục Source.
 - **Đầu ra:**
-  - Trạng thái HTTP: `200`.
-  - Envelope phản hồi: `BaseResponse<List<LesionEpisodeResponse>>`.
-- **Phân quyền:** Người dùng đã xác thực (SecurityConfig yêu cầu Bearer token hợp lệ). Quy tắc phương thức: `hasAnyRole('PATIENT','DOCTOR','ADMIN')`.
+  - Envelope `BaseResponse` theo controller tương ứng.
+- **Phân quyền:**
+  - Theo annotation và ownership tại controller/service tương ứng.
 - **Mã lỗi:**
-  - `1001` — Yêu cầu không hợp lệ.
-  - `1003` — Không được phép truy cập.
-  - `1004` — Không tìm thấy tài nguyên.
+  - Theo quy tắc `BaseResponse` và `GlobalExceptionHandler` của hệ thống.
 - **Hành vi backend và cơ sở dữ liệu:**
-  - Liệt kê episodes cho caller hoặc được cấp quyền nhân viên query.
-  - Controller gọi `LesionEpisodeService.getMyLesionEpisodes(...)`.
-  - Service thao tác với repository: `medicalRecordRepository.findById(...)`, `skinLesionEpisodeRepository.findAllOrderByOnsetAtDesc(...)`, `skinLesionEpisodeRepository.findByChronicMedicalRecordIdOrderByOnsetAtDesc(...)`, `skinLesionEpisodeRepository.findByPatientIdAndChronicMedicalRecordIdOrderByOnsetAtDesc(...)`, `skinLesionEpisodeRepository.findByPatientIdOrderByOnsetAtDesc(...)`, `userAccountRepository.findById(...)`.
-  - Phương thức service chạy trong transaction.
+  - Xem controller, service và repository tương ứng trong mục Source.
 - **Kiểm thử:**
-  - **[Alternate Path]** Kiểm thử danh sách đợt tổn thương với hồ sơ hợp lệ và hồ sơ thuộc người khác.
-- **Nguồn:**
-  - [`LesionEpisodeController.java`](./src/main/java/com/example/drmayday/features/lesion/controller/LesionEpisodeController.java)
-  - [`LesionEpisodeServiceImpl.java`](./src/main/java/com/example/drmayday/features/lesion/service/impl/LesionEpisodeServiceImpl.java)
-  - [`MedicalRecordRepository.java`](./src/main/java/com/example/drmayday/repository/MedicalRecordRepository.java)
-  - [`SkinLesionEpisodeRepository.java`](./src/main/java/com/example/drmayday/repository/SkinLesionEpisodeRepository.java)
-  - [`UserAccountRepository.java`](./src/main/java/com/example/drmayday/repository/UserAccountRepository.java)
-  - [`LesionEpisodeControllerTest.java`](./src/test/java/com/example/drmayday/features/lesion/controller/LesionEpisodeControllerTest.java)
+  - **[Unhappy Path]** [Unhappy Path] Không có bearer token trả 401 cho cả bốn API
+  - **[Happy Path]** [Happy Path] Tài khoản admin dùng được cả bốn API
+  - **[Happy Path]** [Happy Path] Mọi vai trò đều dùng được cả bốn API
+  - **[Happy Path]** [Happy Path] Token mới trả 201, gửi lại trả 200 và vẫn chỉ một dòng
+  - **[Alternate Path]** [Alternate Path] Người khác gửi cùng token thì dòng chuyển sang họ
+  - **[Exception Path]** [Exception Path] Hai lần gửi đồng thời cùng token mới đều thành công và chỉ còn một dòng
+  - **[Unhappy Path]** [Unhappy Path] device_type sai, token trống, có khoảng trắng hoặc quá dài trả 400 và không lưu gì
+  - **[Happy Path]** [Happy Path] Chỉ thấy thông báo của mình, mới nhất trước, đúng phân trang
+  - **[Alternate Path]** [Alternate Path] Trang vượt quá cuối trả content rỗng với 200
+  - **[Unhappy Path]** [Unhappy Path] page, page_size sai khoảng hoặc không phải số trả 400
+  - **[Happy Path]** [Happy Path] Đánh dấu đã đọc, gọi lại giữ nguyên read_at và updated_at
+  - **[Exception Path]** [Exception Path] Hai lần đọc đồng thời đều trả 200 và read_at là của lần đầu
+- **Source:**
+- [`NotificationController.java`](./src/main/java/com/example/drmayday/features/notification/controller/NotificationController.java)
+- [`FcmTokenResponse.java`](./src/main/java/com/example/drmayday/features/notification/dto/FcmTokenResponse.java)
+- [`FcmTokenResult.java`](./src/main/java/com/example/drmayday/features/notification/dto/FcmTokenResult.java)
+- [`NotificationResponse.java`](./src/main/java/com/example/drmayday/features/notification/dto/NotificationResponse.java)
+- [`SetDevTokenRequest.java`](./src/main/java/com/example/drmayday/features/notification/dto/SetDevTokenRequest.java)
+- [`NotificationService.java`](./src/main/java/com/example/drmayday/features/notification/service/NotificationService.java)
+- [`NotificationServiceImpl.java`](./src/main/java/com/example/drmayday/features/notification/service/impl/NotificationServiceImpl.java)
+- **Repository Source:**
+- [`NotificationRepository.java`](./src/main/java/com/example/drmayday/repository/NotificationRepository.java)
+- [`UserAccountRepository.java`](./src/main/java/com/example/drmayday/repository/UserAccountRepository.java)
+- **Test Source:**
+- [`NotificationApiIntegrationTest.java`](./src/test/java/com/example/drmayday/features/notification/NotificationApiIntegrationTest.java)
+- [`NotificationControllerTest.java`](./src/test/java/com/example/drmayday/features/notification/controller/NotificationControllerTest.java)
+- [`NotificationServiceImplTest.java`](./src/test/java/com/example/drmayday/features/notification/service/NotificationServiceImplTest.java)
 
-### 11. Danh mục loại nghiệm pháp
+#### `NOTIFICATION_SET_READ_NOTIFICATION`
+
+- **Phương thức:** `PUT`
+- **Đường dẫn:** `/api/v1/notifications/{id}/read`
+- **Phân hệ:** API hiện có trong hệ thống nhưng không có trong workbook
+- **Đầu vào:**
+  - Xem DTO và mapping controller tương ứng trong mục Source.
+- **Đầu ra:**
+  - Envelope `BaseResponse` theo controller tương ứng.
+- **Phân quyền:**
+  - Theo annotation và ownership tại controller/service tương ứng.
+- **Mã lỗi:**
+  - Theo quy tắc `BaseResponse` và `GlobalExceptionHandler` của hệ thống.
+- **Hành vi backend và cơ sở dữ liệu:**
+  - Xem controller, service và repository tương ứng trong mục Source.
+- **Kiểm thử:**
+  - **[Unhappy Path]** [Unhappy Path] Không có bearer token trả 401 cho cả bốn API
+  - **[Happy Path]** [Happy Path] Tài khoản admin dùng được cả bốn API
+  - **[Happy Path]** [Happy Path] Mọi vai trò đều dùng được cả bốn API
+  - **[Happy Path]** [Happy Path] Token mới trả 201, gửi lại trả 200 và vẫn chỉ một dòng
+  - **[Alternate Path]** [Alternate Path] Người khác gửi cùng token thì dòng chuyển sang họ
+  - **[Exception Path]** [Exception Path] Hai lần gửi đồng thời cùng token mới đều thành công và chỉ còn một dòng
+  - **[Unhappy Path]** [Unhappy Path] device_type sai, token trống, có khoảng trắng hoặc quá dài trả 400 và không lưu gì
+  - **[Happy Path]** [Happy Path] Chỉ thấy thông báo của mình, mới nhất trước, đúng phân trang
+  - **[Alternate Path]** [Alternate Path] Trang vượt quá cuối trả content rỗng với 200
+  - **[Unhappy Path]** [Unhappy Path] page, page_size sai khoảng hoặc không phải số trả 400
+  - **[Happy Path]** [Happy Path] Đánh dấu đã đọc, gọi lại giữ nguyên read_at và updated_at
+  - **[Exception Path]** [Exception Path] Hai lần đọc đồng thời đều trả 200 và read_at là của lần đầu
+- **Source:**
+- [`NotificationController.java`](./src/main/java/com/example/drmayday/features/notification/controller/NotificationController.java)
+- [`FcmTokenResponse.java`](./src/main/java/com/example/drmayday/features/notification/dto/FcmTokenResponse.java)
+- [`FcmTokenResult.java`](./src/main/java/com/example/drmayday/features/notification/dto/FcmTokenResult.java)
+- [`NotificationResponse.java`](./src/main/java/com/example/drmayday/features/notification/dto/NotificationResponse.java)
+- [`SetDevTokenRequest.java`](./src/main/java/com/example/drmayday/features/notification/dto/SetDevTokenRequest.java)
+- [`NotificationService.java`](./src/main/java/com/example/drmayday/features/notification/service/NotificationService.java)
+- [`NotificationServiceImpl.java`](./src/main/java/com/example/drmayday/features/notification/service/impl/NotificationServiceImpl.java)
+- **Repository Source:**
+- [`NotificationRepository.java`](./src/main/java/com/example/drmayday/repository/NotificationRepository.java)
+- [`UserAccountRepository.java`](./src/main/java/com/example/drmayday/repository/UserAccountRepository.java)
+- **Test Source:**
+- [`NotificationApiIntegrationTest.java`](./src/test/java/com/example/drmayday/features/notification/NotificationApiIntegrationTest.java)
+- [`NotificationControllerTest.java`](./src/test/java/com/example/drmayday/features/notification/controller/NotificationControllerTest.java)
+- [`NotificationServiceImplTest.java`](./src/test/java/com/example/drmayday/features/notification/service/NotificationServiceImplTest.java)
+
+#### `NOTIFICATION_DELETE_NOTIFICATION`
+
+- **Phương thức:** `DELETE`
+- **Đường dẫn:** `/api/v1/notifications/{id}`
+- **Phân hệ:** API hiện có trong hệ thống nhưng không có trong workbook
+- **Đầu vào:**
+  - Xem DTO và mapping controller tương ứng trong mục Source.
+- **Đầu ra:**
+  - Envelope `BaseResponse` theo controller tương ứng.
+- **Phân quyền:**
+  - Theo annotation và ownership tại controller/service tương ứng.
+- **Mã lỗi:**
+  - Theo quy tắc `BaseResponse` và `GlobalExceptionHandler` của hệ thống.
+- **Hành vi backend và cơ sở dữ liệu:**
+  - Xem controller, service và repository tương ứng trong mục Source.
+- **Kiểm thử:**
+  - **[Unhappy Path]** [Unhappy Path] Không có bearer token trả 401 cho cả bốn API
+  - **[Happy Path]** [Happy Path] Tài khoản admin dùng được cả bốn API
+  - **[Happy Path]** [Happy Path] Mọi vai trò đều dùng được cả bốn API
+  - **[Happy Path]** [Happy Path] Token mới trả 201, gửi lại trả 200 và vẫn chỉ một dòng
+  - **[Alternate Path]** [Alternate Path] Người khác gửi cùng token thì dòng chuyển sang họ
+  - **[Exception Path]** [Exception Path] Hai lần gửi đồng thời cùng token mới đều thành công và chỉ còn một dòng
+  - **[Unhappy Path]** [Unhappy Path] device_type sai, token trống, có khoảng trắng hoặc quá dài trả 400 và không lưu gì
+  - **[Happy Path]** [Happy Path] Chỉ thấy thông báo của mình, mới nhất trước, đúng phân trang
+  - **[Alternate Path]** [Alternate Path] Trang vượt quá cuối trả content rỗng với 200
+  - **[Unhappy Path]** [Unhappy Path] page, page_size sai khoảng hoặc không phải số trả 400
+  - **[Happy Path]** [Happy Path] Đánh dấu đã đọc, gọi lại giữ nguyên read_at và updated_at
+  - **[Exception Path]** [Exception Path] Hai lần đọc đồng thời đều trả 200 và read_at là của lần đầu
+- **Source:**
+- [`NotificationController.java`](./src/main/java/com/example/drmayday/features/notification/controller/NotificationController.java)
+- [`FcmTokenResponse.java`](./src/main/java/com/example/drmayday/features/notification/dto/FcmTokenResponse.java)
+- [`FcmTokenResult.java`](./src/main/java/com/example/drmayday/features/notification/dto/FcmTokenResult.java)
+- [`NotificationResponse.java`](./src/main/java/com/example/drmayday/features/notification/dto/NotificationResponse.java)
+- [`SetDevTokenRequest.java`](./src/main/java/com/example/drmayday/features/notification/dto/SetDevTokenRequest.java)
+- [`NotificationService.java`](./src/main/java/com/example/drmayday/features/notification/service/NotificationService.java)
+- [`NotificationServiceImpl.java`](./src/main/java/com/example/drmayday/features/notification/service/impl/NotificationServiceImpl.java)
+- **Repository Source:**
+- [`NotificationRepository.java`](./src/main/java/com/example/drmayday/repository/NotificationRepository.java)
+- [`UserAccountRepository.java`](./src/main/java/com/example/drmayday/repository/UserAccountRepository.java)
+- **Test Source:**
+- [`NotificationApiIntegrationTest.java`](./src/test/java/com/example/drmayday/features/notification/NotificationApiIntegrationTest.java)
+- [`NotificationControllerTest.java`](./src/test/java/com/example/drmayday/features/notification/controller/NotificationControllerTest.java)
+- [`NotificationServiceImplTest.java`](./src/test/java/com/example/drmayday/features/notification/service/NotificationServiceImplTest.java)
+
+### 14. Danh mục loại nghiệm pháp
 
 #### `TEST_TYPE_CREATE`
 
@@ -4957,33 +7320,30 @@ Mọi phản hồi dùng envelope `BaseResponse`: `code` (string, 4 chữ số),
   - [`ProvocationTestTypeRepository.java`](./src/main/java/com/example/drmayday/repository/ProvocationTestTypeRepository.java)
   - [`TestTypeControllerTest.java`](./src/test/java/com/example/drmayday/features/testtype/controller/TestTypeControllerTest.java)
 
-#### `TEST_TYPE_DELETE`
+#### `TEST_TYPE_LIST`
 
-- **Phương thức:** `DELETE`
-- **Đường dẫn:** `/api/v1/test-types/{test_type_id}`
+- **Phương thức:** `GET`
+- **Đường dẫn:** `/api/v1/test-types`
 - **Phân hệ:** Danh mục loại nghiệm pháp
 - **Đầu vào:**
-  - Tham số đường dẫn `test_type_id`: số nguyên; bắt buộc.
+  - Không có tham số hoặc thân yêu cầu.
 - **Đầu ra:**
   - Trạng thái HTTP: `200`.
-  - Envelope phản hồi: `BaseResponse<Void>`.
-  - `data`: không có nội dung (`Void`).
-- **Phân quyền:** Người dùng đã xác thực (SecurityConfig yêu cầu Bearer token hợp lệ). Quy tắc phương thức: `hasRole('ADMIN')`.
+  - Envelope phản hồi: `BaseResponse<List<TestTypeResponse>>`.
+- **Phân quyền:** Người dùng đã xác thực (SecurityConfig yêu cầu Bearer token hợp lệ). Quy tắc phương thức: `isAuthenticated()`.
 - **Mã lỗi:**
-  - `1004` — Không tìm thấy tài nguyên.
-  - `1005` — Xung đột với trạng thái hoặc ràng buộc hiện tại.
+  - Không ghi nhận mã lỗi chuẩn hóa riêng cho endpoint này trong mã nguồn hiện tại.
 - **Hành vi backend và cơ sở dữ liệu:**
-  - Xóa loại nghiệm pháp chưa được sử dụng; chỉ quản trị viên được phép.
-  - Controller gọi `TestTypeService.deleteTestType(...)`.
-  - Service thao tác với repository: `testResultRepository.existsByProvocationTestTypeId(...)`, `testTypeRepository.delete(...)`, `testTypeRepository.findById(...)`, `testTypeRepository.flush(...)`.
+  - Liệt kê loại nghiệm pháps in thứ tự mã định danh được tạo cho đã xác thực users.
+  - Controller gọi `TestTypeService.getTestTypes(...)`.
+  - Service thao tác với repository: `testTypeRepository.findAllByOrderByProvocationTestIdAsc(...)`.
   - Phương thức service chạy trong transaction.
 - **Kiểm thử:**
-  - **[Happy Path]** DELETE xóa loại nghiệm pháp và trả về thành công.
-  - **[Unhappy Path]** DELETE từ chối xóa loại nghiệm pháp đang được kết quả tham chiếu.
+  - **[Happy Path]** GET trả về mảng rỗng khi danh mục chưa có dữ liệu.
+  - **[Alternate Path]** GET trả về các mục danh mục có thời lượng thập phân.
 - **Nguồn:**
   - [`TestTypeController.java`](./src/main/java/com/example/drmayday/features/testtype/controller/TestTypeController.java)
   - [`TestTypeServiceImpl.java`](./src/main/java/com/example/drmayday/features/testtype/service/impl/TestTypeServiceImpl.java)
-  - [`AcuteClinicalTestResultRepository.java`](./src/main/java/com/example/drmayday/repository/AcuteClinicalTestResultRepository.java)
   - [`ProvocationTestTypeRepository.java`](./src/main/java/com/example/drmayday/repository/ProvocationTestTypeRepository.java)
   - [`TestTypeControllerTest.java`](./src/test/java/com/example/drmayday/features/testtype/controller/TestTypeControllerTest.java)
 
@@ -5019,33 +7379,6 @@ Mọi phản hồi dùng envelope `BaseResponse`: `code` (string, 4 chữ số),
   - [`TestTypeController.java`](./src/main/java/com/example/drmayday/features/testtype/controller/TestTypeController.java)
   - [`TestTypeServiceImpl.java`](./src/main/java/com/example/drmayday/features/testtype/service/impl/TestTypeServiceImpl.java)
   - [`TestTypeResponse.java`](./src/main/java/com/example/drmayday/features/testtype/dto/TestTypeResponse.java)
-  - [`ProvocationTestTypeRepository.java`](./src/main/java/com/example/drmayday/repository/ProvocationTestTypeRepository.java)
-  - [`TestTypeControllerTest.java`](./src/test/java/com/example/drmayday/features/testtype/controller/TestTypeControllerTest.java)
-
-#### `TEST_TYPE_LIST`
-
-- **Phương thức:** `GET`
-- **Đường dẫn:** `/api/v1/test-types`
-- **Phân hệ:** Danh mục loại nghiệm pháp
-- **Đầu vào:**
-  - Không có tham số hoặc thân yêu cầu.
-- **Đầu ra:**
-  - Trạng thái HTTP: `200`.
-  - Envelope phản hồi: `BaseResponse<List<TestTypeResponse>>`.
-- **Phân quyền:** Người dùng đã xác thực (SecurityConfig yêu cầu Bearer token hợp lệ). Quy tắc phương thức: `isAuthenticated()`.
-- **Mã lỗi:**
-  - Không ghi nhận mã lỗi chuẩn hóa riêng cho endpoint này trong mã nguồn hiện tại.
-- **Hành vi backend và cơ sở dữ liệu:**
-  - Liệt kê loại nghiệm pháps in thứ tự mã định danh được tạo cho đã xác thực users.
-  - Controller gọi `TestTypeService.getTestTypes(...)`.
-  - Service thao tác với repository: `testTypeRepository.findAllByOrderByProvocationTestIdAsc(...)`.
-  - Phương thức service chạy trong transaction.
-- **Kiểm thử:**
-  - **[Happy Path]** GET trả về mảng rỗng khi danh mục chưa có dữ liệu.
-  - **[Alternate Path]** GET trả về các mục danh mục có thời lượng thập phân.
-- **Nguồn:**
-  - [`TestTypeController.java`](./src/main/java/com/example/drmayday/features/testtype/controller/TestTypeController.java)
-  - [`TestTypeServiceImpl.java`](./src/main/java/com/example/drmayday/features/testtype/service/impl/TestTypeServiceImpl.java)
   - [`ProvocationTestTypeRepository.java`](./src/main/java/com/example/drmayday/repository/ProvocationTestTypeRepository.java)
   - [`TestTypeControllerTest.java`](./src/test/java/com/example/drmayday/features/testtype/controller/TestTypeControllerTest.java)
 
@@ -5089,7 +7422,129 @@ Mọi phản hồi dùng envelope `BaseResponse`: `code` (string, 4 chữ số),
   - [`ProvocationTestTypeRepository.java`](./src/main/java/com/example/drmayday/repository/ProvocationTestTypeRepository.java)
   - [`TestTypeControllerTest.java`](./src/test/java/com/example/drmayday/features/testtype/controller/TestTypeControllerTest.java)
 
-### 12. Test kích thích đặc hiệu CIndU
+#### `TEST_TYPE_DELETE`
+
+- **Phương thức:** `DELETE`
+- **Đường dẫn:** `/api/v1/test-types/{test_type_id}`
+- **Phân hệ:** Danh mục loại nghiệm pháp
+- **Đầu vào:**
+  - Tham số đường dẫn `test_type_id`: số nguyên; bắt buộc.
+- **Đầu ra:**
+  - Trạng thái HTTP: `200`.
+  - Envelope phản hồi: `BaseResponse<Void>`.
+  - `data`: không có nội dung (`Void`).
+- **Phân quyền:** Người dùng đã xác thực (SecurityConfig yêu cầu Bearer token hợp lệ). Quy tắc phương thức: `hasRole('ADMIN')`.
+- **Mã lỗi:**
+  - `1004` — Không tìm thấy tài nguyên.
+  - `1005` — Xung đột với trạng thái hoặc ràng buộc hiện tại.
+- **Hành vi backend và cơ sở dữ liệu:**
+  - Xóa loại nghiệm pháp chưa được sử dụng; chỉ quản trị viên được phép.
+  - Controller gọi `TestTypeService.deleteTestType(...)`.
+  - Service thao tác với repository: `testResultRepository.existsByProvocationTestTypeId(...)`, `testTypeRepository.delete(...)`, `testTypeRepository.findById(...)`, `testTypeRepository.flush(...)`.
+  - Phương thức service chạy trong transaction.
+- **Kiểm thử:**
+  - **[Happy Path]** DELETE xóa loại nghiệm pháp và trả về thành công.
+  - **[Unhappy Path]** DELETE từ chối xóa loại nghiệm pháp đang được kết quả tham chiếu.
+- **Nguồn:**
+  - [`TestTypeController.java`](./src/main/java/com/example/drmayday/features/testtype/controller/TestTypeController.java)
+  - [`TestTypeServiceImpl.java`](./src/main/java/com/example/drmayday/features/testtype/service/impl/TestTypeServiceImpl.java)
+  - [`AcuteClinicalTestResultRepository.java`](./src/main/java/com/example/drmayday/repository/AcuteClinicalTestResultRepository.java)
+  - [`ProvocationTestTypeRepository.java`](./src/main/java/com/example/drmayday/repository/ProvocationTestTypeRepository.java)
+  - [`TestTypeControllerTest.java`](./src/test/java/com/example/drmayday/features/testtype/controller/TestTypeControllerTest.java)
+
+### 15. Test kích thích đặc hiệu CIndU
+
+#### `STIM_TEST_SESSION_UPSERT`
+
+- **Phương thức:** `PUT`
+- **Đường dẫn:** `/api/v1/medical-records/{record_id}/exams/{exam_id}/stimulation-test-session`
+- **Phân hệ:** Test kích thích đặc hiệu CIndU
+- **Đầu vào:**
+  - Tham số đường dẫn `record_id`: số nguyên; bắt buộc.
+  - Tham số đường dẫn `exam_id`: số nguyên; bắt buộc.
+  - Thân JSON (`UpsertStimulationTestSessionRequest`):
+    - `antihistamine_discontinued`: boolean.
+    - `antihistamine_discontinuation_days`: integer.
+    - `corticosteroid_discontinued`: boolean.
+    - `corticosteroid_discontinuation_days`: integer.
+- **Đầu ra:**
+  - Trạng thái HTTP: `200`.
+  - Envelope phản hồi: `BaseResponse<StimulationTestSessionResponse>`.
+  - `data`: `StimulationTestSessionResponse`.
+    - `stimulation_test_session_id`: integer.
+    - `exam_id`: integer.
+    - `antihistamine_discontinued`: boolean.
+    - `antihistamine_discontinuation_days`: integer.
+    - `corticosteroid_discontinued`: boolean.
+    - `corticosteroid_discontinuation_days`: integer.
+- **Phân quyền:** Người dùng đã xác thực (SecurityConfig yêu cầu Bearer token hợp lệ). Quy tắc phương thức: `hasAnyRole('ADMIN','BAC_SI','DOCTOR','DIEU_DUONG','NURSE')`.
+- **Mã lỗi:**
+  - `1001` — Yêu cầu không hợp lệ.
+  - `1003` — Không được phép truy cập.
+  - `1004` — Không tìm thấy tài nguyên.
+- **Hành vi backend và cơ sở dữ liệu:**
+  - Lưu thuốc-discontinuation chi tiết cho chronic lần khám.
+  - Controller gọi `StimulationTestService.upsertSession(...)`.
+  - Service thao tác với repository: `chronicVisitRepository.existsById(...)`, `medicalRecordRepository.findById(...)`, `medicalVisitRepository.findById(...)`, `sessionRepository.findByMedicalVisitId(...)`, `sessionRepository.saveAndFlush(...)`, `userAccountRepository.findById(...)`.
+  - Phương thức service chạy trong transaction.
+- **Kiểm thử:**
+  - **[Happy Path]** PUT sử dụng tham số đường dẫn hồ sơ và lần khám cùng hợp đồng yêu cầu tiếng Anh.
+  - **[Unhappy Path]** Thiếu trường trong body — trả về lỗi kiểm tra dữ liệu của service.
+- **Nguồn:**
+  - [`StimulationTestController.java`](./src/main/java/com/example/drmayday/features/stimulation/controller/StimulationTestController.java)
+  - [`StimulationTestServiceImpl.java`](./src/main/java/com/example/drmayday/features/stimulation/service/impl/StimulationTestServiceImpl.java)
+  - [`StimulationTestSessionResponse.java`](./src/main/java/com/example/drmayday/features/stimulation/dto/StimulationTestSessionResponse.java)
+  - [`UpsertStimulationTestSessionRequest.java`](./src/main/java/com/example/drmayday/features/stimulation/dto/UpsertStimulationTestSessionRequest.java)
+  - [`ChronicVisitRepository.java`](./src/main/java/com/example/drmayday/repository/ChronicVisitRepository.java)
+  - [`MedicalRecordRepository.java`](./src/main/java/com/example/drmayday/repository/MedicalRecordRepository.java)
+  - [`MedicalVisitRepository.java`](./src/main/java/com/example/drmayday/repository/MedicalVisitRepository.java)
+  - [`ProvocationTestSessionRepository.java`](./src/main/java/com/example/drmayday/repository/ProvocationTestSessionRepository.java)
+  - [`UserAccountRepository.java`](./src/main/java/com/example/drmayday/repository/UserAccountRepository.java)
+  - [`StimulationTestControllerTest.java`](./src/test/java/com/example/drmayday/features/stimulation/controller/StimulationTestControllerTest.java)
+
+#### `STIM_TEST_SESSION_GET`
+
+- **Phương thức:** `GET`
+- **Đường dẫn:** `/api/v1/medical-records/{record_id}/exams/{exam_id}/stimulation-test-session`
+- **Phân hệ:** Test kích thích đặc hiệu CIndU
+- **Đầu vào:**
+  - Tham số đường dẫn `record_id`: số nguyên; bắt buộc.
+  - Tham số đường dẫn `exam_id`: số nguyên; bắt buộc.
+- **Đầu ra:**
+  - Trạng thái HTTP: `200`.
+  - Envelope phản hồi: `BaseResponse<StimulationTestSessionDetailResponse>`.
+  - `data`: `StimulationTestSessionDetailResponse`.
+    - `stimulation_test_session_id`: integer.
+    - `exam_id`: integer.
+    - `antihistamine_discontinued`: boolean.
+    - `antihistamine_discontinuation_days`: integer.
+    - `corticosteroid_discontinued`: boolean.
+    - `corticosteroid_discontinuation_days`: integer.
+    - `results`: `[StimulationTestResultResponse] (fields: stimulation_test_result_id: integer; stimulation_test_session_id: integer; test_type_id: integer; test_type_name: string; result: string; other_trigger_name: string; numeric_threshold: number; text_threshold: string; unit: string; itch_nrs_score: integer; pain_nrs_score: integer; burning_nrs_score: integer)`.
+- **Phân quyền:** Người dùng đã xác thực (SecurityConfig yêu cầu Bearer token hợp lệ). Quy tắc phương thức: `isAuthenticated()`.
+- **Mã lỗi:**
+  - `1001` — Yêu cầu không hợp lệ.
+  - `1003` — Không được phép truy cập.
+  - `1004` — Không tìm thấy tài nguyên.
+- **Hành vi backend và cơ sở dữ liệu:**
+  - Trả về discontinuation chi tiết và kết quả items cho chronic lần khám.
+  - Controller gọi `StimulationTestService.getSessionDetail(...)`.
+  - Service thao tác với repository: `chronicVisitRepository.existsById(...)`, `medicalRecordRepository.findById(...)`, `medicalVisitRepository.findById(...)`, `sessionRepository.findByMedicalVisitId(...)`, `testTypeRepository.findAllById(...)`, `userAccountRepository.findById(...)`.
+  - Phương thức service chạy trong transaction.
+- **Kiểm thử:**
+  - **[Happy Path]** GET trả về phiên information và kết quả list.
+  - **[Unhappy Path]** Phiên không tồn tại — trả về phản hồi không tìm thấy.
+- **Nguồn:**
+  - [`StimulationTestController.java`](./src/main/java/com/example/drmayday/features/stimulation/controller/StimulationTestController.java)
+  - [`StimulationTestServiceImpl.java`](./src/main/java/com/example/drmayday/features/stimulation/service/impl/StimulationTestServiceImpl.java)
+  - [`StimulationTestSessionDetailResponse.java`](./src/main/java/com/example/drmayday/features/stimulation/dto/StimulationTestSessionDetailResponse.java)
+  - [`ChronicVisitRepository.java`](./src/main/java/com/example/drmayday/repository/ChronicVisitRepository.java)
+  - [`MedicalRecordRepository.java`](./src/main/java/com/example/drmayday/repository/MedicalRecordRepository.java)
+  - [`MedicalVisitRepository.java`](./src/main/java/com/example/drmayday/repository/MedicalVisitRepository.java)
+  - [`ProvocationTestSessionRepository.java`](./src/main/java/com/example/drmayday/repository/ProvocationTestSessionRepository.java)
+  - [`ProvocationTestTypeRepository.java`](./src/main/java/com/example/drmayday/repository/ProvocationTestTypeRepository.java)
+  - [`UserAccountRepository.java`](./src/main/java/com/example/drmayday/repository/UserAccountRepository.java)
+  - [`StimulationTestControllerTest.java`](./src/test/java/com/example/drmayday/features/stimulation/controller/StimulationTestControllerTest.java)
 
 #### `STIM_TEST_RESULTS_BULK_CREATE`
 
@@ -5136,41 +7591,6 @@ Mọi phản hồi dùng envelope `BaseResponse`: `code` (string, 4 chữ số),
   - [`AcuteClinicalTestResultRepository.java`](./src/main/java/com/example/drmayday/repository/AcuteClinicalTestResultRepository.java)
   - [`ProvocationTestSessionRepository.java`](./src/main/java/com/example/drmayday/repository/ProvocationTestSessionRepository.java)
   - [`ProvocationTestTypeRepository.java`](./src/main/java/com/example/drmayday/repository/ProvocationTestTypeRepository.java)
-  - [`UserAccountRepository.java`](./src/main/java/com/example/drmayday/repository/UserAccountRepository.java)
-  - [`StimulationTestControllerTest.java`](./src/test/java/com/example/drmayday/features/stimulation/controller/StimulationTestControllerTest.java)
-
-#### `STIM_TEST_RESULT_DELETE`
-
-- **Phương thức:** `DELETE`
-- **Đường dẫn:** `/api/v1/stimulation-test-results/{stimulation_test_result_id}`
-- **Phân hệ:** Test kích thích đặc hiệu CIndU
-- **Đầu vào:**
-  - Tham số đường dẫn `stimulation_test_result_id`: số nguyên; bắt buộc.
-- **Đầu ra:**
-  - Trạng thái HTTP: `200`.
-  - Envelope phản hồi: `BaseResponse<Void>`.
-  - `data`: không có nội dung (`Void`).
-- **Phân quyền:** Người dùng đã xác thực (SecurityConfig yêu cầu Bearer token hợp lệ). Quy tắc phương thức: `hasAnyRole('ADMIN','BAC_SI','DOCTOR','DIEU_DUONG','NURSE')`.
-- **Mã lỗi:**
-  - `1001` — Yêu cầu không hợp lệ.
-  - `1003` — Không được phép truy cập.
-  - `1004` — Không tìm thấy tài nguyên.
-- **Hành vi backend và cơ sở dữ liệu:**
-  - Xóa one kết quả item.
-  - Controller gọi `StimulationTestService.deleteResult(...)`.
-  - Service thao tác với repository: `chronicVisitRepository.existsById(...)`, `medicalRecordRepository.findById(...)`, `medicalVisitRepository.findById(...)`, `resultRepository.delete(...)`, `resultRepository.findById(...)`, `resultRepository.flush(...)`, `sessionRepository.findById(...)`, `userAccountRepository.findById(...)`.
-  - Phương thức service chạy trong transaction.
-- **Kiểm thử:**
-  - **[Happy Path]** DELETE xóa requested kết quả.
-  - **[Unhappy Path]** Không tìm thấy kết quả — trả về lỗi tương ứng.
-- **Nguồn:**
-  - [`StimulationTestController.java`](./src/main/java/com/example/drmayday/features/stimulation/controller/StimulationTestController.java)
-  - [`StimulationTestServiceImpl.java`](./src/main/java/com/example/drmayday/features/stimulation/service/impl/StimulationTestServiceImpl.java)
-  - [`ChronicVisitRepository.java`](./src/main/java/com/example/drmayday/repository/ChronicVisitRepository.java)
-  - [`MedicalRecordRepository.java`](./src/main/java/com/example/drmayday/repository/MedicalRecordRepository.java)
-  - [`MedicalVisitRepository.java`](./src/main/java/com/example/drmayday/repository/MedicalVisitRepository.java)
-  - [`AcuteClinicalTestResultRepository.java`](./src/main/java/com/example/drmayday/repository/AcuteClinicalTestResultRepository.java)
-  - [`ProvocationTestSessionRepository.java`](./src/main/java/com/example/drmayday/repository/ProvocationTestSessionRepository.java)
   - [`UserAccountRepository.java`](./src/main/java/com/example/drmayday/repository/UserAccountRepository.java)
   - [`StimulationTestControllerTest.java`](./src/test/java/com/example/drmayday/features/stimulation/controller/StimulationTestControllerTest.java)
 
@@ -5234,99 +7654,42 @@ Mọi phản hồi dùng envelope `BaseResponse`: `code` (string, 4 chữ số),
   - [`UserAccountRepository.java`](./src/main/java/com/example/drmayday/repository/UserAccountRepository.java)
   - [`StimulationTestControllerTest.java`](./src/test/java/com/example/drmayday/features/stimulation/controller/StimulationTestControllerTest.java)
 
-#### `STIM_TEST_SESSION_GET`
+#### `STIM_TEST_RESULT_DELETE`
 
-- **Phương thức:** `GET`
-- **Đường dẫn:** `/api/v1/medical-records/{record_id}/exams/{exam_id}/stimulation-test-session`
+- **Phương thức:** `DELETE`
+- **Đường dẫn:** `/api/v1/stimulation-test-results/{stimulation_test_result_id}`
 - **Phân hệ:** Test kích thích đặc hiệu CIndU
 - **Đầu vào:**
-  - Tham số đường dẫn `record_id`: số nguyên; bắt buộc.
-  - Tham số đường dẫn `exam_id`: số nguyên; bắt buộc.
+  - Tham số đường dẫn `stimulation_test_result_id`: số nguyên; bắt buộc.
 - **Đầu ra:**
   - Trạng thái HTTP: `200`.
-  - Envelope phản hồi: `BaseResponse<StimulationTestSessionDetailResponse>`.
-  - `data`: `StimulationTestSessionDetailResponse`.
-    - `stimulation_test_session_id`: integer.
-    - `exam_id`: integer.
-    - `antihistamine_discontinued`: boolean.
-    - `antihistamine_discontinuation_days`: integer.
-    - `corticosteroid_discontinued`: boolean.
-    - `corticosteroid_discontinuation_days`: integer.
-    - `results`: `[StimulationTestResultResponse] (fields: stimulation_test_result_id: integer; stimulation_test_session_id: integer; test_type_id: integer; test_type_name: string; result: string; other_trigger_name: string; numeric_threshold: number; text_threshold: string; unit: string; itch_nrs_score: integer; pain_nrs_score: integer; burning_nrs_score: integer)`.
-- **Phân quyền:** Người dùng đã xác thực (SecurityConfig yêu cầu Bearer token hợp lệ). Quy tắc phương thức: `isAuthenticated()`.
-- **Mã lỗi:**
-  - `1001` — Yêu cầu không hợp lệ.
-  - `1003` — Không được phép truy cập.
-  - `1004` — Không tìm thấy tài nguyên.
-- **Hành vi backend và cơ sở dữ liệu:**
-  - Trả về discontinuation chi tiết và kết quả items cho chronic lần khám.
-  - Controller gọi `StimulationTestService.getSessionDetail(...)`.
-  - Service thao tác với repository: `chronicVisitRepository.existsById(...)`, `medicalRecordRepository.findById(...)`, `medicalVisitRepository.findById(...)`, `sessionRepository.findByMedicalVisitId(...)`, `testTypeRepository.findAllById(...)`, `userAccountRepository.findById(...)`.
-  - Phương thức service chạy trong transaction.
-- **Kiểm thử:**
-  - **[Happy Path]** GET trả về phiên information và kết quả list.
-  - **[Unhappy Path]** Phiên không tồn tại — trả về phản hồi không tìm thấy.
-- **Nguồn:**
-  - [`StimulationTestController.java`](./src/main/java/com/example/drmayday/features/stimulation/controller/StimulationTestController.java)
-  - [`StimulationTestServiceImpl.java`](./src/main/java/com/example/drmayday/features/stimulation/service/impl/StimulationTestServiceImpl.java)
-  - [`StimulationTestSessionDetailResponse.java`](./src/main/java/com/example/drmayday/features/stimulation/dto/StimulationTestSessionDetailResponse.java)
-  - [`ChronicVisitRepository.java`](./src/main/java/com/example/drmayday/repository/ChronicVisitRepository.java)
-  - [`MedicalRecordRepository.java`](./src/main/java/com/example/drmayday/repository/MedicalRecordRepository.java)
-  - [`MedicalVisitRepository.java`](./src/main/java/com/example/drmayday/repository/MedicalVisitRepository.java)
-  - [`ProvocationTestSessionRepository.java`](./src/main/java/com/example/drmayday/repository/ProvocationTestSessionRepository.java)
-  - [`ProvocationTestTypeRepository.java`](./src/main/java/com/example/drmayday/repository/ProvocationTestTypeRepository.java)
-  - [`UserAccountRepository.java`](./src/main/java/com/example/drmayday/repository/UserAccountRepository.java)
-  - [`StimulationTestControllerTest.java`](./src/test/java/com/example/drmayday/features/stimulation/controller/StimulationTestControllerTest.java)
-
-#### `STIM_TEST_SESSION_UPSERT`
-
-- **Phương thức:** `PUT`
-- **Đường dẫn:** `/api/v1/medical-records/{record_id}/exams/{exam_id}/stimulation-test-session`
-- **Phân hệ:** Test kích thích đặc hiệu CIndU
-- **Đầu vào:**
-  - Tham số đường dẫn `record_id`: số nguyên; bắt buộc.
-  - Tham số đường dẫn `exam_id`: số nguyên; bắt buộc.
-  - Thân JSON (`UpsertStimulationTestSessionRequest`):
-    - `antihistamine_discontinued`: boolean.
-    - `antihistamine_discontinuation_days`: integer.
-    - `corticosteroid_discontinued`: boolean.
-    - `corticosteroid_discontinuation_days`: integer.
-- **Đầu ra:**
-  - Trạng thái HTTP: `200`.
-  - Envelope phản hồi: `BaseResponse<StimulationTestSessionResponse>`.
-  - `data`: `StimulationTestSessionResponse`.
-    - `stimulation_test_session_id`: integer.
-    - `exam_id`: integer.
-    - `antihistamine_discontinued`: boolean.
-    - `antihistamine_discontinuation_days`: integer.
-    - `corticosteroid_discontinued`: boolean.
-    - `corticosteroid_discontinuation_days`: integer.
+  - Envelope phản hồi: `BaseResponse<Void>`.
+  - `data`: không có nội dung (`Void`).
 - **Phân quyền:** Người dùng đã xác thực (SecurityConfig yêu cầu Bearer token hợp lệ). Quy tắc phương thức: `hasAnyRole('ADMIN','BAC_SI','DOCTOR','DIEU_DUONG','NURSE')`.
 - **Mã lỗi:**
   - `1001` — Yêu cầu không hợp lệ.
   - `1003` — Không được phép truy cập.
   - `1004` — Không tìm thấy tài nguyên.
 - **Hành vi backend và cơ sở dữ liệu:**
-  - Lưu thuốc-discontinuation chi tiết cho chronic lần khám.
-  - Controller gọi `StimulationTestService.upsertSession(...)`.
-  - Service thao tác với repository: `chronicVisitRepository.existsById(...)`, `medicalRecordRepository.findById(...)`, `medicalVisitRepository.findById(...)`, `sessionRepository.findByMedicalVisitId(...)`, `sessionRepository.saveAndFlush(...)`, `userAccountRepository.findById(...)`.
+  - Xóa one kết quả item.
+  - Controller gọi `StimulationTestService.deleteResult(...)`.
+  - Service thao tác với repository: `chronicVisitRepository.existsById(...)`, `medicalRecordRepository.findById(...)`, `medicalVisitRepository.findById(...)`, `resultRepository.delete(...)`, `resultRepository.findById(...)`, `resultRepository.flush(...)`, `sessionRepository.findById(...)`, `userAccountRepository.findById(...)`.
   - Phương thức service chạy trong transaction.
 - **Kiểm thử:**
-  - **[Happy Path]** PUT sử dụng tham số đường dẫn hồ sơ và lần khám cùng hợp đồng yêu cầu tiếng Anh.
-  - **[Unhappy Path]** Thiếu trường trong body — trả về lỗi kiểm tra dữ liệu của service.
+  - **[Happy Path]** DELETE xóa requested kết quả.
+  - **[Unhappy Path]** Không tìm thấy kết quả — trả về lỗi tương ứng.
 - **Nguồn:**
   - [`StimulationTestController.java`](./src/main/java/com/example/drmayday/features/stimulation/controller/StimulationTestController.java)
   - [`StimulationTestServiceImpl.java`](./src/main/java/com/example/drmayday/features/stimulation/service/impl/StimulationTestServiceImpl.java)
-  - [`StimulationTestSessionResponse.java`](./src/main/java/com/example/drmayday/features/stimulation/dto/StimulationTestSessionResponse.java)
-  - [`UpsertStimulationTestSessionRequest.java`](./src/main/java/com/example/drmayday/features/stimulation/dto/UpsertStimulationTestSessionRequest.java)
   - [`ChronicVisitRepository.java`](./src/main/java/com/example/drmayday/repository/ChronicVisitRepository.java)
   - [`MedicalRecordRepository.java`](./src/main/java/com/example/drmayday/repository/MedicalRecordRepository.java)
   - [`MedicalVisitRepository.java`](./src/main/java/com/example/drmayday/repository/MedicalVisitRepository.java)
+  - [`AcuteClinicalTestResultRepository.java`](./src/main/java/com/example/drmayday/repository/AcuteClinicalTestResultRepository.java)
   - [`ProvocationTestSessionRepository.java`](./src/main/java/com/example/drmayday/repository/ProvocationTestSessionRepository.java)
   - [`UserAccountRepository.java`](./src/main/java/com/example/drmayday/repository/UserAccountRepository.java)
   - [`StimulationTestControllerTest.java`](./src/test/java/com/example/drmayday/features/stimulation/controller/StimulationTestControllerTest.java)
 
-### 13. Danh mục thuốc
+### 16. Danh mục thuốc
 
 #### `MEDICINE_CREATE`
 
@@ -5370,35 +7733,32 @@ Mọi phản hồi dùng envelope `BaseResponse`: `code` (string, 4 chữ số),
   - [`MedicationRepository.java`](./src/main/java/com/example/drmayday/repository/MedicationRepository.java)
   - [`MedicineControllerTest.java`](./src/test/java/com/example/drmayday/features/medicine/controller/MedicineControllerTest.java)
 
-#### `MEDICINE_DELETE`
+#### `MEDICINE_LIST`
 
-- **Phương thức:** `DELETE`
-- **Đường dẫn:** `/api/v1/medicines/{medicine_id}`
+- **Phương thức:** `GET`
+- **Đường dẫn:** `/api/v1/medicines`
 - **Phân hệ:** Danh mục thuốc
 - **Đầu vào:**
-  - Tham số đường dẫn `medicine_id`: chuỗi; bắt buộc.
+  - Tham số truy vấn `treatment_group`: chuỗi; tùy chọn.
 - **Đầu ra:**
   - Trạng thái HTTP: `200`.
-  - Envelope phản hồi: `BaseResponse<Void>`.
-  - `data`: không có nội dung (`Void`).
-- **Phân quyền:** Người dùng đã xác thực (SecurityConfig yêu cầu Bearer token hợp lệ). Quy tắc phương thức: `hasRole('ADMIN')`.
+  - Envelope phản hồi: `BaseResponse<List<MedicineResponse>>`.
+- **Phân quyền:** Người dùng đã xác thực (SecurityConfig yêu cầu Bearer token hợp lệ). Quy tắc phương thức: `isAuthenticated()`.
 - **Mã lỗi:**
   - `1001` — Yêu cầu không hợp lệ.
-  - `1004` — Không tìm thấy tài nguyên.
-  - `1005` — Xung đột với trạng thái hoặc ràng buộc hiện tại.
 - **Hành vi backend và cơ sở dữ liệu:**
-  - Xóa mục không được tham chiếu medicine; chỉ quản trị viên được phép.
-  - Controller gọi `MedicineService.deleteMedicine(...)`.
-  - Service thao tác với repository: `medicationRepository.delete(...)`, `medicationRepository.findById(...)`, `medicationRepository.flush(...)`, `prescriptionItemRepository.existsByMedicationId(...)`.
+  - Liệt kê medicines cho đã xác thực users.
+  - Controller gọi `MedicineService.getMedicines(...)`.
+  - Service thao tác với repository: `medicationRepository.findAllByOrderByMedicationIdAsc(...)`, `medicationRepository.findByTreatmentGroupOrderByMedicationIdAsc(...)`.
   - Phương thức service chạy trong transaction.
 - **Kiểm thử:**
-  - **[Happy Path]** DELETE xóa thuốc không được tham chiếu.
-  - **[Unhappy Path]** DELETE trả về xung đột khi đơn thuốc tham chiếu thuốc.
+  - **[Happy Path]** GET trả về danh mục rỗng.
+  - **[Alternate Path]** Lọc danh mục theo treatment_group.
+  - **[Unhappy Path]** treatment_group không được hỗ trợ trả về lỗi giá trị không hợp lệ.
 - **Nguồn:**
   - [`MedicineController.java`](./src/main/java/com/example/drmayday/features/medicine/controller/MedicineController.java)
   - [`MedicineServiceImpl.java`](./src/main/java/com/example/drmayday/features/medicine/service/impl/MedicineServiceImpl.java)
   - [`MedicationRepository.java`](./src/main/java/com/example/drmayday/repository/MedicationRepository.java)
-  - [`PrescriptionItemRepository.java`](./src/main/java/com/example/drmayday/repository/PrescriptionItemRepository.java)
   - [`MedicineControllerTest.java`](./src/test/java/com/example/drmayday/features/medicine/controller/MedicineControllerTest.java)
 
 #### `MEDICINE_GET`
@@ -5434,34 +7794,6 @@ Mọi phản hồi dùng envelope `BaseResponse`: `code` (string, 4 chữ số),
   - [`MedicineController.java`](./src/main/java/com/example/drmayday/features/medicine/controller/MedicineController.java)
   - [`MedicineServiceImpl.java`](./src/main/java/com/example/drmayday/features/medicine/service/impl/MedicineServiceImpl.java)
   - [`MedicineResponse.java`](./src/main/java/com/example/drmayday/features/medicine/dto/MedicineResponse.java)
-  - [`MedicationRepository.java`](./src/main/java/com/example/drmayday/repository/MedicationRepository.java)
-  - [`MedicineControllerTest.java`](./src/test/java/com/example/drmayday/features/medicine/controller/MedicineControllerTest.java)
-
-#### `MEDICINE_LIST`
-
-- **Phương thức:** `GET`
-- **Đường dẫn:** `/api/v1/medicines`
-- **Phân hệ:** Danh mục thuốc
-- **Đầu vào:**
-  - Tham số truy vấn `treatment_group`: chuỗi; tùy chọn.
-- **Đầu ra:**
-  - Trạng thái HTTP: `200`.
-  - Envelope phản hồi: `BaseResponse<List<MedicineResponse>>`.
-- **Phân quyền:** Người dùng đã xác thực (SecurityConfig yêu cầu Bearer token hợp lệ). Quy tắc phương thức: `isAuthenticated()`.
-- **Mã lỗi:**
-  - `1001` — Yêu cầu không hợp lệ.
-- **Hành vi backend và cơ sở dữ liệu:**
-  - Liệt kê medicines cho đã xác thực users.
-  - Controller gọi `MedicineService.getMedicines(...)`.
-  - Service thao tác với repository: `medicationRepository.findAllByOrderByMedicationIdAsc(...)`, `medicationRepository.findByTreatmentGroupOrderByMedicationIdAsc(...)`.
-  - Phương thức service chạy trong transaction.
-- **Kiểm thử:**
-  - **[Happy Path]** GET trả về danh mục rỗng.
-  - **[Alternate Path]** Lọc danh mục theo treatment_group.
-  - **[Unhappy Path]** treatment_group không được hỗ trợ trả về lỗi giá trị không hợp lệ.
-- **Nguồn:**
-  - [`MedicineController.java`](./src/main/java/com/example/drmayday/features/medicine/controller/MedicineController.java)
-  - [`MedicineServiceImpl.java`](./src/main/java/com/example/drmayday/features/medicine/service/impl/MedicineServiceImpl.java)
   - [`MedicationRepository.java`](./src/main/java/com/example/drmayday/repository/MedicationRepository.java)
   - [`MedicineControllerTest.java`](./src/test/java/com/example/drmayday/features/medicine/controller/MedicineControllerTest.java)
 
@@ -5506,7 +7838,38 @@ Mọi phản hồi dùng envelope `BaseResponse`: `code` (string, 4 chữ số),
   - [`MedicationRepository.java`](./src/main/java/com/example/drmayday/repository/MedicationRepository.java)
   - [`MedicineControllerTest.java`](./src/test/java/com/example/drmayday/features/medicine/controller/MedicineControllerTest.java)
 
-### 14. Danh mục đặc điểm sẩn phù
+#### `MEDICINE_DELETE`
+
+- **Phương thức:** `DELETE`
+- **Đường dẫn:** `/api/v1/medicines/{medicine_id}`
+- **Phân hệ:** Danh mục thuốc
+- **Đầu vào:**
+  - Tham số đường dẫn `medicine_id`: chuỗi; bắt buộc.
+- **Đầu ra:**
+  - Trạng thái HTTP: `200`.
+  - Envelope phản hồi: `BaseResponse<Void>`.
+  - `data`: không có nội dung (`Void`).
+- **Phân quyền:** Người dùng đã xác thực (SecurityConfig yêu cầu Bearer token hợp lệ). Quy tắc phương thức: `hasRole('ADMIN')`.
+- **Mã lỗi:**
+  - `1001` — Yêu cầu không hợp lệ.
+  - `1004` — Không tìm thấy tài nguyên.
+  - `1005` — Xung đột với trạng thái hoặc ràng buộc hiện tại.
+- **Hành vi backend và cơ sở dữ liệu:**
+  - Xóa mục không được tham chiếu medicine; chỉ quản trị viên được phép.
+  - Controller gọi `MedicineService.deleteMedicine(...)`.
+  - Service thao tác với repository: `medicationRepository.delete(...)`, `medicationRepository.findById(...)`, `medicationRepository.flush(...)`, `prescriptionItemRepository.existsByMedicationId(...)`.
+  - Phương thức service chạy trong transaction.
+- **Kiểm thử:**
+  - **[Happy Path]** DELETE xóa thuốc không được tham chiếu.
+  - **[Unhappy Path]** DELETE trả về xung đột khi đơn thuốc tham chiếu thuốc.
+- **Nguồn:**
+  - [`MedicineController.java`](./src/main/java/com/example/drmayday/features/medicine/controller/MedicineController.java)
+  - [`MedicineServiceImpl.java`](./src/main/java/com/example/drmayday/features/medicine/service/impl/MedicineServiceImpl.java)
+  - [`MedicationRepository.java`](./src/main/java/com/example/drmayday/repository/MedicationRepository.java)
+  - [`PrescriptionItemRepository.java`](./src/main/java/com/example/drmayday/repository/PrescriptionItemRepository.java)
+  - [`MedicineControllerTest.java`](./src/test/java/com/example/drmayday/features/medicine/controller/MedicineControllerTest.java)
+
+### 17. Danh mục đặc điểm sẩn phù
 
 #### `WHEAL_CREATE`
 
@@ -5543,39 +7906,6 @@ Mọi phản hồi dùng envelope `BaseResponse`: `code` (string, 4 chữ số),
   - [`CreateWhealCharacteristicRequest.java`](./src/main/java/com/example/drmayday/features/whealcharacteristic/dto/CreateWhealCharacteristicRequest.java)
   - [`WhealCharacteristicResponse.java`](./src/main/java/com/example/drmayday/features/whealcharacteristic/dto/WhealCharacteristicResponse.java)
   - [`WhealFeatureRepository.java`](./src/main/java/com/example/drmayday/repository/WhealFeatureRepository.java)
-  - [`WhealCharacteristicControllerTest.java`](./src/test/java/com/example/drmayday/features/whealcharacteristic/controller/WhealCharacteristicControllerTest.java)
-
-#### `WHEAL_DELETE`
-
-- **Phương thức:** `DELETE`
-- **Đường dẫn:** `/api/v1/wheal-characteristics/{characteristic_id}`
-- **Phân hệ:** Danh mục đặc điểm sẩn phù
-- **Đầu vào:**
-  - Tham số đường dẫn `characteristic_id`: số nguyên; bắt buộc.
-- **Đầu ra:**
-  - Trạng thái HTTP: `200`.
-  - Envelope phản hồi: `BaseResponse<Void>`.
-  - `data`: không có nội dung (`Void`).
-- **Phân quyền:** Người dùng đã xác thực (SecurityConfig yêu cầu Bearer token hợp lệ). Quy tắc phương thức: `hasRole('ADMIN')`.
-- **Mã lỗi:**
-  - `1001` — Yêu cầu không hợp lệ.
-  - `1004` — Không tìm thấy tài nguyên.
-  - `1005` — Xung đột với trạng thái hoặc ràng buộc hiện tại.
-- **Hành vi backend và cơ sở dữ liệu:**
-  - Xóa mục không được tham chiếu đặc điểm sẩn phù; chỉ quản trị viên được phép.
-  - Controller gọi `WhealCharacteristicService.deleteWhealCharacteristic(...)`.
-  - Service thao tác với repository: `whealFeatureRepository.delete(...)`, `whealFeatureRepository.findById(...)`, `whealFeatureRepository.flush(...)`, `whealLesionDetailRepository.existsByWhealFeatureId(...)`.
-  - Phương thức service chạy trong transaction.
-- **Kiểm thử:**
-  - **[Happy Path]** DELETE xóa đặc điểm không được tham chiếu.
-  - **[Unhappy Path]** Referenced characteristic trả về xung đột.
-  - **[Unhappy Path]** ID không tồn tại trả về lỗi không tìm thấy tài nguyên.
-  - **[Unhappy Path]** ID không phải số trả về lỗi sai kiểu dữ liệu.
-- **Nguồn:**
-  - [`WhealCharacteristicController.java`](./src/main/java/com/example/drmayday/features/whealcharacteristic/controller/WhealCharacteristicController.java)
-  - [`WhealCharacteristicServiceImpl.java`](./src/main/java/com/example/drmayday/features/whealcharacteristic/service/impl/WhealCharacteristicServiceImpl.java)
-  - [`WhealFeatureRepository.java`](./src/main/java/com/example/drmayday/repository/WhealFeatureRepository.java)
-  - [`WhealLesionDetailRepository.java`](./src/main/java/com/example/drmayday/repository/WhealLesionDetailRepository.java)
   - [`WhealCharacteristicControllerTest.java`](./src/test/java/com/example/drmayday/features/whealcharacteristic/controller/WhealCharacteristicControllerTest.java)
 
 #### `WHEAL_LIST`
@@ -5645,6 +7975,39 @@ Mọi phản hồi dùng envelope `BaseResponse`: `code` (string, 4 chữ số),
   - [`WhealFeatureRepository.java`](./src/main/java/com/example/drmayday/repository/WhealFeatureRepository.java)
   - [`WhealCharacteristicControllerTest.java`](./src/test/java/com/example/drmayday/features/whealcharacteristic/controller/WhealCharacteristicControllerTest.java)
 
+#### `WHEAL_DELETE`
+
+- **Phương thức:** `DELETE`
+- **Đường dẫn:** `/api/v1/wheal-characteristics/{characteristic_id}`
+- **Phân hệ:** Danh mục đặc điểm sẩn phù
+- **Đầu vào:**
+  - Tham số đường dẫn `characteristic_id`: số nguyên; bắt buộc.
+- **Đầu ra:**
+  - Trạng thái HTTP: `200`.
+  - Envelope phản hồi: `BaseResponse<Void>`.
+  - `data`: không có nội dung (`Void`).
+- **Phân quyền:** Người dùng đã xác thực (SecurityConfig yêu cầu Bearer token hợp lệ). Quy tắc phương thức: `hasRole('ADMIN')`.
+- **Mã lỗi:**
+  - `1001` — Yêu cầu không hợp lệ.
+  - `1004` — Không tìm thấy tài nguyên.
+  - `1005` — Xung đột với trạng thái hoặc ràng buộc hiện tại.
+- **Hành vi backend và cơ sở dữ liệu:**
+  - Xóa mục không được tham chiếu đặc điểm sẩn phù; chỉ quản trị viên được phép.
+  - Controller gọi `WhealCharacteristicService.deleteWhealCharacteristic(...)`.
+  - Service thao tác với repository: `whealFeatureRepository.delete(...)`, `whealFeatureRepository.findById(...)`, `whealFeatureRepository.flush(...)`, `whealLesionDetailRepository.existsByWhealFeatureId(...)`.
+  - Phương thức service chạy trong transaction.
+- **Kiểm thử:**
+  - **[Happy Path]** DELETE xóa đặc điểm không được tham chiếu.
+  - **[Unhappy Path]** Referenced characteristic trả về xung đột.
+  - **[Unhappy Path]** ID không tồn tại trả về lỗi không tìm thấy tài nguyên.
+  - **[Unhappy Path]** ID không phải số trả về lỗi sai kiểu dữ liệu.
+- **Nguồn:**
+  - [`WhealCharacteristicController.java`](./src/main/java/com/example/drmayday/features/whealcharacteristic/controller/WhealCharacteristicController.java)
+  - [`WhealCharacteristicServiceImpl.java`](./src/main/java/com/example/drmayday/features/whealcharacteristic/service/impl/WhealCharacteristicServiceImpl.java)
+  - [`WhealFeatureRepository.java`](./src/main/java/com/example/drmayday/repository/WhealFeatureRepository.java)
+  - [`WhealLesionDetailRepository.java`](./src/main/java/com/example/drmayday/repository/WhealLesionDetailRepository.java)
+  - [`WhealCharacteristicControllerTest.java`](./src/test/java/com/example/drmayday/features/whealcharacteristic/controller/WhealCharacteristicControllerTest.java)
+
 ## Mã lỗi tổng hợp
 
 | Mã công khai | Tên mã công khai | Mã trạng thái HTTP | Ý nghĩa |
@@ -5664,137 +8027,3 @@ Mọi phản hồi dùng envelope `BaseResponse`: `code` (string, 4 chữ số),
 | 1012 | INTERNAL_ERROR | 500 | Lỗi không dự kiến; response có thể kèm `data.trace_id`, không kèm chi tiết exception/SQL. |
 
 Lỗi validation trả `1001`; khi có lỗi ràng buộc trường, `data.field_errors` gồm `field` cùng một `reason` ổn định (`required`, `invalid_type`, `invalid_format`, `out_of_range`, `too_long`, `not_allowed` hoặc `invalid_value`). Các lỗi nghiệp vụ khác không trả tên `ErrorCode` nội bộ hoặc chi tiết exception.
-
-### 15. Nhật ký AAS7 (phù mạch)
-
-#### `AAS7_SCORE_CREATE_DAILY_SCORE`
-
-- **Phương thức:** `POST`
-- **Đường dẫn:** `/api/v1/aas7-scores`
-- **Phân hệ:** Nhật ký AAS7 (phù mạch)
-- **Đầu vào:**
-  - Thân JSON (`CreateAasScoreRequest`):
-    - `record_id`: integer; tùy chọn, hồ sơ mạn của chính bệnh nhân.
-    - `date`: string `YYYY-MM-DD`; tùy chọn, mặc định hôm nay theo giờ Việt Nam (`Asia/Ho_Chi_Minh`), không được sau ngày đó.
-    - `has_swelling_episode`: boolean; bắt buộc.
-    - `onset_at`: string; tùy chọn, tối đa 50 ký tự.
-    - `discomfort_level`: integer (0 đến 3).
-    - `activity_limitation`: integer (0 đến 3).
-    - `appearance_impact`: integer (0 đến 3).
-    - `overall_severity`: integer (0 đến 3).
-- **Đầu ra:**
-  - Trạng thái HTTP: `201`.
-  - Envelope phản hồi: `BaseResponse<AasScoreResponse>`.
-  - `data`: `AasScoreResponse`.
-    - `aas_id`: integer.
-    - `patient_id`: integer.
-    - `record_id`: integer hoặc null.
-    - `tracking_date`: string.
-    - `has_swelling_episode`: boolean.
-    - `onset_at`: string hoặc null.
-    - `discomfort_level`: integer hoặc null.
-    - `activity_limitation`: integer hoặc null.
-    - `appearance_impact`: integer hoặc null.
-    - `overall_severity`: integer hoặc null.
-    - `daily_aas_score`: integer (0 đến 12).
-    - `updated_at`: string.
-- **Phân quyền:** `hasAnyRole('PATIENT','BENH_NHAN')`. `patient_id` lấy từ tài khoản đang đăng nhập.
-- **Mã lỗi:**
-  - `1001` — Thiếu `has_swelling_episode`, điểm ngoài khoảng 0 đến 3, điểm không khớp `has_swelling_episode`, `onset_at` quá dài, `date` sau ngày hôm nay (giờ Việt Nam), hoặc `record_id` không phải hồ sơ MẠN.
-  - `1003` — Sai vai trò, hoặc `record_id` không thuộc bệnh nhân (kể cả không tồn tại).
-  - `1005` — Đã tồn tại nhật ký AAS trong ngày.
-- **Hành vi backend và cơ sở dữ liệu:**
-  - Mỗi bệnh nhân một nhật ký mỗi ngày (`uq_nhatkyaas_benhnhan_ngay`).
-  - Ngày có phù mạch phải đủ 4 điểm; ngày không phù mạch không được gửi điểm.
-  - `daily_aas_score` do cột sinh `diem_aas_ngay` tính.
-- **Nguồn:**
-  - [`Aas7Controller.java`](./src/main/java/com/example/drmayday/features/aas7/controller/Aas7Controller.java)
-  - [`CreateAasScoreRequest.java`](./src/main/java/com/example/drmayday/features/aas7/dto/CreateAasScoreRequest.java)
-  - [`AasScoreResponse.java`](./src/main/java/com/example/drmayday/features/aas7/dto/AasScoreResponse.java)
-  - [`Aas7ServiceImpl.java`](./src/main/java/com/example/drmayday/features/aas7/service/impl/Aas7ServiceImpl.java)
-  - [`DailyAasLogRepository.java`](./src/main/java/com/example/drmayday/repository/DailyAasLogRepository.java)
-
-#### `AAS7_SCORE_LIST_PATIENT_SCORES`
-
-- **Phương thức:** `GET`
-- **Đường dẫn:** `/api/v1/aas7-scores/patient/{patient_id}`
-- **Phân hệ:** Nhật ký AAS7 (phù mạch)
-- **Đầu vào:**
-  - Tham số đường dẫn `patient_id`: số nguyên; bắt buộc.
-  - Query `from_date`, `to_date`: string `YYYY-MM-DD`; tùy chọn, tính cả hai đầu.
-- **Đầu ra:**
-  - Trạng thái HTTP: `200`.
-  - Envelope phản hồi: `BaseResponse<List<Aas7DailyScoreResponse>>`.
-  - `data`: `Aas7DailyScoreResponse[]`.
-    - `aas7_score_id`: integer.
-    - `patient_id`: integer.
-    - `chronic_record_id`: integer hoặc null.
-    - `tracking_date`: string.
-    - `has_swelling_episode`: boolean.
-    - `onset_time`: string hoặc null.
-    - `discomfort_level`: integer hoặc null.
-    - `activity_limitation`: integer hoặc null.
-    - `appearance_impact`: integer hoặc null.
-    - `overall_severity`: integer hoặc null.
-    - `daily_aas_score`: integer (0 đến 12).
-    - `updated_at`: string.
-- **Phân quyền:** `hasAnyRole('PATIENT','DOCTOR','ADMIN')`. Bệnh nhân chỉ xem dữ liệu của mình; bác sĩ và quản trị viên xem được mọi bệnh nhân.
-- **Mã lỗi:**
-  - `1001` — `from_date` lớn hơn `to_date`, hoặc sai kiểu tham số.
-  - `1003` — Sai vai trò, hoặc bệnh nhân xem dữ liệu của người khác.
-- **Hành vi backend và cơ sở dữ liệu:**
-  - Sắp xếp theo ngày, mới nhất trước.
-  - Không có dữ liệu trả về HTTP 200 với danh sách rỗng.
-  - Tên trường khác với API tạo và cập nhật: `aas7_score_id`, `chronic_record_id`, `onset_time`.
-- **Nguồn:**
-  - [`Aas7Controller.java`](./src/main/java/com/example/drmayday/features/aas7/controller/Aas7Controller.java)
-  - [`Aas7DailyScoreResponse.java`](./src/main/java/com/example/drmayday/features/aas7/dto/Aas7DailyScoreResponse.java)
-  - [`Aas7ServiceImpl.java`](./src/main/java/com/example/drmayday/features/aas7/service/impl/Aas7ServiceImpl.java)
-  - [`DailyAasLogRepository.java`](./src/main/java/com/example/drmayday/repository/DailyAasLogRepository.java)
-
-#### `AAS7_SCORE_UPDATE_DAILY_SCORE`
-
-- **Phương thức:** `PUT`
-- **Đường dẫn:** `/api/v1/aas7-scores/{aas7_score_id}`
-- **Phân hệ:** Nhật ký AAS7 (phù mạch)
-- **Đầu vào:**
-  - Tham số đường dẫn `aas7_score_id`: số nguyên; bắt buộc.
-  - Thân JSON (`UpdateAasScoreRequest`), gửi ít nhất một trường:
-    - `has_swelling_episode`: boolean.
-    - `onset_at`: string; chuỗi rỗng sẽ xóa giá trị.
-    - `discomfort_level`: integer (0 đến 3).
-    - `activity_limitation`: integer (0 đến 3).
-    - `appearance_impact`: integer (0 đến 3).
-    - `overall_severity`: integer (0 đến 3).
-- **Đầu ra:**
-  - Trạng thái HTTP: `200`.
-  - Envelope phản hồi: `BaseResponse<AasScoreResponse>`.
-  - `data`: `AasScoreResponse`.
-    - `aas_id`: integer.
-    - `patient_id`: integer.
-    - `record_id`: integer hoặc null.
-    - `tracking_date`: string.
-    - `has_swelling_episode`: boolean.
-    - `onset_at`: string hoặc null.
-    - `discomfort_level`: integer hoặc null.
-    - `activity_limitation`: integer hoặc null.
-    - `appearance_impact`: integer hoặc null.
-    - `overall_severity`: integer hoặc null.
-    - `daily_aas_score`: integer (0 đến 12).
-    - `updated_at`: string.
-- **Phân quyền:** `hasAnyRole('PATIENT','BENH_NHAN')`, và chỉ chủ sở hữu nhật ký.
-- **Mã lỗi:**
-  - `1001` — Không gửi trường nào, điểm ngoài khoảng 0 đến 3, điểm không khớp `has_swelling_episode`, hoặc `onset_at` quá dài.
-  - `1003` — Sai vai trò, hoặc nhật ký của người khác.
-  - `1004` — Không tìm thấy nhật ký AAS.
-- **Hành vi backend và cơ sở dữ liệu:**
-  - Trường không gửi được giữ nguyên. Không sửa được ngày và bệnh nhân.
-  - Gửi `has_swelling_episode=false` sẽ xóa cả 4 điểm (điểm gửi kèm bị bỏ qua); `onset_at` được giữ.
-  - Nhật ký đang không phù mạch mà gửi điểm nhưng không gửi `has_swelling_episode=true` thì bị từ chối.
-  - Trả về tổng điểm mới do cơ sở dữ liệu tính.
-- **Nguồn:**
-  - [`Aas7Controller.java`](./src/main/java/com/example/drmayday/features/aas7/controller/Aas7Controller.java)
-  - [`UpdateAasScoreRequest.java`](./src/main/java/com/example/drmayday/features/aas7/dto/UpdateAasScoreRequest.java)
-  - [`AasScoreResponse.java`](./src/main/java/com/example/drmayday/features/aas7/dto/AasScoreResponse.java)
-  - [`Aas7ServiceImpl.java`](./src/main/java/com/example/drmayday/features/aas7/service/impl/Aas7ServiceImpl.java)
-  - [`DailyAasLogRepository.java`](./src/main/java/com/example/drmayday/repository/DailyAasLogRepository.java)

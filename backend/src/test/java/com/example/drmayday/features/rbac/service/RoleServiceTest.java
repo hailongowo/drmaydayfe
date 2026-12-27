@@ -9,7 +9,6 @@ import com.example.drmayday.features.rbac.dto.RoleDetailResponse;
 import com.example.drmayday.features.rbac.dto.RoleResponse;
 import com.example.drmayday.features.rbac.dto.RoleUpdateResponse;
 import com.example.drmayday.features.rbac.dto.UpdateRoleRequest;
-import com.example.drmayday.features.rbac.service.impl.RoleServiceImpl;
 import com.example.drmayday.repository.RolePermissionRepository;
 import com.example.drmayday.repository.RoleRepository;
 import org.junit.jupiter.api.DisplayName;
@@ -44,7 +43,7 @@ class RoleServiceTest {
     @Mock
     private RolePermissionRepository rolePermissionRepository;
     @InjectMocks
-    private RoleServiceImpl roleService;
+    private RoleService roleService;
 
     private static Role role(Long id, String name) {
         OffsetDateTime now = OffsetDateTime.now();

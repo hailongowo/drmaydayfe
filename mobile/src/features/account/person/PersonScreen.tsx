@@ -56,6 +56,8 @@ function Profile({
   reload?: () => void;
   onOpenAvatar: () => void;
 }) {
+  const [failedAvatarUrl, setFailedAvatarUrl] = useState<string | null>(null);
+  const canShowAvatar = Boolean(person.avatarUrl && failedAvatarUrl !== person.avatarUrl);
   const gender = genders.find(item => item.id === person.gender)?.label;
   const address = [person.streetAddress, person.wardCommune, person.provinceCity].filter(Boolean).join(', ');
   return <View style={styles.profile}>
@@ -67,11 +69,12 @@ function Profile({
           onPress={onOpenAvatar}
           style={styles.avatar}
         >
-          {person.avatarUrl ? (
+          {canShowAvatar && person.avatarUrl ? (
             <Image
               source={{ uri: person.avatarUrl, cache: 'reload' }}
               style={styles.avatarImg}
               resizeMode="cover"
+              onError={() => setFailedAvatarUrl(person.avatarUrl ?? null)}
             />
           ) : (
             <Icon name="person" color={colors.primary} size={26} />

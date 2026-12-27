@@ -6,42 +6,253 @@ import com.example.drmayday.features.auth.dto.LoginRequest;
 import com.example.drmayday.features.auth.dto.LoginResponse;
 import com.example.drmayday.features.auth.dto.RefreshTokenRequest;
 import com.example.drmayday.features.auth.dto.ResetPasswordRequest;
+import com.example.drmayday.common.exception.AppException;
+import com.example.drmayday.common.exception.ErrorCode;
+import com.example.drmayday.common.security.SecurityUtils;
+import com.example.drmayday.entity.UserAccount;
+import com.example.drmayday.features.auth.config.AuthenticationProperties;
+import com.example.drmayday.features.auth.service.RefreshTokenService.RefreshTokenSession;
+import com.example.drmayday.features.security.JwtTokenProvider;
+import com.example.drmayday.repository.UserAccountRepository;
+import org.springframework.data.redis.core.StringRedisTemplate;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.security.SecureRandom;
+import java.time.Duration;
+import java.util.HexFormat;
+import java.util.Optional;
+import java.util.regex.Pattern;
 
-public interface AuthService {
-    /**
-     * AUTH_LOGIN - Accepts a username or phone number and password, verifies an active account, and issues a JWT access token.
-     */
-    LoginResponse login(LoginRequest request);
+@Service
+public class AuthService {
 
-    /**
-     * AUTH_REFRESH_TOKEN - Exchanges a single-use refresh token for a new access token and a rotated refresh token.
-     */
-    LoginResponse refreshToken(RefreshTokenRequest request);
 
-    /**
-     * AUTH_LOGOUT - Invalidates the supplied bearer token.
-     */
-    default void logout(String authorizationHeader) {
-        logout(authorizationHeader, null);
+    private static final SecureRandom SECURE_RANDOM = new SecureRandom();
+    private static final String PASSWORD_RESET_TOKEN_KEY_PREFIX = "password-reset:token:";
+    private static final String PASSWORD_RESET_RATE_LIMIT_KEY_PREFIX = "password-reset:rate:";
+    private static final int PASSWORD_RESET_MAX_REQUESTS = 5;
+    private static final Duration PASSWORD_RESET_RATE_LIMIT_WINDOW = Duration.ofMinutes(15);
+    private static final Pattern PHONE_NUMBER_PATTERN = Pattern.compile("^0[0-9]{9}$");
+
+    private final UserAccountRepository userAccountRepository;
+    private final StringRedisTemplate redisTemplate;
+    private final PasswordEncoder passwordEncoder;
+    private final JwtTokenProvider jwtTokenProvider;
+    private final PasswordResetSmsSender passwordResetSmsSender;
+    private final RefreshTokenService refreshTokenService;
+    private final long passwordResetTokenExpirationMinutes;
+
+    public AuthService(UserAccountRepository userAccountRepository,
+                           StringRedisTemplate redisTemplate,
+                           PasswordEncoder passwordEncoder,
+                           JwtTokenProvider jwtTokenProvider,
+                           PasswordResetSmsSender passwordResetSmsSender,
+                           RefreshTokenService refreshTokenService,
+                           AuthenticationProperties authenticationProperties) {
+        this.userAccountRepository = userAccountRepository;
+        this.redisTemplate = redisTemplate;
+        this.passwordEncoder = passwordEncoder;
+        this.jwtTokenProvider = jwtTokenProvider;
+        this.passwordResetSmsSender = passwordResetSmsSender;
+        this.refreshTokenService = refreshTokenService;
+        this.passwordResetTokenExpirationMinutes = authenticationProperties.passwordResetTokenExpirationMinutes();
     }
 
     /**
-     * AUTH_LOGOUT - Invalidates the supplied bearer token and, when given, the current device's refresh token.
+     * AUTH_LOGIN - Accepts a username or phone number and password, verifies an active account, and issues a JWT access token
+     * together with a Redis-backed refresh token.
      */
-    void logout(String authorizationHeader, String refreshToken);
+    @Transactional(readOnly = true)
+    public LoginResponse login(LoginRequest request) {
+        String loginIdentifier = request.loginIdentifier().trim();
+        Optional<UserAccount> accountResult = userAccountRepository.findByUsername(loginIdentifier);
+        if (accountResult.isEmpty() && PHONE_NUMBER_PATTERN.matcher(loginIdentifier).matches()) {
+            accountResult = userAccountRepository.findByPerson_PhoneNumber(loginIdentifier);
+        }
+        UserAccount account = accountResult
+                .orElseThrow(() -> new AppException(ErrorCode.PASSWORD_INCORRECT));
+
+        if (!Boolean.TRUE.equals(account.getActive())
+                || !passwordEncoder.matches(request.password(), account.getPasswordHash())) {
+            throw new AppException(ErrorCode.PASSWORD_INCORRECT);
+        }
+
+        long sessionVersion = jwtTokenProvider.rotateUserTokenVersion(account.getAccountId());
+        return issueTokens(account, sessionVersion);
+    }
+
+    /**
+     * AUTH_REFRESH_TOKEN - Exchanges a single-use refresh token stored in Redis for a new access token and a new
+     * (rotated) refresh token. Unknown, expired, reused, revoked tokens and inactive accounts all get the same error.
+     */
+    @Transactional(readOnly = true)
+    public LoginResponse refreshToken(RefreshTokenRequest request) {
+        RefreshTokenSession session = refreshTokenService.consume(request.refreshToken())
+                .orElseThrow(() -> new AppException(ErrorCode.REFRESH_TOKEN_INVALID));
+        // A newer login, password change, or reset rotates the version, revoking earlier refresh tokens.
+        long currentVersion = jwtTokenProvider.getCurrentTokenVersion(session.userId());
+        if (session.tokenVersion() != currentVersion) {
+            throw new AppException(ErrorCode.REFRESH_TOKEN_INVALID);
+        }
+        UserAccount account = userAccountRepository.findById(session.userId())
+                .filter(found -> Boolean.TRUE.equals(found.getActive()))
+                .orElseThrow(() -> new AppException(ErrorCode.REFRESH_TOKEN_INVALID));
+        return issueTokens(account, currentVersion);
+    }
+
+    /** Issues an access token and a refresh token bound to the given session version; profile data is re-read from the account. */
+    private LoginResponse issueTokens(UserAccount account, long tokenVersion) {
+        String phoneNumber = account.getPerson().getPhoneNumber();
+        String roleName = account.getRole().getName();
+        String token = jwtTokenProvider.generateToken(
+                account.getAccountId(),
+                account.getPerson().getPersonId(),
+                account.getUsername(),
+                phoneNumber,
+                roleName,
+                tokenVersion
+        );
+        LoginResponse.UserInfo userInfo = new LoginResponse.UserInfo(
+                account.getAccountId(),
+                account.getPerson().getPersonId(),
+                account.getUsername(),
+                account.getPerson().getFullName(),
+                phoneNumber,
+                account.getRole().getRoleId(),
+                roleName,
+                account.getActive()
+        );
+        String refreshToken = refreshTokenService.issue(account.getAccountId(), tokenVersion);
+        return new LoginResponse(
+                token,
+                "Bearer",
+                jwtTokenProvider.getAccessTokenExpirationSeconds(),
+                refreshToken,
+                refreshTokenService.getExpirationSeconds(),
+                userInfo
+        );
+    }
+
+    /**
+     * AUTH_LOGOUT - Invalidates the supplied bearer token and, when given, the refresh token of the same user.
+     */
+    @Transactional
+    public void logout(String authorizationHeader) {
+        logout(authorizationHeader, null);
+    }
+
+    public void logout(String authorizationHeader, String refreshToken) {
+        if (authorizationHeader == null || authorizationHeader.isBlank()) {
+            throw new AppException(ErrorCode.USER_NOT_AUTHENTICATED);
+        }
+        if (refreshToken != null && !refreshToken.isBlank()) {
+            Long userId = Long.valueOf(jwtTokenProvider.parseAndValidateClaims(authorizationHeader).getSubject());
+            refreshTokenService.revoke(refreshToken, userId);
+        }
+        jwtTokenProvider.invalidateToken(authorizationHeader);
+    }
 
     /**
      * AUTH_FORGOT_PASSWORD - Starts recovery for a 10-digit phone number, sends a code without revealing account existence, and limits requests to five per 15 minutes.
      */
-    void forgotPassword(ForgotPasswordRequest request);
+    @Transactional
+    public void forgotPassword(ForgotPasswordRequest request) {
+        String phoneNumber = request.phoneNumber().trim();
+        enforcePasswordResetRateLimit(phoneNumber);
+        Optional<UserAccount> accountResult = userAccountRepository.findByPerson_PhoneNumber(phoneNumber);
+        if (accountResult.isEmpty() || !Boolean.TRUE.equals(accountResult.get().getActive())) {
+            return;
+        }
+        UserAccount account = accountResult.get();
+
+        String code = String.format("%06d", SECURE_RANDOM.nextInt(1_000_000));
+        redisTemplate.opsForValue().set(
+                PASSWORD_RESET_TOKEN_KEY_PREFIX + account.getAccountId(),
+                passwordEncoder.encode(code),
+                Duration.ofMinutes(passwordResetTokenExpirationMinutes)
+        );
+
+        passwordResetSmsSender.send(phoneNumber, code, passwordResetTokenExpirationMinutes);
+    }
 
     /**
      * AUTH_RESET_PASSWORD - Validates a one-time reset token and updates the password for the associated account.
      */
-    void resetPassword(ResetPasswordRequest request);
+    @Transactional
+    public void resetPassword(ResetPasswordRequest request) {
+        String phoneNumber = request.phoneNumber().trim();
+        UserAccount account = userAccountRepository.findByPerson_PhoneNumber(phoneNumber)
+                .orElseThrow(() -> new AppException(ErrorCode.PASSWORD_RESET_TOKEN_INVALID));
+
+        String resetTokenKey = PASSWORD_RESET_TOKEN_KEY_PREFIX + account.getAccountId();
+        String encodedResetToken = redisTemplate.opsForValue().get(resetTokenKey);
+        if (encodedResetToken == null || !passwordEncoder.matches(request.resetToken(), encodedResetToken)) {
+            throw new AppException(ErrorCode.PASSWORD_RESET_TOKEN_INVALID);
+        }
+        if (!request.newPassword().equals(request.confirmPassword())) {
+            throw new AppException(ErrorCode.INVALID_PARAMETER_VALUE, "Mật khẩu mới và mật khẩu xác nhận không khớp");
+        }
+
+        account.setPasswordHash(passwordEncoder.encode(request.newPassword()));
+        userAccountRepository.save(account);
+        if (!Boolean.TRUE.equals(redisTemplate.delete(resetTokenKey))) {
+            throw new AppException(ErrorCode.INVALID_PARAMETER_VALUE, "Không thể xóa mã xác thực");
+        }
+        jwtTokenProvider.invalidateUserTokens(account.getAccountId());
+    }
+
+    private void enforcePasswordResetRateLimit(String phoneNumber) {
+        String key = PASSWORD_RESET_RATE_LIMIT_KEY_PREFIX + sha256(phoneNumber);
+        Long requestCount = redisTemplate.opsForValue().increment(key);
+        if (requestCount == null) {
+            throw new AppException(ErrorCode.INTERNAL_SERVER_ERROR);
+        }
+        if (requestCount == 1) {
+            Boolean expirySet = redisTemplate.expire(key, PASSWORD_RESET_RATE_LIMIT_WINDOW);
+            if (!Boolean.TRUE.equals(expirySet)) {
+                redisTemplate.delete(key);
+                throw new AppException(ErrorCode.INTERNAL_SERVER_ERROR);
+            }
+        }
+        if (requestCount > PASSWORD_RESET_MAX_REQUESTS) {
+            throw new AppException(ErrorCode.PASSWORD_RESET_RATE_LIMIT_EXCEEDED);
+        }
+    }
+
+    private String sha256(String value) {
+        try {
+            byte[] digest = MessageDigest.getInstance("SHA-256")
+                    .digest(value.getBytes(StandardCharsets.UTF_8));
+            return HexFormat.of().formatHex(digest);
+        } catch (NoSuchAlgorithmException exception) {
+            throw new IllegalStateException("SHA-256 is unavailable", exception);
+        }
+    }
 
     /**
      * AUTH_CHANGE_PASSWORD - Verifies the current password and updates the authenticated account's password.
      */
-    void changePassword(String authorizationHeader, ChangePasswordRequest request);
+    @Transactional
+    public void changePassword(String authorizationHeader, ChangePasswordRequest request) {
+        Long userId = SecurityUtils.getCurrentUserId();
+        UserAccount account = userAccountRepository.findById(userId)
+                .orElseThrow(() -> new AppException(ErrorCode.USER_ACCOUNT_NOT_FOUND));
+
+        if (!passwordEncoder.matches(request.currentPassword(), account.getPasswordHash())) {
+            throw new AppException(ErrorCode.PASSWORD_INCORRECT);
+        }
+        if (!request.newPassword().equals(request.confirmPassword())) {
+            throw new AppException(ErrorCode.INVALID_PARAMETER_VALUE, "Mật khẩu mới và mật khẩu xác nhận không khớp");
+        }
+
+        account.setPasswordHash(passwordEncoder.encode(request.newPassword()));
+        userAccountRepository.save(account);
+        jwtTokenProvider.invalidateToken(authorizationHeader);
+        jwtTokenProvider.invalidateUserTokens(userId);
+    }
+
 }

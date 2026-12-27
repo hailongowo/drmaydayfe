@@ -12,7 +12,6 @@ import com.example.drmayday.features.rbac.dto.SetRolePermissionsRequest;
 import com.example.drmayday.repository.PermissionRepository;
 import com.example.drmayday.repository.RolePermissionRepository;
 import com.example.drmayday.repository.RoleRepository;
-import com.example.drmayday.features.rbac.service.impl.RolePermissionServiceImpl;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -45,7 +44,7 @@ class RolePermissionServiceTest {
     @Mock
     private RolePermissionRepository rolePermissionRepository;
     @InjectMocks
-    private RolePermissionServiceImpl rolePermissionService;
+    private RolePermissionService rolePermissionService;
 
     private static Role role() {
         return Role.builder().roleId(ROLE_ID).name("doctor").displayName("Doctor").build();

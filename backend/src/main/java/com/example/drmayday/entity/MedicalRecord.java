@@ -36,8 +36,11 @@ public class MedicalRecord {
     /** Form template of a dynamic record; null for a fixed form record. */
     @Column(name = "ma_mau_phieu", length = 100) private String templateId;
 
-    /** Doctor in charge ({@code nhanvien} id); null when nobody is assigned. */
-    @Column(name = "ma_bac_si_phu_trach") private Long assignedDoctorId;
+    /**
+     * Doctor in charge ({@code nhanvien} id); null when nobody is assigned. Not updatable through the entity, so
+     * saving a stale copy never undoes an assignment; use {@code MedicalRecordRepository.assignDoctorIfUnassigned}.
+     */
+    @Column(name = "ma_bac_si_phu_trach", updatable = false) private Long assignedDoctorId;
     /** Account that created the record (an account id, not a person id). */
     @Column(name = "ma_tai_khoan_tao") private Long createdByAccountId;
     @Column(name = "huong_dan") private String instructions;

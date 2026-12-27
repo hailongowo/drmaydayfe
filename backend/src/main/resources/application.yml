@@ -39,7 +39,7 @@ spring:
         dialect: org.hibernate.dialect.PostgreSQLDialect
         # jjwt-jackson puts Jackson 2 on the classpath; JsonNode fields use Jackson 3 (tools.jackson).
         type:
-          json_format_mapper: jackson3
+          "[json_format_mapper]": jackson3
 
 jwt:
   secret: ${JWT_SECRET:change-this-secret-in-production-please-use-env-var}
@@ -85,3 +85,9 @@ app:
     default-emergency-phone: ${TRIAGE_DEFAULT_EMERGENCY_PHONE:115}
   cors:
     allowed-origin-patterns: ${CORS_ALLOWED_ORIGIN_PATTERNS:http://localhost:*,http://127.0.0.1:*}
+  request-log:
+    # Requests to /api/** are kept in Redis for the admin panel.
+    enabled: ${REQUEST_LOG_ENABLED:true}
+    max-entries: ${REQUEST_LOG_MAX_ENTRIES:2000}
+    max-body-chars: ${REQUEST_LOG_MAX_BODY_CHARS:4000}
+    detail-ttl-hours: ${REQUEST_LOG_DETAIL_TTL_HOURS:72}

@@ -1,5 +1,11 @@
 import { readEnvironment } from '@/core/config/environment';
-import { type Decoder, decodeResponse, RequestError } from '@/core/http/decode';
+import {
+  type Decoder,
+  decodeResponse,
+  isSessionReplacedError,
+  RequestError,
+  SESSION_REPLACED_NOTICE,
+} from '@/core/http/decode';
 import { type Operation, registry } from '@/core/http/registry';
 import { type DoctorSession } from '@/core/session/auth';
 
@@ -10,10 +16,23 @@ export type RequestParams = {
   signal?: AbortSignal;
 };
 
+export type RefreshSessionOptions = {
+  reason?: string;
+  skipRefresh?: boolean;
+};
+
+export type WriteOutcomeEvent = {
+  op: Operation;
+  ok: boolean;
+  error?: unknown;
+};
+
+export type WriteOutcomeListener = (event: WriteOutcomeEvent) => void;
+
 export type ApiClientDeps = {
   getSession: () => DoctorSession | null;
   getGeneration: () => number;
-  refreshSession: (generation: number) => Promise<DoctorSession | null>;
+  refreshSession: (generation: number, options?: RefreshSessionOptions) => Promise<DoctorSession | null>;
 };
 
 const TIMEOUT_MS = 20000;
@@ -40,6 +59,17 @@ export function buildUrl(baseUrl: string, op: Operation, params?: RequestParams)
 
 export function createApiClient(deps: ApiClientDeps) {
   const { apiBaseUrl } = readEnvironment();
+  const writeListeners = new Set<WriteOutcomeListener>();
+
+  function notifyWrite(event: WriteOutcomeEvent) {
+    for (const listener of writeListeners) {
+      try {
+        listener(event);
+      } catch {
+        // Observer errors must never break request resolution
+      }
+    }
+  }
 
   async function execute<T>(
     op: Operation,
@@ -119,6 +149,13 @@ export function createApiClient(deps: ApiClientDeps) {
         err instanceof RequestError &&
         (err.status === 401 || err.code === '1002')
       ) {
+        if (isSessionReplacedError(err)) {
+          await deps.refreshSession(generation, {
+            reason: SESSION_REPLACED_NOTICE,
+            skipRefresh: true,
+          });
+          throw new RequestError('session', 401, '1002', [], err.traceId, SESSION_REPLACED_NOTICE);
+        }
         const refreshed = await deps.refreshSession(generation);
         if (refreshed && deps.getGeneration() === generation) {
           return execute(op, params, decode, false);
@@ -134,8 +171,21 @@ export function createApiClient(deps: ApiClientDeps) {
     get<T>(op: Operation, params: RequestParams | undefined, decode: Decoder<T>): Promise<T> {
       return execute(op, params, decode, true);
     },
-    write<T>(op: Operation, params: RequestParams | undefined, decode: Decoder<T>): Promise<T> {
-      return execute(op, params, decode, true);
+    async write<T>(op: Operation, params: RequestParams | undefined, decode: Decoder<T>): Promise<T> {
+      try {
+        const result = await execute(op, params, decode, true);
+        notifyWrite({ op, ok: true });
+        return result;
+      } catch (err) {
+        notifyWrite({ op, ok: false, error: err });
+        throw err;
+      }
+    },
+    onWriteOutcome(listener: WriteOutcomeListener): () => void {
+      writeListeners.add(listener);
+      return () => {
+        writeListeners.delete(listener);
+      };
     },
     resolveMediaUrl(relativeOrAbsolute: string | null | undefined): string | null {
       if (!relativeOrAbsolute) return null;

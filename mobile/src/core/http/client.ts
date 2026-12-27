@@ -1,5 +1,5 @@
 import { QueryCache } from '../query/cache';
-import { Decoder, RequestError } from './contracts/decode';
+import { Decoder, RequestError, type SessionExpiredReason } from './contracts/decode';
 import { Operation, registry } from './contracts/registry';
 import { Environment, Params, raw, resource } from './raw';
 
@@ -16,7 +16,7 @@ export type SessionPort = {
   current(): Session | undefined;
   refresh(generation: number, tokenVersion: number): Promise<void>;
   pending?(): Promise<void> | undefined;
-  reject?(): void;
+  reject?(reason?: SessionExpiredReason): void;
 };
 
 function owner(session?: Session) {
@@ -47,9 +47,9 @@ export function createClient(env: Environment, session?: SessionPort) {
     }
     async function recover(initial: Session, error: RequestError) {
       if (!session || generation !== start) throw new RequestError('session');
-      if (error.code !== '1002') {
+      if (error.code !== '1002' || error.sessionReason === 'replaced') {
         check();
-        session.reject?.();
+        session.reject?.(error.sessionReason);
         throw error;
       }
       const pending = session.pending?.();
@@ -77,7 +77,9 @@ export function createClient(env: Environment, session?: SessionPort) {
         await recover(initial, error);
         try { return await send(); }
         catch (replay) {
-          if (replay instanceof RequestError && replay.status === 401 && generation === start) session?.reject?.();
+          if (replay instanceof RequestError && replay.status === 401 && generation === start) {
+            session?.reject?.(replay.sessionReason);
+          }
           throw replay;
         }
       } finally {

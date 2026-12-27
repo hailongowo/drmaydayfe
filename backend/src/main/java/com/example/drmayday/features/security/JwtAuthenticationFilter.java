@@ -56,6 +56,8 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                 authentication.setDetails(new WebAuthenticationDetailsSource().buildDetails(request));
 
                 SecurityContextHolder.getContext().setAuthentication(authentication);
+                request.setAttribute(com.example.drmayday.features.requestlog.RequestLogAttributes.USER_ID, userId);
+                request.setAttribute(com.example.drmayday.features.requestlog.RequestLogAttributes.ROLE, role);
             }
         } catch (AppException ex) {
             log.warn("JWT authentication failed [code={}, message={}]: {}", ex.getErrorCode().getCode(), ex.getMessage(), request.getRequestURI());

@@ -199,20 +199,29 @@ class AuthRegistrationAndRefreshTokenIntegrationTest {
         }
 
         @Test
-        @DisplayName("[Happy Path] Tài khoản vừa đăng ký đăng nhập được bằng username và số điện thoại, có quyền bệnh nhân")
+        @DisplayName("[Happy Path] Tài khoản vừa đăng ký đăng nhập được bằng username và số điện thoại; phiên sau đá phiên trước")
         void register_thenLoginWithUsernameAndPhone() throws Exception {
             JsonNode registered = register();
 
             JsonNode byUsername = login(username);
-            JsonNode byPhone = login(phone);
-
             assertEquals(registered.get("user_id").asLong(), byUsername.get("user").get("user_id").asLong());
-            assertEquals("benh_nhan", byPhone.get("user").get("role_name").asString());
-            // A patient token can read its own patient profile.
+            // The first session works before a second login replaces it.
             mockMvc.perform(get("/api/v1/profile/patient")
                             .header("Authorization", "Bearer " + byUsername.get("access_token").asString()))
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.data.person_id").value(registered.get("person_id").asLong()));
+
+            JsonNode byPhone = login(phone);
+            assertEquals("benh_nhan", byPhone.get("user").get("role_name").asString());
+            // Single-device login: the second login works while the first access token is immediately rejected.
+            mockMvc.perform(get("/api/v1/profile/patient")
+                            .header("Authorization", "Bearer " + byPhone.get("access_token").asString()))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.person_id").value(registered.get("person_id").asLong()));
+            mockMvc.perform(get("/api/v1/profile/patient")
+                            .header("Authorization", "Bearer " + byUsername.get("access_token").asString()))
+                    .andExpect(status().isUnauthorized())
+                    .andExpect(jsonPath("$.code").value("1002"));
         }
 
         @Test
@@ -380,6 +389,57 @@ class AuthRegistrationAndRefreshTokenIntegrationTest {
                             .content("{}"))
                     .andExpect(status().isBadRequest())
                     .andExpect(jsonPath("$.code").value("1001"));
+        }
+    }
+
+    // ------------------------------------------------------------------ AUTH_SINGLE_DEVICE_LOGIN
+
+    @Nested
+    @DisplayName("AUTH_SINGLE_DEVICE_LOGIN")
+    class SingleDeviceLoginIntegrationTests {
+
+        @Test
+        @DisplayName("[Happy Path] Đăng nhập trên thiết bị thứ hai vô hiệu hóa access token và refresh token của thiết bị đầu")
+        void secondLogin_invalidatesFirstDeviceTokens() throws Exception {
+            register();
+            JsonNode first = login(username);
+            JsonNode second = login(phone);
+
+            mockMvc.perform(get("/api/v1/profile/person")
+                            .header("Authorization", "Bearer " + first.get("access_token").asString()))
+                    .andExpect(status().isUnauthorized())
+                    .andExpect(jsonPath("$.code").value("1002"))
+                    .andExpect(jsonPath("$.message").value(
+                            "Phiên đăng nhập đã hết hiệu lực do tài khoản được đăng nhập trên thiết bị khác hoặc mật khẩu đã thay đổi"));
+
+            expectRefreshRejected(first.get("refresh_token").asString());
+
+            mockMvc.perform(get("/api/v1/profile/person")
+                            .header("Authorization", "Bearer " + second.get("access_token").asString()))
+                    .andExpect(status().isOk());
+            JsonNode refreshed = refreshOk(second.get("refresh_token").asString());
+            mockMvc.perform(get("/api/v1/profile/person")
+                            .header("Authorization", "Bearer " + second.get("access_token").asString()))
+                    .andExpect(status().isOk());
+            mockMvc.perform(get("/api/v1/profile/person")
+                            .header("Authorization", "Bearer " + refreshed.get("access_token").asString()))
+                    .andExpect(status().isOk());
+        }
+
+        @Test
+        @DisplayName("[Unhappy Path] Đăng nhập sai mật khẩu trên thiết bị thứ hai không làm mất phiên thiết bị đầu")
+        void failedSecondLogin_keepsFirstDeviceSession() throws Exception {
+            register();
+            JsonNode first = login(username);
+
+            mockMvc.perform(post(AUTH + "/login")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"login_identifier\":\"%s\",\"password\":\"WrongPass999\"}".formatted(phone)))
+                    .andExpect(status().isUnauthorized());
+
+            mockMvc.perform(get("/api/v1/profile/person")
+                            .header("Authorization", "Bearer " + first.get("access_token").asString()))
+                    .andExpect(status().isOk());
         }
     }
 }

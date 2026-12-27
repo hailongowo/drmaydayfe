@@ -6,7 +6,7 @@ import { href } from '@/navigation/routes';
 
 export default function Register() {
   const { phase } = useSession();
-  const { client, announce } = useActions();
+  const { client, announce, setPrefillLoginId } = useActions();
   if (phase === 'active') return null;
   return (
     <RegisterScreen
@@ -15,8 +15,9 @@ export default function Register() {
         if (router.canGoBack()) router.back();
         else router.replace(href('L'));
       }}
-      onSuccess={() => {
-        announce('Đã tạo tài khoản bệnh nhân. Vui lòng đăng nhập.');
+      onSuccess={username => {
+        if (username) setPrefillLoginId(username);
+        announce('Tài khoản đã sẵn sàng. Nhập mật khẩu để đăng nhập.');
         if (router.canGoBack()) router.back();
         else router.replace(href('L'));
       }}

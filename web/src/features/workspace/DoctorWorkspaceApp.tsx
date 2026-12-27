@@ -1,12 +1,14 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 
-import { describeError } from '@/core/http/decode';
+import { describeError, isDoctorNotAssignedError } from '@/core/http/decode';
+import { type Operation } from '@/core/http/registry';
 import { useSession } from '@/core/session/SessionContext';
 import { AccountModal } from '@/features/account/AccountModal';
 import { NotificationsModal } from '@/features/notifications/NotificationsModal';
 import { PatientSearchModal } from '@/features/patients/PatientSearchModal';
 import {
   decodeExamHistory,
+  decodeMedicalRecord,
   decodeMedicalRecordDetail,
   decodeMedicalRecordPage,
   decodeNotificationPage,
@@ -25,6 +27,7 @@ import { TabGallery } from '@/features/workspace/TabGallery';
 import { BrandMarkOnDark } from '@/features/shared/BrandMark';
 import { Icon } from '@/features/shared/Icon';
 import { SkeletonPlaceholder } from '@/features/shared/Skeleton';
+import { useToast } from '@/features/shared/ToastContext';
 import {
   ageFromYearOrDate,
   formatDateVn,
@@ -37,6 +40,20 @@ import {
 import { withMinDelay } from '@/shared/reloadDelay';
 
 type TabKey = 'A' | 'B' | 'C' | 'D';
+
+const RECORD_WRITE_OPS: ReadonlySet<Operation> = new Set([
+  'A75', 'A62', 'A76', 'A77', 'A78', 'A79', 'A80', 'A81', 'A82', 'A83',
+  'FB04', 'AI01', 'AI03',
+  'A60', 'A72', 'A59', 'A93', 'CL02', 'CL04',
+  'A58', 'A74', 'A63', 'A121', 'A122', 'A123', 'A125',
+  'A94', 'A97', 'A98', 'A91',
+  'A99', 'A100',
+  'A103', 'A104', 'A105', 'A106', 'A107', 'A108', 'A109', 'A110', 'A111',
+]);
+
+const LESION_WRITE_OPS: ReadonlySet<Operation> = new Set([
+  'A103', 'A104', 'A105', 'A106', 'A107', 'A108', 'A109', 'A110', 'A111',
+]);
 
 function normalizeVi(input: string): string {
   return input
@@ -62,6 +79,7 @@ function deriveClassification(detail: MedicalRecordDetail | null, patient: Docto
 
 export function DoctorWorkspaceApp() {
   const { client, session } = useSession();
+  const { pushToast } = useToast();
 
   // Sidebar records state (A71)
   const [records, setRecords] = useState<MedicalRecordItem[]>([]);
@@ -92,6 +110,8 @@ export function DoctorWorkspaceApp() {
   const [activeStep, setActiveStep] = useState<ClinicalStepId>('s1');
   const [focusMode, setFocusMode] = useState(false);
   const [mobileListOpen, setMobileListOpen] = useState(false);
+  const [notAssignedRecordIds, setNotAssignedRecordIds] = useState<Record<number, true>>({});
+  const [takingCharge, setTakingCharge] = useState(false);
 
   // Modals & Lightbox
   const [showPatientSearch, setShowPatientSearch] = useState(false);
@@ -306,7 +326,65 @@ export function DoctorWorkspaceApp() {
 
   const isClosed =
     selectedRecord?.status === 'completed' || selectedRecord?.status === 'cancelled';
+  const isNotAssigned = selectedRecord ? Boolean(notAssignedRecordIds[selectedRecord.recordId]) : false;
+  const writeLocked = isClosed || isNotAssigned;
   const selectedStatusMeta = selectedRecord ? formatRecordStatus(selectedRecord.status) : null;
+
+  const selectedRecordRef = useRef<MedicalRecordItem | null>(selectedRecord);
+  selectedRecordRef.current = selectedRecord;
+
+  // Observe all record-scoped writes to:
+  // 1) Lock the current record in read-only mode when backend rejects with DOCTOR_NOT_ASSIGNED (403/1003)
+  // 2) Sync pending -> in_progress automatically when the doctor takes charge via any write
+  useEffect(() => {
+    return client.onWriteOutcome(({ op, ok, error }) => {
+      if (!RECORD_WRITE_OPS.has(op)) return;
+      const cur = selectedRecordRef.current;
+      if (!cur) return;
+
+      if (!ok) {
+        if (isDoctorNotAssignedError(error)) {
+          // On pending records, lesion writes require explicit take-charge first (not another doctor owning it).
+          if (cur.status === 'pending' && LESION_WRITE_OPS.has(op)) return;
+          setNotAssignedRecordIds(prev => (prev[cur.recordId] ? prev : { ...prev, [cur.recordId]: true }));
+        }
+        return;
+      }
+
+      if (op !== 'A62' && cur.status === 'pending' && !LESION_WRITE_OPS.has(op)) {
+        const promoted: MedicalRecordItem = { ...cur, status: 'in_progress' };
+        setSelectedRecord(prev => (prev && prev.recordId === cur.recordId ? { ...prev, status: 'in_progress' } : prev));
+        setRecords(prev => prev.map(r => (r.recordId === cur.recordId ? { ...r, status: 'in_progress' } : r)));
+        setRecordDetail(prev => (prev && prev.recordId === cur.recordId ? { ...prev, status: 'in_progress' } : prev));
+        void loadSummaryCounts();
+        if (op !== 'A75') {
+          pushToast(`Bạn đã trở thành bác sĩ phụ trách hồ sơ #${promoted.recordId} (Đang xử lý).`, 'ok');
+        }
+      }
+    });
+  }, [client, loadSummaryCounts, pushToast]);
+
+  async function takeChargeRecord() {
+    if (!selectedRecord || takingCharge || selectedRecord.status !== 'pending') return;
+    setTakingCharge(true);
+    try {
+      const updated = await client.write(
+        'A75',
+        { path: { id: selectedRecord.recordId }, body: { status: 'in_progress' } },
+        decodeMedicalRecord,
+      );
+      const merged = preservePatientName(updated, selectedRecord.fullName);
+      setSelectedRecord(merged);
+      setRecords(prev => prev.map(r => (r.recordId === merged.recordId ? preservePatientName(merged, r.fullName) : r)));
+      setRecordDetail(prev => (prev && prev.recordId === merged.recordId ? { ...prev, ...merged } : prev));
+      void loadSummaryCounts();
+      pushToast(`Đã tiếp nhận phụ trách hồ sơ #${merged.recordId}.`, 'ok');
+    } catch (err) {
+      pushToast(describeError(err, 'Không thể tiếp nhận hồ sơ bệnh án.'), 'err');
+    } finally {
+      setTakingCharge(false);
+    }
+  }
   const classification = deriveClassification(recordDetail, patientDetail);
   const uasBadge = interpretUas7(latestScores.uas7);
   const uctBadge = interpretUct(latestScores.uct);
@@ -683,7 +761,15 @@ export function DoctorWorkspaceApp() {
                       className="btn ghost sm"
                       disabled={workspaceLoading}
                       title="Tải lại toàn bộ dữ liệu bệnh án hiện tại"
-                      onClick={() => void loadRecordWorkspace(selectedRecord, activeExamId ?? undefined, true)}
+                      onClick={() => {
+                        setNotAssignedRecordIds(prev => {
+                          if (!prev[selectedRecord.recordId]) return prev;
+                          const next = { ...prev };
+                          delete next[selectedRecord.recordId];
+                          return next;
+                        });
+                        void loadRecordWorkspace(selectedRecord, activeExamId ?? undefined, true);
+                      }}
                     >
                       <Icon name="refresh" size={15} />
                       {workspaceLoading ? 'Đang tải…' : 'Tải lại'}
@@ -694,6 +780,54 @@ export function DoctorWorkspaceApp() {
 
               {/* Scrollable Tab Pane */}
               <div className="scroll" ref={scrollRef}>
+                {!workspaceLoading && isNotAssigned && !isClosed && (
+                  <div className="pane" style={{ paddingBottom: 0 }}>
+                    <div className="alert warn" role="alert">
+                      <Icon name="lock" size={18} />
+                      <div style={{ flex: 1 }}>
+                        <b>Chế độ chỉ đọc — Hồ sơ do bác sĩ khác phụ trách.</b> Bạn vẫn có thể xem toàn bộ dữ liệu bệnh
+                        án nhưng không thể chỉnh sửa hay tạo dữ liệu mới trên hồ sơ này.
+                      </div>
+                      <button
+                        type="button"
+                        className="btn sec sm"
+                        onClick={() => {
+                          setNotAssignedRecordIds(prev => {
+                            const next = { ...prev };
+                            delete next[selectedRecord.recordId];
+                            return next;
+                          });
+                          void loadRecordWorkspace(selectedRecord, activeExamId ?? undefined, true);
+                        }}
+                      >
+                        <Icon name="refresh" size={14} />
+                        Kiểm tra lại
+                      </button>
+                    </div>
+                  </div>
+                )}
+
+                {!workspaceLoading && !isNotAssigned && selectedRecord.status === 'pending' && (
+                  <div className="pane" style={{ paddingBottom: 0 }}>
+                    <div className="alert info" role="status">
+                      <Icon name="info" size={18} />
+                      <div style={{ flex: 1 }}>
+                        <b>Hồ sơ đang chờ bác sĩ tiếp nhận.</b> Khi bạn tiếp nhận hoặc lưu thay đổi đầu tiên, hồ sơ sẽ
+                        chuyển sang <b>Đang xử lý</b> và gán bạn làm bác sĩ phụ trách.
+                      </div>
+                      <button
+                        type="button"
+                        className="btn sm"
+                        disabled={takingCharge}
+                        onClick={() => void takeChargeRecord()}
+                      >
+                        <Icon name="check" size={14} />
+                        {takingCharge ? 'Đang tiếp nhận…' : 'Tiếp nhận hồ sơ'}
+                      </button>
+                    </div>
+                  </div>
+                )}
+
                 {workspaceLoading ? (
                   <div className="pane">
                     <SkeletonPlaceholder variant="detail" />
@@ -707,6 +841,7 @@ export function DoctorWorkspaceApp() {
                         patient={patientDetail}
                         classificationText={classification}
                         isClosed={isClosed}
+                        isNotAssigned={isNotAssigned}
                         onRecordUpdated={next => {
                           const merged = preservePatientName(
                             next,
@@ -739,7 +874,7 @@ export function DoctorWorkspaceApp() {
                         visits={visits}
                         activeExamId={activeExamId}
                         activeStep={activeStep}
-                        isClosed={isClosed}
+                        isClosed={writeLocked}
                         onSelectStep={step => {
                           setActiveStep(step);
                           if (scrollRef.current) scrollRef.current.scrollTop = 0;
@@ -769,7 +904,7 @@ export function DoctorWorkspaceApp() {
                         patientId={selectedRecord.patientId}
                         visits={visits}
                         activeExamId={activeExamId}
-                        isClosed={isClosed}
+                        isClosed={writeLocked}
                         onOpenExam={examId => {
                           setActiveExamId(examId);
                           setActiveStep('s1');
@@ -810,7 +945,10 @@ export function DoctorWorkspaceApp() {
                       <TabGallery
                         recordId={selectedRecord.recordId}
                         recordType={selectedRecord.recordType}
-                        isClosed={isClosed}
+                        recordStatus={selectedRecord.status}
+                        isClosed={writeLocked}
+                        onTakeCharge={selectedRecord.status === 'pending' ? takeChargeRecord : undefined}
+                        takingCharge={takingCharge}
                         onZoomImage={(url, caption) => setLightbox({ url, caption })}
                       />
                     )}

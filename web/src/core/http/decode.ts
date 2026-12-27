@@ -81,6 +81,41 @@ export function decodeResponse<T>(id: Operation, status: number, value: unknown,
   }
 }
 
+export const SESSION_REPLACED_NOTICE =
+  'Phiên đăng nhập đã kết thúc do tài khoản được đăng nhập trên thiết bị khác hoặc mật khẩu đã thay đổi. Vui lòng đăng nhập lại.';
+
+export function isSessionReplacedError(err: unknown): boolean {
+  if (!(err instanceof RequestError)) return false;
+  if (err.status !== 401 || err.code !== '1002') return false;
+  return Boolean(err.serverMessage && /thiết bị khác|mật khẩu đã thay đổi/i.test(err.serverMessage));
+}
+
+export function isDoctorNotAssignedError(err: unknown): boolean {
+  if (!(err instanceof RequestError)) return false;
+  return err.code === '1003' || err.status === 403;
+}
+
+const GENERIC_EN_MESSAGES = new Set([
+  'access is denied',
+  'access denied',
+  'forbidden',
+  'resource not found',
+  'not found',
+  'conflict',
+  'unauthorized',
+  'authentication required',
+  'request contains invalid fields',
+  'bad request',
+  'internal server error',
+]);
+
+function usableServerMessage(raw: string | undefined): string | undefined {
+  const trimmed = raw?.trim();
+  if (!trimmed) return undefined;
+  if (GENERIC_EN_MESSAGES.has(trimmed.toLowerCase())) return undefined;
+  return trimmed;
+}
+
 /** Map API error codes per docs/DrMayDay-Mobile-UI.html error recovery guidelines. */
 export function describeError(err: unknown, fallback = 'Không thể thực hiện thao tác. Vui lòng thử lại.'): string {
   if (!(err instanceof RequestError)) return fallback;
@@ -88,8 +123,12 @@ export function describeError(err: unknown, fallback = 'Không thể thực hi�
     return 'Lỗi kết nối mạng hoặc hết thời gian chờ. Chưa xác nhận thay đổi trên hệ thống.';
   }
   if (err.kind === 'session') {
-    return 'Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.';
+    return usableServerMessage(err.serverMessage) || 'Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.';
   }
+  if (isSessionReplacedError(err)) {
+    return SESSION_REPLACED_NOTICE;
+  }
+  const cleanServerMsg = usableServerMessage(err.serverMessage);
   switch (err.code) {
     case '1001':
       return err.fieldErrors.length > 0
@@ -97,13 +136,13 @@ export function describeError(err: unknown, fallback = 'Không thể thực hi�
         : 'Dữ liệu chưa hợp lệ. Vui lòng kiểm tra các ô đã nhập.';
     case '1002':
     case '1008':
-      return 'Phiên hoặc mã xác minh đã hết hạn. Vui lòng đăng nhập lại.';
+      return cleanServerMsg || 'Phiên hoặc mã xác minh đã hết hạn. Vui lòng đăng nhập lại.';
     case '1003':
-      return 'Bạn không có quyền truy cập hoặc chỉnh sửa mục này.';
+      return cleanServerMsg || 'Bạn không có quyền chỉnh sửa mục này (hồ sơ có thể đang do bác sĩ khác phụ trách).';
     case '1004':
-      return 'Không tìm thấy dữ liệu yêu cầu trên hệ thống.';
+      return cleanServerMsg || 'Không tìm thấy dữ liệu yêu cầu trên hệ thống.';
     case '1005':
-      return 'Dữ liệu đã thay đổi hoặc xung đột trạng thái. Vui lòng tải lại bản mới nhất.';
+      return cleanServerMsg || 'Dữ liệu đã thay đổi hoặc không thể chuyển sang trạng thái này. Vui lòng tải lại bản mới nhất.';
     case '1006':
       return 'Thao tác đang được xử lý hoặc quá giới hạn yêu cầu. Vui lòng chờ giây lát.';
     case '1007':
@@ -116,8 +155,8 @@ export function describeError(err: unknown, fallback = 'Không thể thực hi�
     case '1012':
       return 'Dịch vụ tạm thời gián đoạn. Dữ liệu đã nhập được giữ lại — vui lòng thử lại.';
     default:
-      if (err.status === 403) return 'Bạn không có quyền thực hiện thao tác này.';
-      if (err.status === 404) return 'Không tìm thấy dữ liệu yêu cầu.';
+      if (err.status === 403) return cleanServerMsg || 'Bạn không có quyền thực hiện thao tác này.';
+      if (err.status === 404) return cleanServerMsg || 'Không tìm thấy dữ liệu yêu cầu.';
       return fallback;
   }
 }

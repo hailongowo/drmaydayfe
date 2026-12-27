@@ -123,3 +123,21 @@ test('shows spinner then checkmark and grays out secondary buttons without unava
     jest.useRealTimers();
   }
 });
+
+test('shows single-device replacement notice when session was replaced on another device', async () => {
+  await render(<LoginScreen expired={true} expiredReason="replaced" submit={jest.fn()} back={jest.fn()} />);
+  expect(screen.getByText(/thiết bị khác hoặc mật khẩu đã thay đổi/i)).toBeVisible();
+});
+
+test('prefills username when initialIdentifier is provided without prefilling password', async () => {
+  await render(
+    <LoginScreen
+      expired={false}
+      initialIdentifier="nguyenvana2"
+      submit={jest.fn()}
+      back={jest.fn()}
+    />,
+  );
+  expect(screen.getByLabelText('Tên đăng nhập hoặc số điện thoại').props.value).toBe('nguyenvana2');
+  expect(screen.getByLabelText('Mật khẩu').props.value).toBe('');
+});

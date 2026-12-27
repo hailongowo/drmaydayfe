@@ -18,7 +18,7 @@ import org.springframework.web.bind.annotation.RestController;
  * exam_id is the chronic exam that scheduled the follow-up.
  */
 @RestController
-@RequestMapping("/api/v1/exams")
+@RequestMapping("/api/v1/exams/{exam_id}/pre-visit-report")
 public class PreVisitReportController {
 
     private final PreVisitReportService preVisitReportService;
@@ -30,7 +30,7 @@ public class PreVisitReportController {
     /**
      * MEDICAL_RECORDS_UPSERT_PRE_VISIT_REPORT - The patient creates or replaces the pre-visit report of a chronic exam.
      */
-    @PutMapping("/{exam_id}/pre-visit-report")
+    @PutMapping
     @PreAuthorize("hasAnyRole('PATIENT','BENH_NHAN')")
     public ResponseEntity<BaseResponse<PreVisitReportResponse>> upsertPreVisitReport(
             @PathVariable("exam_id") Long examId,
@@ -43,7 +43,7 @@ public class PreVisitReportController {
     /**
      * MEDICAL_RECORDS_GET_PRE_VISIT_REPORT - Reads the pre-visit report of a chronic exam.
      */
-    @GetMapping("/{exam_id}/pre-visit-report")
+    @GetMapping
     @PreAuthorize("hasAnyRole('PATIENT','DOCTOR','ADMIN')")
     public ResponseEntity<BaseResponse<PreVisitReportResponse>> getPreVisitReport(
             @PathVariable("exam_id") Long examId) {

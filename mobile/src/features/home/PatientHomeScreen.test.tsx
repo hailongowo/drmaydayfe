@@ -1,6 +1,7 @@
 import { fireEvent, render, screen } from '@testing-library/react-native';
 
 import { createClient } from '@/core/http/client';
+import { colors } from '@/design/tokens';
 import { PatientHomeScreen } from './PatientHomeScreen';
 
 function ok(data: unknown) {
@@ -90,11 +91,12 @@ test('renders patient home overview and routes quick actions', async () => {
   expect(screen.getByText('Nhắc tái khám')).toBeVisible();
   expect(screen.getByText('1 chưa đọc')).toBeVisible();
 
-  await fireEvent.press(screen.getByRole('button', { name: 'Nhật ký' }));
-  expect(onOpenDiary).toHaveBeenCalledTimes(1);
+  expect(screen.queryByRole('button', { name: 'Nhật ký' })).toBeNull();
 
-  await fireEvent.press(screen.getByRole('button', { name: 'Ghi điểm hôm nay' }));
-  expect(onOpenDiary).toHaveBeenCalledTimes(2);
+  const diaryCta = screen.getByRole('button', { name: 'Ghi điểm hôm nay' });
+  expect(diaryCta).toHaveStyle({ backgroundColor: colors.primary });
+  await fireEvent.press(diaryCta);
+  expect(onOpenDiary).toHaveBeenCalledTimes(1);
 
   await fireEvent.press(screen.getByRole('button', { name: 'Kho ảnh' }));
   expect(onOpenGallery).toHaveBeenCalledWith('10');
@@ -112,6 +114,54 @@ test('renders patient home overview and routes quick actions', async () => {
 
   await fireEvent.press(screen.getByRole('button', { name: 'Mở hồ sơ tài khoản' }));
   expect(onOpenAccount).toHaveBeenCalledTimes(1);
+
+  await view.unmount();
+  client.clear();
+});
+
+test('keeps only intake CTA as primary when patient has no open record', async () => {
+  const onOpenIntake = jest.fn();
+  const client = makeClient();
+
+  jest.spyOn(global, 'fetch').mockImplementation(async url => {
+    const u = String(url);
+    if (u.endsWith('/profile/person')) {
+      return ok({ person_id: 2, full_name: 'Nguyễn Văn B', phone_number: '0900000001', date_of_birth: 1995, gender: 'Nam' });
+    }
+    if (u.endsWith('/uas7-scores/eligibility')) {
+      return ok({ is_eligible: false, scored_today: false });
+    }
+    if (u.includes('/medical-records/history')) {
+      return ok([]);
+    }
+    if (u.includes('/medical-records?')) {
+      return ok({ content: [] });
+    }
+    if (u.includes('/notifications')) {
+      return ok({ content: [], page: 1, size: 5, total_elements: 0, total_pages: 0 });
+    }
+    return ok({});
+  });
+
+  const view = await render(
+    <PatientHomeScreen
+      client={client}
+      owner={2}
+      onOpenDiary={jest.fn()}
+      onOpenIntake={onOpenIntake}
+      onOpenHistory={jest.fn()}
+      onOpenNotifications={jest.fn()}
+      onOpenAccount={jest.fn()}
+    />,
+  );
+
+  const intakeCta = await screen.findByRole('button', { name: 'Bắt đầu khai báo bệnh' });
+  const diaryCta = screen.getByRole('button', { name: 'Mở Nhật ký' });
+  expect(intakeCta).toHaveStyle({ backgroundColor: colors.primary });
+  expect(diaryCta).toHaveStyle({ backgroundColor: colors.surface });
+
+  await fireEvent.press(intakeCta);
+  expect(onOpenIntake).toHaveBeenCalledTimes(1);
 
   await view.unmount();
   client.clear();

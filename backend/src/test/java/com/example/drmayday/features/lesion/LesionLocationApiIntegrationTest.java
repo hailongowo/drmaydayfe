@@ -417,4 +417,76 @@ class LesionLocationApiIntegrationTest {
             call(delete(BASE + "/" + id), doctor).andExpect(status().isForbidden());
         }
     }
+
+    @Nested
+    @DisplayName("LESION_LOCATION_ASSIGNED_DOCTOR")
+    class AssignedDoctor {
+
+        private long givenDoctorEmployee(long personId) {
+            long branchId = jdbcTemplate.queryForObject(
+                    "INSERT INTO chinhanh (ten_chi_nhanh, dia_chi) VALUES ('Chi nhanh test', 'Ha Noi') "
+                            + "RETURNING ma_chi_nhanh", Long.class);
+            jdbcTemplate.update("INSERT INTO nhanvien (ma_nhan_vien, ma_chi_nhanh) VALUES (?, ?)", personId, branchId);
+            return personId;
+        }
+
+        private long givenChronicRecord(long patientId, long assignedDoctorId) {
+            long recordId = jdbcTemplate.queryForObject(
+                    "INSERT INTO hosobenhan (ma_benh_nhan, loai_benh_an, trang_thai, ma_bac_si_phu_trach) "
+                            + "VALUES (?, 'MAN', 'in_progress', ?) RETURNING ma_ho_so",
+                    Long.class, patientId, assignedDoctorId);
+            jdbcTemplate.update("INSERT INTO benhanmaydayman (ma_ho_so) VALUES (?)", recordId);
+            return recordId;
+        }
+
+        @Test
+        @DisplayName("[Happy Path] Bác sĩ phụ trách thêm, sửa và xóa vị trí tổn thương cùng bệnh nhân")
+        void assignedDoctor_canCreateEditAndDelete() throws Exception {
+            long assignedDoctorPersonId = givenDoctorEmployee(givenPerson());
+            String assignedDoctor = tokenFor(givenAccount(assignedDoctorPersonId, "bac_si"), "bac_si");
+            long recordId = givenChronicRecord(ownerId, assignedDoctorPersonId);
+            long linkedEpisodeId = jdbcTemplate.queryForObject(
+                    "INSERT INTO dottonthuongda (ma_benh_nhan, ma_ho_so_man, ten_dot_ton_thuong_da) "
+                            + "VALUES (?, ?, 'Dot linked') RETURNING ma_dot_ton_thuong_da",
+                    Long.class, ownerId, recordId);
+
+            String createResp = call(post(BASE), assignedDoctor,
+                    "{\"episode_id\":\"" + linkedEpisodeId + "\",\"body_location\":\"Cổ tay\"}")
+                    .andExpect(status().isCreated())
+                    .andExpect(jsonPath("$.code").value("1000"))
+                    .andReturn().getResponse().getContentAsString();
+            long locationId = objectMapper.readTree(createResp).path("data").path("location_id").asLong();
+
+            call(put(BASE + "/" + locationId), assignedDoctor, "{\"body_location\":\"Vai\"}")
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.body_location").value("Vai"));
+
+            // Another unassigned doctor is still denied
+            call(put(BASE + "/" + locationId), doctor, "{\"body_location\":\"Chan\"}")
+                    .andExpect(status().isForbidden())
+                    .andExpect(jsonPath("$.code").value("1003"));
+
+            call(delete(BASE + "/" + locationId), assignedDoctor)
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.code").value("1000"));
+        }
+
+        @Test
+        @DisplayName("[Alternate Path] Bác sĩ phụ trách hồ sơ đang mở sửa được vị trí tổn thương không gắn trực tiếp hồ sơ")
+        void assignedDoctor_canEditUnlinkedEpisodeViaActiveRecord() throws Exception {
+            long assignedDoctorPersonId = givenDoctorEmployee(givenPerson());
+            String assignedDoctor = tokenFor(givenAccount(assignedDoctorPersonId, "bac_si"), "bac_si");
+            givenChronicRecord(ownerId, assignedDoctorPersonId);
+
+            String createResp = call(post(BASE), owner,
+                    "{\"episode_id\":\"" + episodeId + "\",\"body_location\":\"Cánh tay\"}")
+                    .andExpect(status().isCreated())
+                    .andReturn().getResponse().getContentAsString();
+            long locationId = objectMapper.readTree(createResp).path("data").path("location_id").asLong();
+
+            call(put(BASE + "/" + locationId), assignedDoctor, "{\"body_location\":\"Bắp tay\"}")
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.body_location").value("Bắp tay"));
+        }
+    }
 }

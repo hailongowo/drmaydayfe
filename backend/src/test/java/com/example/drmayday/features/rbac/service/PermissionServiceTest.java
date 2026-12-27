@@ -7,7 +7,6 @@ import com.example.drmayday.features.rbac.dto.PermissionResponse;
 import com.example.drmayday.features.rbac.dto.PermissionUpdateResponse;
 import com.example.drmayday.features.rbac.dto.UpdatePermissionMetadataRequest;
 import com.example.drmayday.repository.PermissionRepository;
-import com.example.drmayday.features.rbac.service.impl.PermissionServiceImpl;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -38,7 +37,7 @@ class PermissionServiceTest {
     @Mock
     private PermissionRepository permissionRepository;
     @InjectMocks
-    private PermissionServiceImpl permissionService;
+    private PermissionService permissionService;
 
     private static Permission permission() {
         OffsetDateTime now = OffsetDateTime.now();

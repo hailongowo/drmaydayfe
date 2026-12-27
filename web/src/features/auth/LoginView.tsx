@@ -16,7 +16,7 @@ const FORGOT_SENT_NOTICE =
   'Nếu số điện thoại đã được đăng ký, mã đặt lại mật khẩu đã được gửi. Vui lòng kiểm tra tin nhắn và nhập mã bên dưới.';
 
 export function LoginView() {
-  const { login, client, sessionExpired, authNotice, clearAuthNotice } = useSession();
+  const { login, client, sessionExpired, sessionExpiredMessage, authNotice, clearAuthNotice } = useSession();
   const [mode, setMode] = useState<Mode>('login');
   const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
@@ -213,7 +213,10 @@ export function LoginView() {
         {sessionExpired && !error && !notice && !authNotice && (
           <div className="alert warn" role="alert">
             <Icon name="alert-circle" size={18} />
-            <div>Phiên đăng nhập đã hết hạn hoặc bị thu hồi. Vui lòng đăng nhập lại để tiếp tục.</div>
+            <div>
+              {sessionExpiredMessage ||
+                'Phiên đăng nhập đã hết hạn hoặc bị thu hồi. Vui lòng đăng nhập lại để tiếp tục.'}
+            </div>
           </div>
         )}
 

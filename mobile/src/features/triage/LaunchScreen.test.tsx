@@ -1,7 +1,12 @@
 import { act, render, screen } from '@testing-library/react-native';
 import { Text } from 'react-native';
 
-import { LaunchScreen } from './LaunchScreen';
+import { LAUNCH_EXIT_MS, LAUNCH_HOLD_MS, LaunchScreen } from './LaunchScreen';
+
+test('keeps default launch hold within the 400ms responsiveness threshold', () => {
+  expect(LAUNCH_HOLD_MS).toBeLessThanOrEqual(400);
+  expect(LAUNCH_EXIT_MS).toBeLessThanOrEqual(300);
+});
 
 afterEach(() => {
   jest.restoreAllMocks();

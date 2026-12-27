@@ -18,7 +18,9 @@ function readTotal(data: unknown): number {
 }
 
 type Props = {
-  onNavigate: (tab: 'users' | 'patients' | 'roles' | 'branches' | 'catalogs' | 'templates') => void;
+  onNavigate: (
+    tab: 'users' | 'patients' | 'records' | 'roles' | 'branches' | 'catalogs' | 'templates' | 'requestLogs',
+  ) => void;
 };
 
 export function AdminOverviewSection({ onNavigate }: Props) {
@@ -107,7 +109,7 @@ export function AdminOverviewSection({ onNavigate }: Props) {
             </span>
           </button>
 
-          <div className="kpi-card">
+          <button type="button" className="kpi-card clickable" onClick={() => onNavigate('records')}>
             <div className="kpi-top">
               <span className="kpi-label">Hồ sơ chờ xử lý</span>
               <span className="kpi-icon warn">
@@ -117,8 +119,10 @@ export function AdminOverviewSection({ onNavigate }: Props) {
             <div className="kpi-val" style={{ color: 'var(--warn)' }}>
               {stats.pendingRecords.toLocaleString('vi-VN')}
             </div>
-            <span className="kpi-foot muted">Đang chờ bác sĩ tiếp nhận</span>
-          </div>
+            <span className="kpi-foot">
+              Quản lý &amp; mở lại hồ sơ <Icon name="arrow-right" size={14} />
+            </span>
+          </button>
 
           <button type="button" className="kpi-card clickable" onClick={() => onNavigate('templates')}>
             <div className="kpi-top">
