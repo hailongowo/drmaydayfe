@@ -54,6 +54,7 @@ type EntryMode =
   };
 
 type Props = DiaryScope & {
+  refreshSignal?: number;
   historySection?: ReactNode;
   aas7Section?: ReactNode;
   externalBanner?: string;
@@ -62,9 +63,9 @@ type Props = DiaryScope & {
   onRefreshAll?: () => void;
 };
 
-export function DiaryScreen({ client, owner, historySection, aas7Section, externalBanner, onOpenGallery, onCyclesMutated, onRefreshAll }: Props) {
+export function DiaryScreen({ client, owner, refreshSignal = 0, historySection, aas7Section, externalBanner, onOpenGallery, onCyclesMutated, onRefreshAll }: Props) {
   const { loading, eligibility, cycle, allScores, error, cycleError, blocked, todayLog, editIntegrityError, dayStamp, refresh } =
-    useDiaryToday({ client, owner });
+    useDiaryToday({ client, owner, refreshSignal });
   const [activeTab, setActiveTab] = useState<DiaryTab>('uas7');
   const [entry, setEntry] = useState<EntryMode | null>(null);
   const [banner, setBanner] = useState('');

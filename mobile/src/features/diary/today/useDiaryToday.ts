@@ -19,6 +19,7 @@ import {
 export type DiaryScope = {
   client: ReturnType<typeof createClient>;
   owner: number;
+  refreshSignal?: number;
 };
 
 type State = {
@@ -46,10 +47,11 @@ function readError(error: unknown) {
   return 'Không tải được trạng thái nhật ký hôm nay.';
 }
 
-export function useDiaryToday({ client, owner }: DiaryScope) {
+export function useDiaryToday({ client, owner, refreshSignal = 0 }: DiaryScope) {
   const [state, setState] = useState<State>({ loading: true, allScores: [], dayStamp: calendarDay(new Date()) });
   const [tick, reload] = useReducer((n: number) => n + 1, 0);
   const dayRef = useRef(calendarDay(new Date()));
+  const loadedOnceRef = useRef(false);
 
   const refresh = useCallback(() => {
     client.invalidate('A87');
@@ -79,6 +81,7 @@ export function useDiaryToday({ client, owner }: DiaryScope) {
     let releaseA89: (() => void) | undefined;
 
     async function load() {
+      const isSilent = loadedOnceRef.current && refreshSignal > 0;
       const startedAt = Date.now();
       try {
         const q87 = client.get('A87', {}, decodeEligibility);
@@ -93,8 +96,9 @@ export function useDiaryToday({ client, owner }: DiaryScope) {
 
         if (!eligibility.activeCycleId) {
           const allScores = await scoresPromise;
-          await waitMinDelay(startedAt);
+          if (!isSilent) await waitMinDelay(startedAt);
           if (!live) return;
+          loadedOnceRef.current = true;
           setState({ loading: false, eligibility, allScores, dayStamp: dayRef.current });
           return;
         }
@@ -104,13 +108,15 @@ export function useDiaryToday({ client, owner }: DiaryScope) {
           releaseA86 = q86.release;
           const [rawCycle, allScores] = await Promise.all([q86.promise, scoresPromise]);
           const cycle = mergeCycleLogsWithPatientScores(rawCycle, allScores);
-          await waitMinDelay(startedAt);
+          if (!isSilent) await waitMinDelay(startedAt);
           if (!live) return;
+          loadedOnceRef.current = true;
           setState({ loading: false, eligibility, cycle, allScores, dayStamp: dayRef.current });
         } catch (err86) {
           const allScores = await scoresPromise;
-          await waitMinDelay(startedAt);
+          if (!isSilent) await waitMinDelay(startedAt);
           if (!live) return;
+          loadedOnceRef.current = true;
           client.invalidate('A86');
           setState({
             loading: false,
@@ -121,8 +127,9 @@ export function useDiaryToday({ client, owner }: DiaryScope) {
           });
         }
       } catch (err87) {
-        await waitMinDelay(startedAt);
+        if (!isSilent) await waitMinDelay(startedAt);
         if (!live) return;
+        loadedOnceRef.current = true;
         client.invalidate('A87');
         const blocked = err87 instanceof RequestError && (err87.status === 403 || err87.status === 429);
         setState({ loading: false, allScores: [], error: readError(err87), blocked, dayStamp: dayRef.current });
@@ -136,7 +143,7 @@ export function useDiaryToday({ client, owner }: DiaryScope) {
       releaseA86?.();
       releaseA89?.();
     };
-  }, [client, owner, tick]);
+  }, [client, owner, tick, refreshSignal]);
 
   let todayLog: Uas7ScoreLog | undefined;
   let editIntegrityError = false;

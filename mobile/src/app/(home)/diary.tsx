@@ -1,5 +1,5 @@
 import { useIsFocused } from 'expo-router';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { View } from 'react-native';
 
 import { permits } from '@/core/policy/access';
@@ -25,26 +25,36 @@ export default function Diary() {
   const [aas7Banner, setAas7Banner] = useState('');
   const [aas7Refresh, setAas7Refresh] = useState(0);
   const [historyRefresh, setHistoryRefresh] = useState(0);
+  const [diaryFocusTick, setDiaryFocusTick] = useState(0);
   const focused = useIsFocused();
   const mounted = useTabMounted(focused, generation);
+  const prevFocusedRef = useRef(focused);
+
+  useEffect(() => {
+    const wasFocused = prevFocusedRef.current;
+    prevFocusedRef.current = focused;
+    if (mounted && focused && !wasFocused) {
+      setDiaryFocusTick(n => n + 1);
+    }
+  }, [focused, mounted]);
 
   if (!mounted || phase !== 'active' || !permits(tree, 'J') || !personId) return null;
 
   const layers: SlideLayer[] =
     galleryRecordId !== null
       ? [
-          {
-            key: `gal-${generation}-${galleryRecordId}`,
-            content: (
-              <GalleryScreen
-                client={client}
-                role="PATIENT"
-                recordId={galleryRecordId}
-                onBack={() => setGalleryRecordId(null)}
-              />
-            ),
-          },
-        ]
+        {
+          key: `gal-${generation}-${galleryRecordId}`,
+          content: (
+            <GalleryScreen
+              client={client}
+              role="PATIENT"
+              recordId={galleryRecordId}
+              onBack={() => setGalleryRecordId(null)}
+            />
+          ),
+        },
+      ]
       : [];
 
   const base = (
@@ -53,6 +63,7 @@ export default function Diary() {
         key={generation}
         client={client}
         owner={personId}
+        refreshSignal={diaryFocusTick}
         externalBanner={aas7Banner}
         onOpenGallery={id => setGalleryRecordId(Number(id))}
         onCyclesMutated={() => setHistoryRefresh(n => n + 1)}

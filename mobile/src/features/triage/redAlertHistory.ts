@@ -20,6 +20,19 @@ function optStr(v: unknown): string | null {
   return typeof v === 'string' ? v : String(v);
 }
 
+export function routingResultLabel(code: string | null | undefined): string | undefined {
+  const normalized = (code ?? '').trim().toUpperCase();
+  if (!normalized) return undefined;
+  switch (normalized) {
+    case 'CHUYEN_BUOC_1':
+      return 'Chuyển sang bước 1';
+    case 'NGUY_CO_PHAN_VE':
+      return 'Nguy cơ phản vệ';
+    default:
+      return code!.trim().replace(/_/g, ' ');
+  }
+}
+
 export function decodeRedAlertHistory(data: unknown): RedAlertHistoryItem[] {
   if (!Array.isArray(data)) throw new RequestError('malformed');
   return data.map(row => {

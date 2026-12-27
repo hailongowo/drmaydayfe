@@ -12,7 +12,7 @@ import { TextBlock } from '@/shared/ui/TextBlock';
 import { formatDateTimeVn } from '@/shared/utils/dates';
 import { withMinDelay } from '@/shared/utils/reloadDelay';
 
-import { decodeRedAlertHistory, type RedAlertHistoryItem } from './redAlertHistory';
+import { decodeRedAlertHistory, type RedAlertHistoryItem, routingResultLabel } from './redAlertHistory';
 
 type Props = {
   client: ReturnType<typeof createClient>;
@@ -103,7 +103,7 @@ export function RedAlertHistoryScreen({ client, patientId, onBack }: Props) {
               </View>
               <View style={styles.grid}>
                 <SourceValue compact label="Mã phiên" value={item.screeningId} />
-                <SourceValue compact label="Hướng xử trí" value={item.routingResult || undefined} />
+                <SourceValue compact label="Hướng xử trí" value={routingResultLabel(item.routingResult)} />
                 <SourceValue compact label="Đã bấm gọi cấp cứu" value={item.emergencyCallButtonPressed} />
                 <SourceValue compact label="Xác nhận gọi" value={item.confirmedEmergencyCall} />
               </View>

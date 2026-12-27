@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react-native';
+import { fireEvent, render, screen, within } from '@testing-library/react-native';
 
 import { createClient } from '@/core/http/client';
 import { colors } from '@/design/tokens';
@@ -162,6 +162,113 @@ test('keeps only intake CTA as primary when patient has no open record', async (
 
   await fireEvent.press(intakeCta);
   expect(onOpenIntake).toHaveBeenCalledTimes(1);
+
+  await view.unmount();
+  client.clear();
+});
+
+test('shows clear prompt instead of redirecting to Diary when tapping Kho ảnh without an open record', async () => {
+  const onOpenDiary = jest.fn();
+  const onOpenIntake = jest.fn();
+  const client = makeClient();
+
+  jest.spyOn(global, 'fetch').mockImplementation(async url => {
+    const u = String(url);
+    if (u.endsWith('/profile/person')) {
+      return ok({ person_id: 2, full_name: 'Nguyễn Văn B', phone_number: '0900000001', date_of_birth: 1995, gender: 'Nam' });
+    }
+    if (u.endsWith('/uas7-scores/eligibility')) {
+      return ok({ is_eligible: false, scored_today: false });
+    }
+    if (u.includes('/medical-records/history')) {
+      return ok([]);
+    }
+    if (u.includes('/medical-records?')) {
+      return ok({ content: [] });
+    }
+    if (u.includes('/notifications')) {
+      return ok({ content: [], page: 1, size: 5, total_elements: 0, total_pages: 0 });
+    }
+    return ok({});
+  });
+
+  const view = await render(
+    <PatientHomeScreen
+      client={client}
+      owner={2}
+      onOpenDiary={onOpenDiary}
+      onOpenIntake={onOpenIntake}
+      onOpenHistory={jest.fn()}
+      onOpenNotifications={jest.fn()}
+      onOpenAccount={jest.fn()}
+    />,
+  );
+
+  expect(await screen.findByText(/chưa có hồ sơ bệnh án nào đang theo dõi/)).toBeVisible();
+  await fireEvent.press(screen.getByRole('button', { name: 'Kho ảnh' }));
+
+  expect(onOpenDiary).not.toHaveBeenCalled();
+  expect(screen.getByText('Chưa có hồ sơ để lưu ảnh')).toBeVisible();
+
+  await fireEvent.press(within(screen.getByTestId('confirm-dialog')).getByRole('button', { name: 'Bắt đầu khai báo bệnh' }));
+  expect(onOpenIntake).toHaveBeenCalledTimes(1);
+
+  await view.unmount();
+  client.clear();
+});
+
+test('silently refreshes home state when refreshSignal increments after creating a record', async () => {
+  const client = makeClient();
+  let hasRecord = false;
+
+  jest.spyOn(global, 'fetch').mockImplementation(async url => {
+    const u = String(url);
+    if (u.endsWith('/profile/person')) {
+      return ok({ person_id: 2, full_name: 'Nguyễn Văn C', phone_number: '0900000002', date_of_birth: 1995, gender: 'Nam' });
+    }
+    if (u.endsWith('/uas7-scores/eligibility')) {
+      return ok(
+        hasRecord
+          ? { is_eligible: true, active_record_id: 42, active_cycle_id: null, scored_today: false }
+          : { is_eligible: false, scored_today: false },
+      );
+    }
+    if (u.includes('/medical-records/history')) {
+      return ok([]);
+    }
+    if (u.includes('/medical-records?')) {
+      return ok({
+        content: hasRecord
+          ? [{ record_id: 42, patient_id: 2, record_type: 'MAN', status: 'in_progress' }]
+          : [],
+      });
+    }
+    if (u.includes('/notifications')) {
+      return ok({ content: [], page: 1, size: 5, total_elements: 0, total_pages: 0 });
+    }
+    return ok({});
+  });
+
+  const props = {
+    client,
+    owner: 2,
+    onOpenDiary: jest.fn(),
+    onOpenIntake: jest.fn(),
+    onOpenHistory: jest.fn(),
+    onOpenNotifications: jest.fn(),
+    onOpenAccount: jest.fn(),
+  };
+
+  const view = await render(<PatientHomeScreen {...props} refreshSignal={0} />);
+  expect(await screen.findByText(/chưa có hồ sơ bệnh án nào đang theo dõi/)).toBeVisible();
+
+  hasRecord = true;
+  client.invalidate('A71');
+  client.invalidate('A87');
+  await view.rerender(<PatientHomeScreen {...props} refreshSignal={1} />);
+
+  expect(await screen.findByRole('button', { name: 'Ghi điểm hôm nay' })).toBeVisible();
+  expect(screen.queryByText(/chưa có hồ sơ bệnh án nào đang theo dõi/)).toBeNull();
 
   await view.unmount();
   client.clear();

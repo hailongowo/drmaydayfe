@@ -1,5 +1,5 @@
 import { useNetworkState } from 'expo-network';
-import { type ComponentRef, type ReactNode, useEffect, useRef, useState } from 'react';
+import { type ComponentRef, type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
 import { AccessibilityInfo, type HostInstance, Keyboard, type TextInput } from 'react-native';
 
 import type { createClient } from '@/core/http/client';
@@ -56,13 +56,13 @@ export function ChangePasswordSheet({ client, visible, onClose, onChanged, backg
     if (message) setMessage('');
   }
 
-  function handleCancel() {
+  const handleCancel = useCallback(() => {
     if (saving) return;
     setDraft(emptyChangePasswordDraft);
     setSubmitted(false);
     setMessage('');
     onClose();
-  }
+  }, [onClose, saving]);
 
   async function save() {
     if (locked.current || saving || offline) return;

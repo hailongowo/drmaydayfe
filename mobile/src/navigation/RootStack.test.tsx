@@ -52,10 +52,13 @@ test.each([
     refresh_expires_in: 3600, started: Date.now(), screeningAttached,
     user: { role_name: role, is_active: true, user_id: 1, person_id: 2 }
   });
+  const warnSpy = jest.spyOn(console, 'warn').mockImplementation(() => { });
   const result = await renderRouter(app);
   await act(async () => { jest.advanceTimersByTime(500); });
   expect(result.getPathname()).toBe(path);
   if (path !== '/') expect(screen.queryByRole('header', { name: 'Sàng lọc' })).toBeNull();
+  const redirectWarnings = warnSpy.mock.calls.filter(args => String(args[0] ?? '').includes('redirectTo'));
+  expect(redirectWarnings).toHaveLength(0);
 });
 
 test('real provider starts on public T even for an external account URL', async () => {

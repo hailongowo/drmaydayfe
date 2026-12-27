@@ -220,7 +220,12 @@ function OpenSheet({ heading, children, dirty, submitting, onSave, onCancel, sav
     }
   }
 
-  useLayoutEffect(() => guard?.register(leave), [guard, leave]);
+  const leaveRef = useRef(leave);
+  useLayoutEffect(() => {
+    leaveRef.current = leave;
+  }, [leave]);
+
+  useLayoutEffect(() => guard?.register(after => leaveRef.current(after)), [guard]);
 
   useEffect(() => {
     const frame = requestAnimationFrame(() => {
@@ -229,13 +234,13 @@ function OpenSheet({ heading, children, dirty, submitting, onSave, onCancel, sav
     return () => cancelAnimationFrame(frame);
   }, []);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const back = BackHandler.addEventListener('hardwareBackPress', () => {
-      leave();
+      leaveRef.current();
       return true;
     });
     return () => back.remove();
-  }, [leave]);
+  }, []);
 
   return <SafeAreaView edges={['left', 'right']} style={styles.scrimHost}
     accessibilityViewIsModal onAccessibilityEscape={() => leave()}>

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useReducer, useState } from 'react';
+import { useCallback, useEffect, useReducer, useRef, useState } from 'react';
 
 import type { createClient } from '@/core/http/client';
 import { decodePerson, type Person } from '@/features/account/person/person';
@@ -23,12 +23,18 @@ export type PatientHomeData = {
   latestVisit: ExamHistoryItem | null;
   latestRedAlert: RedAlertHistoryItem | null;
   hasOpenRecord: boolean | null;
+  openRecordId: number | null;
+  openRecordType: 'CAP' | 'MAN' | null;
   recentNotifications: NotificationItem[];
   unreadCount: number;
   error: string;
 };
 
-export function usePatientHome(client: ReturnType<typeof createClient>, owner: number) {
+export function usePatientHome(
+  client: ReturnType<typeof createClient>,
+  owner: number,
+  refreshSignal = 0,
+) {
   const [state, setState] = useState<PatientHomeData>({
     loading: true,
     person: null,
@@ -37,11 +43,14 @@ export function usePatientHome(client: ReturnType<typeof createClient>, owner: n
     latestVisit: null,
     latestRedAlert: null,
     hasOpenRecord: null,
+    openRecordId: null,
+    openRecordType: null,
     recentNotifications: [],
     unreadCount: 0,
     error: '',
   });
   const [tick, reload] = useReducer((n: number) => n + 1, 0);
+  const loadedOnceRef = useRef(false);
 
   const refresh = useCallback(() => {
     client.invalidate('A12');
@@ -56,6 +65,7 @@ export function usePatientHome(client: ReturnType<typeof createClient>, owner: n
 
   useEffect(() => {
     let live = true;
+    const isSilent = loadedOnceRef.current && refreshSignal > 0;
     const startedAt = Date.now();
 
     const qPerson = client.get('A12', {}, decodePerson(owner));
@@ -77,8 +87,11 @@ export function usePatientHome(client: ReturnType<typeof createClient>, owner: n
       qRecords.promise,
       qAlerts.promise,
     ]).then(async ([personRes, eligRes, visitsRes, notifsRes, recordsRes, alertsRes]) => {
-      await waitMinDelay(startedAt);
+      if (!isSilent) {
+        await waitMinDelay(startedAt);
+      }
       if (!live) return;
+      loadedOnceRef.current = true;
 
       const person = personRes.status === 'fulfilled' ? personRes.value : null;
       const eligibility = eligRes.status === 'fulfilled' ? eligRes.value : null;
@@ -90,7 +103,13 @@ export function usePatientHome(client: ReturnType<typeof createClient>, owner: n
       }
 
       const records = recordsRes.status === 'fulfilled' ? recordsRes.value : null;
-      const hasOpenRecord = records === null ? null : records.some(r => !isRecordClosed(r.status));
+      const openRecord = records?.find(r => !isRecordClosed(r.status)) ?? null;
+      const hasOpenRecord = records === null ? null : openRecord !== null;
+      const openRecordId = openRecord?.recordId ?? null;
+      const openRecordType =
+        openRecord?.recordType === 'MAN' || openRecord?.recordType === 'CAP'
+          ? openRecord.recordType
+          : null;
       const alerts = alertsRes.status === 'fulfilled' ? alertsRes.value : [];
       const latestRedAlert = alerts.find(a => a.hasAnaphylaxisRisk) ?? null;
 
@@ -106,18 +125,20 @@ export function usePatientHome(client: ReturnType<typeof createClient>, owner: n
         visitsRes.status === 'rejected' &&
         notifsRes.status === 'rejected';
 
-      setState({
+      setState(cur => ({
         loading: false,
-        person,
-        eligibility,
-        upcomingFollowUp: upcoming,
-        latestVisit,
-        latestRedAlert,
-        hasOpenRecord,
-        recentNotifications: notifs.slice(0, 2),
-        unreadCount: countUnread(notifs),
-        error: allFailed ? 'Không thể tải dữ liệu trang chủ. Vui lòng kiểm tra mạng và thử lại.' : '',
-      });
+        person: person ?? (isSilent ? cur.person : null),
+        eligibility: eligibility ?? (isSilent ? cur.eligibility : null),
+        upcomingFollowUp: visitsRes.status === 'fulfilled' ? upcoming : (isSilent ? cur.upcomingFollowUp : null),
+        latestVisit: visitsRes.status === 'fulfilled' ? latestVisit : (isSilent ? cur.latestVisit : null),
+        latestRedAlert: alertsRes.status === 'fulfilled' ? latestRedAlert : (isSilent ? cur.latestRedAlert : null),
+        hasOpenRecord: records !== null ? hasOpenRecord : (isSilent ? cur.hasOpenRecord : null),
+        openRecordId: records !== null ? openRecordId : (isSilent ? cur.openRecordId : null),
+        openRecordType: records !== null ? openRecordType : (isSilent ? cur.openRecordType : null),
+        recentNotifications: notifsRes.status === 'fulfilled' ? notifs.slice(0, 2) : (isSilent ? cur.recentNotifications : []),
+        unreadCount: notifsRes.status === 'fulfilled' ? unread : (isSilent ? cur.unreadCount : 0),
+        error: allFailed && !isSilent ? 'Không thể tải dữ liệu trang chủ. Vui lòng kiểm tra mạng và thử lại.' : '',
+      }));
     });
 
     return () => {
@@ -129,7 +150,7 @@ export function usePatientHome(client: ReturnType<typeof createClient>, owner: n
       qRecords.release();
       qAlerts.release();
     };
-  }, [client, owner, tick]);
+  }, [client, owner, tick, refreshSignal]);
 
   return { ...state, refresh };
 }

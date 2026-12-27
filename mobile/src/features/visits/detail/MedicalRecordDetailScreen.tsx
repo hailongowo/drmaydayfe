@@ -244,17 +244,19 @@ export function MedicalRecordDetailScreen({
                   role="header"
                   variant="action"
                   tone="primary"
-                  text={`${detail.recordType === 'MAN' ? 'Mày đay mạn tính (MAN)' : 'Mày đay cấp tính (CAP)'}`}
+                  text={detail.recordType === 'MAN' ? 'Mày đay mạn tính' : 'Mày đay cấp tính'}
                 />
               </View>
               <View style={styles.grid}>
                 <SourceValue compact icon="info" label="Trạng thái" value={recordStatusLabel(detail.status)} />
-                <SourceValue
-                  compact
-                  icon="calendar"
-                  label="Ngày tạo"
-                  value={detail.createdAt ? formatDateVn(detail.createdAt) : undefined}
-                />
+                {!!detail.createdAt && (
+                  <SourceValue
+                    compact
+                    icon="calendar"
+                    label="Ngày tạo"
+                    value={formatDateVn(detail.createdAt)}
+                  />
+                )}
                 {detail.onsetWeeks != null && (
                   <SourceValue compact icon="clock" label="Thời gian khởi phát" value={`${detail.onsetWeeks} tuần`} />
                 )}

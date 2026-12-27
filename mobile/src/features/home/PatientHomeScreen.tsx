@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { Image, StyleSheet, View } from 'react-native';
+import { useRef, useState } from 'react';
+import { type HostInstance, Image, StyleSheet, View } from 'react-native';
 import Svg, { Circle, Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 
 import type { createClient } from '@/core/http/client';
@@ -12,6 +12,7 @@ import { openDialer } from '@/platform/dialer/open';
 import { haptics } from '@/shared/motion/haptics';
 import { PressableScale } from '@/shared/motion/PressableScale';
 import { ActionButton } from '@/shared/ui/ActionButton';
+import { ConfirmDialog } from '@/shared/ui/ConfirmDialog';
 import { ScreenFrame } from '@/shared/ui/ScreenFrame';
 import { StatusPanel } from '@/shared/ui/StatusPanel';
 import { TextBlock } from '@/shared/ui/TextBlock';
@@ -22,6 +23,7 @@ import { usePatientHome } from './usePatientHome';
 type Props = {
   client: ReturnType<typeof createClient>;
   owner: number;
+  refreshSignal?: number;
   onOpenDiary: () => void;
   onOpenGallery?: (recordId: string) => void;
   onOpenIntake?: () => void;
@@ -45,6 +47,7 @@ function formatTodayHeader(now: Date): string {
 export function PatientHomeScreen({
   client,
   owner,
+  refreshSignal = 0,
   onOpenDiary,
   onOpenGallery,
   onOpenIntake,
@@ -53,6 +56,8 @@ export function PatientHomeScreen({
   onOpenAccount,
 }: Props) {
   const [confirmEmergency, setConfirmEmergency] = useState(false);
+  const [galleryPrompt, setGalleryPrompt] = useState<'none' | 'no_record' | 'acute_record'>('none');
+  const galleryTriggerRef = useRef<HostInstance>(null);
   const [dialing, setDialing] = useState(false);
   const [dialUnavailable, setDialUnavailable] = useState(false);
   const [failedAvatarUrl, setFailedAvatarUrl] = useState<string | null>(null);
@@ -65,11 +70,13 @@ export function PatientHomeScreen({
     latestVisit,
     latestRedAlert,
     hasOpenRecord,
+    openRecordId,
+    openRecordType,
     recentNotifications,
     unreadCount,
     error,
     refresh,
-  } = usePatientHome(client, owner);
+  } = usePatientHome(client, owner, refreshSignal);
 
   const now = new Date();
   const greeting = greetingForHour(now.getHours());
@@ -78,6 +85,8 @@ export function PatientHomeScreen({
   const displayName = person?.fullName?.trim() || 'bạn';
   const intakeIsPrimary = hasOpenRecord === false;
   const diaryIsPrimary = !intakeIsPrimary && Boolean(eligibility?.isEligible && !eligibility.scoredToday);
+  const galleryRecordId =
+    eligibility?.activeRecordId ?? (openRecordType === 'MAN' && openRecordId ? String(openRecordId) : null);
 
   return (
     <View style={{ flex: 1 }}>
@@ -261,26 +270,29 @@ export function PatientHomeScreen({
             <View style={styles.section}>
               <TextBlock role="header" variant="action" tone="inkMuted" text="Hành động nhanh" style={styles.sectionKicker} />
               <View style={styles.quickGrid}>
-                <PressableScale
-                  scaleTo={0.96}
-                  containerStyle={styles.quickTileWrap}
-                  accessibilityRole="button"
-                  accessibilityLabel="Kho ảnh"
-                  onPress={() => {
-                    haptics.selection();
-                    if (eligibility?.activeRecordId && onOpenGallery) {
-                      onOpenGallery(eligibility.activeRecordId);
-                    } else {
-                      onOpenDiary();
-                    }
-                  }}
-                  style={styles.quickTile}
-                >
-                  <View style={styles.quickIconCircle}>
-                    <Icon name="image" color={colors.primary} size={22} />
-                  </View>
-                  <TextBlock variant="caption" tone="ink" text="Kho ảnh" style={styles.quickTileLabel} />
-                </PressableScale>
+                <View ref={galleryTriggerRef} style={styles.quickTileWrap}>
+                  <PressableScale
+                    scaleTo={0.96}
+                    accessibilityRole="button"
+                    accessibilityLabel="Kho ảnh"
+                    onPress={() => {
+                      haptics.selection();
+                      if (galleryRecordId && onOpenGallery) {
+                        onOpenGallery(galleryRecordId);
+                      } else if (hasOpenRecord === false) {
+                        setGalleryPrompt('no_record');
+                      } else {
+                        setGalleryPrompt('acute_record');
+                      }
+                    }}
+                    style={styles.quickTile}
+                  >
+                    <View style={styles.quickIconCircle}>
+                      <Icon name="image" color={colors.primary} size={22} />
+                    </View>
+                    <TextBlock variant="caption" tone="ink" text="Kho ảnh" style={styles.quickTileLabel} />
+                  </PressableScale>
+                </View>
 
                 <PressableScale
                   scaleTo={0.96}
@@ -436,6 +448,32 @@ export function PatientHomeScreen({
         onClose={() => {
           setConfirmEmergency(false);
           setDialUnavailable(false);
+        }}
+      />
+      <ConfirmDialog
+        visible={galleryPrompt !== 'none'}
+        summary={
+          galleryPrompt === 'no_record'
+            ? 'Chưa có hồ sơ để lưu ảnh'
+            : 'Kho ảnh dành cho hồ sơ mạn tính'
+        }
+        detail={
+          galleryPrompt === 'no_record'
+            ? 'Kho ảnh tổn thương gắn với hồ sơ bệnh án của bạn. Hãy khai báo triệu chứng để tạo hồ sơ trước khi lưu ảnh.'
+            : 'Kho ảnh tổn thương theo đợt chỉ áp dụng cho hồ sơ mày đay mạn tính. Bạn có thể gửi ảnh đính kèm trực tiếp trong Chi tiết hồ sơ ở mục Lịch sử.'
+        }
+        confirmLabel={galleryPrompt === 'no_record' ? 'Bắt đầu khai báo bệnh' : 'Mở Lịch sử'}
+        cancelLabel={galleryPrompt === 'no_record' ? 'Để sau' : 'Đóng'}
+        trigger={galleryTriggerRef}
+        cancel={() => setGalleryPrompt('none')}
+        confirm={() => {
+          const mode = galleryPrompt;
+          setGalleryPrompt('none');
+          if (mode === 'no_record') {
+            (onOpenIntake ?? onOpenHistory)();
+          } else {
+            onOpenHistory();
+          }
         }}
       />
     </View>

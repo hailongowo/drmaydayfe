@@ -1,5 +1,5 @@
 import { router, useIsFocused } from 'expo-router';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 import { permits } from '@/core/policy/access';
 import { GalleryScreen } from '@/features/gallery/GalleryScreen';
@@ -18,8 +18,18 @@ export default function HomeTab() {
   const { client } = useActions();
   const { generation, personId, tree, phase } = useSession();
   const [stack, setStack] = useState<HomeLayer[]>([]);
+  const [homeRefreshTick, setHomeRefreshTick] = useState(0);
   const focused = useIsFocused();
   const mounted = useTabMounted(focused, generation);
+  const prevFocusedRef = useRef(focused);
+
+  useEffect(() => {
+    const wasFocused = prevFocusedRef.current;
+    prevFocusedRef.current = focused;
+    if (mounted && focused && !wasFocused) {
+      setHomeRefreshTick(n => n + 1);
+    }
+  }, [focused, mounted]);
 
   if (!mounted || phase !== 'active' || !permits(tree, 'HOME') || !personId) return null;
 
@@ -49,6 +59,7 @@ export default function HomeTab() {
             client.invalidate('A71');
             client.invalidate('A70');
             client.invalidate('A87');
+            setHomeRefreshTick(n => n + 1);
           }}
           onOpenRecord={() => {
             setStack([]);
@@ -70,6 +81,7 @@ export default function HomeTab() {
       key={`home-${generation}`}
       client={client}
       owner={personId}
+      refreshSignal={homeRefreshTick}
       onOpenDiary={() => router.navigate(href('J'))}
       onOpenGallery={id => setStack(cur => [...cur, { kind: 'gallery', recordId: Number(id) }])}
       onOpenIntake={() => setStack(cur => [...cur, { kind: 'intake' }])}

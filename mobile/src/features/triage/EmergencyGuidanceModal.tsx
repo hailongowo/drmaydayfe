@@ -154,63 +154,72 @@ export function EmergencyGuidanceModal({
               </View>
             }
           >
-            <View style={styles.heroHeader}>
-              <TextBlock ref={headingRef} variant="question" role="header" tone="danger" text={heading} />
-              {!!prompt && <TextBlock variant="action" text={prompt} />}
-              <View style={styles.phoneRow}>
-                <View style={styles.phoneBadge}>
-                  <Icon name="phone" color={colors.danger} size={22} />
-                  <TextBlock tone="danger" variant="question" tabular text={phone} />
+            <View style={styles.modalBody}>
+              <View style={styles.heroHeader}>
+                <View style={styles.headingRow}>
+                  <View style={{ flex: 1 }}>
+                    <TextBlock
+                      ref={headingRef}
+                      variant="heading"
+                      role="header"
+                      tone="danger"
+                      text={heading}
+                      style={styles.headingText}
+                    />
+                  </View>
+                  <View style={styles.phoneBadge}>
+                    <Icon name="phone" color={colors.danger} size={18} />
+                    <TextBlock tone="danger" variant="action" tabular text={phone} style={styles.phoneText} />
+                  </View>
                 </View>
+                {!!prompt && <TextBlock variant="caption" text={prompt} />}
                 {callStartedAt !== null && (
-                  <View style={styles.timerPill}>
-                    <Icon name="clock" color={colors.danger} size={14} />
-                    <TextBlock variant="caption" tone="danger" tabular text={formatElapsedSeconds(elapsedSec)} />
+                  <View style={styles.timerRow}>
+                    <View style={styles.timerPill}>
+                      <Icon name="clock" color={colors.danger} size={14} />
+                      <TextBlock variant="caption" tone="danger" tabular text={formatElapsedSeconds(elapsedSec)} />
+                    </View>
                   </View>
                 )}
               </View>
-            </View>
 
-            <View style={styles.stepsCard}>
-              <View style={styles.stepsHeader}>
-                <Icon name="shield-check" color={colors.danger} size={18} />
-                <TextBlock variant="action" tone="danger" text="4 bước sơ cứu trong lúc chờ hỗ trợ" />
-              </View>
-              {FIRST_AID_STEPS.map((step, index) => (
-                <View key={String(index)} style={styles.stepRow}>
-                  <View style={styles.stepBadge}>
-                    <TextBlock variant="caption" tone="onStrong" text={String(index + 1)} style={styles.stepNum} />
-                  </View>
-                  <View style={{ flex: 1 }}>
-                    <TextBlock variant="caption" text={step} />
-                  </View>
+              <View style={styles.stepsCard}>
+                <View style={styles.stepsHeader}>
+                  <Icon name="shield-check" color={colors.danger} size={18} />
+                  <TextBlock variant="action" tone="danger" text="4 bước sơ cứu trong lúc chờ hỗ trợ" />
                 </View>
-              ))}
-            </View>
+                {FIRST_AID_STEPS.map((step, index) => (
+                  <View key={String(index)} style={styles.stepRow}>
+                    <View style={styles.stepBadge}>
+                      <TextBlock variant="caption" tone="onStrong" text={String(index + 1)} style={styles.stepNum} />
+                    </View>
+                    <View style={{ flex: 1 }}>
+                      <TextBlock variant="caption" text={step} style={styles.stepText} />
+                    </View>
+                  </View>
+                ))}
+              </View>
 
-            <View style={styles.supportSection}>
-              <TextBlock variant="caption" tone="inkMuted" text="Hỗ trợ định vị khẩn cấp" />
-              <View style={styles.supportRow}>
-                <View style={{ flex: 1 }}>
-                  <ActionButton
-                    variant="secondary"
-                    icon="map-pin"
-                    label="Xem cơ sở y tế gần nhất"
-                    busy={locBusy === 'map'}
-                    busyLabel="Đang mở bản đồ…"
-                    onPress={() => { void findHospital(); }}
-                  />
-                </View>
+              <View style={styles.supportSection}>
+                <TextBlock variant="caption" tone="inkMuted" text="Hỗ trợ định vị khẩn cấp" />
+                <ActionButton
+                  variant="secondary"
+                  icon="map-pin"
+                  label="Xem cơ sở y tế gần nhất"
+                  busy={locBusy === 'map'}
+                  busyLabel="Đang mở bản đồ…"
+                  onPress={() => { void findHospital(); }}
+                />
+                <ActionButton
+                  variant="secondary"
+                  icon="info"
+                  label="Chia sẻ vị trí khẩn cấp"
+                  busy={locBusy === 'share'}
+                  busyLabel="Đang lấy vị trí…"
+                  onPress={() => { void shareLocation(); }}
+                />
+                {!!locNote && <TextBlock role="alert" variant="caption" tone="danger" text={locNote} />}
               </View>
-              <ActionButton
-                variant="secondary"
-                icon="info"
-                label="Chia sẻ vị trí khẩn cấp"
-                busy={locBusy === 'share'}
-                busyLabel="Đang lấy vị trí…"
-                onPress={() => { void shareLocation(); }}
-              />
-              {!!locNote && <TextBlock role="alert" variant="caption" tone="danger" text={locNote} />}
             </View>
           </ScreenFrame>
         </View>
@@ -220,38 +229,52 @@ export function EmergencyGuidanceModal({
 }
 
 const styles = StyleSheet.create({
-  heroHeader: {
-    gap: 10,
+  modalBody: {
+    gap: 12,
   },
-  phoneRow: {
+  heroHeader: {
+    gap: 8,
+  },
+  headingRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     gap: space.gap,
   },
+  headingText: {
+    fontSize: 20,
+    lineHeight: 26,
+  },
   phoneBadge: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
-    paddingHorizontal: 14,
+    gap: 6,
+    paddingHorizontal: 12,
     paddingVertical: 6,
     borderRadius: radius.control,
     backgroundColor: colors.offlineSurface,
+  },
+  phoneText: {
+    fontSize: 18,
+    lineHeight: 22,
+  },
+  timerRow: {
+    flexDirection: 'row',
   },
   timerPill: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
     paddingHorizontal: 12,
-    paddingVertical: 6,
+    paddingVertical: 4,
     borderRadius: radius.pill,
     backgroundColor: colors.offlineSurface,
     borderWidth: 1,
     borderColor: colors.danger,
   },
   stepsCard: {
-    gap: 10,
-    padding: space.padding,
+    gap: 8,
+    padding: 12,
     borderRadius: radius.card,
     borderWidth: 1,
     borderColor: 'rgba(183, 41, 54, 0.35)',
@@ -265,11 +288,11 @@ const styles = StyleSheet.create({
   stepRow: {
     flexDirection: 'row',
     alignItems: 'flex-start',
-    gap: 10,
+    gap: 8,
   },
   stepBadge: {
-    width: 22,
-    height: 22,
+    width: 20,
+    height: 20,
     borderRadius: radius.pill,
     backgroundColor: colors.danger,
     alignItems: 'center',
@@ -281,12 +304,12 @@ const styles = StyleSheet.create({
     lineHeight: 16,
     fontWeight: '700',
   },
-  supportSection: {
-    gap: space.gap,
+  stepText: {
+    fontSize: 14,
+    lineHeight: 20,
   },
-  supportRow: {
-    flexDirection: 'row',
-    gap: space.gap,
+  supportSection: {
+    gap: 8,
   },
   pinnedFooter: {
     gap: space.gap,

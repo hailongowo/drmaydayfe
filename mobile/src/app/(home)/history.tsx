@@ -1,5 +1,5 @@
 import { router, useIsFocused } from 'expo-router';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
 import { permits } from '@/core/policy/access';
@@ -66,6 +66,15 @@ export default function History() {
   const [historyRefreshTick, setHistoryRefreshTick] = useState(0);
   const focused = useIsFocused();
   const mounted = useTabMounted(focused, generation);
+  const prevFocusedRef = useRef(focused);
+
+  useEffect(() => {
+    const wasFocused = prevFocusedRef.current;
+    prevFocusedRef.current = focused;
+    if (mounted && focused && !wasFocused) {
+      setHistoryRefreshTick(n => n + 1);
+    }
+  }, [focused, mounted]);
 
   const onDatesLoaded = useCallback((dates: string[]) => {
     setFollowUpDates(dates);
@@ -221,6 +230,7 @@ export default function History() {
             onCompleted={() => {
               client.invalidate('A71');
               client.invalidate('A70');
+              client.invalidate('A87');
               setHistoryRefreshTick(n => n + 1);
             }}
             onOpenRecord={recordId => replaceTop({ kind: 'record', recordId })}
