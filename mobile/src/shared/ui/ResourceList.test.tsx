@@ -32,3 +32,37 @@ test('a failed next page retains the previous row and only retries on request', 
   await screen.rerender(<ResourceList {...base} rows={[]} />);
   expect(screen.getByText(base.emptyMessage)).toBeVisible();
 });
+
+type JsonNode = { type?: string; props?: Record<string, unknown>; children?: unknown[] };
+
+function findHostNode(node: unknown, type: string): JsonNode | undefined {
+  if (!node || typeof node !== 'object') return undefined;
+  if (Array.isArray(node)) {
+    for (const child of node) {
+      const hit = findHostNode(child, type);
+      if (hit) return hit;
+    }
+    return undefined;
+  }
+  const el = node as JsonNode;
+  if (el.type === type) return el;
+  return findHostNode(el.children, type);
+}
+
+test('ResourceList enables elastic overscroll on top and bottom with and without refresh', async () => {
+  const base = {
+    rows: ['a'],
+    keyOf: (row: string) => row,
+    emptyMessage: 'Trống',
+    renderRow: (row: string) => <SourceValue label="Dòng" value={row} />,
+  };
+  await render(<ResourceList {...base} />);
+  const plainList = findHostNode(screen.toJSON(), 'RCTScrollView');
+  expect(plainList?.props?.bounces).toBe(true);
+  expect(plainList?.props?.alwaysBounceVertical).toBe(true);
+  expect(plainList?.props?.overScrollMode).toBe('always');
+
+  await screen.rerender(<ResourceList {...base} refresh={jest.fn()} />);
+  const refreshList = findHostNode(screen.toJSON(), 'RCTScrollView');
+  expect(refreshList?.props?.overScrollMode).toBe('always');
+});

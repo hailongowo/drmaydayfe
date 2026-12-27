@@ -98,14 +98,17 @@ function SlidePane({
     () =>
       Gesture.Pan()
         .enabled(isTopActive && !exiting && Boolean(onPop) && !instant)
-        .activeOffsetX([10, 999])
+        .hitSlop({ left: 0, width: EDGE_HIT_WIDTH })
+        .activeOffsetX(10)
+        .failOffsetX(-10)
         .failOffsetY([-18, 18])
         .onBegin(event => {
           edgeEligible.set(event.x <= EDGE_HIT_WIDTH);
-          if (event.x <= EDGE_HIT_WIDTH) {
-            swiping.set(true);
-            cancelAnimation(translateX);
-          }
+        })
+        .onStart(() => {
+          if (!edgeEligible.get()) return;
+          swiping.set(true);
+          cancelAnimation(translateX);
         })
         .onUpdate(event => {
           if (!edgeEligible.get()) return;
@@ -138,9 +141,14 @@ function SlidePane({
             translateX.set(withSpring(0, { ...SPRINGS.ui, velocity: event.velocityX }));
           }
         })
-        .onFinalize(() => {
-          if (!edgeEligible.get()) return;
+        .onFinalize((_, success) => {
+          const wasSwiping = swiping.get();
           edgeEligible.set(false);
+          if (wasSwiping && !success) {
+            swiping.set(false);
+            topDragProgress.set(withSpring(0, SPRINGS.ui));
+            translateX.set(withSpring(0, SPRINGS.ui));
+          }
         }),
     [edgeEligible, exiting, instant, isTopActive, notifyPop, onPop, safeWidth, swiping, topDragProgress, translateX],
   );

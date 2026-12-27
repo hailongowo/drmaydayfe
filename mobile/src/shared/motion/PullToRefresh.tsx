@@ -46,6 +46,7 @@ export type PullScrollProps = {
   scrollEventThrottle: number;
   bounces: boolean;
   alwaysBounceVertical: boolean;
+  overScrollMode: 'always' | 'auto' | 'never';
 };
 
 export type PullToRefreshProps = {
@@ -361,6 +362,7 @@ export function PullToRefresh({ onRefresh, refreshing = false, children }: PullT
     scrollEventThrottle: 16,
     bounces: isIOS,
     alwaysBounceVertical: isIOS,
+    overScrollMode: 'always',
   };
 
   return (

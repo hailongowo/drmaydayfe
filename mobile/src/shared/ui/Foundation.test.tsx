@@ -116,3 +116,40 @@ test.each(['ios', 'android'] as const)('cancel restores focus on %s after dismis
   expect(focus).toHaveBeenCalledTimes(2);
   expect(focus.mock.calls[1][0] === trigger.current).toBe(true);
 });
+
+type JsonNode = { type?: string; props?: Record<string, unknown>; children?: unknown[] };
+
+function findHostNode(node: unknown, type: string): JsonNode | undefined {
+  if (!node || typeof node !== 'object') return undefined;
+  if (Array.isArray(node)) {
+    for (const child of node) {
+      const hit = findHostNode(child, type);
+      if (hit) return hit;
+    }
+    return undefined;
+  }
+  const el = node as JsonNode;
+  if (el.type === type) return el;
+  return findHostNode(el.children, type);
+}
+
+test('ScreenFrame enables top and bottom elastic scroll with and without onRefresh', async () => {
+  const { rerender } = await render(
+    <ScreenFrame title="Màn hình thường">
+      <TextInput accessibilityLabel="Ô nhập" />
+    </ScreenFrame>,
+  );
+  const plainScroll = findHostNode(screen.toJSON(), 'RCTScrollView');
+  expect(plainScroll?.props?.bounces).toBe(true);
+  expect(plainScroll?.props?.alwaysBounceVertical).toBe(true);
+  expect(plainScroll?.props?.overScrollMode).toBe('always');
+
+  await rerender(
+    <ScreenFrame title="Màn hình có tải lại" onRefresh={jest.fn()}>
+      <TextInput accessibilityLabel="Ô nhập" />
+    </ScreenFrame>,
+  );
+  const refreshScroll = findHostNode(screen.toJSON(), 'RCTScrollView');
+  expect(refreshScroll?.props?.overScrollMode).toBe('always');
+  expect(refreshScroll?.props?.alwaysBounceVertical).toBe(Platform.OS === 'ios');
+});

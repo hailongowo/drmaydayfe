@@ -1,5 +1,5 @@
 import type { ReactElement } from 'react';
-import { FlatList } from 'react-native';
+import { FlatList, StyleSheet } from 'react-native';
 
 import { space } from '@/design/tokens';
 import { PullToRefresh, type PullScrollProps } from '@/shared/motion/PullToRefresh';
@@ -26,16 +26,18 @@ export function ResourceList<T>({ rows, keyOf, renderRow, emptyMessage, loading,
   const pending = loading || refreshing || loadingMore;
   const renderList = (pullProps?: PullScrollProps) => (
     <FlatList
+      style={styles.list}
       data={rows}
       keyExtractor={keyOf}
       renderItem={({ item }) => renderRow(item)}
       showsVerticalScrollIndicator={false}
-      contentContainerStyle={{ gap: itemGap, paddingVertical: space.padding }}
+      contentContainerStyle={[styles.content, { gap: itemGap }]}
       onScroll={pullProps?.onScroll}
       onScrollEndDrag={pullProps?.onScrollEndDrag}
       scrollEventThrottle={pullProps?.scrollEventThrottle}
-      bounces={pullProps?.bounces}
-      alwaysBounceVertical={pullProps?.alwaysBounceVertical}
+      bounces={pullProps?.bounces ?? true}
+      alwaysBounceVertical={pullProps?.alwaysBounceVertical ?? true}
+      overScrollMode={pullProps?.overScrollMode ?? 'always'}
       onEndReached={rows.length && !pending && !moreError && !error ? loadMore : undefined}
       ListHeaderComponent={error && !pending ? <StatusPanel state="error" message={error} retry={retry} /> : undefined}
       ListEmptyComponent={pending ? <StatusPanel state="loading" skeleton="list" message="Đang tải…" /> :
@@ -54,3 +56,8 @@ export function ResourceList<T>({ rows, keyOf, renderRow, emptyMessage, loading,
   }
   return renderList();
 }
+
+const styles = StyleSheet.create({
+  list: { flex: 1 },
+  content: { flexGrow: 1, paddingVertical: space.padding },
+});

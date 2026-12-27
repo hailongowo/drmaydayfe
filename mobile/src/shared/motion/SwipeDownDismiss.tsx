@@ -1,6 +1,6 @@
 import { type ReactNode, useCallback, useMemo } from 'react';
 import { StyleSheet, useWindowDimensions } from 'react-native';
-import { Gesture, GestureDetector } from 'react-native-gesture-handler';
+import { Gesture, GestureDetector, GestureHandlerRootView } from 'react-native-gesture-handler';
 import Animated, {
   cancelAnimation,
   Extrapolation,
@@ -45,7 +45,8 @@ export function SwipeDownDismiss({
     () =>
       Gesture.Pan()
         .enabled(enabled)
-        .activeOffsetY([10, 999])
+        .activeOffsetY(10)
+        .failOffsetY(-10)
         .failOffsetX([-24, 24])
         .onBegin(() => {
           dismissing.set(false);
@@ -101,7 +102,7 @@ export function SwipeDownDismiss({
   }));
 
   return (
-    <Animated.View style={styles.host}>
+    <GestureHandlerRootView style={styles.host}>
       <Animated.View
         pointerEvents="none"
         style={[StyleSheet.absoluteFill, { backgroundColor }, backdropStyle]}
@@ -109,7 +110,7 @@ export function SwipeDownDismiss({
       <GestureDetector gesture={panGesture}>
         <Animated.View style={[styles.content, contentStyle]}>{children}</Animated.View>
       </GestureDetector>
-    </Animated.View>
+    </GestureHandlerRootView>
   );
 }
 

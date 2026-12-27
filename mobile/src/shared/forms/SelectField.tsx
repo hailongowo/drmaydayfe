@@ -195,76 +195,79 @@ export function SelectField({
               <Pressable style={StyleSheet.absoluteFill} accessible={false} onPress={close} />
               <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
                 <Animated.View style={[styles.sheet, sheetStyle]}>
-                <GestureDetector gesture={panGesture}>
-                  <View>
-                    <View style={styles.handle} />
-                    <View style={styles.header}>
-                      <View style={{ flex: 1 }}>
-                        <TextBlock role="header" variant="action" text={label} />
+                  <GestureDetector gesture={panGesture}>
+                    <View>
+                      <View style={styles.handle} />
+                      <View style={styles.header}>
+                        <View style={{ flex: 1 }}>
+                          <TextBlock role="header" variant="action" text={label} />
+                        </View>
+                        <IconButton icon="close" label="Đóng" variant="tinted" onPress={close} />
                       </View>
-                      <IconButton icon="close" label="Đóng" variant="tinted" onPress={close} />
                     </View>
-                  </View>
-                </GestureDetector>
+                  </GestureDetector>
 
-                {searchable && (
-                  <View style={styles.searchRow}>
-                    <Icon name="search" color={colors.primary} size={20} />
-                    <TextInput
-                      accessibilityLabel={`Tìm trong ${label}`}
-                      placeholder="Tìm nhanh…"
-                      placeholderTextColor={colors.disabled}
-                      value={query}
-                      onChangeText={setQuery}
-                      autoCorrect={false}
-                      style={styles.searchInput}
-                    />
-                    {!!query && (
-                      <IconButton icon="close" label="Xóa tìm kiếm" onPress={() => setQuery('')} size={18} />
-                    )}
-                  </View>
-                )}
-
-                <ScrollView
-                  style={styles.list}
-                  contentContainerStyle={styles.listContent}
-                  keyboardShouldPersistTaps="handled"
-                >
-                  {filtered.length === 0 ? (
-                    <View style={styles.empty}>
-                      <TextBlock variant="caption" text="Không tìm thấy lựa chọn phù hợp." />
+                  {searchable && (
+                    <View style={styles.searchRow}>
+                      <Icon name="search" color={colors.primary} size={20} />
+                      <TextInput
+                        accessibilityLabel={`Tìm trong ${label}`}
+                        placeholder="Tìm nhanh…"
+                        placeholderTextColor={colors.disabled}
+                        value={query}
+                        onChangeText={setQuery}
+                        autoCorrect={false}
+                        style={styles.searchInput}
+                      />
+                      {!!query && (
+                        <IconButton icon="close" label="Xóa tìm kiếm" onPress={() => setQuery('')} size={18} />
+                      )}
                     </View>
-                  ) : (
-                    filtered.map(item => {
-                      const active = item.id === value;
-                      return (
-                        <PressableScale
-                          key={item.id}
-                          scaleTo={0.985}
-                          accessibilityRole="radio"
-                          accessibilityLabel={item.label}
-                          accessibilityState={{ checked: active }}
-                          onPress={() => {
-                            if (item.id !== value) haptics.selection();
-                            onChange(item.id);
-                            close();
-                          }}
-                          style={({ pressed }) => [
-                            styles.option,
-                            (active || pressed) && styles.optionActive,
-                          ]}
-                        >
-                          <View style={{ flex: 1, gap: space.gap }}>
-                            <TextBlock text={item.label} tone={active ? 'primary' : 'ink'} />
-                            {item.subtitle && <TextBlock variant="caption" text={item.subtitle} />}
-                          </View>
-                          {active && <CheckMorphIcon checked={active} color={colors.primary} size={20} />}
-                        </PressableScale>
-                      );
-                    })
                   )}
-                </ScrollView>
-              </Animated.View>
+
+                  <ScrollView
+                    style={styles.list}
+                    contentContainerStyle={styles.listContent}
+                    keyboardShouldPersistTaps="handled"
+                    bounces
+                    alwaysBounceVertical
+                    overScrollMode="always"
+                  >
+                    {filtered.length === 0 ? (
+                      <View style={styles.empty}>
+                        <TextBlock variant="caption" text="Không tìm thấy lựa chọn phù hợp." />
+                      </View>
+                    ) : (
+                      filtered.map(item => {
+                        const active = item.id === value;
+                        return (
+                          <PressableScale
+                            key={item.id}
+                            scaleTo={0.985}
+                            accessibilityRole="radio"
+                            accessibilityLabel={item.label}
+                            accessibilityState={{ checked: active }}
+                            onPress={() => {
+                              if (item.id !== value) haptics.selection();
+                              onChange(item.id);
+                              close();
+                            }}
+                            style={({ pressed }) => [
+                              styles.option,
+                              (active || pressed) && styles.optionActive,
+                            ]}
+                          >
+                            <View style={{ flex: 1, gap: space.gap }}>
+                              <TextBlock text={item.label} tone={active ? 'primary' : 'ink'} />
+                              {item.subtitle && <TextBlock variant="caption" text={item.subtitle} />}
+                            </View>
+                            {active && <CheckMorphIcon checked={active} color={colors.primary} size={20} />}
+                          </PressableScale>
+                        );
+                      })
+                    )}
+                  </ScrollView>
+                </Animated.View>
               </KeyboardAvoidingView>
             </SafeAreaView>
           </SafeAreaProvider>

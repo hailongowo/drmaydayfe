@@ -44,7 +44,7 @@ jest.mock('react-native-gesture-handler', () => {
   const makeGesture = () => {
     const g: Record<string, unknown> = {};
     for (const method of [
-      'enabled', 'manualActivation', 'activeOffsetX', 'activeOffsetY', 'failOffsetX', 'failOffsetY',
+      'enabled', 'hitSlop', 'manualActivation', 'activeOffsetX', 'activeOffsetY', 'failOffsetX', 'failOffsetY',
       'onTouchesDown', 'onTouchesMove', 'onTouchesUp', 'onTouchesCancelled',
       'onBegin', 'onStart', 'onUpdate', 'onEnd', 'onFinalize',
     ]) {

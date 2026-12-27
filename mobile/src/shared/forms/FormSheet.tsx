@@ -262,7 +262,13 @@ function OpenSheet({ heading, children, dirty, submitting, onSave, onCancel, sav
             </View>
           </View>
         </GestureDetector>
-        <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.content}>
+        <ScrollView
+          keyboardShouldPersistTaps="handled"
+          bounces
+          alwaysBounceVertical
+          overScrollMode="always"
+          contentContainerStyle={styles.content}
+        >
           {children}
         </ScrollView>
         <View style={[styles.footerActions, { paddingBottom: Math.max(insets.bottom, space.padding) }]}>

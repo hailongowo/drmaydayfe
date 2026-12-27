@@ -111,6 +111,7 @@ export function ScreenFrame({
                   scrollEventThrottle={pullProps.scrollEventThrottle}
                   bounces={pullProps.bounces}
                   alwaysBounceVertical={pullProps.alwaysBounceVertical}
+                  overScrollMode={pullProps.overScrollMode}
                   onScrollEndDrag={pullProps.onScrollEndDrag}
                   onScroll={event => {
                     pullProps.onScroll(event);
@@ -127,6 +128,9 @@ export function ScreenFrame({
               style={styles.scroll}
               keyboardShouldPersistTaps="handled"
               contentInsetAdjustmentBehavior="never"
+              bounces
+              alwaysBounceVertical
+              overScrollMode="always"
               scrollEventThrottle={16}
               onScroll={event => {
                 scrollY.setValue(Math.max(0, event.nativeEvent.contentOffset.y));

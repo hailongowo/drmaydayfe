@@ -1,6 +1,7 @@
 import { fireEvent, render, screen } from '@testing-library/react-native';
 import { useEffect, useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
+import { Gesture } from 'react-native-gesture-handler';
 
 import { SlideStack, type SlideLayer } from './SlideStack';
 
@@ -26,18 +27,18 @@ function Harness({ onBaseMount }: { onBaseMount: () => void }) {
   const [open, setOpen] = useState(false);
   const layers: SlideLayer[] = open
     ? [
-        {
-          key: 'child',
-          content: (
-            <View>
-              <Text>Trang con</Text>
-              <Pressable accessibilityRole="button" onPress={() => setOpen(false)}>
-                <Text>Quay lại</Text>
-              </Pressable>
-            </View>
-          ),
-        },
-      ]
+      {
+        key: 'child',
+        content: (
+          <View>
+            <Text>Trang con</Text>
+            <Pressable accessibilityRole="button" onPress={() => setOpen(false)}>
+              <Text>Quay lại</Text>
+            </Pressable>
+          </View>
+        ),
+      },
+    ]
     : [];
 
   return (
@@ -65,4 +66,39 @@ test('SlideStack keeps base screen mounted and preserves state when returning fr
   expect(screen.queryByText('Trang con')).toBeNull();
   expect(screen.getByText('Base count: 1')).toBeVisible();
   expect(onBaseMount).toHaveBeenCalledTimes(1);
+});
+
+test('SlideStack edge swipe gesture scopes to left edge and only activates on rightward drag', async () => {
+  const calls: Record<string, unknown[][]> = {};
+  const makeTrackedGesture = () => {
+    const g: Record<string, unknown> = {};
+    for (const method of [
+      'enabled', 'hitSlop', 'manualActivation', 'activeOffsetX', 'activeOffsetY', 'failOffsetX', 'failOffsetY',
+      'onTouchesDown', 'onTouchesMove', 'onTouchesUp', 'onTouchesCancelled',
+      'onBegin', 'onStart', 'onUpdate', 'onEnd', 'onFinalize',
+    ]) {
+      g[method] = (...args: unknown[]) => {
+        (calls[method] ??= []).push(args);
+        return g;
+      };
+    }
+    return g;
+  };
+  const panSpy = jest.spyOn(Gesture, 'Pan').mockImplementation(makeTrackedGesture as never);
+  try {
+    await render(
+      <SlideStack
+        base={<Text>Base</Text>}
+        layers={[{ key: 'detail', content: <Text>Detail</Text> }]}
+        onPop={jest.fn()}
+      />,
+    );
+    expect(calls.hitSlop).toEqual([[{ left: 0, width: 36 }]]);
+    // Must be a single positive offset so vertical drags (translationX = 0) never activate edgePan.
+    expect(calls.activeOffsetX).toEqual([[10]]);
+    expect(calls.failOffsetX).toEqual([[-10]]);
+    expect(calls.failOffsetY).toEqual([[[-18, 18]]]);
+  } finally {
+    panSpy.mockRestore();
+  }
 });

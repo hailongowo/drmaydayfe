@@ -164,7 +164,14 @@ export function LoginScreen({ submit, back, expired, expiredReason, notice, init
       <LoginOverlay />
     </View>
     <SafeAreaView style={{ flex: 1 }}>
-      <ScrollView automaticallyAdjustKeyboardInsets keyboardShouldPersistTaps="handled" contentContainerStyle={s.page}>
+      <ScrollView
+        automaticallyAdjustKeyboardInsets
+        keyboardShouldPersistTaps="handled"
+        bounces
+        alwaysBounceVertical
+        overScrollMode="always"
+        contentContainerStyle={s.page}
+      >
         <View style={s.wordmark}><BrandMark /><TextBlock variant="action" tone="primary" text="DrMayDay" /></View>
         <TextBlock role="header" variant="question" text="Đăng nhập" />
         {!!notice && !message && <TextBlock announce tone="primary" text={notice} />}

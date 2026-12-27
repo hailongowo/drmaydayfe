@@ -53,7 +53,7 @@ export function DateField({ label, required, value, mode, onChange, error, disab
     {draft && !disabled && (Platform.OS === 'ios' ?
       <Modal visible onRequestClose={close} presentationStyle="pageSheet">
         <SafeAreaView style={{ flex: 1, backgroundColor: colors.surface }}>
-          <ScrollView contentContainerStyle={{ padding: space.padding, gap: space.padding }}>
+          <ScrollView bounces alwaysBounceVertical overScrollMode="always" contentContainerStyle={{ padding: space.padding, gap: space.padding }}>
             <TextBlock role="header" variant="question" text={label} />
             <DateTimePicker mode={mode} value={draft} display="spinner" themeVariant="light"
               minimumDate={minimumDate} maximumDate={maximumDate}
