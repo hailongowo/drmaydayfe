@@ -28,6 +28,7 @@ import { SkeletonPlaceholder } from '@/features/shared/Skeleton';
 import {
   ageFromYearOrDate,
   formatDateVn,
+  formatRecordStatus,
   initialsFromName,
   interpretDlqi,
   interpretUas7,
@@ -250,7 +251,7 @@ export function DoctorWorkspaceApp() {
     void loadRecordWorkspace(selectedRecord, preferredExamId);
   }, [selectedRecord?.recordId, loadRecordWorkspace]);
 
-  // Escape closes modals/lightbox
+  // Escape closes modals/lightbox/drawer
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
@@ -259,6 +260,7 @@ export function DoctorWorkspaceApp() {
         setShowCatalogs(false);
         setShowAccount(false);
         setShowNotifications(false);
+        setMobileListOpen(false);
       }
     };
     window.addEventListener('keydown', onKey);
@@ -304,6 +306,7 @@ export function DoctorWorkspaceApp() {
 
   const isClosed =
     selectedRecord?.status === 'completed' || selectedRecord?.status === 'cancelled';
+  const selectedStatusMeta = selectedRecord ? formatRecordStatus(selectedRecord.status) : null;
   const classification = deriveClassification(recordDetail, patientDetail);
   const uasBadge = interpretUas7(latestScores.uas7);
   const uctBadge = interpretUct(latestScores.uct);
@@ -368,7 +371,14 @@ export function DoctorWorkspaceApp() {
 
       {/* Main Split Layout */}
       <div className={`layout ${focusMode ? 'focus' : ''} ${mobileListOpen ? 'showlist' : ''}`}>
-        {/* Left Sidebar: Medical Records List (A71) */}
+        {mobileListOpen && (
+          <div
+            className="drawer-scrim"
+            aria-hidden="true"
+            onClick={() => setMobileListOpen(false)}
+          />
+        )}
+        {/* Left Sidebar: Medical Records List */}
         <aside className="plist">
           <div className="plist-h">
             <h2>
@@ -434,9 +444,8 @@ export function DoctorWorkspaceApp() {
               ))}
             </div>
             <select
-              className="search"
               aria-label="Lọc trạng thái bệnh án"
-              style={{ marginTop: 6 }}
+              style={{ marginTop: 8, minHeight: 38, padding: '6px 10px', fontSize: 13 }}
               value={statusFilter}
               onChange={e => {
                 setStatusFilter(e.target.value);
@@ -465,29 +474,34 @@ export function DoctorWorkspaceApp() {
                 Không có bệnh án phù hợp.
               </div>
             ) : (
-              filteredRecords.map(r => (
-                <button
-                  key={r.recordId}
-                  type="button"
-                  className={`pitem ${selectedRecord?.recordId === r.recordId ? 'on' : ''}`}
-                  onClick={() => {
-                    setSelectedRecord(r);
-                    setMobileListOpen(false);
-                  }}
-                >
-                  <div className="r1">
-                    <b>{r.fullName}</b>
-                    <span className={`st ${r.recordType === 'MAN' ? 'man' : 'cap'}`}>{r.recordType}</span>
-                  </div>
-                  <div className="meta">
-                    Mã HS #{r.recordId} · Mã BN #{r.patientId}
-                  </div>
-                  <div className="meta">
-                    Trạng thái: {r.status}
-                    {r.firstExaminationAt ? ` · ${formatDateVn(r.firstExaminationAt)}` : ''}
-                  </div>
-                </button>
-              ))
+              filteredRecords.map(r => {
+                const st = formatRecordStatus(r.status);
+                return (
+                  <button
+                    key={r.recordId}
+                    type="button"
+                    className={`pitem ${selectedRecord?.recordId === r.recordId ? 'on' : ''}`}
+                    onClick={() => {
+                      setSelectedRecord(r);
+                      setMobileListOpen(false);
+                    }}
+                  >
+                    <div className="r1">
+                      <b>{r.fullName}</b>
+                      <span className={`st ${r.recordType === 'MAN' ? 'man' : 'cap'}`}>{r.recordType}</span>
+                    </div>
+                    <div className="meta">
+                      Mã HS #{r.recordId} · Mã BN #{r.patientId}
+                    </div>
+                    <div className="r1" style={{ marginTop: 4 }}>
+                      <span className={`st ${st.tone}`} style={{ fontSize: 11 }}>{st.label}</span>
+                      {r.firstExaminationAt && (
+                        <span className="meta" style={{ marginTop: 0 }}>{formatDateVn(r.firstExaminationAt)}</span>
+                      )}
+                    </div>
+                  </button>
+                );
+              })
             )}
           </div>
 
@@ -522,7 +536,7 @@ export function DoctorWorkspaceApp() {
           {!selectedRecord ? (
             <div className="scroll" style={{ paddingTop: 32 }}>
               <div className="empty">
-                Chọn một bệnh án ở cột bên trái hoặc bấm <b>＋ Tìm BN / Tạo bệnh án</b> để bắt đầu.
+                Chọn một bệnh án ở cột bên trái hoặc bấm <b>Tìm BN / Tạo bệnh án</b> để bắt đầu.
               </div>
             </div>
           ) : (
@@ -544,37 +558,36 @@ export function DoctorWorkspaceApp() {
                   </div>
                   <div>
                     <h1 className="pname">
-                      {selectedRecord.fullName}
+                      <span>{selectedRecord.fullName}</span>
                       {patientDetail?.hisCode && (
-                        <span className="src his" style={{ marginLeft: 8, verticalAlign: 'middle' }}>
-                          HIS: {patientDetail.hisCode}
-                        </span>
+                        <span className="src his">HIS: {patientDetail.hisCode}</span>
                       )}
-                      {isClosed && (
-                        <span className="sev y" style={{ marginLeft: 8, verticalAlign: 'middle' }}>
-                          🔒 {selectedRecord.status === 'completed' ? 'Đã hoàn tất' : 'Đã hủy'}
+                      {selectedStatusMeta && (
+                        <span className={`st ${selectedStatusMeta.tone}`}>
+                          {isClosed && <Icon name="lock" size={12} />}
+                          {selectedStatusMeta.label}
                         </span>
                       )}
                     </h1>
                     <div className="pmeta">
                       <b>{patientDetail?.gender ?? '—'}</b> · {ageFromYearOrDate(patientDetail?.yearOfBirth)} · Mã BN{' '}
-                      <b>#{selectedRecord.patientId}</b> · Trạng thái <b>{selectedRecord.status}</b>
+                      <b>#{selectedRecord.patientId}</b> · <b>{visits.length}</b> lần khám
                     </div>
                   </div>
                   <div className="a0">
                     <span className="pill" title="Hệ thống tự sinh">
-                      <Icon name="lock" size={14} color="var(--muted)" />
-                      <small>Mã HS</small> <b>#{selectedRecord.recordId}</b> ({selectedRecord.recordType})
+                      <Icon name="lock" size={13} color="var(--muted)" />
+                      <small>HS</small> <b>#{selectedRecord.recordId}</b> ({selectedRecord.recordType})
                     </span>
                     <span className={`pill cls ${classification ? '' : 'none'}`}>
-                      <Icon name="stethoscope" size={14} />
+                      <Icon name="stethoscope" size={13} />
                       {classification ?? 'Chưa có chẩn đoán xác định'}
                     </span>
                     {latestExamNum != null && (
                       <span className="pill">
-                        <Icon name="calendar" size={14} color="var(--muted)" />
-                        <small>Lần khám gần nhất</small> <b>#{latestExamNum}</b>
-                        {latestExamDate ? ` (${formatDateVn(latestExamDate)})` : ''}
+                        <Icon name="calendar" size={13} color="var(--muted)" />
+                        <small>Lần khám</small> <b>#{latestExamNum}</b>
+                        {latestExamDate ? ` · ${formatDateVn(latestExamDate)}` : ''}
                       </span>
                     )}
                     {latestScores.uas7 != null && (
@@ -598,75 +611,85 @@ export function DoctorWorkspaceApp() {
                   </div>
                 </div>
 
-                <div className="srcline">
-                  <span className="ok">● Kết nối trực tiếp hệ thống DrMayDay API</span>
-                  <span>● {visits.length} lần khám đã ghi nhận</span>
-                </div>
-
-                <nav ref={tabsNavRef} className={`tabs ${tabIndicator ? 'has-indicator' : ''}`} role="tablist">
-                  {tabIndicator && (
-                    <div
-                      aria-hidden="true"
-                      className="tabs-indicator"
-                      style={{
-                        width: tabIndicator.width,
-                        transform: `translateX(${tabIndicator.left}px)`,
+                <div className="phead-bar">
+                  <nav ref={tabsNavRef} className={`tabs ${tabIndicator ? 'has-indicator' : ''}`} role="tablist">
+                    {tabIndicator && (
+                      <div
+                        aria-hidden="true"
+                        className="tabs-indicator"
+                        style={{
+                          width: tabIndicator.width,
+                          transform: `translateX(${tabIndicator.left}px)`,
+                        }}
+                      />
+                    )}
+                    <button
+                      ref={el => {
+                        tabBtnRefs.current.A = el;
                       }}
-                    />
-                  )}
-                  <button
-                    ref={el => {
-                      tabBtnRefs.current.A = el;
-                    }}
-                    type="button"
-                    role="tab"
-                    aria-selected={activeTab === 'A'}
-                    className={`tab ${activeTab === 'A' ? 'on' : ''}`}
-                    onClick={() => switchTab('A')}
-                  >
-                    <Icon name="clipboard" size={16} style={{ marginRight: 6 }} />
-                    A. Hành chính
-                  </button>
-                  <button
-                    ref={el => {
-                      tabBtnRefs.current.B = el;
-                    }}
-                    type="button"
-                    role="tab"
-                    aria-selected={activeTab === 'B'}
-                    className={`tab ${activeTab === 'B' ? 'on' : ''}`}
-                    onClick={() => switchTab('B')}
-                  >
-                    <Icon name="stethoscope" size={16} style={{ marginRight: 6 }} />
-                    B. Chuyên môn
-                  </button>
-                  <button
-                    ref={el => {
-                      tabBtnRefs.current.C = el;
-                    }}
-                    type="button"
-                    role="tab"
-                    aria-selected={activeTab === 'C'}
-                    className={`tab ${activeTab === 'C' ? 'on' : ''}`}
-                    onClick={() => switchTab('C')}
-                  >
-                    <Icon name="clock" size={16} style={{ marginRight: 6 }} />
-                    C. Tái khám {visits.length > 0 && <span className="tp">{visits.length}</span>}
-                  </button>
-                  <button
-                    ref={el => {
-                      tabBtnRefs.current.D = el;
-                    }}
-                    type="button"
-                    role="tab"
-                    aria-selected={activeTab === 'D'}
-                    className={`tab ${activeTab === 'D' ? 'on' : ''}`}
-                    onClick={() => switchTab('D')}
-                  >
-                    <Icon name="image" size={16} style={{ marginRight: 6 }} />
-                    D. Ảnh
-                  </button>
-                </nav>
+                      type="button"
+                      role="tab"
+                      aria-selected={activeTab === 'A'}
+                      className={`tab ${activeTab === 'A' ? 'on' : ''}`}
+                      onClick={() => switchTab('A')}
+                    >
+                      <Icon name="clipboard" size={16} style={{ marginRight: 6 }} />
+                      A. Hành chính
+                    </button>
+                    <button
+                      ref={el => {
+                        tabBtnRefs.current.B = el;
+                      }}
+                      type="button"
+                      role="tab"
+                      aria-selected={activeTab === 'B'}
+                      className={`tab ${activeTab === 'B' ? 'on' : ''}`}
+                      onClick={() => switchTab('B')}
+                    >
+                      <Icon name="stethoscope" size={16} style={{ marginRight: 6 }} />
+                      B. Chuyên môn
+                    </button>
+                    <button
+                      ref={el => {
+                        tabBtnRefs.current.C = el;
+                      }}
+                      type="button"
+                      role="tab"
+                      aria-selected={activeTab === 'C'}
+                      className={`tab ${activeTab === 'C' ? 'on' : ''}`}
+                      onClick={() => switchTab('C')}
+                    >
+                      <Icon name="clock" size={16} style={{ marginRight: 6 }} />
+                      C. Tái khám {visits.length > 0 && <span className="tp">{visits.length}</span>}
+                    </button>
+                    <button
+                      ref={el => {
+                        tabBtnRefs.current.D = el;
+                      }}
+                      type="button"
+                      role="tab"
+                      aria-selected={activeTab === 'D'}
+                      className={`tab ${activeTab === 'D' ? 'on' : ''}`}
+                      onClick={() => switchTab('D')}
+                    >
+                      <Icon name="image" size={16} style={{ marginRight: 6 }} />
+                      D. Ảnh
+                    </button>
+                  </nav>
+
+                  <div className="phead-bar-actions">
+                    <button
+                      type="button"
+                      className="btn ghost sm"
+                      disabled={workspaceLoading}
+                      title="Tải lại toàn bộ dữ liệu bệnh án hiện tại"
+                      onClick={() => void loadRecordWorkspace(selectedRecord, activeExamId ?? undefined, true)}
+                    >
+                      <Icon name="refresh" size={15} />
+                      {workspaceLoading ? 'Đang tải…' : 'Tải lại'}
+                    </button>
+                  </div>
+                </div>
               </section>
 
               {/* Scrollable Tab Pane */}
@@ -721,6 +744,7 @@ export function DoctorWorkspaceApp() {
                           setActiveStep(step);
                           if (scrollRef.current) scrollRef.current.scrollTop = 0;
                         }}
+                        onMoveStep={moveClinicalStep}
                         onSelectExamId={setActiveExamId}
                         onRecordUpdated={next => {
                           const merged = preservePatientName(
@@ -793,50 +817,6 @@ export function DoctorWorkspaceApp() {
                   </div>
                 )}
               </div>
-
-              {/* Sticky Bottom Action Bar */}
-              <div className="actionbar">
-                <div className="save-st">
-                  <i />
-                  <span>
-                    {isClosed
-                      ? 'Hồ sơ đã đóng · Chế độ chỉ đọc'
-                      : 'Dữ liệu được lưu trực tiếp lên hệ thống theo từng mục'}
-                  </span>
-                </div>
-                <div className="spacer" />
-                {activeTab === 'B' && (
-                  <>
-                    <button
-                      type="button"
-                      className="btn ghost"
-                      disabled={visibleSteps.findIndex(s => s.id === activeStep) <= 0}
-                      onClick={() => moveClinicalStep(-1)}
-                    >
-                      <Icon name="chevron-left" size={16} />
-                      Bước trước
-                    </button>
-                    <button
-                      type="button"
-                      className="btn sec"
-                      disabled={visibleSteps.findIndex(s => s.id === activeStep) >= visibleSteps.length - 1}
-                      onClick={() => moveClinicalStep(1)}
-                    >
-                      Bước tiếp
-                      <Icon name="chevron-right" size={16} />
-                    </button>
-                  </>
-                )}
-                <button
-                  type="button"
-                  className="btn sec"
-                  disabled={workspaceLoading}
-                  onClick={() => void loadRecordWorkspace(selectedRecord, activeExamId ?? undefined, true)}
-                >
-                  <Icon name="refresh" size={16} />
-                  Tải lại bệnh án
-                </button>
-              </div>
             </>
           )}
         </main>
@@ -886,7 +866,7 @@ export function DoctorWorkspaceApp() {
       {lightbox && (
         <div className="lightbox" role="dialog" aria-modal="true" onClick={() => setLightbox(null)}>
           <button type="button" className="close-btn" aria-label="Đóng ảnh" onClick={() => setLightbox(null)}>
-            ✕
+            <Icon name="close" size={18} />
           </button>
           <div onClick={e => e.stopPropagation()}>
             <img src={lightbox.url} alt={lightbox.caption} />

@@ -91,7 +91,7 @@ export function Questionnaire({ gate, pack, online, message, children }: Props) 
         {write === 'sending' && !warning && <TextBlock announce text="Đang gửi lựa chọn…" />}
         {!warning && feedback}
         {!overlay && state.unavailable && <TextBlock role="alert" text="Không mở được trình gọi trên thiết bị này." />}
-        {gate.canEnterLogin() && children}
+        {!overlay && children}
       </ScreenFrame>
     </View>
     <EmergencyPanel gate={gate} pack={pack} online={online} restore={restore}>{feedback}</EmergencyPanel>

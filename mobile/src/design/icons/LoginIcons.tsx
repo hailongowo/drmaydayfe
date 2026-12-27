@@ -3,8 +3,8 @@ import { colors } from '../tokens';
 
 export { Icon as LoginIcon } from './Icon';
 
-export function BrandMark() {
-  return <Svg accessible={false} accessibilityElementsHidden importantForAccessibility="no-hide-descendants" width={44} height={44} viewBox="0 0 44 44">
+export function BrandMark({ size = 44 }: { size?: number }) {
+  return <Svg accessible={false} accessibilityElementsHidden importantForAccessibility="no-hide-descendants" width={size} height={size} viewBox="0 0 44 44">
     <Rect width="44" height="44" rx="14" fill={colors.primary} />
     <Path fill={colors.onStrong} d="M22 35C-8 15 15 3 22 15C29 3 52 15 22 35" />
     <Path d="M9 22h8l3-5 4 10 3-5h8" fill="none" stroke={colors.primary} strokeWidth="2.3" />

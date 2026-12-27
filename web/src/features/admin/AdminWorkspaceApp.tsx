@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 
 import { useSession } from '@/core/session/SessionContext';
 import { AccountModal } from '@/features/account/AccountModal';
@@ -10,26 +10,45 @@ import { AdminRolesSection } from '@/features/admin/AdminRolesSection';
 import { AdminTemplatesSection } from '@/features/admin/AdminTemplatesSection';
 import { AdminUsersStaffSection } from '@/features/admin/AdminUsersStaffSection';
 import { BrandMarkOnDark } from '@/features/shared/BrandMark';
-import { Icon } from '@/features/shared/Icon';
+import { Icon, type IconName } from '@/features/shared/Icon';
 import { initialsFromName } from '@/shared/dates';
 
 type AdminTab = 'overview' | 'users' | 'patients' | 'roles' | 'branches' | 'catalogs' | 'templates';
 
-const NAV_ITEMS: Array<{ id: AdminTab; label: string; desc: string }> = [
-  { id: 'overview', label: 'Tổng quan', desc: 'Số liệu hệ thống' },
-  { id: 'users', label: 'Tài khoản & Nhân viên', desc: 'Bác sĩ, nhân sự, tạo TK 3 bước' },
-  { id: 'patients', label: 'Bệnh nhân & Người', desc: 'Danh sách BN (che PII), hồ sơ người' },
-  { id: 'roles', label: 'Vai trò & Quyền RBAC', desc: 'Quản lý vai trò, ma trận quyền' },
-  { id: 'branches', label: 'Chi nhánh & Phòng khám', desc: 'Cơ cấu cơ sở y tế' },
-  { id: 'catalogs', label: 'Danh mục y khoa', desc: 'Thuốc, nghiệm pháp, sẩn phù' },
-  { id: 'templates', label: 'Biểu mẫu động', desc: 'Template, mục, câu hỏi & xem trước' },
+const NAV_ITEMS: Array<{ id: AdminTab; label: string; desc: string; icon: IconName }> = [
+  { id: 'overview', label: 'Tổng quan', desc: 'Số liệu toàn hệ thống', icon: 'dashboard' },
+  { id: 'users', label: 'Tài khoản & Nhân sự', desc: 'Bác sĩ, nhân viên, chi nhánh', icon: 'users' },
+  { id: 'patients', label: 'Bệnh nhân & Hồ sơ', desc: 'Danh sách BN và hồ sơ người', icon: 'person' },
+  { id: 'roles', label: 'Vai trò & Phân quyền', desc: 'Vai trò và ma trận quyền', icon: 'shield' },
+  { id: 'branches', label: 'Chi nhánh & Phòng khám', desc: 'Cơ cấu cơ sở y tế', icon: 'building' },
+  { id: 'catalogs', label: 'Danh mục y khoa', desc: 'Thuốc, nghiệm pháp, sẩn phù', icon: 'book' },
+  { id: 'templates', label: 'Biểu mẫu động', desc: 'Cấu trúc và xem trước', icon: 'file-text' },
 ];
 
 export function AdminWorkspaceApp() {
   const { session } = useSession();
   const [activeTab, setActiveTab] = useState<AdminTab>('overview');
   const [showAccount, setShowAccount] = useState(false);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && mobileNavOpen) {
+        setMobileNavOpen(false);
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [mobileNavOpen]);
+
+  function toggleSidebar() {
+    if (window.matchMedia('(max-width: 1120px)').matches) {
+      setMobileNavOpen(v => !v);
+    } else {
+      setSidebarCollapsed(v => !v);
+    }
+  }
 
   return (
     <div className="workspace-enter" style={{ height: '100%' }}>
@@ -37,8 +56,10 @@ export function AdminWorkspaceApp() {
         <button
           type="button"
           className="tb-btn"
-          aria-label="Mở menu quản trị"
-          onClick={() => setMobileNavOpen(v => !v)}
+          title="Ẩn / hiện thanh điều hướng"
+          aria-label="Ẩn hoặc hiện thanh điều hướng quản trị"
+          aria-expanded={!sidebarCollapsed}
+          onClick={toggleSidebar}
         >
           <Icon name="menu" size={18} />
         </button>
@@ -58,48 +79,65 @@ export function AdminWorkspaceApp() {
             <div className="av">{initialsFromName(session?.user.fullName)}</div>
             <div>
               <div>{session?.user.fullName ?? 'Quản trị viên'}</div>
-              <small>ADMIN · #{session?.user.personId}</small>
+              <small>Quản trị viên · #{session?.user.personId}</small>
             </div>
           </button>
         </div>
       </header>
 
-      <div className={`layout ${mobileNavOpen ? 'showlist' : ''}`}>
-        <aside className="plist">
+      <div className={`layout admin-layout ${sidebarCollapsed ? 'focus' : ''} ${mobileNavOpen ? 'showlist' : ''}`}>
+        {mobileNavOpen && (
+          <div
+            className="drawer-scrim"
+            aria-hidden="true"
+            onClick={() => setMobileNavOpen(false)}
+          />
+        )}
+
+        <aside className="plist" aria-label="Điều hướng quản trị">
           <div className="plist-h">
             <h2>
               Quản trị hệ thống <span>ADMIN</span>
             </h2>
           </div>
-          <div className="pitems">
-            {NAV_ITEMS.map(item => (
-              <button
-                key={item.id}
-                type="button"
-                className={`pitem ${activeTab === item.id ? 'on' : ''}`}
-                onClick={() => {
-                  setActiveTab(item.id);
-                  setMobileNavOpen(false);
-                }}
-              >
-                <div className="r1">
-                  <b>{item.label}</b>
-                </div>
-                <div className="meta">{item.desc}</div>
-              </button>
-            ))}
-          </div>
+          <nav className="pitems admin-nav-list">
+            {NAV_ITEMS.map(item => {
+              const active = activeTab === item.id;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  className={`admin-nav-item ${active ? 'on' : ''}`}
+                  aria-current={active ? 'page' : undefined}
+                  onClick={() => {
+                    setActiveTab(item.id);
+                    setMobileNavOpen(false);
+                  }}
+                >
+                  <span className="admin-nav-ico">
+                    <Icon name={item.icon} size={17} />
+                  </span>
+                  <span className="admin-nav-text">
+                    <b>{item.label}</b>
+                    <small>{item.desc}</small>
+                  </span>
+                </button>
+              );
+            })}
+          </nav>
         </aside>
 
-        <main className="main">
+        <main className="main-area">
           <div className="scroll">
-            {activeTab === 'overview' && <AdminOverviewSection onNavigate={setActiveTab} />}
-            {activeTab === 'users' && <AdminUsersStaffSection />}
-            {activeTab === 'patients' && <AdminPatientsPersonsSection />}
-            {activeTab === 'roles' && <AdminRolesSection />}
-            {activeTab === 'branches' && <AdminBranchesSection />}
-            {activeTab === 'catalogs' && <AdminCatalogsSection />}
-            {activeTab === 'templates' && <AdminTemplatesSection />}
+            <div key={activeTab} className="pane-enter">
+              {activeTab === 'overview' && <AdminOverviewSection onNavigate={setActiveTab} />}
+              {activeTab === 'users' && <AdminUsersStaffSection />}
+              {activeTab === 'patients' && <AdminPatientsPersonsSection />}
+              {activeTab === 'roles' && <AdminRolesSection />}
+              {activeTab === 'branches' && <AdminBranchesSection />}
+              {activeTab === 'catalogs' && <AdminCatalogsSection />}
+              {activeTab === 'templates' && <AdminTemplatesSection />}
+            </div>
           </div>
         </main>
       </div>

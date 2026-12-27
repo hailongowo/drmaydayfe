@@ -12,6 +12,7 @@ import {
   readDuration,
   writeDuration,
 } from '@/features/records/types';
+import { Icon } from '@/features/shared/Icon';
 import { useToast } from '@/features/shared/ToastContext';
 
 type Props = {
@@ -422,7 +423,7 @@ export function StepHistoryDiagnosis({ mode, record, detail, isClosed = false, o
       <div>
         {error && (
           <div className="alert err">
-            <span>⚠</span>
+            <Icon name="alert-circle" size={18} />
             <div>{error}</div>
           </div>
         )}
@@ -431,7 +432,7 @@ export function StepHistoryDiagnosis({ mode, record, detail, isClosed = false, o
           <section className="card">
             <header className="card-h">
               <h3>
-                <span className="no">6</span>Chẩn đoán xác định (Mày đay CẤP · A76)
+                <span className="no">6</span>Chẩn đoán xác định (Mày đay CẤP)
               </h3>
               <button
                 type="button"
@@ -762,7 +763,7 @@ export function StepHistoryDiagnosis({ mode, record, detail, isClosed = false, o
     <div>
       {error && (
         <div className="alert err">
-          <span>⚠</span>
+          <Icon name="alert-circle" size={18} />
           <div>{error}</div>
         </div>
       )}
@@ -900,7 +901,7 @@ export function StepHistoryDiagnosis({ mode, record, detail, isClosed = false, o
       <section className="card">
         <header className="card-h">
           <h3>
-            <span className="no">3.2</span>Bối cảnh dị ứng &amp; yếu tố nghi ngờ (A78)
+            <span className="no">3.2</span>Bối cảnh dị ứng &amp; yếu tố nghi ngờ
           </h3>
           <button
             type="button"
@@ -1023,7 +1024,7 @@ export function StepHistoryDiagnosis({ mode, record, detail, isClosed = false, o
       <section className="card">
         <header className="card-h">
           <h3>
-            <span className="no">3.3</span>Tiền sử bản thân (A83)
+            <span className="no">3.3</span>Tiền sử bản thân
           </h3>
           <button
             type="button"
@@ -1209,7 +1210,7 @@ export function StepHistoryDiagnosis({ mode, record, detail, isClosed = false, o
       <section className="card">
         <header className="card-h">
           <h3>
-            <span className="no">3.4</span>Tiền sử gia đình (A75)
+            <span className="no">3.4</span>Tiền sử gia đình
           </h3>
           <button type="button" className="btn sm" disabled={saving === 'family' || isClosed} onClick={() => void saveFamilyHistory()}>
             {saving === 'family' ? 'Đang lưu…' : 'Lưu'}

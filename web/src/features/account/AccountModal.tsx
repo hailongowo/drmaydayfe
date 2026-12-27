@@ -6,6 +6,7 @@ import { decodePersonProfile, type PersonProfile } from '@/features/records/type
 import { AvatarViewerModal } from '@/features/shared/AvatarViewerModal';
 import { ConfirmDialog } from '@/features/shared/ConfirmDialog';
 import { Icon } from '@/features/shared/Icon';
+import { Modal } from '@/features/shared/Modal';
 import { EyeMorphIcon } from '@/features/shared/MorphingIcons';
 import { SkeletonPlaceholder } from '@/features/shared/Skeleton';
 import { useToast } from '@/features/shared/ToastContext';
@@ -268,28 +269,19 @@ export function AccountModal({ onClose }: Props) {
     return b.branchName.toLowerCase().includes(q) || (b.address ?? '').toLowerCase().includes(q);
   });
 
-  return (
-    <div
-      className="modal-bg"
-      role="dialog"
-      aria-modal="true"
-      aria-label={`Tài khoản ${roleLabel}`}
-      onClick={() => {
-        if (!savingProfile && !savingPw && !savingBranch && !avatarBusy) onClose();
-      }}
-    >
-      <div className="modal" style={{ maxWidth: 680 }} onClick={e => e.stopPropagation()}>
-        <div className="row" style={{ justifyContent: 'space-between', marginBottom: 12 }}>
-          <h3 style={{ margin: 0 }}>Tài khoản {roleLabel}</h3>
-          <button type="button" className="btn ghost sm" onClick={onClose}>
-            <Icon name="close" size={16} />
-            Đóng
-          </button>
-        </div>
+  const modalBusy = savingProfile || savingPw || savingBranch || avatarBusy;
 
+  return (
+    <>
+      <Modal
+        title={`Tài khoản ${roleLabel}`}
+        maxWidth={680}
+        busy={modalBusy}
+        onClose={onClose}
+      >
         {error && (
           <div className="alert err">
-            <span>⚠</span>
+            <Icon name="alert-circle" size={18} />
             <div>{error}</div>
           </div>
         )}
@@ -351,7 +343,7 @@ export function AccountModal({ onClose }: Props) {
             </div>
 
             <form onSubmit={saveProfile} style={{ marginBottom: 20 }}>
-              <div className="subh">Thông tin cá nhân (A12 / A13)</div>
+              <div className="subh">Thông tin cá nhân</div>
               <div className="grid">
                 <div className="fld">
                   <label className="lbl" htmlFor="acc-name"><span>Họ và tên</span></label>
@@ -397,7 +389,7 @@ export function AccountModal({ onClose }: Props) {
 
             {branches.length > 0 && (
               <form onSubmit={saveEmployeeBranch} style={{ marginBottom: 20 }}>
-                <div className="subh">Chi nhánh công tác (A08 / A09)</div>
+                <div className="subh">Chi nhánh công tác</div>
                 <div className="grid">
                   <div className="fld">
                     <label className="lbl" htmlFor="acc-branch-search"><span>Tìm chi nhánh</span></label>
@@ -438,7 +430,7 @@ export function AccountModal({ onClose }: Props) {
             )}
 
             <form onSubmit={changePassword}>
-              <div className="subh">Đổi mật khẩu (A01)</div>
+              <div className="subh">Đổi mật khẩu</div>
               <div className="grid">
                 <div className="fld">
                   <label className="lbl" htmlFor="pw-cur"><span>Mật khẩu hiện tại</span></label>
@@ -486,14 +478,31 @@ export function AccountModal({ onClose }: Props) {
                   </div>
                 </div>
               </div>
-              <div className="sm muted" style={{ marginTop: 8, lineHeight: 1.6 }}>
-                <span>{newPw.length >= 8 ? '✓' : '○'} ≥ 8 ký tự</span>
-                {' · '}
-                <span>{/[A-Z]/.test(newPw) && /[a-z]/.test(newPw) ? '✓' : '○'} Hoa &amp; thường</span>
-                {' · '}
-                <span>{/\d/.test(newPw) ? '✓' : '○'} Có số</span>
-                {' · '}
-                <span>{Boolean(newPw) && newPw === cfPw ? '✓' : '○'} Khớp xác nhận</span>
+              <div className="row sm muted" style={{ marginTop: 8, gap: 12 }}>
+                <span className="row" style={{ gap: 4 }}>
+                  <Icon name={newPw.length >= 8 ? 'check-circle' : 'circle'} size={14} color={newPw.length >= 8 ? 'var(--ok)' : 'var(--muted)'} />
+                  ≥ 8 ký tự
+                </span>
+                <span className="row" style={{ gap: 4 }}>
+                  <Icon
+                    name={/[A-Z]/.test(newPw) && /[a-z]/.test(newPw) ? 'check-circle' : 'circle'}
+                    size={14}
+                    color={/[A-Z]/.test(newPw) && /[a-z]/.test(newPw) ? 'var(--ok)' : 'var(--muted)'}
+                  />
+                  Hoa &amp; thường
+                </span>
+                <span className="row" style={{ gap: 4 }}>
+                  <Icon name={/\d/.test(newPw) ? 'check-circle' : 'circle'} size={14} color={/\d/.test(newPw) ? 'var(--ok)' : 'var(--muted)'} />
+                  Có số
+                </span>
+                <span className="row" style={{ gap: 4 }}>
+                  <Icon
+                    name={Boolean(newPw) && newPw === cfPw ? 'check-circle' : 'circle'}
+                    size={14}
+                    color={Boolean(newPw) && newPw === cfPw ? 'var(--ok)' : 'var(--muted)'}
+                  />
+                  Khớp xác nhận
+                </span>
               </div>
               <div className="row" style={{ justifyContent: 'space-between', marginTop: 16 }}>
                 <button
@@ -513,7 +522,7 @@ export function AccountModal({ onClose }: Props) {
             </form>
           </>
         )}
-      </div>
+      </Modal>
 
       <AvatarViewerModal
         visible={avatarViewerOpen}
@@ -535,6 +544,6 @@ export function AccountModal({ onClose }: Props) {
         onCancel={() => setConfirmDeleteAvatar(false)}
         onConfirm={() => void removeAvatar()}
       />
-    </div>
+    </>
   );
 }

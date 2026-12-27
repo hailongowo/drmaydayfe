@@ -1,15 +1,26 @@
 import { FontProvider } from '@/design/Fonts';
+import { LaunchScreen } from '@/features/triage/LaunchScreen';
 import { RootStack } from '@/navigation/RootStack';
 import { StatusBar } from 'expo-status-bar';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
-import { SessionProvider } from '@/navigation/providers/SessionProvider';
+import { SessionProvider, useSession } from '@/navigation/providers/SessionProvider';
+
+function AppShell() {
+  const { phase } = useSession();
+  const ready = phase !== 'restoring' && phase !== 'refreshing';
+  return (
+    <LaunchScreen ready={ready}>
+      <RootStack />
+    </LaunchScreen>
+  );
+}
 
 export default function RootLayout() {
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>
       <SessionProvider>
         <StatusBar style="dark" />
-        <FontProvider><RootStack /></FontProvider>
+        <FontProvider><AppShell /></FontProvider>
       </SessionProvider>
     </GestureHandlerRootView>
   );

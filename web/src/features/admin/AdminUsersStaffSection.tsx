@@ -3,6 +3,8 @@ import { type FormEvent, useEffect, useMemo, useState } from 'react';
 import { describeError, isRecord } from '@/core/http/decode';
 import { useSession } from '@/core/session/SessionContext';
 import { ConfirmDialog } from '@/features/shared/ConfirmDialog';
+import { Icon } from '@/features/shared/Icon';
+import { Modal } from '@/features/shared/Modal';
 import { SkeletonPlaceholder } from '@/features/shared/Skeleton';
 import { useToast } from '@/features/shared/ToastContext';
 
@@ -513,7 +515,7 @@ export function AdminUsersStaffSection() {
         if (dup) {
           setFailedStep(1);
           setWizardErr(
-            `Số điện thoại ${trimmedPhone} đã tồn tại trong hệ thống (Hồ sơ #${dup.personId} — ${dup.fullName}). Bạn có thể gán nhân sự cho người này tại tab Nhân sự / Chi nhánh (A5).`,
+            `Số điện thoại ${trimmedPhone} đã tồn tại trong hệ thống (Hồ sơ #${dup.personId} — ${dup.fullName}). Bạn có thể gán nhân sự cho người này tại tab Nhân sự theo chi nhánh.`,
           );
           return;
         }
@@ -662,41 +664,61 @@ export function AdminUsersStaffSection() {
       (step === 1 && createdPersonId !== null) ||
       (step === 2 && createdStaffDone) ||
       (step === 3 && wizardComplete);
-    if (done) return <span className="st ok">✓ Hoàn tất</span>;
-    if (failedStep === step) return <span className="st cap">Lỗi bước {step}</span>;
+    if (done) {
+      return (
+        <span className="st ok">
+          <Icon name="check" size={12} />
+          Hoàn tất
+        </span>
+      );
+    }
+    if (failedStep === step) return <span className="st err">Lỗi bước {step}</span>;
     if (wizardBusy && activeStep === step) return <span className="st man">Đang xử lý…</span>;
     return <span className="st muted">Chờ</span>;
   }
 
   return (
     <div className="pane">
+      <div className="page-head">
+        <div>
+          <h2>Tài khoản &amp; Nhân sự</h2>
+          <p>Quản lý tài khoản đăng nhập, phân quyền nhanh và gán nhân sự theo chi nhánh công tác.</p>
+        </div>
+        {subTab === 'accounts' ? (
+          <button type="button" className="btn sm" onClick={openWizard}>
+            <Icon name="plus" size={15} />
+            Tạo tài khoản nhân viên
+          </button>
+        ) : (
+          <button type="button" className="btn sm" onClick={openAddStaffModal}>
+            <Icon name="plus" size={15} />
+            Gán người có sẵn làm nhân sự
+          </button>
+        )}
+      </div>
+
       <section className="card">
         <header className="card-h">
-          <div className="tabs" style={{ marginBottom: 0 }}>
+          <div className="seg-tabs" role="tablist" aria-label="Nhóm quản lý tài khoản và nhân sự">
             <button
               type="button"
-              className={`tab ${subTab === 'accounts' ? 'on' : ''}`}
+              role="tab"
+              aria-selected={subTab === 'accounts'}
+              className={`seg-tab ${subTab === 'accounts' ? 'on' : ''}`}
               onClick={() => setSubTab('accounts')}
             >
-              Tài khoản người dùng ({users.length}) (A3)
+              Tài khoản người dùng <span className="cnt">{users.length}</span>
             </button>
             <button
               type="button"
-              className={`tab ${subTab === 'staff' ? 'on' : ''}`}
+              role="tab"
+              aria-selected={subTab === 'staff'}
+              className={`seg-tab ${subTab === 'staff' ? 'on' : ''}`}
               onClick={() => setSubTab('staff')}
             >
-              Nhân sự / Chi nhánh ({staffList.length}) (A5)
+              Nhân sự theo chi nhánh <span className="cnt">{staffList.length}</span>
             </button>
           </div>
-          {subTab === 'accounts' ? (
-            <button type="button" className="btn sm" onClick={openWizard}>
-              + Tạo tài khoản nhân viên
-            </button>
-          ) : (
-            <button type="button" className="btn sm" onClick={openAddStaffModal}>
-              + Gán người có sẵn làm nhân sự
-            </button>
-          )}
         </header>
 
         {subTab === 'accounts' ? (
@@ -812,7 +834,7 @@ export function AdminUsersStaffSection() {
                             </select>
                           </td>
                           <td>
-                            <span className={`st ${u.isActive ? 'ok' : 'cap'}`}>
+                            <span className={`st ${u.isActive ? 'ok' : 'err'}`}>
                               {u.isActive ? 'Hoạt động' : 'Đã khóa'}
                             </span>
                           </td>
@@ -940,350 +962,353 @@ export function AdminUsersStaffSection() {
 
       {/* Confirm with Reason Note Modal for Lock/Unlock & Role Change */}
       {pendingAction && (
-        <div
-          className="modal-bg confirm-bg"
+        <Modal
           role="alertdialog"
-          aria-modal="true"
-          aria-label="Xác nhận thay đổi tài khoản"
-          onClick={() => {
-            if (!actionBusy) setPendingAction(null);
-          }}
+          zIndexClass="confirm-bg"
+          maxWidth={460}
+          busy={actionBusy}
+          title={
+            pendingAction.kind === 'toggleActive'
+              ? pendingAction.nextActive
+                ? `Mở khóa tài khoản "${pendingAction.user.username}"?`
+                : `Khóa tài khoản "${pendingAction.user.username}"?`
+              : `Đổi vai trò tài khoản "${pendingAction.user.username}"?`
+          }
+          onClose={() => setPendingAction(null)}
         >
-          <div className="modal confirm-modal" style={{ maxWidth: 460 }} onClick={e => e.stopPropagation()}>
-            <h3>
-              {pendingAction.kind === 'toggleActive'
-                ? pendingAction.nextActive
-                  ? `Mở khóa tài khoản "${pendingAction.user.username}"?`
-                  : `Khóa tài khoản "${pendingAction.user.username}"?`
-                : `Đổi vai trò tài khoản "${pendingAction.user.username}"?`}
-            </h3>
-            <p className="muted sm" style={{ margin: '6px 0 12px' }}>
-              {pendingAction.kind === 'toggleActive'
-                ? pendingAction.nextActive
-                  ? 'Tài khoản sẽ có thể đăng nhập lại vào hệ thống.'
-                  : 'Tài khoản sẽ bị vô hiệu hóa ngay lập tức và không thể tiếp tục đăng nhập.'
-                : `Vai trò của ${pendingAction.user.username} sẽ được đổi từ "${pendingAction.user.roleName}" sang "${pendingAction.nextRoleLabel}".`}
-            </p>
-            <form onSubmit={e => void executePendingAction(e)}>
+          <p className="muted sm" style={{ margin: '0 0 12px' }}>
+            {pendingAction.kind === 'toggleActive'
+              ? pendingAction.nextActive
+                ? 'Tài khoản sẽ có thể đăng nhập lại vào hệ thống.'
+                : 'Tài khoản sẽ bị vô hiệu hóa ngay lập tức và không thể tiếp tục đăng nhập.'
+              : `Vai trò của ${pendingAction.user.username} sẽ được đổi từ "${pendingAction.user.roleName}" sang "${pendingAction.nextRoleLabel}".`}
+          </p>
+          <form onSubmit={e => void executePendingAction(e)}>
+            <div className="fld">
+              <div className="lbl"><span>Ghi chú / Lý do thao tác</span></div>
+              <input
+                type="text"
+                value={actionReason}
+                onChange={e => setActionReason(e.target.value)}
+                placeholder="Nhập lý do nghiệp vụ (tùy chọn)…"
+              />
+            </div>
+            <div className="acts">
+              <button
+                type="button"
+                className="btn sec sm"
+                disabled={actionBusy}
+                onClick={() => setPendingAction(null)}
+              >
+                Hủy
+              </button>
+              <button
+                type="submit"
+                className={`btn sm ${pendingAction.kind === 'toggleActive' && !pendingAction.nextActive ? 'danger' : ''}`}
+                disabled={actionBusy}
+              >
+                {actionBusy
+                  ? 'Đang xử lý…'
+                  : pendingAction.kind === 'toggleActive'
+                    ? pendingAction.nextActive
+                      ? 'Xác nhận mở khóa'
+                      : 'Xác nhận khóa'
+                    : 'Xác nhận đổi vai trò'}
+              </button>
+            </div>
+          </form>
+        </Modal>
+      )}
+
+      {/* Edit User Modal */}
+      {editUser && (
+        <Modal
+          title={`Chỉnh sửa tài khoản #${editUser.userId} (Người #${editUser.personId})`}
+          maxWidth={540}
+          busy={euBusy}
+          onClose={() => setEditUser(null)}
+        >
+          {euErr && (
+            <div className="alert err" style={{ marginBottom: 10 }}>
+              <div>{euErr}</div>
+            </div>
+          )}
+          <form onSubmit={e => void saveEditUser(e)}>
+            <div className="grid-2">
               <div className="fld">
-                <div className="lbl"><span>Ghi chú / Lý do thao tác</span></div>
-                <input
-                  type="text"
-                  value={actionReason}
-                  onChange={e => setActionReason(e.target.value)}
-                  placeholder="Nhập lý do nghiệp vụ (tùy chọn)…"
-                />
+                <div className="lbl"><span>Họ và tên <span className="req">*</span></span></div>
+                <input type="text" value={euFullName} onChange={e => setEuFullName(e.target.value)} required />
+              </div>
+              <div className="fld">
+                <div className="lbl"><span>Số điện thoại</span></div>
+                <input type="text" value={euPhone} onChange={e => setEuPhone(e.target.value)} placeholder="10 chữ số" />
+              </div>
+              <div className="fld">
+                <div className="lbl"><span>Tên đăng nhập <span className="req">*</span></span></div>
+                <input type="text" value={euUsername} onChange={e => setEuUsername(e.target.value)} required />
+              </div>
+              <div className="fld">
+                <div className="lbl"><span>Vai trò <span className="req">*</span></span></div>
+                <select value={euRoleId} onChange={e => setEuRoleId(e.target.value)} required>
+                  {roles.map(r => (
+                    <option key={r.roleId} value={r.roleId}>{r.displayName}</option>
+                  ))}
+                </select>
+              </div>
+              <div className="fld full">
+                <div className="lbl">
+                  <span>Chi nhánh công tác {euHasStaff ? '(Nhân sự)' : '(Tùy chọn — gán mới nếu là nhân sự)'}</span>
+                </div>
+                <select value={euBranchId} onChange={e => setEuBranchId(e.target.value)}>
+                  <option value="">— Không gán / Giữ nguyên —</option>
+                  {branches.map(b => (
+                    <option key={b.branchId} value={b.branchId}>{b.name}</option>
+                  ))}
+                </select>
+              </div>
+            </div>
+            <div className="acts">
+              <button type="button" className="btn sec sm" disabled={euBusy} onClick={() => setEditUser(null)}>
+                Hủy
+              </button>
+              <button type="submit" className="btn sm" disabled={euBusy}>
+                {euBusy ? 'Đang cập nhật…' : 'Lưu thay đổi'}
+              </button>
+            </div>
+          </form>
+        </Modal>
+      )}
+
+      {/* Create Staff Account 3-step Wizard */}
+      {showWizard && (
+        <Modal
+          title="Tạo tài khoản nhân viên"
+          maxWidth={580}
+          busy={wizardBusy}
+          onClose={resetWizard}
+        >
+          <div
+            className="row"
+            style={{
+              gap: 8,
+              marginBottom: 12,
+              padding: '8px 10px',
+              background: 'var(--bg)',
+              borderRadius: 10,
+              border: '1px solid var(--line)',
+              flexWrap: 'wrap',
+            }}
+          >
+            <div className="row" style={{ gap: 6 }}>
+              <b>1. Hồ sơ người{createdPersonId ? ` (#${createdPersonId})` : ''}</b>
+              {stepBadge(1)}
+            </div>
+            <Icon name="arrow-right" size={14} color="var(--muted)" />
+            <div className="row" style={{ gap: 6 }}>
+              <b>2. Nhân sự</b>
+              {stepBadge(2)}
+            </div>
+            <Icon name="arrow-right" size={14} color="var(--muted)" />
+            <div className="row" style={{ gap: 6 }}>
+              <b>3. Tài khoản</b>
+              {stepBadge(3)}
+            </div>
+          </div>
+
+          {wizardComplete ? (
+            <div>
+              <div className="alert ok" style={{ marginBottom: 12 }}>
+                <div>
+                  Đã tạo tài khoản <b>{username}</b> thành công! Mật khẩu tạm 12 ký tự (chỉ hiển thị một lần):{' '}
+                  <code>{sessionTempPw}</code>
+                </div>
               </div>
               <div className="acts">
                 <button
                   type="button"
                   className="btn sec sm"
-                  disabled={actionBusy}
-                  onClick={() => setPendingAction(null)}
+                  onClick={() => {
+                    void navigator.clipboard?.writeText(sessionTempPw);
+                    pushToast('Đã sao chép mật khẩu tạm.', 'ok');
+                  }}
                 >
-                  Hủy
+                  Sao chép mật khẩu tạm
                 </button>
-                <button
-                  type="submit"
-                  className={`btn sm ${pendingAction.kind === 'toggleActive' && !pendingAction.nextActive ? 'danger' : ''}`}
-                  disabled={actionBusy}
-                >
-                  {actionBusy
-                    ? 'Đang xử lý…'
-                    : pendingAction.kind === 'toggleActive'
-                      ? pendingAction.nextActive
-                        ? 'Xác nhận mở khóa'
-                        : 'Xác nhận khóa'
-                      : 'Xác nhận đổi vai trò'}
+                <button type="button" className="btn sm" onClick={resetWizard}>
+                  Hoàn tất
                 </button>
               </div>
-            </form>
-          </div>
-        </div>
-      )}
-
-      {/* Edit User Modal (A3) */}
-      {editUser && (
-        <div className="modal-bg" role="dialog" aria-modal="true" aria-label="Chỉnh sửa tài khoản" onClick={() => setEditUser(null)}>
-          <div className="modal" style={{ maxWidth: 540 }} onClick={e => e.stopPropagation()}>
-            <h3>Chỉnh sửa tài khoản #{editUser.userId} (Người #{editUser.personId})</h3>
-            {euErr && (
-              <div className="alert err" style={{ marginBottom: 10 }}>
-                <div>{euErr}</div>
-              </div>
-            )}
-            <form onSubmit={e => void saveEditUser(e)}>
+            </div>
+          ) : (
+            <form onSubmit={e => void submitWizard(e)}>
+              {wizardErr && (
+                <div className="alert err" style={{ marginBottom: 10 }}>
+                  <div>{wizardErr}</div>
+                </div>
+              )}
               <div className="grid-2">
                 <div className="fld">
                   <div className="lbl"><span>Họ và tên <span className="req">*</span></span></div>
-                  <input type="text" value={euFullName} onChange={e => setEuFullName(e.target.value)} required />
+                  <input
+                    type="text"
+                    value={fullName}
+                    onChange={e => setFullName(e.target.value)}
+                    disabled={createdPersonId !== null}
+                    required
+                  />
                 </div>
                 <div className="fld">
-                  <div className="lbl"><span>Số điện thoại</span></div>
-                  <input type="text" value={euPhone} onChange={e => setEuPhone(e.target.value)} placeholder="10 chữ số" />
+                  <div className="lbl"><span>Số điện thoại <span className="req">*</span></span></div>
+                  <input
+                    type="text"
+                    value={phone}
+                    onChange={e => setPhone(e.target.value)}
+                    placeholder="10 chữ số"
+                    disabled={createdPersonId !== null}
+                    required
+                  />
                 </div>
                 <div className="fld">
-                  <div className="lbl"><span>Tên đăng nhập <span className="req">*</span></span></div>
-                  <input type="text" value={euUsername} onChange={e => setEuUsername(e.target.value)} required />
+                  <div className="lbl"><span>Giới tính</span></div>
+                  <select value={gender} onChange={e => setGender(e.target.value)} disabled={createdPersonId !== null}>
+                    <option value="Nam">Nam</option>
+                    <option value="Nu">Nữ</option>
+                  </select>
+                </div>
+                <div className="fld">
+                  <div className="lbl"><span>Ngày sinh</span></div>
+                  <input type="date" value={dob} onChange={e => setDob(e.target.value)} disabled={createdPersonId !== null} />
+                </div>
+                <div className="fld">
+                  <div className="lbl"><span>Chi nhánh công tác <span className="req">*</span></span></div>
+                  <select
+                    value={branchId}
+                    onChange={e => setBranchId(e.target.value)}
+                    disabled={createdStaffDone}
+                    required
+                  >
+                    <option value="">— Chọn chi nhánh —</option>
+                    {branches.map(b => (
+                      <option key={b.branchId} value={b.branchId}>{b.name}</option>
+                    ))}
+                  </select>
                 </div>
                 <div className="fld">
                   <div className="lbl"><span>Vai trò <span className="req">*</span></span></div>
-                  <select value={euRoleId} onChange={e => setEuRoleId(e.target.value)} required>
+                  <select value={roleId} onChange={e => setRoleId(e.target.value)} required>
                     {roles.map(r => (
                       <option key={r.roleId} value={r.roleId}>{r.displayName}</option>
                     ))}
                   </select>
                 </div>
                 <div className="fld full">
-                  <div className="lbl">
-                    <span>Chi nhánh công tác {euHasStaff ? '(Nhân sự)' : '(Tùy chọn — gán mới nếu là nhân sự)'}</span>
-                  </div>
-                  <select value={euBranchId} onChange={e => setEuBranchId(e.target.value)}>
-                    <option value="">— Không gán / Giữ nguyên —</option>
-                    {branches.map(b => (
-                      <option key={b.branchId} value={b.branchId}>{b.name}</option>
-                    ))}
-                  </select>
+                  <div className="lbl"><span>Tên đăng nhập <span className="req">*</span></span></div>
+                  <input type="text" value={username} onChange={e => setUsername(e.target.value)} required />
+                  <div className="hint">Mật khẩu tạm mạnh (12 ký tự) được sinh tự động và chỉ hiển thị một lần sau khi hoàn tất.</div>
                 </div>
               </div>
               <div className="acts">
-                <button type="button" className="btn sec sm" disabled={euBusy} onClick={() => setEditUser(null)}>
-                  Hủy
-                </button>
-                <button type="submit" className="btn sm" disabled={euBusy}>
-                  {euBusy ? 'Đang cập nhật…' : 'Lưu thay đổi'}
+                <button type="button" className="btn sec sm" onClick={resetWizard}>Hủy</button>
+                <button type="submit" className="btn sm" disabled={wizardBusy}>
+                  {wizardBusy
+                    ? 'Đang xử lý…'
+                    : failedStep
+                      ? `Thử lại từ bước ${failedStep}`
+                      : createdPersonId
+                        ? 'Tiếp tục tạo tài khoản'
+                        : 'Tạo tài khoản'}
                 </button>
               </div>
             </form>
-          </div>
-        </div>
+          )}
+        </Modal>
       )}
 
-      {/* 2.4 Create Staff Account 3-step Wizard */}
-      {showWizard && (
-        <div className="modal-bg" role="dialog" aria-modal="true" aria-label="Tạo tài khoản nhân viên" onClick={resetWizard}>
-          <div className="modal" style={{ maxWidth: 580 }} onClick={e => e.stopPropagation()}>
-            <h3 style={{ marginTop: 0 }}>Tạo tài khoản nhân viên (3 bước: Người → Nhân sự → Tài khoản)</h3>
-
-            <div
-              className="row"
-              style={{
-                gap: 8,
-                marginBottom: 12,
-                padding: '8px 10px',
-                background: 'var(--bg)',
-                borderRadius: 10,
-                border: '1px solid var(--line)',
-                flexWrap: 'wrap',
-              }}
-            >
-              <div className="row" style={{ gap: 6 }}>
-                <b>1. Người{createdPersonId ? ` (#${createdPersonId})` : ''}</b>
-                {stepBadge(1)}
-              </div>
-              <span className="muted">→</span>
-              <div className="row" style={{ gap: 6 }}>
-                <b>2. Nhân sự</b>
-                {stepBadge(2)}
-              </div>
-              <span className="muted">→</span>
-              <div className="row" style={{ gap: 6 }}>
-                <b>3. Tài khoản</b>
-                {stepBadge(3)}
-              </div>
-            </div>
-
-            {wizardComplete ? (
-              <div>
-                <div className="alert ok" style={{ marginBottom: 12 }}>
-                  <div>
-                    Đã tạo tài khoản <b>{username}</b> thành công! Mật khẩu tạm 12 ký tự (chỉ hiển thị một lần):{' '}
-                    <code>{sessionTempPw}</code>
-                  </div>
-                </div>
-                <div className="acts">
-                  <button
-                    type="button"
-                    className="btn sec sm"
-                    onClick={() => {
-                      void navigator.clipboard?.writeText(sessionTempPw);
-                      pushToast('Đã sao chép mật khẩu tạm.', 'ok');
-                    }}
-                  >
-                    Sao chép mật khẩu tạm
-                  </button>
-                  <button type="button" className="btn sm" onClick={resetWizard}>
-                    Hoàn tất
-                  </button>
-                </div>
-              </div>
-            ) : (
-              <form onSubmit={e => void submitWizard(e)}>
-                {wizardErr && (
-                  <div className="alert err" style={{ marginBottom: 10 }}>
-                    <div>{wizardErr}</div>
-                  </div>
-                )}
-                <div className="grid-2">
-                  <div className="fld">
-                    <div className="lbl"><span>Họ và tên <span className="req">*</span></span></div>
-                    <input
-                      type="text"
-                      value={fullName}
-                      onChange={e => setFullName(e.target.value)}
-                      disabled={createdPersonId !== null}
-                      required
-                    />
-                  </div>
-                  <div className="fld">
-                    <div className="lbl"><span>Số điện thoại <span className="req">*</span></span></div>
-                    <input
-                      type="text"
-                      value={phone}
-                      onChange={e => setPhone(e.target.value)}
-                      placeholder="10 chữ số"
-                      disabled={createdPersonId !== null}
-                      required
-                    />
-                  </div>
-                  <div className="fld">
-                    <div className="lbl"><span>Giới tính</span></div>
-                    <select value={gender} onChange={e => setGender(e.target.value)} disabled={createdPersonId !== null}>
-                      <option value="Nam">Nam</option>
-                      <option value="Nu">Nữ</option>
-                    </select>
-                  </div>
-                  <div className="fld">
-                    <div className="lbl"><span>Ngày sinh</span></div>
-                    <input type="date" value={dob} onChange={e => setDob(e.target.value)} disabled={createdPersonId !== null} />
-                  </div>
-                  <div className="fld">
-                    <div className="lbl"><span>Chi nhánh công tác <span className="req">*</span></span></div>
-                    <select
-                      value={branchId}
-                      onChange={e => setBranchId(e.target.value)}
-                      disabled={createdStaffDone}
-                      required
-                    >
-                      <option value="">— Chọn chi nhánh —</option>
-                      {branches.map(b => (
-                        <option key={b.branchId} value={b.branchId}>{b.name}</option>
-                      ))}
-                    </select>
-                  </div>
-                  <div className="fld">
-                    <div className="lbl"><span>Vai trò <span className="req">*</span></span></div>
-                    <select value={roleId} onChange={e => setRoleId(e.target.value)} required>
-                      {roles.map(r => (
-                        <option key={r.roleId} value={r.roleId}>{r.displayName}</option>
-                      ))}
-                    </select>
-                  </div>
-                  <div className="fld full">
-                    <div className="lbl"><span>Tên đăng nhập <span className="req">*</span></span></div>
-                    <input type="text" value={username} onChange={e => setUsername(e.target.value)} required />
-                    <div className="hint">Mật khẩu tạm mạnh (12 ký tự) được sinh cố định cho phiên tạo này và chỉ hiển thị sau khi hoàn tất.</div>
-                  </div>
-                </div>
-                <div className="acts">
-                  <button type="button" className="btn sec sm" onClick={resetWizard}>Hủy</button>
-                  <button type="submit" className="btn sm" disabled={wizardBusy}>
-                    {wizardBusy
-                      ? 'Đang xử lý…'
-                      : failedStep
-                        ? `Thử lại từ bước ${failedStep}`
-                        : createdPersonId
-                          ? 'Tiếp tục tạo tài khoản'
-                          : 'Tạo tài khoản'}
-                  </button>
-                </div>
-              </form>
-            )}
-          </div>
-        </div>
-      )}
-
-      {/* Add Existing Person as Staff Modal (A5) */}
+      {/* Add Existing Person as Staff Modal */}
       {showAddStaff && (
-        <div className="modal-bg" role="dialog" aria-modal="true" aria-label="Gán người làm nhân sự" onClick={() => setShowAddStaff(false)}>
-          <div className="modal" style={{ maxWidth: 520 }} onClick={e => e.stopPropagation()}>
-            <h3>Gán Hồ sơ Người có sẵn làm Nhân sự (A5)</h3>
-            <div className="row" style={{ gap: 6, marginBottom: 10 }}>
-              <input
-                type="text"
-                className="search"
-                style={{ flex: 1 }}
-                value={asPersonSearch}
-                onChange={e => setAsPersonSearch(e.target.value)}
-                placeholder="Tìm người theo tên hoặc SĐT…"
-              />
-              <button type="button" className="btn sec sm" onClick={() => void searchAddStaffCandidates(asPersonSearch)}>
-                Tìm
+        <Modal
+          title="Gán hồ sơ người có sẵn làm nhân sự"
+          maxWidth={520}
+          busy={asBusy}
+          onClose={() => setShowAddStaff(false)}
+        >
+          <div className="row" style={{ gap: 6, marginBottom: 10 }}>
+            <input
+              type="text"
+              className="search"
+              style={{ flex: 1 }}
+              value={asPersonSearch}
+              onChange={e => setAsPersonSearch(e.target.value)}
+              placeholder="Tìm người theo tên hoặc SĐT…"
+            />
+            <button type="button" className="btn sec sm" onClick={() => void searchAddStaffCandidates(asPersonSearch)}>
+              Tìm
+            </button>
+          </div>
+          <form onSubmit={e => void submitAddStaff(e)}>
+            <div className="fld" style={{ marginBottom: 10 }}>
+              <div className="lbl"><span>Chọn hồ sơ người <span className="req">*</span></span></div>
+              <select value={asPersonId} onChange={e => setAsPersonId(e.target.value)} required>
+                <option value="">— Chọn một người —</option>
+                {asCandidates.map(c => {
+                  const alreadyStaff = staffByPersonId.has(c.personId);
+                  return (
+                    <option key={c.personId} value={c.personId} disabled={alreadyStaff}>
+                      #{c.personId} — {c.fullName} ({c.phoneNumber}){alreadyStaff ? ' [Đã là nhân sự]' : ''}
+                    </option>
+                  );
+                })}
+              </select>
+            </div>
+            <div className="fld" style={{ marginBottom: 10 }}>
+              <div className="lbl"><span>Chi nhánh công tác <span className="req">*</span></span></div>
+              <select value={asBranchId} onChange={e => setAsBranchId(e.target.value)} required>
+                <option value="">— Chọn chi nhánh —</option>
+                {branches.map(b => (
+                  <option key={b.branchId} value={b.branchId}>{b.name}</option>
+                ))}
+              </select>
+            </div>
+            <div className="acts">
+              <button type="button" className="btn sec sm" onClick={() => setShowAddStaff(false)}>Hủy</button>
+              <button type="submit" className="btn sm" disabled={asBusy}>
+                {asBusy ? 'Đang lưu…' : 'Gán làm nhân sự'}
               </button>
             </div>
-            <form onSubmit={e => void submitAddStaff(e)}>
-              <div className="fld" style={{ marginBottom: 10 }}>
-                <div className="lbl"><span>Chọn Hồ sơ Người <span className="req">*</span></span></div>
-                <select value={asPersonId} onChange={e => setAsPersonId(e.target.value)} required>
-                  <option value="">— Chọn một người —</option>
-                  {asCandidates.map(c => {
-                    const alreadyStaff = staffByPersonId.has(c.personId);
-                    return (
-                      <option key={c.personId} value={c.personId} disabled={alreadyStaff}>
-                        #{c.personId} — {c.fullName} ({c.phoneNumber}){alreadyStaff ? ' [Đã là nhân sự]' : ''}
-                      </option>
-                    );
-                  })}
-                </select>
-              </div>
-              <div className="fld" style={{ marginBottom: 10 }}>
-                <div className="lbl"><span>Chi nhánh công tác <span className="req">*</span></span></div>
-                <select value={asBranchId} onChange={e => setAsBranchId(e.target.value)} required>
-                  <option value="">— Chọn chi nhánh —</option>
-                  {branches.map(b => (
-                    <option key={b.branchId} value={b.branchId}>{b.name}</option>
-                  ))}
-                </select>
-              </div>
-              <div className="acts">
-                <button type="button" className="btn sec sm" onClick={() => setShowAddStaff(false)}>Hủy</button>
-                <button type="submit" className="btn sm" disabled={asBusy}>
-                  {asBusy ? 'Đang lưu…' : 'Gán làm nhân sự'}
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
+          </form>
+        </Modal>
       )}
 
-      {/* Edit Staff Branch Modal (A5) */}
+      {/* Edit Staff Branch Modal */}
       {editStaff && (
-        <div className="modal-bg" role="dialog" aria-modal="true" aria-label="Đổi chi nhánh nhân sự" onClick={() => setEditStaff(null)}>
-          <div className="modal" style={{ maxWidth: 440 }} onClick={e => e.stopPropagation()}>
-            <h3>Đổi chi nhánh cho {editStaff.fullName} (#{editStaff.personId})</h3>
-            <form
-              onSubmit={e => {
-                e.preventDefault();
-                if (!esBranchId) return;
-                setConfirmStaffBranch(true);
-              }}
-            >
-              <div className="fld" style={{ marginBottom: 10 }}>
-                <div className="lbl"><span>Chi nhánh công tác mới <span className="req">*</span></span></div>
-                <select value={esBranchId} onChange={e => setEsBranchId(e.target.value)} required>
-                  <option value="">— Chọn chi nhánh —</option>
-                  {branches.map(b => (
-                    <option key={b.branchId} value={b.branchId}>{b.name}</option>
-                  ))}
-                </select>
-              </div>
-              <div className="acts">
-                <button type="button" className="btn sec sm" onClick={() => setEditStaff(null)}>Hủy</button>
-                <button type="submit" className="btn sm" disabled={!esBranchId}>Tiếp tục</button>
-              </div>
-            </form>
-          </div>
-        </div>
+        <Modal
+          title={`Đổi chi nhánh cho ${editStaff.fullName} (#${editStaff.personId})`}
+          maxWidth={440}
+          busy={esBusy}
+          onClose={() => setEditStaff(null)}
+        >
+          <form
+            onSubmit={e => {
+              e.preventDefault();
+              if (!esBranchId) return;
+              setConfirmStaffBranch(true);
+            }}
+          >
+            <div className="fld" style={{ marginBottom: 10 }}>
+              <div className="lbl"><span>Chi nhánh công tác mới <span className="req">*</span></span></div>
+              <select value={esBranchId} onChange={e => setEsBranchId(e.target.value)} required>
+                <option value="">— Chọn chi nhánh —</option>
+                {branches.map(b => (
+                  <option key={b.branchId} value={b.branchId}>{b.name}</option>
+                ))}
+              </select>
+            </div>
+            <div className="acts">
+              <button type="button" className="btn sec sm" onClick={() => setEditStaff(null)}>Hủy</button>
+              <button type="submit" className="btn sm" disabled={!esBranchId}>Tiếp tục</button>
+            </div>
+          </form>
+        </Modal>
       )}
 
       <ConfirmDialog

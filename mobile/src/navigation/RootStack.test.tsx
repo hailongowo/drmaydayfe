@@ -111,24 +111,33 @@ jest.mock('react', () => {
   };
 });
 
-test('login remains available after declining a call', async () => {
+test('no direct login button is shown before or after declining a call', async () => {
   jest.spyOn(environment, 'readEnvironment').mockReturnValue({ name: 'development', origin: 'https://example.test' });
   jest.spyOn(config, 'approvedPack').mockReturnValue(pack);
   jest.spyOn(global, 'fetch').mockResolvedValueOnce(response(200, pack))
     .mockImplementationOnce(async (_, init) => response(201, screeningResult(JSON.parse(String(init?.body)))));
-  await renderRouter(app);
+  const result = await renderRouter(app);
+  expect(screen.queryByText('Đăng nhập ngay')).toBeNull();
   await fireEvent.press(screen.getByText('Description 0'));
   await fireEvent.press(screen.getByText('Từ chối gọi'));
-  await fireEvent.press(screen.getByText('Đăng nhập ngay'));
-  expect(screen.getByRole('header', { name: 'Đăng nhập' })).toBeVisible();
+  expect(screen.queryByText('Đăng nhập ngay')).toBeNull();
+  expect(result.getPathname()).toBe('/');
 });
 
-test('doctor login on mobile is rejected with Doctor Web App notice', async () => {
+test('doctor login on mobile is rejected with Doctor Web App notice after passing screening', async () => {
   jest.spyOn(environment, 'readEnvironment').mockReturnValue({ name: 'development', origin: 'https://example.test' });
+  const remote = { ...pack, default_emergency_phone: config.approvedPack()?.default_emergency_phone };
   const data = { token_type: 'Bearer', access_token: 'a', refresh_token: 'r', expires_in: 60, refresh_expires_in: 3600, user: { role_name: 'bac_si', is_active: true, user_id: 1, person_id: 2 } };
-  jest.spyOn(global, 'fetch').mockImplementation(async url => ({ status: 200, json: async () => ({ code: '1000', message: '', data: String(url).endsWith('/login') ? data : undefined }) } as Response));
+  jest.spyOn(global, 'fetch').mockImplementation(async (url, init) => {
+    if (String(url).endsWith('/config')) return response(200, remote);
+    if (String(url).endsWith('/red-alert')) return response(201, screeningResult(JSON.parse(String(init?.body))));
+    if (String(url).endsWith('/login')) return response(200, data);
+    return response(200, {});
+  });
   const result = await renderRouter(app);
-  await fireEvent.press(screen.getByText('Đăng nhập ngay'));
+  await fireEvent.press(screen.getByText('Không có dấu hiệu nào'));
+  await act(async () => { jest.advanceTimersByTime(500); });
+  expect(result.getPathname()).toBe('/login');
   await fireEvent.changeText(screen.getByLabelText('Tên đăng nhập hoặc số điện thoại'), 'qa');
   await fireEvent.changeText(screen.getByLabelText('Mật khẩu'), 'test');
   await fireEvent.press(screen.getByRole('button', { name: 'Đăng nhập' }));
@@ -137,51 +146,12 @@ test('doctor login on mobile is rejected with Doctor Web App notice', async () =
   expect(result.getPathname()).toBe('/login');
 });
 
-test('returning patient can sign in directly via Đăng nhập ngay when no red alert is selected', async () => {
+test('direct login route redirects back to screening until screening is completed', async () => {
   jest.spyOn(environment, 'readEnvironment').mockReturnValue({ name: 'development', origin: 'https://example.test' });
-  const credentials = {
-    token_type: 'Bearer', access_token: 'a', refresh_token: 'r', expires_in: 60, refresh_expires_in: 3600,
-    user: { role_name: 'benh_nhan', is_active: true, user_id: 1, person_id: 2 }
-  };
-  const fetch = jest.spyOn(global, 'fetch').mockImplementation(async url => {
-    if (String(url).endsWith('/config')) return response(200, pack);
-    if (String(url).endsWith('/login')) return response(200, credentials);
-    return response(200, {});
-  });
-  const result = await renderRouter(app);
-  await fireEvent.press(screen.getByText('Đăng nhập ngay'));
-  await fireEvent.changeText(screen.getByLabelText('Tên đăng nhập hoặc số điện thoại'), '0912345678');
-  await fireEvent.changeText(screen.getByLabelText('Mật khẩu'), 'Secret123');
-  await fireEvent.press(screen.getByRole('button', { name: 'Đăng nhập' }));
-  await act(async () => { jest.advanceTimersByTime(500); });
-  expect(result.getPathname()).toBe('/home');
-  expect(fetch.mock.calls.filter(([url]) => String(url).endsWith('/red-alert'))).toHaveLength(0);
-  expect(fetch.mock.calls.filter(([url]) => String(url).endsWith('/attach-patient'))).toHaveLength(0);
-});
-
-test('patient with red-alert warning cannot bypass triage via Đăng nhập ngay', async () => {
-  jest.spyOn(environment, 'readEnvironment').mockReturnValue({ name: 'development', origin: 'https://example.test' });
-  jest.spyOn(config, 'approvedPack').mockReturnValue(pack);
-  const credentials = {
-    token_type: 'Bearer', access_token: 'a', refresh_token: 'r', expires_in: 60, refresh_expires_in: 3600,
-    user: { role_name: 'benh_nhan', is_active: true, user_id: 1, person_id: 2 }
-  };
-  jest.spyOn(global, 'fetch').mockImplementation(async (url, init) => {
-    if (String(url).endsWith('/config')) return response(200, pack);
-    if (String(url).endsWith('/red-alert')) return response(201, screeningResult(JSON.parse(String(init?.body))));
-    if (String(url).endsWith('/login')) return response(200, credentials);
-    return response(200, {});
-  });
-  const result = await renderRouter(app);
-  await fireEvent.press(screen.getByText('Description 0'));
-  await fireEvent.press(screen.getByText('Từ chối gọi'));
-  await fireEvent.press(screen.getByText('Đăng nhập ngay'));
-  await fireEvent.changeText(screen.getByLabelText('Tên đăng nhập hoặc số điện thoại'), '0912345678');
-  await fireEvent.changeText(screen.getByLabelText('Mật khẩu'), 'Secret123');
-  await fireEvent.press(screen.getByRole('button', { name: 'Đăng nhập' }));
-  await act(async () => { jest.advanceTimersByTime(500); });
+  const result = await renderRouter(app, { initialUrl: '/login' });
   expect(result.getPathname()).toBe('/');
-  expect(screen.getByText(/cảnh báo đỏ/i)).toBeVisible();
+  expect(screen.getByRole('header', { name: 'Sàng lọc' })).toBeVisible();
+  expect(screen.queryByText('Đăng nhập ngay')).toBeNull();
 });
 
 test.each(['PATIENT', 'restore', 'conflict', 'mismatch', 'leave', 'rotate', 'warning'])('negative route and owner guard %s', async mode => {
@@ -232,7 +202,8 @@ test.each(['PATIENT', 'restore', 'conflict', 'mismatch', 'leave', 'rotate', 'war
   if (mode === 'leave') {
     await fireEvent.press(screen.getByText('Về sàng lọc'));
     expect(result.getPathname()).toBe('/');
-    expect(screen.getByText('Đăng nhập ngay')).toBeVisible();
+    expect(screen.queryByText('Đăng nhập ngay')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Không có dấu hiệu nào' })).toBeVisible();
     return;
   }
   if (mode !== 'restore') {

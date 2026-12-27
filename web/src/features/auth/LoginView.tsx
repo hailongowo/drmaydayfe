@@ -298,7 +298,11 @@ export function LoginView() {
                 type="button"
                 className="btn ghost sm"
                 disabled={busy}
-                style={{ opacity: busy ? 0.45 : 1, pointerEvents: busy ? 'none' : 'auto' }}
+                style={{
+                  marginLeft: -10,
+                  opacity: busy ? 0.45 : 1,
+                  pointerEvents: busy ? 'none' : 'auto',
+                }}
                 onClick={() => {
                   setError('');
                   setNotice('');
@@ -374,11 +378,39 @@ export function LoginView() {
               <label className="lbl" htmlFor="doc-reset-cf"><span>Xác nhận mật khẩu mới</span></label>
               <input id="doc-reset-cf" type={showResetPw ? 'text' : 'password'} value={confirmPassword} onChange={e => setConfirmPassword(e.target.value)} disabled={busy} />
             </div>
-            <div className="sm muted" style={{ marginBottom: 14, lineHeight: 1.6 }}>
-              <div>{newPassword.length >= 8 ? '✓' : '○'} Tối thiểu 8 ký tự</div>
-              <div>{/[A-Z]/.test(newPassword) && /[a-z]/.test(newPassword) ? '✓' : '○'} Có chữ hoa và chữ thường</div>
-              <div>{/\d/.test(newPassword) ? '✓' : '○'} Có chữ số</div>
-              <div>{Boolean(newPassword) && newPassword === confirmPassword ? '✓' : '○'} Mật khẩu xác nhận khớp</div>
+            <div className="sm muted" style={{ marginBottom: 14, display: 'grid', gap: 4 }}>
+              <div className="row" style={{ gap: 6 }}>
+                <Icon
+                  name={newPassword.length >= 8 ? 'check-circle' : 'circle'}
+                  size={14}
+                  color={newPassword.length >= 8 ? 'var(--ok)' : 'var(--muted)'}
+                />
+                <span>Tối thiểu 8 ký tự</span>
+              </div>
+              <div className="row" style={{ gap: 6 }}>
+                <Icon
+                  name={/[A-Z]/.test(newPassword) && /[a-z]/.test(newPassword) ? 'check-circle' : 'circle'}
+                  size={14}
+                  color={/[A-Z]/.test(newPassword) && /[a-z]/.test(newPassword) ? 'var(--ok)' : 'var(--muted)'}
+                />
+                <span>Có chữ hoa và chữ thường</span>
+              </div>
+              <div className="row" style={{ gap: 6 }}>
+                <Icon
+                  name={/\d/.test(newPassword) ? 'check-circle' : 'circle'}
+                  size={14}
+                  color={/\d/.test(newPassword) ? 'var(--ok)' : 'var(--muted)'}
+                />
+                <span>Có chữ số</span>
+              </div>
+              <div className="row" style={{ gap: 6 }}>
+                <Icon
+                  name={Boolean(newPassword) && newPassword === confirmPassword ? 'check-circle' : 'circle'}
+                  size={14}
+                  color={Boolean(newPassword) && newPassword === confirmPassword ? 'var(--ok)' : 'var(--muted)'}
+                />
+                <span>Mật khẩu xác nhận khớp</span>
+              </div>
             </div>
             <div className="row" style={{ justifyContent: 'space-between', marginBottom: 14 }}>
               <button

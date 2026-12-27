@@ -140,9 +140,6 @@ export function createGate(client: Client) {
       });
     },
     show(overlay: boolean) { if (state.warning) patch({ overlay }); },
-    canEnterLogin() {
-      return !state.overlay && !state.dialing && (!state.write || state.warning);
-    },
     decide(confirmed: boolean, online: boolean) {
       if (!state.warning || state.consent === true) return;
       if (!state.write && online && canSubmit()) void send(confirmed);

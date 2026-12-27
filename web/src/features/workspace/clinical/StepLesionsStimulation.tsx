@@ -15,6 +15,7 @@ import {
   type WhealCharacteristic,
 } from '@/features/records/types';
 import { ConfirmDialog } from '@/features/shared/ConfirmDialog';
+import { Icon } from '@/features/shared/Icon';
 import { useToast } from '@/features/shared/ToastContext';
 
 type Props = {
@@ -593,13 +594,13 @@ export function StepLesionsStimulation({
       <div>
         {error && (
           <div className="alert err">
-            <span>⚠</span>
+            <Icon name="alert-circle" size={18} />
             <div>{error}</div>
           </div>
         )}
         {!isResponsibleDoctor && (
           <div className="alert warn">
-            <span>🔒</span>
+            <Icon name="lock" size={18} />
             <div>Chỉ bác sĩ phụ trách lần khám này mới có quyền chỉnh sửa phiên test kích thích. Hiện ở chế độ chỉ đọc.</div>
           </div>
         )}
@@ -607,7 +608,7 @@ export function StepLesionsStimulation({
         <section className="card">
           <header className="card-h">
             <h3>
-              <span className="no">2.4</span>Chuẩn bị trước test kích thích (A124 / A125)
+              <span className="no">2.4</span>Chuẩn bị trước test kích thích
             </h3>
             {canEditStim && (
               <button type="button" className="btn sm" disabled={savingSession} onClick={() => void saveStimSession()}>
@@ -686,7 +687,7 @@ export function StepLesionsStimulation({
 
         <section className="card">
           <header className="card-h">
-            <h3>Kết quả test kích thích đặc hiệu (A121–A123)</h3>
+            <h3>Kết quả test kích thích đặc hiệu</h3>
             <span className="muted sm">NRS: thang điểm 0–10</span>
           </header>
 
@@ -772,7 +773,7 @@ export function StepLesionsStimulation({
           {canEditStim && (
             <div>
               <div className="subh">
-                {editingResultId ? `Chỉnh sửa kết quả test #${editingResultId} (A123)` : 'Thêm kết quả test mới (A121)'}
+                {editingResultId ? `Chỉnh sửa kết quả test #${editingResultId}` : 'Thêm kết quả test mới'}
               </div>
               <div className="grid">
                 <div className="fld">
@@ -859,7 +860,7 @@ export function StepLesionsStimulation({
     <div>
       {error && (
         <div className="alert err">
-          <span>⚠</span>
+          <Icon name="alert-circle" size={18} />
           <div>{error}</div>
         </div>
       )}
@@ -1197,10 +1198,11 @@ export function StepLesionsStimulation({
                           </button>
                           <button
                             type="button"
-                            className="btn ghost sm"
+                            className="btn ghost sm icon-only"
+                            aria-label="Xóa tổn thương"
                             onClick={() => setPendingDeleteLesionId(row.lesionDetailId)}
                           >
-                            ✕
+                            <Icon name="close" size={15} />
                           </button>
                         </div>
                       )}

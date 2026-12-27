@@ -3,8 +3,11 @@ import { type FormEvent, useEffect, useState } from 'react';
 import { describeError, isRecord } from '@/core/http/decode';
 import { useSession } from '@/core/session/SessionContext';
 import { ConfirmDialog } from '@/features/shared/ConfirmDialog';
+import { Icon } from '@/features/shared/Icon';
+import { Modal } from '@/features/shared/Modal';
 import { SkeletonPlaceholder } from '@/features/shared/Skeleton';
 import { useToast } from '@/features/shared/ToastContext';
+import { formatFilledBy } from '@/shared/dates';
 
 const QUESTION_TYPES = [
   'text',
@@ -121,7 +124,8 @@ export function AdminTemplatesSection() {
   const [loadingTree, setLoadingTree] = useState(false);
   const [saving, setSaving] = useState(false);
 
-  // Create template form
+  // Create template modal
+  const [showCreateTpl, setShowCreateTpl] = useState(false);
   const [newCode, setNewCode] = useState('');
   const [newName, setNewName] = useState('');
   const [newDesc, setNewDesc] = useState('');
@@ -134,7 +138,8 @@ export function AdminTemplatesSection() {
   const [etVersion, setEtVersion] = useState('');
   const [etActive, setEtActive] = useState(true);
 
-  // Create section form
+  // Create section modal
+  const [showCreateSec, setShowCreateSec] = useState(false);
   const [secTitle, setSecTitle] = useState('');
   const [secFilledBy, setSecFilledBy] = useState('patient');
   const [secRequired, setSecRequired] = useState(false);
@@ -292,6 +297,7 @@ export function AdminTemplatesSection() {
       setNewCode('');
       setNewName('');
       setNewDesc('');
+      setShowCreateTpl(false);
       pushToast('Đã tạo biểu mẫu mới.', 'ok');
       void loadTemplates();
     } catch (err) {
@@ -357,6 +363,7 @@ export function AdminTemplatesSection() {
       );
       setSecTitle('');
       setSecRequired(false);
+      setShowCreateSec(false);
       pushToast('Đã thêm mục mới vào biểu mẫu.', 'ok');
       void loadTree(selected.codeTemplate);
     } catch (err) {
@@ -908,12 +915,33 @@ export function AdminTemplatesSection() {
 
   return (
     <div className="pane">
+      <div className="page-head">
+        <div>
+          <h2>Biểu mẫu động</h2>
+          <p>Thiết kế cấu trúc mục, câu hỏi phân nhánh và xem trước giao diện điền biểu mẫu theo vai trò.</p>
+        </div>
+        <button
+          type="button"
+          className="btn sm"
+          onClick={() => {
+            setNewCode('');
+            setNewName('');
+            setNewDesc('');
+            setNewVersion('1.0');
+            setShowCreateTpl(true);
+          }}
+        >
+          <Icon name="plus" size={15} />
+          Tạo biểu mẫu
+        </button>
+      </div>
+
       <div className="grid-2">
         <section className="card">
           <header className="card-h">
-            <h3>Danh sách Biểu mẫu động (AD-30)</h3>
+            <h3>Danh sách biểu mẫu ({templates.length})</h3>
             <select
-              style={{ width: 145, minHeight: 34, padding: '4px 8px' }}
+              style={{ width: 145, minHeight: 36, padding: '4px 10px' }}
               aria-label="Lọc trạng thái biểu mẫu"
               value={statusFilter}
               onChange={e => {
@@ -927,40 +955,6 @@ export function AdminTemplatesSection() {
               <option value="inactive">Đã tắt</option>
             </select>
           </header>
-
-          <form className="row" style={{ gap: 6, marginBottom: 12, flexWrap: 'wrap' }} onSubmit={e => void createTemplate(e)}>
-            <input
-              type="text"
-              style={{ width: 130 }}
-              placeholder="Mã mẫu *"
-              value={newCode}
-              onChange={e => setNewCode(e.target.value)}
-              required
-            />
-            <input
-              type="text"
-              style={{ flex: '1 1 150px' }}
-              placeholder="Tên biểu mẫu *"
-              value={newName}
-              onChange={e => setNewName(e.target.value)}
-              required
-            />
-            <input
-              type="text"
-              style={{ width: 70 }}
-              placeholder="Ver"
-              value={newVersion}
-              onChange={e => setNewVersion(e.target.value)}
-            />
-            <input
-              type="text"
-              style={{ flex: '1 1 200px' }}
-              placeholder="Mô tả biểu mẫu"
-              value={newDesc}
-              onChange={e => setNewDesc(e.target.value)}
-            />
-            <button type="submit" className="btn sm" disabled={saving}>+ Tạo mẫu</button>
-          </form>
 
           {loading ? (
             <SkeletonPlaceholder variant="list" count={4} />
@@ -1049,46 +1043,65 @@ export function AdminTemplatesSection() {
           <header className="card-h">
             <div>
               <h3>
-                {rightMode === 'editor' ? 'Soạn cấu trúc (AD-31)' : 'Xem trước tương tác (AD-32)'}
+                {rightMode === 'editor' ? 'Cấu trúc biểu mẫu' : 'Xem trước tương tác'}
                 {selected ? ` — ${selected.codeTemplate}` : ''}
               </h3>
             </div>
-            <div className="row" style={{ gap: 6, flexWrap: 'wrap' }}>
+            <div className="seg-tabs" role="tablist" aria-label="Chế độ biểu mẫu">
               <button
                 type="button"
-                className={`btn sm ${rightMode === 'editor' ? '' : 'sec'}`}
+                role="tab"
+                aria-selected={rightMode === 'editor'}
+                className={`seg-tab ${rightMode === 'editor' ? 'on' : ''}`}
                 onClick={() => setRightMode('editor')}
               >
                 Soạn thảo
               </button>
               <button
                 type="button"
-                className={`btn sm ${rightMode === 'preview' ? '' : 'sec'}`}
+                role="tab"
+                aria-selected={rightMode === 'preview'}
+                className={`seg-tab ${rightMode === 'preview' ? 'on' : ''}`}
                 onClick={() => {
                   setRightMode('preview');
                   if (previewAudience === 'all') setPreviewAudience('patient');
                 }}
               >
-                Xem trước (AD-32)
+                Xem trước
               </button>
             </div>
           </header>
 
-          <div className="row" style={{ justifyContent: 'space-between', marginBottom: 10, gap: 8, flexWrap: 'wrap' }}>
-            <div className="row" style={{ gap: 4 }}>
+          <div className="row" style={{ justifyContent: 'space-between', marginBottom: 12, gap: 8, flexWrap: 'wrap' }}>
+            <div className="row" style={{ gap: 6 }}>
               <span className="muted sm">Góc nhìn:</span>
               {(['all', 'patient', 'doctor'] as const).map(aud => (
                 <button
                   key={aud}
                   type="button"
                   className={`chip-btn ${previewAudience === aud ? 'on' : ''}`}
+                  style={{ minHeight: 34, padding: '5px 11px', fontSize: 12.5 }}
                   onClick={() => setPreviewAudience(aud)}
                 >
                   {aud === 'all' ? 'Tất cả' : aud === 'patient' ? 'Bệnh nhân' : 'Bác sĩ'}
                 </button>
               ))}
             </div>
-            {rightMode === 'preview' && (
+            {rightMode === 'editor' && selected ? (
+              <button
+                type="button"
+                className="btn sec sm"
+                onClick={() => {
+                  setSecTitle('');
+                  setSecFilledBy('patient');
+                  setSecRequired(false);
+                  setShowCreateSec(true);
+                }}
+              >
+                <Icon name="plus" size={15} />
+                Thêm mục
+              </button>
+            ) : rightMode === 'preview' ? (
               <button
                 type="button"
                 className="btn ghost sm"
@@ -1099,31 +1112,8 @@ export function AdminTemplatesSection() {
               >
                 Đặt lại bản xem trước
               </button>
-            )}
+            ) : null}
           </div>
-
-          {rightMode === 'editor' && selected && (
-            <form className="row" style={{ gap: 6, marginBottom: 12, flexWrap: 'wrap' }} onSubmit={e => void addSection(e)}>
-              <input
-                type="text"
-                style={{ flex: '1 1 180px' }}
-                placeholder="Tiêu đề mục (section) mới *"
-                value={secTitle}
-                onChange={e => setSecTitle(e.target.value)}
-                required
-              />
-              <select style={{ width: 130 }} value={secFilledBy} onChange={e => setSecFilledBy(e.target.value)}>
-                <option value="patient">Bệnh nhân</option>
-                <option value="doctor">Bác sĩ</option>
-                <option value="both">Cả hai</option>
-              </select>
-              <label style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: 13 }}>
-                <input type="checkbox" checked={secRequired} onChange={e => setSecRequired(e.target.checked)} />
-                Bắt buộc
-              </label>
-              <button type="submit" className="btn sm" disabled={saving}>+ Thêm mục</button>
-            </form>
-          )}
 
           {loadingTree ? (
             <SkeletonPlaceholder variant="card" />
@@ -1170,25 +1160,29 @@ export function AdminTemplatesSection() {
                     <div className="row" style={{ justifyContent: 'space-between', marginBottom: 8, flexWrap: 'wrap', gap: 6 }}>
                       <div>
                         <b>{sec.title}</b>{' '}
-                        <span className="muted sm">({sec.filledBy} · #{sec.order})</span>
-                        {sec.isRequired && <span className="src his" style={{ marginLeft: 6 }}>Bắt buộc</span>}
+                        <span className="muted sm">({formatFilledBy(sec.filledBy)} · Thứ tự {sec.order})</span>
+                        {sec.isRequired && <span className="st warn" style={{ marginLeft: 6 }}>Bắt buộc</span>}
                       </div>
                       <div className="row" style={{ gap: 4 }}>
                         <button
                           type="button"
-                          className="btn ghost sm"
+                          className="btn ghost sm icon-only"
+                          aria-label="Chuyển mục lên"
+                          title="Chuyển mục lên"
                           disabled={realIdx <= 0}
                           onClick={() => void moveSection(sec.sectionId, -1)}
                         >
-                          ↑
+                          <Icon name="arrow-up" size={14} />
                         </button>
                         <button
                           type="button"
-                          className="btn ghost sm"
+                          className="btn ghost sm icon-only"
+                          aria-label="Chuyển mục xuống"
+                          title="Chuyển mục xuống"
                           disabled={realIdx < 0 || realIdx >= sections.length - 1}
                           onClick={() => void moveSection(sec.sectionId, 1)}
                         >
-                          ↓
+                          <Icon name="arrow-down" size={14} />
                         </button>
                         <button type="button" className="btn ghost sm" onClick={() => openEditSection(sec)}>
                           Sửa mục
@@ -1236,7 +1230,7 @@ export function AdminTemplatesSection() {
                                     </div>
                                   )}
                                   {q.parentQuestionId && (
-                                    <div className="muted sm">↳ Phụ thuộc: {q.parentQuestionId}</div>
+                                    <div className="muted sm">Phụ thuộc: {q.parentQuestionId}</div>
                                   )}
                                 </td>
                                 <td className="sm">{q.typeQuestion}</td>
@@ -1244,19 +1238,23 @@ export function AdminTemplatesSection() {
                                   <div className="row" style={{ gap: 4 }}>
                                     <button
                                       type="button"
-                                      className="btn ghost sm"
+                                      className="btn ghost sm icon-only"
+                                      aria-label="Chuyển câu hỏi lên"
+                                      title="Chuyển câu hỏi lên"
                                       disabled={qIdx === 0}
                                       onClick={() => void moveQuestion(sec, qIdx, -1)}
                                     >
-                                      ↑
+                                      <Icon name="arrow-up" size={14} />
                                     </button>
                                     <button
                                       type="button"
-                                      className="btn ghost sm"
+                                      className="btn ghost sm icon-only"
+                                      aria-label="Chuyển câu hỏi xuống"
+                                      title="Chuyển câu hỏi xuống"
                                       disabled={qIdx === sec.questions.length - 1}
                                       onClick={() => void moveQuestion(sec, qIdx, 1)}
                                     >
-                                      ↓
+                                      <Icon name="arrow-down" size={14} />
                                     </button>
                                     <button
                                       type="button"
@@ -1289,200 +1287,280 @@ export function AdminTemplatesSection() {
         </section>
       </div>
 
+      {/* Create Template Modal */}
+      {showCreateTpl && (
+        <Modal
+          title="Tạo biểu mẫu mới"
+          maxWidth={480}
+          busy={saving}
+          onClose={() => setShowCreateTpl(false)}
+        >
+          <form onSubmit={e => void createTemplate(e)}>
+            <div className="grid-2" style={{ marginBottom: 10 }}>
+              <div className="fld">
+                <label className="lbl" htmlFor="new-tpl-code"><span>Mã biểu mẫu <span className="req">*</span></span></label>
+                <input id="new-tpl-code" type="text" value={newCode} onChange={e => setNewCode(e.target.value)} placeholder="VD: CSU_SCREEN_V1" required />
+              </div>
+              <div className="fld">
+                <label className="lbl" htmlFor="new-tpl-ver"><span>Phiên bản</span></label>
+                <input id="new-tpl-ver" type="text" value={newVersion} onChange={e => setNewVersion(e.target.value)} placeholder="1.0" />
+              </div>
+            </div>
+            <div className="fld" style={{ marginBottom: 10 }}>
+              <label className="lbl" htmlFor="new-tpl-name"><span>Tên biểu mẫu <span className="req">*</span></span></label>
+              <input id="new-tpl-name" type="text" value={newName} onChange={e => setNewName(e.target.value)} required />
+            </div>
+            <div className="fld" style={{ marginBottom: 10 }}>
+              <label className="lbl" htmlFor="new-tpl-desc"><span>Mô tả</span></label>
+              <textarea id="new-tpl-desc" value={newDesc} onChange={e => setNewDesc(e.target.value)} />
+            </div>
+            <div className="acts">
+              <button type="button" className="btn sec sm" onClick={() => setShowCreateTpl(false)}>Hủy</button>
+              <button type="submit" className="btn sm" disabled={saving}>
+                {saving ? 'Đang tạo…' : 'Tạo biểu mẫu'}
+              </button>
+            </div>
+          </form>
+        </Modal>
+      )}
+
+      {/* Create Section Modal */}
+      {showCreateSec && selected && (
+        <Modal
+          title={`Thêm mục cho ${selected.codeTemplate}`}
+          maxWidth={460}
+          busy={saving}
+          onClose={() => setShowCreateSec(false)}
+        >
+          <form onSubmit={e => void addSection(e)}>
+            <div className="fld" style={{ marginBottom: 10 }}>
+              <label className="lbl" htmlFor="new-sec-title"><span>Tiêu đề mục <span className="req">*</span></span></label>
+              <input id="new-sec-title" type="text" value={secTitle} onChange={e => setSecTitle(e.target.value)} required />
+            </div>
+            <div className="fld" style={{ marginBottom: 10 }}>
+              <label className="lbl" htmlFor="new-sec-filled"><span>Đối tượng điền</span></label>
+              <select id="new-sec-filled" value={secFilledBy} onChange={e => setSecFilledBy(e.target.value)}>
+                <option value="patient">Bệnh nhân</option>
+                <option value="doctor">Bác sĩ</option>
+                <option value="both">Cả hai</option>
+              </select>
+            </div>
+            <label style={{ display: 'inline-flex', alignItems: 'center', gap: 8, marginBottom: 8 }}>
+              <input type="checkbox" checked={secRequired} onChange={e => setSecRequired(e.target.checked)} />
+              <span>Mục bắt buộc</span>
+            </label>
+            <div className="acts">
+              <button type="button" className="btn sec sm" onClick={() => setShowCreateSec(false)}>Hủy</button>
+              <button type="submit" className="btn sm" disabled={saving}>
+                {saving ? 'Đang tạo…' : 'Thêm mục'}
+              </button>
+            </div>
+          </form>
+        </Modal>
+      )}
+
       {/* Edit Template Modal */}
       {editTpl && (
-        <div className="modal-bg" role="dialog" aria-modal="true" aria-label="Cập nhật biểu mẫu" onClick={() => setEditTpl(null)}>
-          <div className="modal" style={{ maxWidth: 480 }} onClick={e => e.stopPropagation()}>
-            <h3>Cập nhật biểu mẫu <code>{editTpl.codeTemplate}</code></h3>
-            <form onSubmit={e => void saveEditTemplate(e)}>
-              <div className="fld" style={{ marginBottom: 10 }}>
-                <div className="lbl"><span>Tên biểu mẫu <span className="req">*</span></span></div>
-                <input type="text" value={etName} onChange={e => setEtName(e.target.value)} required />
-              </div>
-              <div className="fld" style={{ marginBottom: 10 }}>
-                <div className="lbl"><span>Mô tả</span></div>
-                <textarea value={etDesc} onChange={e => setEtDesc(e.target.value)} />
-              </div>
-              <div className="fld" style={{ marginBottom: 10 }}>
-                <div className="lbl"><span>Phiên bản</span></div>
-                <input type="text" value={etVersion} onChange={e => setEtVersion(e.target.value)} />
-              </div>
-              <label style={{ display: 'inline-flex', alignItems: 'center', gap: 8, marginBottom: 8 }}>
-                <input type="checkbox" checked={etActive} onChange={e => setEtActive(e.target.checked)} />
-                <span>Biểu mẫu đang bật (is_active)</span>
-              </label>
-              <div className="acts">
-                <button type="button" className="btn sec sm" onClick={() => setEditTpl(null)}>Hủy</button>
-                <button type="submit" className="btn sm" disabled={saving}>
-                  {saving ? 'Đang lưu…' : 'Lưu thay đổi'}
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
+        <Modal
+          title={<>Cập nhật biểu mẫu <code>{editTpl.codeTemplate}</code></>}
+          maxWidth={480}
+          busy={saving}
+          onClose={() => setEditTpl(null)}
+        >
+          <form onSubmit={e => void saveEditTemplate(e)}>
+            <div className="fld" style={{ marginBottom: 10 }}>
+              <div className="lbl"><span>Tên biểu mẫu <span className="req">*</span></span></div>
+              <input type="text" value={etName} onChange={e => setEtName(e.target.value)} required />
+            </div>
+            <div className="fld" style={{ marginBottom: 10 }}>
+              <div className="lbl"><span>Mô tả</span></div>
+              <textarea value={etDesc} onChange={e => setEtDesc(e.target.value)} />
+            </div>
+            <div className="fld" style={{ marginBottom: 10 }}>
+              <div className="lbl"><span>Phiên bản</span></div>
+              <input type="text" value={etVersion} onChange={e => setEtVersion(e.target.value)} />
+            </div>
+            <label style={{ display: 'inline-flex', alignItems: 'center', gap: 8, marginBottom: 8 }}>
+              <input type="checkbox" checked={etActive} onChange={e => setEtActive(e.target.checked)} />
+              <span>Biểu mẫu đang bật</span>
+            </label>
+            <div className="acts">
+              <button type="button" className="btn sec sm" onClick={() => setEditTpl(null)}>Hủy</button>
+              <button type="submit" className="btn sm" disabled={saving}>
+                {saving ? 'Đang lưu…' : 'Lưu thay đổi'}
+              </button>
+            </div>
+          </form>
+        </Modal>
       )}
 
       {/* Edit Section Modal */}
       {editSec && (
-        <div className="modal-bg" role="dialog" aria-modal="true" aria-label="Cập nhật mục" onClick={() => setEditSec(null)}>
-          <div className="modal" style={{ maxWidth: 480 }} onClick={e => e.stopPropagation()}>
-            <h3>Cập nhật mục #{editSec.sectionId}</h3>
-            <form onSubmit={e => void saveEditSection(e)}>
-              <div className="fld" style={{ marginBottom: 10 }}>
-                <div className="lbl"><span>Tiêu đề mục <span className="req">*</span></span></div>
-                <input type="text" value={esTitle} onChange={e => setEsTitle(e.target.value)} required />
+        <Modal
+          title={`Cập nhật mục #${editSec.sectionId}`}
+          maxWidth={480}
+          busy={saving}
+          onClose={() => setEditSec(null)}
+        >
+          <form onSubmit={e => void saveEditSection(e)}>
+            <div className="fld" style={{ marginBottom: 10 }}>
+              <div className="lbl"><span>Tiêu đề mục <span className="req">*</span></span></div>
+              <input type="text" value={esTitle} onChange={e => setEsTitle(e.target.value)} required />
+            </div>
+            <div className="grid-2" style={{ marginBottom: 10 }}>
+              <div className="fld">
+                <div className="lbl"><span>Đối tượng điền</span></div>
+                <select value={esFilledBy} onChange={e => setEsFilledBy(e.target.value)}>
+                  <option value="patient">Bệnh nhân</option>
+                  <option value="doctor">Bác sĩ</option>
+                  <option value="both">Cả hai</option>
+                </select>
               </div>
-              <div className="grid-2" style={{ marginBottom: 10 }}>
-                <div className="fld">
-                  <div className="lbl"><span>Người điền</span></div>
-                  <select value={esFilledBy} onChange={e => setEsFilledBy(e.target.value)}>
-                    <option value="patient">Bệnh nhân (patient)</option>
-                    <option value="doctor">Bác sĩ (doctor)</option>
-                    <option value="both">Cả hai (both)</option>
-                  </select>
-                </div>
-                <div className="fld">
-                  <div className="lbl"><span>Thứ tự (order)</span></div>
-                  <input type="number" min="0" value={esOrder} onChange={e => setEsOrder(e.target.value)} required />
-                </div>
+              <div className="fld">
+                <div className="lbl"><span>Thứ tự hiển thị</span></div>
+                <input type="number" min="0" value={esOrder} onChange={e => setEsOrder(e.target.value)} required />
               </div>
-              <label style={{ display: 'inline-flex', alignItems: 'center', gap: 8, marginBottom: 8 }}>
-                <input type="checkbox" checked={esRequired} onChange={e => setEsRequired(e.target.checked)} />
-                <span>Mục bắt buộc</span>
-              </label>
-              <div className="acts">
-                <button type="button" className="btn sec sm" onClick={() => setEditSec(null)}>Hủy</button>
-                <button type="submit" className="btn sm" disabled={saving}>
-                  {saving ? 'Đang lưu…' : 'Lưu thay đổi'}
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
+            </div>
+            <label style={{ display: 'inline-flex', alignItems: 'center', gap: 8, marginBottom: 8 }}>
+              <input type="checkbox" checked={esRequired} onChange={e => setEsRequired(e.target.checked)} />
+              <span>Mục bắt buộc</span>
+            </label>
+            <div className="acts">
+              <button type="button" className="btn sec sm" onClick={() => setEditSec(null)}>Hủy</button>
+              <button type="submit" className="btn sm" disabled={saving}>
+                {saving ? 'Đang lưu…' : 'Lưu thay đổi'}
+              </button>
+            </div>
+          </form>
+        </Modal>
       )}
 
       {/* Create Question Modal */}
       {qSectionId !== null && (
-        <div className="modal-bg" role="dialog" aria-modal="true" aria-label="Thêm câu hỏi" onClick={() => setQSectionId(null)}>
-          <div className="modal" style={{ maxWidth: 620 }} onClick={e => e.stopPropagation()}>
-            <h3>Thêm câu hỏi vào mục #{qSectionId}</h3>
-            <form onSubmit={e => void addQuestion(e)}>
-              <div className="grid-2">
-                <div className="fld">
-                  <div className="lbl"><span>Mã câu hỏi (để trống để tự sinh)</span></div>
-                  <div className="row" style={{ gap: 6 }}>
-                    <input
-                      type="text"
-                      value={qId}
-                      onChange={e => setQId(e.target.value)}
-                      placeholder="VD: Q_SYMPTOM_01"
-                    />
-                    <button
-                      type="button"
-                      className="btn sec sm"
-                      onClick={() => setQId(generateQuestionId(qSectionId))}
-                    >
-                      Tự sinh
-                    </button>
-                  </div>
+        <Modal
+          title={`Thêm câu hỏi vào mục #${qSectionId}`}
+          maxWidth={620}
+          busy={saving}
+          onClose={() => setQSectionId(null)}
+        >
+          <form onSubmit={e => void addQuestion(e)}>
+            <div className="grid-2">
+              <div className="fld">
+                <div className="lbl"><span>Mã câu hỏi (để trống để tự sinh)</span></div>
+                <div className="row" style={{ gap: 6 }}>
+                  <input
+                    type="text"
+                    value={qId}
+                    onChange={e => setQId(e.target.value)}
+                    placeholder="VD: Q_SYMPTOM_01"
+                  />
+                  <button
+                    type="button"
+                    className="btn sec sm"
+                    onClick={() => setQId(generateQuestionId(qSectionId))}
+                  >
+                    Tự sinh
+                  </button>
                 </div>
-                <div className="fld">
-                  <div className="lbl"><span>Loại câu hỏi <span className="req">*</span></span></div>
-                  <select value={qType} onChange={e => handleNewQTypeChange(e.target.value)}>
-                    {QUESTION_TYPES.map(t => (
-                      <option key={t} value={t}>{t}</option>
-                    ))}
-                  </select>
-                </div>
-                <div className="fld full">
-                  <div className="lbl"><span>Nội dung câu hỏi <span className="req">*</span></span></div>
-                  <input type="text" value={qText} onChange={e => setQText(e.target.value)} required />
-                </div>
-                <div className="fld">
-                  <div className="lbl"><span>Placeholder</span></div>
-                  <input type="text" value={qPlaceholder} onChange={e => setQPlaceholder(e.target.value)} />
-                </div>
-                <div className="fld">
-                  <div className="lbl"><span>Gợi ý (help_text)</span></div>
-                  <input type="text" value={qHelpText} onChange={e => setQHelpText(e.target.value)} />
-                </div>
-                <div className="fld full">
-                  <label style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
-                    <input
-                      type="checkbox"
-                      checked={qRequired}
-                      disabled={NOT_REQUIRED_TYPES.has(qType)}
-                      onChange={e => setQRequired(e.target.checked)}
-                    />
-                    <span>Câu hỏi bắt buộc</span>
-                  </label>
-                </div>
-                {renderOptionsEditor(qOptions, setQOptions, qType)}
               </div>
-              <div className="acts">
-                <button type="button" className="btn sec sm" onClick={() => setQSectionId(null)}>Hủy</button>
-                <button type="submit" className="btn sm" disabled={saving}>
-                  {saving ? 'Đang lưu…' : 'Thêm câu hỏi'}
-                </button>
+              <div className="fld">
+                <div className="lbl"><span>Loại câu hỏi <span className="req">*</span></span></div>
+                <select value={qType} onChange={e => handleNewQTypeChange(e.target.value)}>
+                  {QUESTION_TYPES.map(t => (
+                    <option key={t} value={t}>{t}</option>
+                  ))}
+                </select>
               </div>
-            </form>
-          </div>
-        </div>
+              <div className="fld full">
+                <div className="lbl"><span>Nội dung câu hỏi <span className="req">*</span></span></div>
+                <input type="text" value={qText} onChange={e => setQText(e.target.value)} required />
+              </div>
+              <div className="fld">
+                <div className="lbl"><span>Văn bản gợi ý trong ô</span></div>
+                <input type="text" value={qPlaceholder} onChange={e => setQPlaceholder(e.target.value)} />
+              </div>
+              <div className="fld">
+                <div className="lbl"><span>Ghi chú hướng dẫn</span></div>
+                <input type="text" value={qHelpText} onChange={e => setQHelpText(e.target.value)} />
+              </div>
+              <div className="fld full">
+                <label style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
+                  <input
+                    type="checkbox"
+                    checked={qRequired}
+                    disabled={NOT_REQUIRED_TYPES.has(qType)}
+                    onChange={e => setQRequired(e.target.checked)}
+                  />
+                  <span>Câu hỏi bắt buộc</span>
+                </label>
+              </div>
+              {renderOptionsEditor(qOptions, setQOptions, qType)}
+            </div>
+            <div className="acts">
+              <button type="button" className="btn sec sm" onClick={() => setQSectionId(null)}>Hủy</button>
+              <button type="submit" className="btn sm" disabled={saving}>
+                {saving ? 'Đang lưu…' : 'Thêm câu hỏi'}
+              </button>
+            </div>
+          </form>
+        </Modal>
       )}
 
       {/* Edit Question Modal */}
       {editQ && (
-        <div className="modal-bg" role="dialog" aria-modal="true" aria-label="Cập nhật câu hỏi" onClick={() => setEditQ(null)}>
-          <div className="modal" style={{ maxWidth: 620 }} onClick={e => e.stopPropagation()}>
-            <h3>Cập nhật câu hỏi <code>{editQ.questionId}</code></h3>
-            <form onSubmit={e => void saveEditQuestion(e)}>
-              <div className="grid-2">
-                <div className="fld">
-                  <div className="lbl"><span>Loại câu hỏi <span className="req">*</span></span></div>
-                  <select value={eqType} onChange={e => handleEditQTypeChange(e.target.value)}>
-                    {QUESTION_TYPES.map(t => (
-                      <option key={t} value={t}>{t}</option>
-                    ))}
-                  </select>
-                </div>
-                <div className="fld">
-                  <div className="lbl"><span>Thứ tự (order)</span></div>
-                  <input type="number" min="0" value={eqOrder} onChange={e => setEqOrder(e.target.value)} required />
-                </div>
-                <div className="fld full">
-                  <div className="lbl"><span>Nội dung câu hỏi <span className="req">*</span></span></div>
-                  <input type="text" value={eqText} onChange={e => setEqText(e.target.value)} required />
-                </div>
-                <div className="fld">
-                  <div className="lbl"><span>Placeholder</span></div>
-                  <input type="text" value={eqPlaceholder} onChange={e => setEqPlaceholder(e.target.value)} />
-                </div>
-                <div className="fld">
-                  <div className="lbl"><span>Gợi ý (help_text)</span></div>
-                  <input type="text" value={eqHelpText} onChange={e => setEqHelpText(e.target.value)} />
-                </div>
-                <div className="fld full">
-                  <label style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
-                    <input
-                      type="checkbox"
-                      checked={eqRequired}
-                      disabled={NOT_REQUIRED_TYPES.has(eqType)}
-                      onChange={e => setEqRequired(e.target.checked)}
-                    />
-                    <span>Câu hỏi bắt buộc</span>
-                  </label>
-                </div>
-                {renderOptionsEditor(eqOptions, setEqOptions, eqType)}
+        <Modal
+          title={<>Cập nhật câu hỏi <code>{editQ.questionId}</code></>}
+          maxWidth={620}
+          busy={saving}
+          onClose={() => setEditQ(null)}
+        >
+          <form onSubmit={e => void saveEditQuestion(e)}>
+            <div className="grid-2">
+              <div className="fld">
+                <div className="lbl"><span>Loại câu hỏi <span className="req">*</span></span></div>
+                <select value={eqType} onChange={e => handleEditQTypeChange(e.target.value)}>
+                  {QUESTION_TYPES.map(t => (
+                    <option key={t} value={t}>{t}</option>
+                  ))}
+                </select>
               </div>
-              <div className="acts">
-                <button type="button" className="btn sec sm" onClick={() => setEditQ(null)}>Hủy</button>
-                <button type="submit" className="btn sm" disabled={saving}>
-                  {saving ? 'Đang lưu…' : 'Lưu thay đổi'}
-                </button>
+              <div className="fld">
+                <div className="lbl"><span>Thứ tự hiển thị</span></div>
+                <input type="number" min="0" value={eqOrder} onChange={e => setEqOrder(e.target.value)} required />
               </div>
-            </form>
-          </div>
-        </div>
+              <div className="fld full">
+                <div className="lbl"><span>Nội dung câu hỏi <span className="req">*</span></span></div>
+                <input type="text" value={eqText} onChange={e => setEqText(e.target.value)} required />
+              </div>
+              <div className="fld">
+                <div className="lbl"><span>Văn bản gợi ý trong ô</span></div>
+                <input type="text" value={eqPlaceholder} onChange={e => setEqPlaceholder(e.target.value)} />
+              </div>
+              <div className="fld">
+                <div className="lbl"><span>Ghi chú hướng dẫn</span></div>
+                <input type="text" value={eqHelpText} onChange={e => setEqHelpText(e.target.value)} />
+              </div>
+              <div className="fld full">
+                <label style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
+                  <input
+                    type="checkbox"
+                    checked={eqRequired}
+                    disabled={NOT_REQUIRED_TYPES.has(eqType)}
+                    onChange={e => setEqRequired(e.target.checked)}
+                  />
+                  <span>Câu hỏi bắt buộc</span>
+                </label>
+              </div>
+              {renderOptionsEditor(eqOptions, setEqOptions, eqType)}
+            </div>
+            <div className="acts">
+              <button type="button" className="btn sec sm" onClick={() => setEditQ(null)}>Hủy</button>
+              <button type="submit" className="btn sm" disabled={saving}>
+                {saving ? 'Đang lưu…' : 'Lưu thay đổi'}
+              </button>
+            </div>
+          </form>
+        </Modal>
       )}
 
       <ConfirmDialog

@@ -432,7 +432,7 @@ export function NotificationsModal({ onClose, onUnreadCountChange }: Props) {
 
         {error && (
           <div className="alert err">
-            <span>⚠</span>
+            <Icon name="alert-circle" size={18} />
             <div>{error}</div>
           </div>
         )}

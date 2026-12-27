@@ -18,6 +18,7 @@ import {
   type Uas7CycleSummary,
   type VitalSignItem,
 } from '@/features/records/types';
+import { Icon } from '@/features/shared/Icon';
 import { useToast } from '@/features/shared/ToastContext';
 import {
   addDaysIso,
@@ -62,8 +63,22 @@ function toOffsetDateTime(localValue: string): string {
 function LabFlag({ value, lo, hi }: { value: string; lo: number; hi: number }) {
   const n = Number(value);
   if (!value.trim() || Number.isNaN(n)) return null;
-  if (n > hi) return <span className="flag hi">↑ Cao</span>;
-  if (n < lo) return <span className="flag lo">↓ Thấp</span>;
+  if (n > hi) {
+    return (
+      <span className="flag hi">
+        <Icon name="arrow-up" size={11} />
+        Cao
+      </span>
+    );
+  }
+  if (n < lo) {
+    return (
+      <span className="flag lo">
+        <Icon name="arrow-down" size={11} />
+        Thấp
+      </span>
+    );
+  }
   return null;
 }
 
@@ -464,7 +479,7 @@ export function StepLabsScoresVitals({
       <div>
         {error && (
           <div className="alert err">
-            <span>⚠</span>
+            <Icon name="alert-circle" size={18} />
             <div>{error}</div>
           </div>
         )}
@@ -472,7 +487,7 @@ export function StepLabsScoresVitals({
         <section className="card">
           <header className="card-h">
             <h3>
-              <span className="no">2.5a</span>Đánh giá mức độ hoạt động bệnh – HSS7 / ISS7 / UAS7 (CL01 / CL02)
+              <span className="no">2.5a</span>Đánh giá mức độ hoạt động bệnh – HSS7 / ISS7 / UAS7
             </h3>
             <button type="button" className="btn sm" disabled={savingAct || isClosed} onClick={() => void saveActivity()}>
               {savingAct ? 'Đang lưu…' : 'Lưu hoạt động bệnh'}
@@ -548,7 +563,7 @@ export function StepLabsScoresVitals({
         <section className="card">
           <header className="card-h">
             <h3>
-              <span className="no">2.5b</span>Kiểm soát bệnh &amp; Chất lượng cuộc sống – PROMs (CL03 / CL04)
+              <span className="no">2.5b</span>Kiểm soát bệnh &amp; Chất lượng cuộc sống – PROMs
             </h3>
             <button type="button" className="btn sm" disabled={savingProms || isClosed} onClick={() => void saveProms()}>
               {savingProms ? 'Đang lưu…' : 'Lưu thang điểm'}
@@ -675,7 +690,7 @@ export function StepLabsScoresVitals({
 
           <div className="grid-2">
             <div>
-              <div className="subh">Chu kỳ UAS7 (A88 / A86 — bấm để xem &amp; sửa 7 ngày)</div>
+              <div className="subh">Chu kỳ UAS7 (bấm để xem &amp; chỉnh sửa 7 ngày)</div>
               {cycles.length === 0 ? (
                 <div className="muted sm">Chưa có chu kỳ UAS7 nào.</div>
               ) : (
@@ -858,7 +873,7 @@ export function StepLabsScoresVitals({
 
             <div>
               <div className="subh">
-                Nhật ký phù mạch AAS7 — 7 ngày gần nhất (A136){' '}
+                Nhật ký phù mạch AAS7 — 7 ngày gần nhất{' '}
                 {aas7Logs.length > 0 && <span className="st man" style={{ marginLeft: 6 }}>Tổng 7 ngày: {aas7Total}/84</span>}
               </div>
               {aas7Logs.length === 0 ? (
@@ -905,14 +920,14 @@ export function StepLabsScoresVitals({
       <div>
         {error && (
           <div className="alert err">
-            <span>⚠</span>
+            <Icon name="alert-circle" size={18} />
             <div>{error}</div>
           </div>
         )}
         <section className="card">
           <header className="card-h">
             <h3>
-              <span className="no">4</span>Khám thực thể &amp; Sinh hiệu (A68 / A59)
+              <span className="no">4</span>Khám thực thể &amp; Sinh hiệu
             </h3>
           </header>
 
@@ -1023,14 +1038,14 @@ export function StepLabsScoresVitals({
     <div>
       {error && (
         <div className="alert err">
-          <span>⚠</span>
+          <Icon name="alert-circle" size={18} />
           <div>{error}</div>
         </div>
       )}
       <section className="card">
         <header className="card-h">
           <h3>
-            <span className="no">5</span>Cận lâm sàng ({recordType} · A92 / A93)
+            <span className="no">5</span>Cận lâm sàng ({recordType})
           </h3>
           <button type="button" className="btn sm" disabled={savingLab || isClosed} onClick={() => void saveLabs()}>
             {savingLab ? 'Đang lưu…' : 'Lưu kết quả xét nghiệm'}
@@ -1083,7 +1098,6 @@ export function StepLabsScoresVitals({
           <div className="fld">
             <label className="lbl" htmlFor="lab-wbc">
               <span>WBC</span>
-              <span className="src his">HIS</span>
               <LabFlag value={wbc} lo={4} hi={10} />
             </label>
             <div className="ig">
@@ -1096,7 +1110,6 @@ export function StepLabsScoresVitals({
           <div className="fld">
             <label className="lbl" htmlFor="lab-crp">
               <span>CRP</span>
-              <span className="src his">HIS</span>
               <LabFlag value={crp} lo={0} hi={5} />
             </label>
             <div className="ig">
@@ -1109,7 +1122,6 @@ export function StepLabsScoresVitals({
           <div className="fld">
             <label className="lbl" htmlFor="lab-ige">
               <span>IgE toàn phần</span>
-              <span className="src his">HIS</span>
               <LabFlag value={totalIge} lo={0} hi={100} />
             </label>
             <div className="ig">

@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { describeError } from '@/core/http/decode';
 import { useSession } from '@/core/session/SessionContext';
 import { decodeExamHistory, type ExamHistoryItem } from '@/features/records/types';
+import { Icon } from '@/features/shared/Icon';
 import { formatDateVn } from '@/shared/dates';
 
 type Props = {
@@ -55,7 +56,7 @@ export function TabFollowUp({
     <div className="pane">
       {isClosed && (
         <div className="alert warn" style={{ marginBottom: 12 }}>
-          <span>🔒</span>
+          <Icon name="lock" size={18} />
           <div>Hồ sơ bệnh án đã đóng. Không thể tạo thêm lần khám mới.</div>
         </div>
       )}
@@ -64,7 +65,8 @@ export function TabFollowUp({
         <header className="card-h">
           <h3>Lịch hẹn tái khám tiếp theo</h3>
           <button type="button" className="btn sm" disabled={isClosed} onClick={onCreateNewExam}>
-            ＋ Tạo lần khám mới
+            <Icon name="plus" size={15} />
+            Tạo lần khám mới
           </button>
         </header>
         {latestWithFollowUp?.followUpDate ? (
@@ -86,7 +88,7 @@ export function TabFollowUp({
       <section className="card">
         <header className="card-h">
           <h3>Các lần khám của bệnh án hiện tại (#{recordId})</h3>
-          <span className="muted sm">{visits.length} lần khám (A66)</span>
+          <span className="muted sm">{visits.length} lần khám</span>
         </header>
         {visits.length === 0 ? (
           <div className="empty">Bệnh án này chưa có lần khám nào.</div>
@@ -112,7 +114,7 @@ export function TabFollowUp({
                     </td>
                     <td>{formatDateVn(v.examDate)}</td>
                     <td>
-                      <span className={`st ${v.status === 'completed' ? 'ok' : v.status === 'draft' ? 'cap' : 'muted'}`}>
+                      <span className={`st ${v.status === 'completed' ? 'ok' : v.status === 'draft' ? 'warn' : 'muted'}`}>
                         {v.status === 'completed' ? 'Hoàn tất' : v.status === 'draft' ? 'Nháp' : '—'}
                       </span>
                     </td>
@@ -135,7 +137,7 @@ export function TabFollowUp({
       <section className="card">
         <header className="card-h">
           <div>
-            <h3>Lịch sử khám toàn bộ bệnh án của bệnh nhân (A70)</h3>
+            <h3>Lịch sử khám toàn bộ bệnh án của bệnh nhân</h3>
             <span className="muted sm">
               {allHistory.length} lượt khám
               {otherRecordCount > 0 ? ` · bao gồm ${otherRecordCount} bệnh án khác` : ''}
@@ -196,7 +198,7 @@ export function TabFollowUp({
                       </td>
                       <td>{formatDateVn(item.examDate)}</td>
                       <td>
-                        <span className={`st ${item.status === 'completed' ? 'ok' : item.status === 'draft' ? 'cap' : 'muted'}`}>
+                        <span className={`st ${item.status === 'completed' ? 'ok' : item.status === 'draft' ? 'warn' : 'muted'}`}>
                           {item.status === 'completed' ? 'Hoàn tất' : item.status === 'draft' ? 'Nháp' : '—'}
                         </span>
                       </td>

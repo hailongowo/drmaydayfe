@@ -3,6 +3,8 @@ import { type FormEvent, useEffect, useState } from 'react';
 import { describeError, isRecord } from '@/core/http/decode';
 import { useSession } from '@/core/session/SessionContext';
 import { ConfirmDialog } from '@/features/shared/ConfirmDialog';
+import { Icon } from '@/features/shared/Icon';
+import { Modal } from '@/features/shared/Modal';
 import { SkeletonPlaceholder } from '@/features/shared/Skeleton';
 import { useToast } from '@/features/shared/ToastContext';
 
@@ -47,12 +49,13 @@ export function AdminBranchesSection() {
   const [loading, setLoading] = useState(true);
   const [loadingClinics, setLoadingClinics] = useState(false);
 
-  // Create branch form
+  // Create branch & clinic modals
+  const [showCreateBranch, setShowCreateBranch] = useState(false);
   const [bName, setBName] = useState('');
   const [bAddress, setBAddress] = useState('');
   const [bPhone, setBPhone] = useState('');
 
-  // Create clinic form
+  const [showCreateClinic, setShowCreateClinic] = useState(false);
   const [cName, setCName] = useState('');
   const [saving, setSaving] = useState(false);
 
@@ -152,6 +155,7 @@ export function AdminBranchesSection() {
       setBName('');
       setBAddress('');
       setBPhone('');
+      setShowCreateBranch(false);
       pushToast('Đã thêm chi nhánh mới.', 'ok');
       void loadBranches();
     } catch (err) {
@@ -215,6 +219,7 @@ export function AdminBranchesSection() {
         () => ({}),
       );
       setCName('');
+      setShowCreateClinic(false);
       pushToast('Đã thêm phòng khám mới.', 'ok');
       void loadClinics(selectedBranch.branchId);
     } catch (err) {
@@ -283,15 +288,35 @@ export function AdminBranchesSection() {
 
   return (
     <div className="pane">
+      <div className="page-head">
+        <div>
+          <h2>Chi nhánh &amp; Phòng khám</h2>
+          <p>Quản lý cơ cấu chi nhánh y tế và danh sách phòng khám trực thuộc từng chi nhánh.</p>
+        </div>
+        <button
+          type="button"
+          className="btn sm"
+          onClick={() => {
+            setBName('');
+            setBAddress('');
+            setBPhone('');
+            setShowCreateBranch(true);
+          }}
+        >
+          <Icon name="plus" size={15} />
+          Thêm chi nhánh
+        </button>
+      </div>
+
       <div className="grid-2">
         <section className="card">
           <header className="card-h">
-            <h3>Chi nhánh ({branches.length}) (A8)</h3>
+            <h3>Chi nhánh ({branches.length})</h3>
           </header>
 
           <form
             className="row"
-            style={{ gap: 6, marginBottom: 10 }}
+            style={{ gap: 6, marginBottom: 12 }}
             onSubmit={e => {
               e.preventDefault();
               void loadBranches(keyword);
@@ -306,36 +331,7 @@ export function AdminBranchesSection() {
               onChange={e => setKeyword(e.target.value)}
             />
             <button type="submit" className="btn sec sm" disabled={loading}>
-              Tìm
-            </button>
-          </form>
-
-          <form className="row" style={{ gap: 6, marginBottom: 12, flexWrap: 'wrap' }} onSubmit={e => void createBranch(e)}>
-            <input
-              type="text"
-              style={{ flex: '1 1 150px' }}
-              placeholder="Tên chi nhánh *"
-              value={bName}
-              onChange={e => setBName(e.target.value)}
-              required
-            />
-            <input
-              type="text"
-              style={{ flex: '1 1 180px' }}
-              placeholder="Địa chỉ *"
-              value={bAddress}
-              onChange={e => setBAddress(e.target.value)}
-              required
-            />
-            <input
-              type="text"
-              style={{ width: 130 }}
-              placeholder="SĐT"
-              value={bPhone}
-              onChange={e => setBPhone(e.target.value)}
-            />
-            <button type="submit" className="btn sm" disabled={saving}>
-              + Thêm
+              Tìm kiếm
             </button>
           </form>
 
@@ -411,23 +407,21 @@ export function AdminBranchesSection() {
 
         <section className="card">
           <header className="card-h">
-            <h3>Phòng khám {selectedBranch ? `— ${selectedBranch.name}` : ''} (A9)</h3>
-          </header>
-          {selectedBranch && (
-            <form className="row" style={{ gap: 6, marginBottom: 12 }} onSubmit={e => void createClinic(e)}>
-              <input
-                type="text"
-                style={{ flex: 1 }}
-                placeholder="Tên phòng khám *"
-                value={cName}
-                onChange={e => setCName(e.target.value)}
-                required
-              />
-              <button type="submit" className="btn sm" disabled={saving}>
-                + Thêm
+            <h3>Phòng khám{selectedBranch ? ` — ${selectedBranch.name}` : ''}</h3>
+            {selectedBranch && (
+              <button
+                type="button"
+                className="btn sec sm"
+                onClick={() => {
+                  setCName('');
+                  setShowCreateClinic(true);
+                }}
+              >
+                <Icon name="plus" size={15} />
+                Thêm phòng khám
               </button>
-            </form>
-          )}
+            )}
+          </header>
           {loadingClinics ? (
             <SkeletonPlaceholder variant="list" count={3} />
           ) : !selectedBranch ? (
@@ -477,56 +471,112 @@ export function AdminBranchesSection() {
         </section>
       </div>
 
+      {showCreateBranch && (
+        <Modal
+          title="Thêm chi nhánh mới"
+          maxWidth={500}
+          busy={saving}
+          onClose={() => setShowCreateBranch(false)}
+        >
+          <form onSubmit={e => void createBranch(e)}>
+            <div className="fld" style={{ marginBottom: 10 }}>
+              <label className="lbl" htmlFor="new-branch-name"><span>Tên chi nhánh <span className="req">*</span></span></label>
+              <input id="new-branch-name" type="text" value={bName} onChange={e => setBName(e.target.value)} placeholder="VD: Cơ sở 1 – Trung tâm" required />
+            </div>
+            <div className="fld" style={{ marginBottom: 10 }}>
+              <label className="lbl" htmlFor="new-branch-addr"><span>Địa chỉ <span className="req">*</span></span></label>
+              <input id="new-branch-addr" type="text" value={bAddress} onChange={e => setBAddress(e.target.value)} placeholder="Số nhà, đường, quận/huyện, tỉnh/TP" required />
+            </div>
+            <div className="fld" style={{ marginBottom: 10 }}>
+              <label className="lbl" htmlFor="new-branch-phone"><span>Số điện thoại</span></label>
+              <input id="new-branch-phone" type="text" value={bPhone} onChange={e => setBPhone(e.target.value)} placeholder="8–15 chữ số" />
+            </div>
+            <div className="acts">
+              <button type="button" className="btn sec sm" onClick={() => setShowCreateBranch(false)}>Hủy</button>
+              <button type="submit" className="btn sm" disabled={saving}>
+                {saving ? 'Đang tạo…' : 'Thêm chi nhánh'}
+              </button>
+            </div>
+          </form>
+        </Modal>
+      )}
+
+      {showCreateClinic && selectedBranch && (
+        <Modal
+          title={`Thêm phòng khám — ${selectedBranch.name}`}
+          maxWidth={440}
+          busy={saving}
+          onClose={() => setShowCreateClinic(false)}
+        >
+          <form onSubmit={e => void createClinic(e)}>
+            <div className="fld" style={{ marginBottom: 10 }}>
+              <label className="lbl" htmlFor="new-clinic-name"><span>Tên phòng khám <span className="req">*</span></span></label>
+              <input id="new-clinic-name" type="text" value={cName} onChange={e => setCName(e.target.value)} placeholder="VD: Phòng khám Mày đay 01" required />
+            </div>
+            <div className="acts">
+              <button type="button" className="btn sec sm" onClick={() => setShowCreateClinic(false)}>Hủy</button>
+              <button type="submit" className="btn sm" disabled={saving}>
+                {saving ? 'Đang tạo…' : 'Thêm phòng khám'}
+              </button>
+            </div>
+          </form>
+        </Modal>
+      )}
+
       {editBranch && (
-        <div className="modal-bg" role="dialog" aria-modal="true" aria-label="Cập nhật chi nhánh" onClick={() => setEditBranch(null)}>
-          <div className="modal" style={{ maxWidth: 500 }} onClick={e => e.stopPropagation()}>
-            <h3>Cập nhật chi nhánh #{editBranch.branchId}</h3>
-            <form onSubmit={e => void saveEditBranch(e)}>
-              <div className="fld" style={{ marginBottom: 10 }}>
-                <div className="lbl"><span>Tên chi nhánh <span className="req">*</span></span></div>
-                <input type="text" value={ebName} onChange={e => setEbName(e.target.value)} required />
-              </div>
-              <div className="fld" style={{ marginBottom: 10 }}>
-                <div className="lbl"><span>Địa chỉ <span className="req">*</span></span></div>
-                <input type="text" value={ebAddress} onChange={e => setEbAddress(e.target.value)} required />
-              </div>
-              <div className="fld" style={{ marginBottom: 10 }}>
-                <div className="lbl"><span>Số điện thoại</span></div>
-                <input type="text" value={ebPhone} onChange={e => setEbPhone(e.target.value)} placeholder="8–15 chữ số" />
-              </div>
-              <label style={{ display: 'inline-flex', alignItems: 'center', gap: 8, marginBottom: 8 }}>
-                <input type="checkbox" checked={ebActive} onChange={e => setEbActive(e.target.checked)} />
-                <span>Chi nhánh đang hoạt động</span>
-              </label>
-              <div className="acts">
-                <button type="button" className="btn sec sm" onClick={() => setEditBranch(null)}>Hủy</button>
-                <button type="submit" className="btn sm" disabled={saving}>
-                  {saving ? 'Đang lưu…' : 'Lưu thay đổi'}
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
+        <Modal
+          title={`Cập nhật chi nhánh #${editBranch.branchId}`}
+          maxWidth={500}
+          busy={saving}
+          onClose={() => setEditBranch(null)}
+        >
+          <form onSubmit={e => void saveEditBranch(e)}>
+            <div className="fld" style={{ marginBottom: 10 }}>
+              <div className="lbl"><span>Tên chi nhánh <span className="req">*</span></span></div>
+              <input type="text" value={ebName} onChange={e => setEbName(e.target.value)} required />
+            </div>
+            <div className="fld" style={{ marginBottom: 10 }}>
+              <div className="lbl"><span>Địa chỉ <span className="req">*</span></span></div>
+              <input type="text" value={ebAddress} onChange={e => setEbAddress(e.target.value)} required />
+            </div>
+            <div className="fld" style={{ marginBottom: 10 }}>
+              <div className="lbl"><span>Số điện thoại</span></div>
+              <input type="text" value={ebPhone} onChange={e => setEbPhone(e.target.value)} placeholder="8–15 chữ số" />
+            </div>
+            <label style={{ display: 'inline-flex', alignItems: 'center', gap: 8, marginBottom: 8 }}>
+              <input type="checkbox" checked={ebActive} onChange={e => setEbActive(e.target.checked)} />
+              <span>Chi nhánh đang hoạt động</span>
+            </label>
+            <div className="acts">
+              <button type="button" className="btn sec sm" onClick={() => setEditBranch(null)}>Hủy</button>
+              <button type="submit" className="btn sm" disabled={saving}>
+                {saving ? 'Đang lưu…' : 'Lưu thay đổi'}
+              </button>
+            </div>
+          </form>
+        </Modal>
       )}
 
       {editClinic && (
-        <div className="modal-bg" role="dialog" aria-modal="true" aria-label="Cập nhật phòng khám" onClick={() => setEditClinic(null)}>
-          <div className="modal" style={{ maxWidth: 440 }} onClick={e => e.stopPropagation()}>
-            <h3>Cập nhật phòng khám #{editClinic.clinicId}</h3>
-            <form onSubmit={e => void saveEditClinic(e)}>
-              <div className="fld" style={{ marginBottom: 10 }}>
-                <div className="lbl"><span>Tên phòng khám <span className="req">*</span></span></div>
-                <input type="text" value={ecName} onChange={e => setEcName(e.target.value)} required />
-              </div>
-              <div className="acts">
-                <button type="button" className="btn sec sm" onClick={() => setEditClinic(null)}>Hủy</button>
-                <button type="submit" className="btn sm" disabled={saving}>
-                  {saving ? 'Đang lưu…' : 'Lưu thay đổi'}
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
+        <Modal
+          title={`Cập nhật phòng khám #${editClinic.clinicId}`}
+          maxWidth={440}
+          busy={saving}
+          onClose={() => setEditClinic(null)}
+        >
+          <form onSubmit={e => void saveEditClinic(e)}>
+            <div className="fld" style={{ marginBottom: 10 }}>
+              <div className="lbl"><span>Tên phòng khám <span className="req">*</span></span></div>
+              <input type="text" value={ecName} onChange={e => setEcName(e.target.value)} required />
+            </div>
+            <div className="acts">
+              <button type="button" className="btn sec sm" onClick={() => setEditClinic(null)}>Hủy</button>
+              <button type="submit" className="btn sm" disabled={saving}>
+                {saving ? 'Đang lưu…' : 'Lưu thay đổi'}
+              </button>
+            </div>
+          </form>
+        </Modal>
       )}
 
       <ConfirmDialog

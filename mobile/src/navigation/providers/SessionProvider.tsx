@@ -33,7 +33,7 @@ function runtime() {
   };
 }
 type Runtime = ReturnType<typeof runtime>;
-type Actions = { client: Runtime['client']; snapshots: SnapshotVault; gate: Gate; retry: () => void; enter: () => void; leave: () => void; signIn: (id: string, password: string, onAuthenticated?: () => Promise<void>) => Promise<void>; signOut: () => void; passwordChanged: () => void; announce: (text: string) => void; consumeFreshLogin: () => boolean; notice: string; showLogin: boolean };
+type Actions = { client: Runtime['client']; snapshots: SnapshotVault; gate: Gate; retry: () => void; leave: () => void; signIn: (id: string, password: string, onAuthenticated?: () => Promise<void>) => Promise<void>; signOut: () => void; passwordChanged: () => void; announce: (text: string) => void; consumeFreshLogin: () => boolean; notice: string; showLogin: boolean };
 const ActionsContext = createContext<Actions | null>(null);
 export function useActions() {
   const actions = useContext(ActionsContext);
@@ -75,7 +75,6 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   }, [session]);
   const [gate] = useState(() => createGate(session.client));
   const screening = useSyncExternalStore(gate.subscribe, gate.snapshot);
-  const [staff, setStaff] = useState(false);
   const boundGeneration = screening.generation;
   const passed = screening.write === 'saved' && screening.none && !screening.warning;
   const active = state.phase === 'active';
@@ -110,22 +109,11 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       freshLogin.current = false;
       return value;
     },
-    showLogin: !stale && (staff || passed) && (state.phase === 'guest' || state.phase === 'expired' ||
-      (passed && active && state.role === 'PATIENT' && !patient)),
-    enter() {
-      if (!gate.canEnterLogin()) return;
-      message('');
-      if (state.phase === 'active') {
-        void session.logout();
-        message('Vui lòng thực hiện sàng lọc trước khi đăng nhập.');
-        return;
-      }
-      setStaff(true);
-    },
+    showLogin: !stale && passed && (state.phase === 'guest' || state.phase === 'expired' ||
+      (active && state.role === 'PATIENT' && !patient)),
     leave() {
       freshLogin.current = false;
       gate.reset();
-      setStaff(false);
       if (active) void session.logout();
       else void session.reset();
     },
@@ -133,21 +121,21 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       const g = session.snapshot().generation;
       const c = await login(session.client, id, password);
       if (session.snapshot().generation !== g) return;
-      if (!passed && screening.warning) {
+      if (!passed) {
         void session.revokeCredentials(c).catch(() => { });
-        setStaff(false);
-        message('Bạn đã chọn dấu hiệu cảnh báo đỏ. Vui lòng hoàn tất hoặc thực hiện lại sàng lọc trước khi đăng nhập.');
+        message(screening.warning
+          ? 'Bạn đã chọn dấu hiệu cảnh báo đỏ. Vui lòng hoàn tất hoặc thực hiện lại sàng lọc trước khi đăng nhập.'
+          : 'Vui lòng hoàn tất sàng lọc trước khi đăng nhập.');
         return;
       }
       if (onAuthenticated) await onAuthenticated();
       if (session.snapshot().generation !== g) return;
       freshLogin.current = true;
-      await session.start(c, g, !passed ? { screeningAttached: true } : undefined);
+      await session.start(c, g);
     },
     signOut() {
       freshLogin.current = false;
       gate.reset();
-      setStaff(false);
       message('Đã đăng xuất trên thiết bị.');
       const done = session.logout();
       const g = session.snapshot().generation;
@@ -156,7 +144,6 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     passwordChanged() {
       freshLogin.current = false;
       gate.reset();
-      setStaff(false);
       void session.logout();
       message('Đã đổi mật khẩu. Vui lòng sàng lọc và đăng nhập lại.');
     }

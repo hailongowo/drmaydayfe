@@ -3,6 +3,8 @@ import { type FormEvent, useEffect, useMemo, useState } from 'react';
 import { describeError, isRecord } from '@/core/http/decode';
 import { useSession } from '@/core/session/SessionContext';
 import { ConfirmDialog } from '@/features/shared/ConfirmDialog';
+import { Icon } from '@/features/shared/Icon';
+import { Modal } from '@/features/shared/Modal';
 import { SkeletonPlaceholder } from '@/features/shared/Skeleton';
 import { useToast } from '@/features/shared/ToastContext';
 
@@ -74,7 +76,8 @@ export function AdminRolesSection() {
   const [savingPerms, setSavingPerms] = useState(false);
   const [permFilter, setPermFilter] = useState('');
 
-  // Create role form
+  // Create role modal
+  const [showCreateRole, setShowCreateRole] = useState(false);
   const [newRoleName, setNewRoleName] = useState('');
   const [newDisplayName, setNewDisplayName] = useState('');
   const [newRoleDesc, setNewRoleDesc] = useState('');
@@ -284,6 +287,7 @@ export function AdminRolesSection() {
       setNewRoleName('');
       setNewDisplayName('');
       setNewRoleDesc('');
+      setShowCreateRole(false);
       pushToast('Đã tạo vai trò mới.', 'ok');
       void loadBase();
     } catch (err) {
@@ -412,58 +416,62 @@ export function AdminRolesSection() {
 
   return (
     <div className="pane">
-      <div className="tabs" style={{ marginBottom: 14 }}>
-        <button
-          type="button"
-          className={`tab ${subTab === 'roles' ? 'on' : ''}`}
-          onClick={() => setSubTab('roles')}
-        >
-          Vai trò &amp; Ma trận quyền (A6 / A7)
-        </button>
-        <button
-          type="button"
-          className={`tab ${subTab === 'permissions' ? 'on' : ''}`}
-          onClick={() => setSubTab('permissions')}
-        >
-          Danh mục Quyền hệ thống ({perms.length}) (A10)
-        </button>
+      <div className="page-head">
+        <div>
+          <h2>Vai trò &amp; Phân quyền</h2>
+          <p>Quản lý danh sách vai trò, cấu hình ma trận quyền theo nhóm chức năng và siêu dữ liệu quyền.</p>
+        </div>
+        {subTab === 'roles' ? (
+          <button
+            type="button"
+            className="btn sm"
+            onClick={() => {
+              setNewRoleName('');
+              setNewDisplayName('');
+              setNewRoleDesc('');
+              setShowCreateRole(true);
+            }}
+          >
+            <Icon name="plus" size={15} />
+            Thêm vai trò
+          </button>
+        ) : (
+          <button type="button" className="btn sec sm" onClick={() => void loadBase()} disabled={loading}>
+            <Icon name="refresh" size={15} />
+            Làm mới
+          </button>
+        )}
+      </div>
+
+      <div style={{ marginBottom: 14 }}>
+        <div className="seg-tabs" role="tablist" aria-label="Nhóm phân quyền">
+          <button
+            type="button"
+            role="tab"
+            aria-selected={subTab === 'roles'}
+            className={`seg-tab ${subTab === 'roles' ? 'on' : ''}`}
+            onClick={() => setSubTab('roles')}
+          >
+            Vai trò &amp; Ma trận quyền <span className="cnt">{roles.length}</span>
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={subTab === 'permissions'}
+            className={`seg-tab ${subTab === 'permissions' ? 'on' : ''}`}
+            onClick={() => setSubTab('permissions')}
+          >
+            Danh mục quyền hệ thống <span className="cnt">{perms.length}</span>
+          </button>
+        </div>
       </div>
 
       {subTab === 'roles' ? (
         <div className="grid-2">
           <section className="card">
             <header className="card-h">
-              <h3>Vai trò hệ thống ({roles.length}) (A6)</h3>
+              <h3>Vai trò hệ thống ({roles.length})</h3>
             </header>
-
-            <form className="row" style={{ gap: 6, marginBottom: 12, flexWrap: 'wrap' }} onSubmit={e => void createRole(e)}>
-              <input
-                type="text"
-                style={{ flex: '1 1 120px' }}
-                placeholder="Mã vai trò * (vd: thu_ky)"
-                value={newRoleName}
-                onChange={e => setNewRoleName(e.target.value)}
-                required
-              />
-              <input
-                type="text"
-                style={{ flex: '1 1 140px' }}
-                placeholder="Tên hiển thị *"
-                value={newDisplayName}
-                onChange={e => setNewDisplayName(e.target.value)}
-                required
-              />
-              <input
-                type="text"
-                style={{ flex: '1 1 160px' }}
-                placeholder="Mô tả vai trò"
-                value={newRoleDesc}
-                onChange={e => setNewRoleDesc(e.target.value)}
-              />
-              <button type="submit" className="btn sm" disabled={creating}>
-                + Thêm
-              </button>
-            </form>
 
             {loading ? (
               <SkeletonPlaceholder variant="list" count={4} />
@@ -539,7 +547,7 @@ export function AdminRolesSection() {
           <section className="card">
             <header className="card-h">
               <div>
-                <h3>Ma trận quyền: {selectedRole ? `${selectedRole.displayName} (${selectedRole.roleName})` : 'Chọn vai trò'} (A7)</h3>
+                <h3>Ma trận quyền: {selectedRole ? `${selectedRole.displayName} (${selectedRole.roleName})` : 'Chọn vai trò'}</h3>
                 {selectedRole && (
                   <div className="muted sm">
                     Đang chọn {rolePermIds.size}/{perms.length} quyền
@@ -655,7 +663,7 @@ export function AdminRolesSection() {
                                 <div>
                                   <code>{p.permissionName}</code>
                                   {changed && (
-                                    <span className="src his" style={{ marginLeft: 6 }}>
+                                    <span className="st warn" style={{ marginLeft: 6 }}>
                                       {checked ? '+Thêm' : '-Gỡ'}
                                     </span>
                                   )}
@@ -676,10 +684,7 @@ export function AdminRolesSection() {
       ) : (
         <section className="card">
           <header className="card-h">
-            <h3>Danh mục Quyền hệ thống (A10)</h3>
-            <button type="button" className="btn sec sm" onClick={() => void loadBase()} disabled={loading}>
-              Làm mới
-            </button>
+            <h3>Danh mục quyền hệ thống ({perms.length})</h3>
           </header>
 
           <div className="row" style={{ gap: 8, marginBottom: 12, flexWrap: 'wrap' }}>
@@ -745,76 +750,129 @@ export function AdminRolesSection() {
         </section>
       )}
 
+      {showCreateRole && (
+        <Modal
+          title="Thêm vai trò mới"
+          maxWidth={480}
+          busy={creating}
+          onClose={() => setShowCreateRole(false)}
+        >
+          <form onSubmit={e => void createRole(e)}>
+            <div className="fld" style={{ marginBottom: 10 }}>
+              <label className="lbl" htmlFor="new-role-code"><span>Mã vai trò <span className="req">*</span></span></label>
+              <input
+                id="new-role-code"
+                type="text"
+                value={newRoleName}
+                onChange={e => setNewRoleName(e.target.value)}
+                placeholder="VD: thu_ky_y_khoa"
+                required
+              />
+            </div>
+            <div className="fld" style={{ marginBottom: 10 }}>
+              <label className="lbl" htmlFor="new-role-display"><span>Tên hiển thị <span className="req">*</span></span></label>
+              <input
+                id="new-role-display"
+                type="text"
+                value={newDisplayName}
+                onChange={e => setNewDisplayName(e.target.value)}
+                placeholder="VD: Thư ký y khoa"
+                required
+              />
+            </div>
+            <div className="fld" style={{ marginBottom: 10 }}>
+              <label className="lbl" htmlFor="new-role-desc"><span>Mô tả vai trò</span></label>
+              <textarea
+                id="new-role-desc"
+                value={newRoleDesc}
+                onChange={e => setNewRoleDesc(e.target.value)}
+                placeholder="Mô tả phạm vi nhiệm vụ của vai trò…"
+              />
+            </div>
+            <div className="acts">
+              <button type="button" className="btn sec sm" onClick={() => setShowCreateRole(false)}>Hủy</button>
+              <button type="submit" className="btn sm" disabled={creating}>
+                {creating ? 'Đang tạo…' : 'Thêm vai trò'}
+              </button>
+            </div>
+          </form>
+        </Modal>
+      )}
+
       {editRole && (
-        <div className="modal-bg" role="dialog" aria-modal="true" aria-label="Cập nhật vai trò" onClick={() => setEditRole(null)}>
-          <div className="modal" style={{ maxWidth: 480 }} onClick={e => e.stopPropagation()}>
-            <h3>Cập nhật vai trò #{editRole.roleId}</h3>
-            <form onSubmit={e => void saveEditRole(e)}>
-              <div className="fld" style={{ marginBottom: 10 }}>
-                <div className="lbl">
-                  <span>Mã vai trò</span>
-                  {BUILTIN_ROLES.has(editRole.roleName.toLowerCase()) && (
-                    <span className="src bs">Khóa (vai trò hệ thống)</span>
-                  )}
-                </div>
-                <input
-                  type="text"
-                  value={erName}
-                  onChange={e => setErName(e.target.value)}
-                  disabled={BUILTIN_ROLES.has(editRole.roleName.toLowerCase())}
-                  required
-                />
+        <Modal
+          title={`Cập nhật vai trò #${editRole.roleId}`}
+          maxWidth={480}
+          busy={savingRole}
+          onClose={() => setEditRole(null)}
+        >
+          <form onSubmit={e => void saveEditRole(e)}>
+            <div className="fld" style={{ marginBottom: 10 }}>
+              <div className="lbl">
+                <span>Mã vai trò</span>
+                {BUILTIN_ROLES.has(editRole.roleName.toLowerCase()) && (
+                  <span className="src bs">Khóa (vai trò hệ thống)</span>
+                )}
               </div>
-              <div className="fld" style={{ marginBottom: 10 }}>
-                <div className="lbl"><span>Tên hiển thị <span className="req">*</span></span></div>
-                <input type="text" value={erDisplayName} onChange={e => setErDisplayName(e.target.value)} required />
-              </div>
-              <div className="fld" style={{ marginBottom: 10 }}>
-                <div className="lbl"><span>Mô tả vai trò</span></div>
-                <textarea value={erDesc} onChange={e => setErDesc(e.target.value)} />
-              </div>
-              <div className="acts">
-                <button type="button" className="btn sec sm" onClick={() => setEditRole(null)}>Hủy</button>
-                <button type="submit" className="btn sm" disabled={savingRole}>
-                  {savingRole ? 'Đang lưu…' : 'Lưu thay đổi'}
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
+              <input
+                type="text"
+                value={erName}
+                onChange={e => setErName(e.target.value)}
+                disabled={BUILTIN_ROLES.has(editRole.roleName.toLowerCase())}
+                required
+              />
+            </div>
+            <div className="fld" style={{ marginBottom: 10 }}>
+              <div className="lbl"><span>Tên hiển thị <span className="req">*</span></span></div>
+              <input type="text" value={erDisplayName} onChange={e => setErDisplayName(e.target.value)} required />
+            </div>
+            <div className="fld" style={{ marginBottom: 10 }}>
+              <div className="lbl"><span>Mô tả vai trò</span></div>
+              <textarea value={erDesc} onChange={e => setErDesc(e.target.value)} />
+            </div>
+            <div className="acts">
+              <button type="button" className="btn sec sm" onClick={() => setEditRole(null)}>Hủy</button>
+              <button type="submit" className="btn sm" disabled={savingRole}>
+                {savingRole ? 'Đang lưu…' : 'Lưu thay đổi'}
+              </button>
+            </div>
+          </form>
+        </Modal>
       )}
 
       {editPerm && (
-        <div className="modal-bg" role="dialog" aria-modal="true" aria-label="Cập nhật siêu dữ liệu quyền" onClick={() => setEditPerm(null)}>
-          <div className="modal" style={{ maxWidth: 480 }} onClick={e => e.stopPropagation()}>
-            <h3>Cập nhật quyền #{editPerm.permissionId}</h3>
-            <form onSubmit={e => void saveEditPerm(e)}>
-              <div className="fld" style={{ marginBottom: 10 }}>
-                <div className="lbl"><span>Mã quyền (không thể thay đổi)</span></div>
-                <input type="text" value={editPerm.permissionName} disabled />
-              </div>
-              <div className="fld" style={{ marginBottom: 10 }}>
-                <div className="lbl"><span>Nhóm quyền</span></div>
-                <input
-                  type="text"
-                  value={epGroup}
-                  onChange={e => setEpGroup(e.target.value)}
-                  placeholder="Ví dụ: ADMIN, RECORD, PRESCRIPTION…"
-                />
-              </div>
-              <div className="fld" style={{ marginBottom: 10 }}>
-                <div className="lbl"><span>Mô tả quyền</span></div>
-                <textarea value={epDesc} onChange={e => setEpDesc(e.target.value)} />
-              </div>
-              <div className="acts">
-                <button type="button" className="btn sec sm" onClick={() => setEditPerm(null)}>Hủy</button>
-                <button type="submit" className="btn sm" disabled={savingPermMeta}>
-                  {savingPermMeta ? 'Đang lưu…' : 'Lưu thay đổi'}
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
+        <Modal
+          title={`Cập nhật quyền #${editPerm.permissionId}`}
+          maxWidth={480}
+          busy={savingPermMeta}
+          onClose={() => setEditPerm(null)}
+        >
+          <form onSubmit={e => void saveEditPerm(e)}>
+            <div className="fld" style={{ marginBottom: 10 }}>
+              <div className="lbl"><span>Mã quyền (không thể thay đổi)</span></div>
+              <input type="text" value={editPerm.permissionName} disabled />
+            </div>
+            <div className="fld" style={{ marginBottom: 10 }}>
+              <div className="lbl"><span>Nhóm quyền</span></div>
+              <input
+                type="text"
+                value={epGroup}
+                onChange={e => setEpGroup(e.target.value)}
+                placeholder="Ví dụ: ADMIN, RECORD, PRESCRIPTION…"
+              />
+            </div>
+            <div className="fld" style={{ marginBottom: 10 }}>
+              <div className="lbl"><span>Mô tả quyền</span></div>
+              <textarea value={epDesc} onChange={e => setEpDesc(e.target.value)} />
+            </div>
+            <div className="acts">
+              <button type="button" className="btn sec sm" onClick={() => setEditPerm(null)}>Hủy</button>
+              <button type="submit" className="btn sm" disabled={savingPermMeta}>
+                {savingPermMeta ? 'Đang lưu…' : 'Lưu thay đổi'}
+              </button>
+            </div>
+          </form>
+        </Modal>
       )}
 
       <ConfirmDialog

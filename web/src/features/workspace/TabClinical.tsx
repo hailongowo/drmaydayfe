@@ -15,6 +15,7 @@ import {
   type PreVisitReportData,
 } from '@/features/records/types';
 import { ConfirmDialog } from '@/features/shared/ConfirmDialog';
+import { Icon } from '@/features/shared/Icon';
 import { CheckMorphIcon } from '@/features/shared/MorphingIcons';
 import { useToast } from '@/features/shared/ToastContext';
 import { StepHistoryDiagnosis } from '@/features/workspace/clinical/StepHistoryDiagnosis';
@@ -61,6 +62,7 @@ type Props = {
   activeStep: ClinicalStepId;
   isClosed?: boolean;
   onSelectStep: (step: ClinicalStepId) => void;
+  onMoveStep?: (dir: -1 | 1) => void;
   onSelectExamId: (examId: number) => void;
   onRecordUpdated: (next: MedicalRecordItem) => void;
   onDetailChanged: () => void;
@@ -76,6 +78,7 @@ export function TabClinical({
   activeStep,
   isClosed = false,
   onSelectStep,
+  onMoveStep,
   onSelectExamId,
   onRecordUpdated,
   onDetailChanged,
@@ -293,7 +296,8 @@ export function TabClinical({
   }
 
   const visibleSteps = CLINICAL_STEPS.filter(s => isMan || !s.manOnly);
-  const currentStepMeta = visibleSteps.find(s => s.id === activeStep) ?? visibleSteps[0]!;
+  const currentStepIdx = Math.max(0, visibleSteps.findIndex(s => s.id === activeStep));
+  const currentStepMeta = visibleSteps[currentStepIdx] ?? visibleSteps[0]!;
   const hasCustomSessionType =
     examSessionType !== '' && !EXAM_SESSION_TYPES.some(t => t.value === examSessionType);
 
@@ -301,7 +305,7 @@ export function TabClinical({
     <div className="pane">
       {isClosed && (
         <div className="alert warn" style={{ marginBottom: 12 }}>
-          <span>🔒</span>
+          <Icon name="lock" size={18} />
           <div>Hồ sơ bệnh án đã đóng. Tab chuyên môn hiện đang ở chế độ chỉ đọc.</div>
         </div>
       )}
@@ -329,7 +333,7 @@ export function TabClinical({
           {/* Active visit selector banner */}
           <div className="alert info" style={{ justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap' }}>
             <div className="row" style={{ gap: 8 }}>
-              <span>🩺</span>
+              <Icon name="stethoscope" size={18} color="var(--pri)" />
               <b>Lần khám đang làm việc:</b>
               {visits.length > 0 ? (
                 <select
@@ -371,7 +375,8 @@ export function TabClinical({
                 onSelectStep('s1');
               }}
             >
-              ＋ Tạo lần khám mới
+              <Icon name="plus" size={15} />
+              Tạo lần khám mới
             </button>
           </div>
 
@@ -387,7 +392,7 @@ export function TabClinical({
               <div>
                 {examError && (
                   <div className="alert err">
-                    <span>⚠</span>
+                    <Icon name="alert-circle" size={18} />
                     <div>{examError}</div>
                   </div>
                 )}
@@ -397,8 +402,8 @@ export function TabClinical({
                     <h3>
                       <span className="no">1</span>
                       {creatingVisit || !activeExamId
-                        ? 'Tạo lần khám mới (A60)'
-                        : `Thông tin lần khám #${activeExamId} (A65 / A72)`}
+                        ? 'Tạo lần khám mới'
+                        : `Thông tin lần khám #${activeExamId}`}
                     </h3>
                     <div className="row">
                       {creatingVisit && visits.length > 0 && (
@@ -539,7 +544,7 @@ export function TabClinical({
                   <section className="card">
                     <header className="card-h">
                       <h3>
-                        Báo cáo trước tái khám B.9 của bệnh nhân (B01) <span className="src bn">BN nhập</span>
+                        Báo cáo trước tái khám của bệnh nhân <span className="src bn">BN nhập</span>
                       </h3>
                       {preVisit?.updatedAt && (
                         <span className="muted sm">
@@ -681,7 +686,7 @@ export function TabClinical({
               <div>
                 {examError && (
                   <div className="alert err">
-                    <span>⚠</span>
+                    <Icon name="alert-circle" size={18} />
                     <div>{examError}</div>
                   </div>
                 )}
@@ -706,7 +711,14 @@ export function TabClinical({
                         disabled={savingExam || !activeExamId || isClosed}
                         onClick={() => setConfirmCompleteExam(true)}
                       >
-                        {savingExam ? 'Đang lưu…' : '✓ Hoàn tất lần khám'}
+                        {savingExam ? (
+                          'Đang lưu…'
+                        ) : (
+                          <>
+                            <Icon name="check" size={15} />
+                            Hoàn tất lần khám
+                          </>
+                        )}
                       </button>
                     </div>
                   </header>
@@ -756,7 +768,8 @@ export function TabClinical({
                       <span className="no">9</span>Tóm tắt buổi khám &amp; Hướng xử trí lần sau
                     </h3>
                     <button type="button" className="btn sec sm" disabled={isClosed} onClick={generateAutoSummary}>
-                      ✦ Tạo tóm tắt tự động
+                      <Icon name="sparkles" size={15} />
+                      Tạo tóm tắt tự động
                     </button>
                   </header>
                   <div className="fld" style={{ marginBottom: 12 }}>
@@ -793,6 +806,34 @@ export function TabClinical({
               </div>
             )}
           </div>
+
+          {onMoveStep && (
+            <div className="step-footer">
+              <span className="muted sm">
+                Bước {currentStepIdx + 1} / {visibleSteps.length} · Dữ liệu được lưu theo từng mục
+              </span>
+              <div className="row" style={{ gap: 8 }}>
+                <button
+                  type="button"
+                  className="btn ghost sm"
+                  disabled={currentStepIdx <= 0}
+                  onClick={() => onMoveStep(-1)}
+                >
+                  <Icon name="chevron-left" size={16} />
+                  Bước trước
+                </button>
+                <button
+                  type="button"
+                  className="btn sec sm"
+                  disabled={currentStepIdx >= visibleSteps.length - 1}
+                  onClick={() => onMoveStep(1)}
+                >
+                  Bước tiếp
+                  <Icon name="chevron-right" size={16} />
+                </button>
+              </div>
+            </div>
+          )}
         </div>
       </div>
 

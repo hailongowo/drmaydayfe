@@ -82,3 +82,35 @@ export function interpretDlqi(score: number | null | undefined): SeverityBadge |
   if (score <= 20) return { label: 'Ảnh hưởng rất lớn', tone: 'r' };
   return { label: 'Ảnh hưởng cực kỳ lớn', tone: 'r' };
 }
+
+export type StatusDisplay = { label: string; tone: 'ok' | 'warn' | 'err' | 'info' | 'muted' };
+
+export function formatRecordStatus(status: string | null | undefined): StatusDisplay {
+  switch ((status ?? '').toLowerCase()) {
+    case 'draft':
+      return { label: 'Nháp', tone: 'muted' };
+    case 'pending':
+      return { label: 'Chờ xử lý', tone: 'warn' };
+    case 'in_progress':
+      return { label: 'Đang xử lý', tone: 'info' };
+    case 'completed':
+      return { label: 'Hoàn tất', tone: 'ok' };
+    case 'cancelled':
+      return { label: 'Đã hủy', tone: 'err' };
+    default:
+      return { label: status || '—', tone: 'muted' };
+  }
+}
+
+export function formatFilledBy(filledBy: string | null | undefined): string {
+  switch ((filledBy ?? '').toLowerCase()) {
+    case 'patient':
+      return 'Bệnh nhân';
+    case 'doctor':
+      return 'Bác sĩ';
+    case 'both':
+      return 'Cả hai';
+    default:
+      return filledBy || '—';
+  }
+}

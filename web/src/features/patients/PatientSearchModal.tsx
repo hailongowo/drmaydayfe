@@ -13,9 +13,10 @@ import {
   preservePatientName,
 } from '@/features/records/types';
 import { Icon } from '@/features/shared/Icon';
+import { Modal } from '@/features/shared/Modal';
 import { SkeletonPlaceholder } from '@/features/shared/Skeleton';
 import { useToast } from '@/features/shared/ToastContext';
-import { ageFromYearOrDate, formatDateVn, todayIso } from '@/shared/dates';
+import { ageFromYearOrDate, formatDateVn, formatRecordStatus, todayIso } from '@/shared/dates';
 
 type Props = {
   onClose: () => void;
@@ -157,23 +158,12 @@ export function PatientSearchModal({ onClose, onRecordCreated, onSelectRecordId 
     selected?.healthInsuranceExpiryDate && selected.healthInsuranceExpiryDate.slice(0, 10) < todayIso();
 
   return (
-    <div
-      className="modal-bg"
-      role="dialog"
-      aria-modal="true"
-      aria-label="Tìm kiếm bệnh nhân và tạo bệnh án"
-      onClick={() => {
-        if (!creatingType) onClose();
-      }}
+    <Modal
+      title="Danh bạ bệnh nhân & Tạo bệnh án mới"
+      maxWidth={880}
+      busy={Boolean(creatingType)}
+      onClose={onClose}
     >
-      <div className="modal" style={{ maxWidth: 880 }} onClick={e => e.stopPropagation()}>
-        <div className="row" style={{ justifyContent: 'space-between', marginBottom: 12 }}>
-          <h3 style={{ margin: 0 }}>Danh bạ bệnh nhân &amp; Tạo bệnh án mới</h3>
-          <button type="button" className="btn ghost sm" onClick={onClose}>
-            <Icon name="close" size={16} />
-            Đóng
-          </button>
-        </div>
 
         <form onSubmit={onSubmit} className="row" style={{ marginBottom: 14 }}>
           <input
@@ -191,7 +181,7 @@ export function PatientSearchModal({ onClose, onRecordCreated, onSelectRecordId 
 
         {error && (
           <div className="alert err">
-            <span>⚠</span>
+            <Icon name="alert-circle" size={18} />
             <div>{error}</div>
           </div>
         )}
@@ -290,7 +280,7 @@ export function PatientSearchModal({ onClose, onRecordCreated, onSelectRecordId 
                     <div style={{ width: '100%' }}>
                       <div>
                         Đang có bệnh án <b>#{selected.currentRecord.recordId}</b> ({selected.currentRecord.recordType}) ·{' '}
-                        <b>{selected.currentRecord.status}</b>
+                        <b>{formatRecordStatus(selected.currentRecord.status).label}</b>
                       </div>
                       {selected.currentRecord.primaryDiagnosis && (
                         <div className="sm" style={{ marginTop: 2 }}>
@@ -336,7 +326,7 @@ export function PatientSearchModal({ onClose, onRecordCreated, onSelectRecordId 
                       value={selectedTemplateId}
                       onChange={e => setSelectedTemplateId(e.target.value)}
                     >
-                      <option value="">Không dùng biểu mẫu (A61)</option>
+                      <option value="">Không dùng biểu mẫu động</option>
                       {templates.map(t => (
                         <option key={t.code} value={t.code}>
                           {t.name} ({t.code})
@@ -420,7 +410,6 @@ export function PatientSearchModal({ onClose, onRecordCreated, onSelectRecordId 
             )}
           </div>
         </div>
-      </div>
-    </div>
+      </Modal>
   );
 }

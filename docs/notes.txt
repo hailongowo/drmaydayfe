@@ -1,1 +1,2 @@
-1. 
+1. Thêm 1 màn hình load trước khi vào luôn phần sàng lọc trước đăng nhập. Có thể là 1 màn hình với background svg hoặc stock image với logo và tên app ở giữa, sau đó mới transition đến sàng lọc
+2. Bỏ nút đăng nhập ngay nếu sàng lọc là bắt buộc để người dùng được đăng nhập

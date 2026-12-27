@@ -29,10 +29,14 @@ export function ConfirmDialog({
   onCancel,
 }: Props) {
   const confirmBtnRef = useRef<HTMLButtonElement>(null);
+  const cancelBtnRef = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
     if (!visible) return;
-    const timer = window.setTimeout(() => confirmBtnRef.current?.focus(), 20);
+    const prevFocused = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    // Never auto-focus destructive actions (HIG Buttons > Role)
+    const targetRef = danger ? cancelBtnRef : confirmBtnRef;
+    const timer = window.setTimeout(() => targetRef.current?.focus(), 20);
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape' && !busy) {
         e.stopPropagation();
@@ -43,8 +47,11 @@ export function ConfirmDialog({
     return () => {
       window.clearTimeout(timer);
       window.removeEventListener('keydown', onKey, true);
+      if (prevFocused && document.contains(prevFocused)) {
+        prevFocused.focus();
+      }
     };
-  }, [busy, onCancel, visible]);
+  }, [busy, danger, onCancel, visible]);
 
   if (!visible) return null;
 
@@ -62,7 +69,7 @@ export function ConfirmDialog({
         <h3 id="confirm-dialog-title">{summary}</h3>
         {detail && <p className="muted" style={{ margin: '8px 0 0', lineHeight: 1.5 }}>{detail}</p>}
         <div className="acts" style={{ marginTop: 20 }}>
-          <button type="button" className="btn sec" disabled={busy} onClick={onCancel}>
+          <button ref={cancelBtnRef} type="button" className="btn sec" disabled={busy} onClick={onCancel}>
             {cancelLabel}
           </button>
           <button

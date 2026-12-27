@@ -11,18 +11,25 @@ import {
   type WhealCharacteristic,
 } from '@/features/records/types';
 import { ConfirmDialog } from '@/features/shared/ConfirmDialog';
+import { Icon } from '@/features/shared/Icon';
+import { Modal } from '@/features/shared/Modal';
 import { SkeletonPlaceholder } from '@/features/shared/Skeleton';
 import { useToast } from '@/features/shared/ToastContext';
 
 type CatalogTab = 'medicines' | 'tests' | 'wheals';
 
 const TREATMENT_GROUPS: Array<{ value: string; label: string }> = [
-  { value: 'Khang histamine H1 TH2', label: 'Kháng histamine H1 thế hệ 2 (Khang histamine H1 TH2)' },
-  { value: 'Sinh hoc/dich', label: 'Sinh học / miễn dịch (Sinh hoc/dich)' },
-  { value: 'Uc che mien dich', label: 'Ức chế miễn dịch (Uc che mien dich)' },
-  { value: 'Corticosteroid toan than', label: 'Corticosteroid toàn thân (Corticosteroid toan than)' },
-  { value: 'Khac', label: 'Khác (Khac)' },
+  { value: 'Khang histamine H1 TH2', label: 'Kháng histamine H1 thế hệ 2' },
+  { value: 'Sinh hoc/dich', label: 'Sinh học / Miễn dịch' },
+  { value: 'Uc che mien dich', label: 'Ức chế miễn dịch' },
+  { value: 'Corticosteroid toan than', label: 'Corticosteroid toàn thân' },
+  { value: 'Khac', label: 'Nhóm khác' },
 ];
+
+function formatTreatmentGroup(val: string | null | undefined): string {
+  if (!val) return '—';
+  return TREATMENT_GROUPS.find(g => g.value === val)?.label ?? val;
+}
 
 type DeleteTarget =
   | { kind: 'medicine'; item: MedicineItem }
@@ -41,7 +48,8 @@ export function AdminCatalogsSection() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
 
-  // Create fields
+  // Create modals & fields
+  const [showCreateModal, setShowCreateModal] = useState(false);
   const [medId, setMedId] = useState('');
   const [medName, setMedName] = useState('');
   const [medIngredient, setMedIngredient] = useState('');
@@ -115,6 +123,7 @@ export function AdminCatalogsSection() {
       setMedName('');
       setMedIngredient('');
       setMedGroup(TREATMENT_GROUPS[0]!.value);
+      setShowCreateModal(false);
       pushToast('Đã thêm thuốc vào danh mục.', 'ok');
       void loadAll();
     } catch (err) {
@@ -182,6 +191,7 @@ export function AdminCatalogsSection() {
       setTestName('');
       setTestMethod('');
       setTestDuration('');
+      setShowCreateModal(false);
       pushToast('Đã thêm loại nghiệm pháp.', 'ok');
       void loadAll();
     } catch (err) {
@@ -242,6 +252,7 @@ export function AdminCatalogsSection() {
       );
       setWhealName('');
       setWhealDesc('');
+      setShowCreateModal(false);
       pushToast('Đã thêm đặc điểm sẩn phù.', 'ok');
       void loadAll();
     } catch (err) {
@@ -336,18 +347,46 @@ export function AdminCatalogsSection() {
 
   return (
     <div className="pane">
+      <div className="page-head">
+        <div>
+          <h2>Danh mục y khoa</h2>
+          <p>Quản lý danh mục thuốc điều trị, loại nghiệm pháp kích thích và đặc điểm tổn thương sẩn phù.</p>
+        </div>
+        <button type="button" className="btn sm" onClick={() => setShowCreateModal(true)}>
+          <Icon name="plus" size={15} />
+          {tab === 'medicines' ? 'Thêm thuốc' : tab === 'tests' ? 'Thêm nghiệm pháp' : 'Thêm đặc điểm'}
+        </button>
+      </div>
+
       <section className="card">
         <header className="card-h">
-          <h3>Danh mục y khoa (A11)</h3>
-          <div className="row" style={{ gap: 8 }}>
-            <button type="button" className={`btn sm ${tab === 'medicines' ? '' : 'sec'}`} onClick={() => setTab('medicines')}>
-              Thuốc ({medicines.length})
+          <div className="seg-tabs" role="tablist" aria-label="Nhóm danh mục y khoa">
+            <button
+              type="button"
+              role="tab"
+              aria-selected={tab === 'medicines'}
+              className={`seg-tab ${tab === 'medicines' ? 'on' : ''}`}
+              onClick={() => setTab('medicines')}
+            >
+              Thuốc <span className="cnt">{medicines.length}</span>
             </button>
-            <button type="button" className={`btn sm ${tab === 'tests' ? '' : 'sec'}`} onClick={() => setTab('tests')}>
-              Nghiệm pháp ({tests.length})
+            <button
+              type="button"
+              role="tab"
+              aria-selected={tab === 'tests'}
+              className={`seg-tab ${tab === 'tests' ? 'on' : ''}`}
+              onClick={() => setTab('tests')}
+            >
+              Nghiệm pháp <span className="cnt">{tests.length}</span>
             </button>
-            <button type="button" className={`btn sm ${tab === 'wheals' ? '' : 'sec'}`} onClick={() => setTab('wheals')}>
-              Sẩn phù ({wheals.length})
+            <button
+              type="button"
+              role="tab"
+              aria-selected={tab === 'wheals'}
+              className={`seg-tab ${tab === 'wheals' ? 'on' : ''}`}
+              onClick={() => setTab('wheals')}
+            >
+              Sẩn phù <span className="cnt">{wheals.length}</span>
             </button>
           </div>
         </header>
@@ -374,96 +413,6 @@ export function AdminCatalogsSection() {
           )}
         </div>
 
-        {tab === 'medicines' && (
-          <form className="row" style={{ gap: 6, marginBottom: 12, flexWrap: 'wrap' }} onSubmit={e => void addMedicine(e)}>
-            <input
-              type="text"
-              style={{ width: 130 }}
-              placeholder="Mã thuốc * (vd: CET10)"
-              value={medId}
-              onChange={e => setMedId(e.target.value)}
-              required
-            />
-            <input
-              type="text"
-              style={{ flex: '1 1 160px' }}
-              placeholder="Tên thuốc *"
-              value={medName}
-              onChange={e => setMedName(e.target.value)}
-              required
-            />
-            <input
-              type="text"
-              style={{ flex: '1 1 150px' }}
-              placeholder="Hoạt chất"
-              value={medIngredient}
-              onChange={e => setMedIngredient(e.target.value)}
-            />
-            <select
-              style={{ width: 230 }}
-              aria-label="Nhóm điều trị"
-              value={medGroup}
-              onChange={e => setMedGroup(e.target.value)}
-            >
-              {TREATMENT_GROUPS.map(g => (
-                <option key={g.value} value={g.value}>{g.label}</option>
-              ))}
-            </select>
-            <button type="submit" className="btn sm" disabled={saving}>+ Thêm thuốc</button>
-          </form>
-        )}
-
-        {tab === 'tests' && (
-          <form className="row" style={{ gap: 6, marginBottom: 12, flexWrap: 'wrap' }} onSubmit={e => void addTestType(e)}>
-            <input
-              type="text"
-              style={{ flex: '1 1 180px' }}
-              placeholder="Tên loại nghiệm pháp *"
-              value={testName}
-              onChange={e => setTestName(e.target.value)}
-              required
-            />
-            <input
-              type="text"
-              style={{ flex: '1 1 200px' }}
-              placeholder="Phương pháp thực hiện"
-              value={testMethod}
-              onChange={e => setTestMethod(e.target.value)}
-            />
-            <input
-              type="number"
-              step="any"
-              min="0"
-              style={{ width: 150 }}
-              placeholder="Thời gian chuẩn (phút)"
-              value={testDuration}
-              onChange={e => setTestDuration(e.target.value)}
-            />
-            <button type="submit" className="btn sm" disabled={saving}>+ Thêm nghiệm pháp</button>
-          </form>
-        )}
-
-        {tab === 'wheals' && (
-          <form className="row" style={{ gap: 6, marginBottom: 12, flexWrap: 'wrap' }} onSubmit={e => void addWheal(e)}>
-            <input
-              type="text"
-              style={{ flex: '1 1 180px' }}
-              placeholder="Tên đặc điểm sẩn phù *"
-              value={whealName}
-              onChange={e => setWhealName(e.target.value)}
-              required
-            />
-            <input
-              type="text"
-              style={{ flex: '1 1 220px' }}
-              placeholder="Mô tả"
-              value={whealDesc}
-              onChange={e => setWhealDesc(e.target.value)}
-            />
-            <button type="submit" className="btn sm" disabled={saving}>+ Thêm đặc điểm</button>
-          </form>
-        )}
-
         {loading ? (
           <SkeletonPlaceholder variant="list" count={5} />
         ) : tab === 'medicines' ? (
@@ -489,7 +438,7 @@ export function AdminCatalogsSection() {
                       <td><code>{m.medicineId}</code></td>
                       <td><b>{m.medicineName}</b></td>
                       <td>{m.activeIngredient ?? '—'}</td>
-                      <td>{m.treatmentGroup ?? '—'}</td>
+                      <td>{formatTreatmentGroup(m.treatmentGroup)}</td>
                       <td>
                         <div className="row" style={{ gap: 4 }}>
                           <button type="button" className="btn ghost sm" onClick={() => openEditMed(m)}>
@@ -600,92 +549,192 @@ export function AdminCatalogsSection() {
         )}
       </section>
 
+      {showCreateModal && tab === 'medicines' && (
+        <Modal
+          title="Thêm thuốc vào danh mục"
+          maxWidth={480}
+          busy={saving}
+          onClose={() => setShowCreateModal(false)}
+        >
+          <form onSubmit={e => void addMedicine(e)}>
+            <div className="fld" style={{ marginBottom: 10 }}>
+              <label className="lbl" htmlFor="new-med-id"><span>Mã thuốc <span className="req">*</span></span></label>
+              <input id="new-med-id" type="text" value={medId} onChange={e => setMedId(e.target.value)} placeholder="VD: CET10" required />
+            </div>
+            <div className="fld" style={{ marginBottom: 10 }}>
+              <label className="lbl" htmlFor="new-med-name"><span>Tên thuốc <span className="req">*</span></span></label>
+              <input id="new-med-name" type="text" value={medName} onChange={e => setMedName(e.target.value)} placeholder="VD: Cetirizine 10mg" required />
+            </div>
+            <div className="fld" style={{ marginBottom: 10 }}>
+              <label className="lbl" htmlFor="new-med-ing"><span>Hoạt chất</span></label>
+              <input id="new-med-ing" type="text" value={medIngredient} onChange={e => setMedIngredient(e.target.value)} />
+            </div>
+            <div className="fld" style={{ marginBottom: 10 }}>
+              <label className="lbl" htmlFor="new-med-grp"><span>Nhóm điều trị</span></label>
+              <select id="new-med-grp" value={medGroup} onChange={e => setMedGroup(e.target.value)}>
+                {TREATMENT_GROUPS.map(g => (
+                  <option key={g.value} value={g.value}>{g.label}</option>
+                ))}
+              </select>
+            </div>
+            <div className="acts">
+              <button type="button" className="btn sec sm" onClick={() => setShowCreateModal(false)}>Hủy</button>
+              <button type="submit" className="btn sm" disabled={saving}>
+                {saving ? 'Đang tạo…' : 'Thêm thuốc'}
+              </button>
+            </div>
+          </form>
+        </Modal>
+      )}
+
+      {showCreateModal && tab === 'tests' && (
+        <Modal
+          title="Thêm loại nghiệm pháp"
+          maxWidth={480}
+          busy={saving}
+          onClose={() => setShowCreateModal(false)}
+        >
+          <form onSubmit={e => void addTestType(e)}>
+            <div className="fld" style={{ marginBottom: 10 }}>
+              <label className="lbl" htmlFor="new-test-name"><span>Tên loại nghiệm pháp <span className="req">*</span></span></label>
+              <input id="new-test-name" type="text" value={testName} onChange={e => setTestName(e.target.value)} required />
+            </div>
+            <div className="fld" style={{ marginBottom: 10 }}>
+              <label className="lbl" htmlFor="new-test-method"><span>Phương pháp thực hiện</span></label>
+              <textarea id="new-test-method" value={testMethod} onChange={e => setTestMethod(e.target.value)} />
+            </div>
+            <div className="fld" style={{ marginBottom: 10 }}>
+              <label className="lbl" htmlFor="new-test-dur"><span>Thời gian chuẩn (phút)</span></label>
+              <input id="new-test-dur" type="number" step="any" min="0" value={testDuration} onChange={e => setTestDuration(e.target.value)} />
+            </div>
+            <div className="acts">
+              <button type="button" className="btn sec sm" onClick={() => setShowCreateModal(false)}>Hủy</button>
+              <button type="submit" className="btn sm" disabled={saving}>
+                {saving ? 'Đang tạo…' : 'Thêm nghiệm pháp'}
+              </button>
+            </div>
+          </form>
+        </Modal>
+      )}
+
+      {showCreateModal && tab === 'wheals' && (
+        <Modal
+          title="Thêm đặc điểm sẩn phù"
+          maxWidth={460}
+          busy={saving}
+          onClose={() => setShowCreateModal(false)}
+        >
+          <form onSubmit={e => void addWheal(e)}>
+            <div className="fld" style={{ marginBottom: 10 }}>
+              <label className="lbl" htmlFor="new-wheal-name"><span>Tên đặc điểm <span className="req">*</span></span></label>
+              <input id="new-wheal-name" type="text" value={whealName} onChange={e => setWhealName(e.target.value)} required />
+            </div>
+            <div className="fld" style={{ marginBottom: 10 }}>
+              <label className="lbl" htmlFor="new-wheal-desc"><span>Mô tả</span></label>
+              <textarea id="new-wheal-desc" value={whealDesc} onChange={e => setWhealDesc(e.target.value)} />
+            </div>
+            <div className="acts">
+              <button type="button" className="btn sec sm" onClick={() => setShowCreateModal(false)}>Hủy</button>
+              <button type="submit" className="btn sm" disabled={saving}>
+                {saving ? 'Đang tạo…' : 'Thêm đặc điểm'}
+              </button>
+            </div>
+          </form>
+        </Modal>
+      )}
+
       {editMed && (
-        <div className="modal-bg" role="dialog" aria-modal="true" aria-label="Cập nhật thuốc" onClick={() => setEditMed(null)}>
-          <div className="modal" style={{ maxWidth: 480 }} onClick={e => e.stopPropagation()}>
-            <h3>Cập nhật thuốc</h3>
-            <form onSubmit={e => void saveEditMed(e)}>
-              <div className="fld" style={{ marginBottom: 10 }}>
-                <div className="lbl"><span>Mã thuốc (chỉ đọc)</span></div>
-                <input type="text" value={editMed.medicineId} disabled />
-              </div>
-              <div className="fld" style={{ marginBottom: 10 }}>
-                <div className="lbl"><span>Tên thuốc <span className="req">*</span></span></div>
-                <input type="text" value={emName} onChange={e => setEmName(e.target.value)} required />
-              </div>
-              <div className="fld" style={{ marginBottom: 10 }}>
-                <div className="lbl"><span>Hoạt chất</span></div>
-                <input type="text" value={emIngredient} onChange={e => setEmIngredient(e.target.value)} />
-              </div>
-              <div className="fld" style={{ marginBottom: 10 }}>
-                <div className="lbl"><span>Nhóm điều trị</span></div>
-                <select value={emGroup} onChange={e => setEmGroup(e.target.value)}>
-                  {TREATMENT_GROUPS.map(g => (
-                    <option key={g.value} value={g.value}>{g.label}</option>
-                  ))}
-                </select>
-              </div>
-              <div className="acts">
-                <button type="button" className="btn sec sm" onClick={() => setEditMed(null)}>Hủy</button>
-                <button type="submit" className="btn sm" disabled={saving}>
-                  {saving ? 'Đang lưu…' : 'Lưu thay đổi'}
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
+        <Modal
+          title="Cập nhật thuốc"
+          maxWidth={480}
+          busy={saving}
+          onClose={() => setEditMed(null)}
+        >
+          <form onSubmit={e => void saveEditMed(e)}>
+            <div className="fld" style={{ marginBottom: 10 }}>
+              <div className="lbl"><span>Mã thuốc (chỉ đọc)</span></div>
+              <input type="text" value={editMed.medicineId} disabled />
+            </div>
+            <div className="fld" style={{ marginBottom: 10 }}>
+              <div className="lbl"><span>Tên thuốc <span className="req">*</span></span></div>
+              <input type="text" value={emName} onChange={e => setEmName(e.target.value)} required />
+            </div>
+            <div className="fld" style={{ marginBottom: 10 }}>
+              <div className="lbl"><span>Hoạt chất</span></div>
+              <input type="text" value={emIngredient} onChange={e => setEmIngredient(e.target.value)} />
+            </div>
+            <div className="fld" style={{ marginBottom: 10 }}>
+              <div className="lbl"><span>Nhóm điều trị</span></div>
+              <select value={emGroup} onChange={e => setEmGroup(e.target.value)}>
+                {TREATMENT_GROUPS.map(g => (
+                  <option key={g.value} value={g.value}>{g.label}</option>
+                ))}
+              </select>
+            </div>
+            <div className="acts">
+              <button type="button" className="btn sec sm" onClick={() => setEditMed(null)}>Hủy</button>
+              <button type="submit" className="btn sm" disabled={saving}>
+                {saving ? 'Đang lưu…' : 'Lưu thay đổi'}
+              </button>
+            </div>
+          </form>
+        </Modal>
       )}
 
       {editTest && (
-        <div className="modal-bg" role="dialog" aria-modal="true" aria-label="Cập nhật nghiệm pháp" onClick={() => setEditTest(null)}>
-          <div className="modal" style={{ maxWidth: 480 }} onClick={e => e.stopPropagation()}>
-            <h3>Cập nhật loại nghiệm pháp #{editTest.testTypeId}</h3>
-            <form onSubmit={e => void saveEditTest(e)}>
-              <div className="fld" style={{ marginBottom: 10 }}>
-                <div className="lbl"><span>Tên loại nghiệm pháp <span className="req">*</span></span></div>
-                <input type="text" value={etName} onChange={e => setEtName(e.target.value)} required />
-              </div>
-              <div className="fld" style={{ marginBottom: 10 }}>
-                <div className="lbl"><span>Phương pháp thực hiện</span></div>
-                <textarea value={etMethod} onChange={e => setEtMethod(e.target.value)} />
-              </div>
-              <div className="fld" style={{ marginBottom: 10 }}>
-                <div className="lbl"><span>Thời gian chuẩn (phút)</span></div>
-                <input type="number" step="any" min="0" value={etDuration} onChange={e => setEtDuration(e.target.value)} />
-              </div>
-              <div className="acts">
-                <button type="button" className="btn sec sm" onClick={() => setEditTest(null)}>Hủy</button>
-                <button type="submit" className="btn sm" disabled={saving}>
-                  {saving ? 'Đang lưu…' : 'Lưu thay đổi'}
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
+        <Modal
+          title={`Cập nhật loại nghiệm pháp #${editTest.testTypeId}`}
+          maxWidth={480}
+          busy={saving}
+          onClose={() => setEditTest(null)}
+        >
+          <form onSubmit={e => void saveEditTest(e)}>
+            <div className="fld" style={{ marginBottom: 10 }}>
+              <div className="lbl"><span>Tên loại nghiệm pháp <span className="req">*</span></span></div>
+              <input type="text" value={etName} onChange={e => setEtName(e.target.value)} required />
+            </div>
+            <div className="fld" style={{ marginBottom: 10 }}>
+              <div className="lbl"><span>Phương pháp thực hiện</span></div>
+              <textarea value={etMethod} onChange={e => setEtMethod(e.target.value)} />
+            </div>
+            <div className="fld" style={{ marginBottom: 10 }}>
+              <div className="lbl"><span>Thời gian chuẩn (phút)</span></div>
+              <input type="number" step="any" min="0" value={etDuration} onChange={e => setEtDuration(e.target.value)} />
+            </div>
+            <div className="acts">
+              <button type="button" className="btn sec sm" onClick={() => setEditTest(null)}>Hủy</button>
+              <button type="submit" className="btn sm" disabled={saving}>
+                {saving ? 'Đang lưu…' : 'Lưu thay đổi'}
+              </button>
+            </div>
+          </form>
+        </Modal>
       )}
 
       {editWheal && (
-        <div className="modal-bg" role="dialog" aria-modal="true" aria-label="Cập nhật đặc điểm sẩn phù" onClick={() => setEditWheal(null)}>
-          <div className="modal" style={{ maxWidth: 460 }} onClick={e => e.stopPropagation()}>
-            <h3>Cập nhật đặc điểm sẩn phù #{editWheal.id}</h3>
-            <form onSubmit={e => void saveEditWheal(e)}>
-              <div className="fld" style={{ marginBottom: 10 }}>
-                <div className="lbl"><span>Tên đặc điểm <span className="req">*</span></span></div>
-                <input type="text" value={ewName} onChange={e => setEwName(e.target.value)} required />
-              </div>
-              <div className="fld" style={{ marginBottom: 10 }}>
-                <div className="lbl"><span>Mô tả</span></div>
-                <textarea value={ewDesc} onChange={e => setEwDesc(e.target.value)} />
-              </div>
-              <div className="acts">
-                <button type="button" className="btn sec sm" onClick={() => setEditWheal(null)}>Hủy</button>
-                <button type="submit" className="btn sm" disabled={saving}>
-                  {saving ? 'Đang lưu…' : 'Lưu thay đổi'}
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
+        <Modal
+          title={`Cập nhật đặc điểm sẩn phù #${editWheal.id}`}
+          maxWidth={460}
+          busy={saving}
+          onClose={() => setEditWheal(null)}
+        >
+          <form onSubmit={e => void saveEditWheal(e)}>
+            <div className="fld" style={{ marginBottom: 10 }}>
+              <div className="lbl"><span>Tên đặc điểm <span className="req">*</span></span></div>
+              <input type="text" value={ewName} onChange={e => setEwName(e.target.value)} required />
+            </div>
+            <div className="fld" style={{ marginBottom: 10 }}>
+              <div className="lbl"><span>Mô tả</span></div>
+              <textarea value={ewDesc} onChange={e => setEwDesc(e.target.value)} />
+            </div>
+            <div className="acts">
+              <button type="button" className="btn sec sm" onClick={() => setEditWheal(null)}>Hủy</button>
+              <button type="submit" className="btn sm" disabled={saving}>
+                {saving ? 'Đang lưu…' : 'Lưu thay đổi'}
+              </button>
+            </div>
+          </form>
+        </Modal>
       )}
 
       <ConfirmDialog

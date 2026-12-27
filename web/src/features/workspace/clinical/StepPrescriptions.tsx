@@ -11,6 +11,7 @@ import {
   type PrescriptionItem,
   type StopMedicationData,
 } from '@/features/records/types';
+import { Icon } from '@/features/shared/Icon';
 import { useToast } from '@/features/shared/ToastContext';
 import { formatDateVn, todayIso } from '@/shared/dates';
 
@@ -185,7 +186,7 @@ export function StepPrescriptions({ recordId, examId, isClosed = false }: Props)
         pushToast('Đã xóa toàn bộ chỉ dẫn ngừng thuốc của đơn #' + editingId + '.', 'ok');
       } else {
         setStopNext(true);
-        pushToast('Đã lưu chỉ dẫn ngừng thuốc (A98) cho đơn #' + editingId + '.', 'ok');
+        pushToast('Đã lưu chỉ dẫn ngừng thuốc cho đơn #' + editingId + '.', 'ok');
       }
       await loadAll();
     } catch (err) {
@@ -301,7 +302,7 @@ export function StepPrescriptions({ recordId, examId, isClosed = false }: Props)
     <div>
       {error && (
         <div className="alert err">
-          <span>⚠</span>
+          <Icon name="alert-circle" size={18} />
           <div>{error}</div>
         </div>
       )}
@@ -310,7 +311,7 @@ export function StepPrescriptions({ recordId, examId, isClosed = false }: Props)
       <section className="card">
         <header className="card-h">
           <h3>
-            <span className="no">7</span>Danh sách đơn thuốc của bệnh án (A95)
+            <span className="no">7</span>Danh sách đơn thuốc của bệnh án
           </h3>
         </header>
         {list.length === 0 ? (
@@ -333,7 +334,25 @@ export function StepPrescriptions({ recordId, examId, isClosed = false }: Props)
                   <tr key={rx.prescriptionId} className={editingId === rx.prescriptionId ? 'active-row' : ''}>
                     <td><b>#{rx.prescriptionId}</b></td>
                     <td>{formatDateVn(rx.prescribedDate)}</td>
-                    <td><span className="st ok">{rx.prescriptionStatus}</span></td>
+                    <td>
+                      <span
+                        className={`st ${
+                          rx.prescriptionStatus === 'HOAN_THANH'
+                            ? 'ok'
+                            : rx.prescriptionStatus === 'HUY'
+                              ? 'err'
+                              : 'info'
+                        }`}
+                      >
+                        {rx.prescriptionStatus === 'DANG_DIEU_TRI'
+                          ? 'Đang điều trị'
+                          : rx.prescriptionStatus === 'HOAN_THANH'
+                            ? 'Hoàn thành'
+                            : rx.prescriptionStatus === 'HUY'
+                              ? 'Đã hủy'
+                              : rx.prescriptionStatus}
+                      </span>
+                    </td>
                     <td>
                       {rx.items.map((it, idx) => (
                         <div key={idx}>
@@ -375,7 +394,7 @@ export function StepPrescriptions({ recordId, examId, isClosed = false }: Props)
           <header className="card-h">
             <h3>
               <span className="no">7.1</span>
-              {editingId ? `Cập nhật đơn thuốc #${editingId} (A97)` : 'Kê đơn thuốc mới (A94)'}
+              {editingId ? `Cập nhật đơn thuốc #${editingId}` : 'Kê đơn thuốc mới'}
             </h3>
             <div className="row">
               {editingId && (
@@ -485,10 +504,11 @@ export function StepPrescriptions({ recordId, examId, isClosed = false }: Props)
                       {drugs.length > 1 && (
                         <button
                           type="button"
-                          className="btn ghost sm"
+                          className="btn ghost sm icon-only"
+                          aria-label="Xóa dòng thuốc"
                           onClick={() => setDrugs(prev => prev.filter((_, i) => i !== idx))}
                         >
-                          ✕
+                          <Icon name="close" size={15} />
                         </button>
                       )}
                     </td>
@@ -498,12 +518,13 @@ export function StepPrescriptions({ recordId, examId, isClosed = false }: Props)
             </table>
           </div>
           <button type="button" className="btn ghost sm" onClick={() => setDrugs(prev => [...prev, emptyDrug()])}>
-            ＋ Thêm thuốc
+            <Icon name="plus" size={15} />
+            Thêm thuốc
           </button>
 
           {/* 7.2 Stop medication before next visit (A98) */}
           <div className="row" style={{ justifyContent: 'space-between', alignItems: 'center', marginTop: 14 }}>
-            <div className="subh" style={{ margin: 0 }}>7.2 Ngừng thuốc trước lần khám tiếp theo (A98)</div>
+            <div className="subh" style={{ margin: 0 }}>7.2 Ngừng thuốc trước lần khám tiếp theo</div>
             {editingId && (
               <div className="row" style={{ gap: 6 }}>
                 <button
@@ -634,8 +655,13 @@ export function StepPrescriptions({ recordId, examId, isClosed = false }: Props)
                           )}
                         </td>
                         <td>
-                          <button type="button" className="btn ghost sm" onClick={() => setStops(prev => prev.filter((_, i) => i !== idx))}>
-                            ✕
+                          <button
+                            type="button"
+                            className="btn ghost sm icon-only"
+                            aria-label="Xóa dòng ngừng thuốc"
+                            onClick={() => setStops(prev => prev.filter((_, i) => i !== idx))}
+                          >
+                            <Icon name="close" size={15} />
                           </button>
                         </td>
                       </tr>
@@ -644,7 +670,8 @@ export function StepPrescriptions({ recordId, examId, isClosed = false }: Props)
                 </table>
               </div>
               <button type="button" className="btn ghost sm" onClick={() => setStops(prev => [...prev, emptyStop()])}>
-                ＋ Thêm dòng ngừng thuốc
+                <Icon name="plus" size={15} />
+                Thêm dòng ngừng thuốc
               </button>
             </div>
           )}

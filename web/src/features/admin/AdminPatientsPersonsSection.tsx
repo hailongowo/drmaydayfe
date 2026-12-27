@@ -3,6 +3,8 @@ import { type FormEvent, useEffect, useState } from 'react';
 import { describeError, isRecord } from '@/core/http/decode';
 import { useSession } from '@/core/session/SessionContext';
 import { OCCUPATION_LABELS } from '@/features/records/types';
+import { Icon } from '@/features/shared/Icon';
+import { Modal } from '@/features/shared/Modal';
 import { SkeletonPlaceholder } from '@/features/shared/Skeleton';
 import { useToast } from '@/features/shared/ToastContext';
 
@@ -495,40 +497,53 @@ export function AdminPatientsPersonsSection() {
 
   return (
     <div className="pane">
+      <div className="page-head">
+        <div>
+          <h2>Bệnh nhân &amp; Hồ sơ người</h2>
+          <p>Quản lý danh sách bệnh nhân (mặc định che thông tin định danh) và hồ sơ người trên hệ thống.</p>
+        </div>
+        {subTab === 'patients' ? (
+          <button type="button" className="btn sm" onClick={openCreatePatient}>
+            <Icon name="plus" size={15} />
+            Tạo hồ sơ bệnh nhân
+          </button>
+        ) : (
+          <button
+            type="button"
+            className="btn sm"
+            onClick={() => {
+              setPersonErr('');
+              setShowNewPerson(true);
+            }}
+          >
+            <Icon name="plus" size={15} />
+            Thêm hồ sơ người
+          </button>
+        )}
+      </div>
+
       <section className="card">
         <header className="card-h">
-          <div className="tabs" style={{ marginBottom: 0 }}>
+          <div className="seg-tabs" role="tablist" aria-label="Nhóm hồ sơ bệnh nhân và người">
             <button
               type="button"
-              className={`tab ${subTab === 'patients' ? 'on' : ''}`}
+              role="tab"
+              aria-selected={subTab === 'patients'}
+              className={`seg-tab ${subTab === 'patients' ? 'on' : ''}`}
               onClick={() => setSubTab('patients')}
             >
-              Bệnh nhân ({patients.length}) (A4)
+              Bệnh nhân <span className="cnt">{patients.length}</span>
             </button>
             <button
               type="button"
-              className={`tab ${subTab === 'persons' ? 'on' : ''}`}
+              role="tab"
+              aria-selected={subTab === 'persons'}
+              className={`seg-tab ${subTab === 'persons' ? 'on' : ''}`}
               onClick={() => setSubTab('persons')}
             >
-              Hồ sơ Người ({persons.length}) (A2)
+              Hồ sơ người <span className="cnt">{persons.length}</span>
             </button>
           </div>
-          {subTab === 'patients' ? (
-            <button type="button" className="btn sm" onClick={openCreatePatient}>
-              + Tạo hồ sơ Bệnh nhân
-            </button>
-          ) : (
-            <button
-              type="button"
-              className="btn sm"
-              onClick={() => {
-                setPersonErr('');
-                setShowNewPerson(true);
-              }}
-            >
-              + Thêm hồ sơ Người
-            </button>
-          )}
         </header>
 
         <form
@@ -706,117 +721,175 @@ export function AdminPatientsPersonsSection() {
       </section>
 
       {piiPromptId !== null && (
-        <div className="modal-bg" role="dialog" aria-modal="true" aria-label="Xác nhận xem PII" onClick={() => setPiiPromptId(null)}>
-          <div className="modal" style={{ maxWidth: 440 }} onClick={e => e.stopPropagation()}>
-            <h3>Xác nhận lý do xem thông tin cá nhân (PII)</h3>
-            <p className="muted sm">
-              Nhập lý do nghiệp vụ để truy vấn và hiển thị thông tin định danh của bệnh nhân <b>BN-{piiPromptId}</b>.
-            </p>
-            <form onSubmit={e => void submitRevealPii(e)}>
-              <div className="fld">
-                <div className="lbl"><span>Lý do truy cập PII <span className="req">*</span></span></div>
-                <input
-                  type="text"
-                  value={piiReason}
-                  onChange={e => setPiiReason(e.target.value)}
-                  placeholder="Ví dụ: Đối chiếu hồ sơ BHYT theo yêu cầu…"
-                  required
-                />
-              </div>
-              <div className="acts">
-                <button type="button" className="btn sec sm" onClick={() => setPiiPromptId(null)}>Hủy</button>
-                <button type="submit" className="btn sm" disabled={!piiReason.trim() || piiBusy}>
-                  {piiBusy ? 'Đang truy vấn…' : 'Hiển thị PII'}
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
+        <Modal
+          title="Xác nhận lý do xem thông tin cá nhân (PII)"
+          maxWidth={440}
+          busy={piiBusy}
+          onClose={() => setPiiPromptId(null)}
+        >
+          <p className="muted sm" style={{ marginTop: 0 }}>
+            Nhập lý do nghiệp vụ để truy vấn và hiển thị thông tin định danh của bệnh nhân <b>BN-{piiPromptId}</b>.
+          </p>
+          <form onSubmit={e => void submitRevealPii(e)}>
+            <div className="fld">
+              <div className="lbl"><span>Lý do truy cập PII <span className="req">*</span></span></div>
+              <input
+                type="text"
+                value={piiReason}
+                onChange={e => setPiiReason(e.target.value)}
+                placeholder="Ví dụ: Đối chiếu hồ sơ BHYT theo yêu cầu…"
+                required
+              />
+            </div>
+            <div className="acts">
+              <button type="button" className="btn sec sm" onClick={() => setPiiPromptId(null)}>Hủy</button>
+              <button type="submit" className="btn sm" disabled={!piiReason.trim() || piiBusy}>
+                {piiBusy ? 'Đang truy vấn…' : 'Hiển thị PII'}
+              </button>
+            </div>
+          </form>
+        </Modal>
       )}
 
       {viewPiiDetail && (
-        <div className="modal-bg" role="dialog" aria-modal="true" aria-label="Thông tin chi tiết bệnh nhân" onClick={() => setViewPiiDetail(null)}>
-          <div className="modal" style={{ maxWidth: 560 }} onClick={e => e.stopPropagation()}>
-            <h3>Hồ sơ định danh BN-{viewPiiDetail.personId}</h3>
-            <div className="alert info" style={{ marginBottom: 12 }}>
-              <div>Lý do mở PII: <b>{viewPiiDetail.reason}</b></div>
+        <Modal
+          title={`Hồ sơ định danh BN-${viewPiiDetail.personId}`}
+          maxWidth={560}
+          onClose={() => setViewPiiDetail(null)}
+        >
+          <div className="alert info" style={{ marginBottom: 12 }}>
+            <div>Lý do mở PII: <b>{viewPiiDetail.reason}</b></div>
+          </div>
+          <div className="grid-2" style={{ gap: 10 }}>
+            <div><div className="muted sm">Họ và tên</div><b>{viewPiiDetail.fullName}</b></div>
+            <div><div className="muted sm">Số điện thoại</div><b>{viewPiiDetail.phoneNumber}</b></div>
+            <div><div className="muted sm">Năm sinh / Giới tính</div><span>{viewPiiDetail.dateOfBirth} · {viewPiiDetail.gender}</span></div>
+            <div><div className="muted sm">Nghề nghiệp</div><span>{formatOccupation(viewPiiDetail.occupation)}</span></div>
+            <div><div className="muted sm">Dân tộc</div><span>{viewPiiDetail.ethnicity || '—'}</span></div>
+            <div><div className="muted sm">Số thẻ BHYT</div><code>{viewPiiDetail.healthInsuranceNumber || '—'}</code></div>
+            <div><div className="muted sm">Hạn thẻ BHYT</div><span>{viewPiiDetail.healthInsuranceValidUntil || '—'}</span></div>
+            <div>
+              <div className="muted sm">Địa chỉ</div>
+              <span>{[viewPiiDetail.streetAddress, viewPiiDetail.wardCommune, viewPiiDetail.provinceCity].filter(Boolean).join(', ') || '—'}</span>
             </div>
-            <div className="grid-2" style={{ gap: 10 }}>
-              <div><div className="muted sm">Họ và tên</div><b>{viewPiiDetail.fullName}</b></div>
-              <div><div className="muted sm">Số điện thoại</div><b>{viewPiiDetail.phoneNumber}</b></div>
-              <div><div className="muted sm">Năm sinh / Giới tính</div><span>{viewPiiDetail.dateOfBirth} · {viewPiiDetail.gender}</span></div>
-              <div><div className="muted sm">Nghề nghiệp</div><span>{formatOccupation(viewPiiDetail.occupation)}</span></div>
-              <div><div className="muted sm">Dân tộc</div><span>{viewPiiDetail.ethnicity || '—'}</span></div>
-              <div><div className="muted sm">Số thẻ BHYT</div><code>{viewPiiDetail.healthInsuranceNumber || '—'}</code></div>
-              <div><div className="muted sm">Hạn thẻ BHYT</div><span>{viewPiiDetail.healthInsuranceValidUntil || '—'}</span></div>
-              <div>
-                <div className="muted sm">Địa chỉ</div>
-                <span>{[viewPiiDetail.streetAddress, viewPiiDetail.wardCommune, viewPiiDetail.provinceCity].filter(Boolean).join(', ') || '—'}</span>
-              </div>
-              <div style={{ gridColumn: '1 / -1' }}>
-                <div className="muted sm">Liên hệ khẩn cấp (Họ tên &amp; địa chỉ)</div>
-                <span>{viewPiiDetail.emergencyContactNameAndAddress || '—'}</span>
-              </div>
-              <div>
-                <div className="muted sm">SĐT liên hệ khẩn cấp</div>
-                <span>{viewPiiDetail.emergencyContactPhoneNumber || '—'}</span>
-              </div>
+            <div style={{ gridColumn: '1 / -1' }}>
+              <div className="muted sm">Liên hệ khẩn cấp (Họ tên &amp; địa chỉ)</div>
+              <span>{viewPiiDetail.emergencyContactNameAndAddress || '—'}</span>
             </div>
-            <div className="acts">
-              <button
-                type="button"
-                className="btn sec sm"
-                onClick={() => {
-                  const id = viewPiiDetail.personId;
-                  setViewPiiDetail(null);
-                  void openEditPatient(id);
-                }}
-              >
-                Chỉnh sửa hồ sơ BN
-              </button>
-              <button type="button" className="btn sm" onClick={() => setViewPiiDetail(null)}>Đóng</button>
+            <div>
+              <div className="muted sm">SĐT liên hệ khẩn cấp</div>
+              <span>{viewPiiDetail.emergencyContactPhoneNumber || '—'}</span>
             </div>
           </div>
-        </div>
+          <div className="acts">
+            <button
+              type="button"
+              className="btn sec sm"
+              onClick={() => {
+                const id = viewPiiDetail.personId;
+                setViewPiiDetail(null);
+                void openEditPatient(id);
+              }}
+            >
+              Chỉnh sửa hồ sơ BN
+            </button>
+            <button type="button" className="btn sm" onClick={() => setViewPiiDetail(null)}>Đóng</button>
+          </div>
+        </Modal>
       )}
 
       {showCreatePatient && (
-        <div className="modal-bg" role="dialog" aria-modal="true" aria-label="Tạo hồ sơ bệnh nhân" onClick={() => setShowCreatePatient(false)}>
-          <div className="modal" style={{ maxWidth: 560 }} onClick={e => e.stopPropagation()}>
-            <h3>Tạo hồ sơ Bệnh nhân (A4)</h3>
-            <div className="row" style={{ gap: 6, marginBottom: 10 }}>
-              <input
-                type="text"
-                className="search"
-                style={{ flex: 1 }}
-                value={cpSearch}
-                onChange={e => setCpSearch(e.target.value)}
-                placeholder="Tìm Hồ sơ Người theo tên hoặc SĐT…"
-              />
-              <button type="button" className="btn sec sm" onClick={() => void searchPatientCandidates(cpSearch)}>
-                Tìm Người
+        <Modal
+          title="Tạo hồ sơ bệnh nhân"
+          maxWidth={560}
+          busy={savingPatient}
+          onClose={() => setShowCreatePatient(false)}
+        >
+          <div className="row" style={{ gap: 6, marginBottom: 10 }}>
+            <input
+              type="text"
+              className="search"
+              style={{ flex: 1 }}
+              value={cpSearch}
+              onChange={e => setCpSearch(e.target.value)}
+              placeholder="Tìm hồ sơ người theo tên hoặc SĐT…"
+            />
+            <button type="button" className="btn sec sm" onClick={() => void searchPatientCandidates(cpSearch)}>
+              Tìm người
+            </button>
+          </div>
+          <form onSubmit={e => void createPatient(e)}>
+            <div className="grid-2">
+              <div className="fld full">
+                <div className="lbl"><span>Chọn hồ sơ người <span className="req">*</span></span></div>
+                <select value={cpPersonId} onChange={e => setCpPersonId(e.target.value)} required>
+                  <option value="">— Chọn một người —</option>
+                  {cpCandidates.map(c => {
+                    const alreadyPat = existingPatientIds.has(c.personId);
+                    return (
+                      <option key={c.personId} value={c.personId} disabled={alreadyPat}>
+                        #{c.personId} — {c.fullName} ({c.phone}){alreadyPat ? ' [Đã là BN]' : ''}
+                      </option>
+                    );
+                  })}
+                </select>
+              </div>
+              <div className="fld">
+                <div className="lbl"><span>Nghề nghiệp</span></div>
+                <select value={cpOccupation} onChange={e => setCpOccupation(e.target.value)}>
+                  <option value="">— Không chọn —</option>
+                  {ADMIN_OCCUPATION_OPTIONS.map(opt => (
+                    <option key={opt.value} value={opt.value}>{opt.label}</option>
+                  ))}
+                </select>
+              </div>
+              <div className="fld">
+                <div className="lbl"><span>Dân tộc</span></div>
+                <input type="text" value={cpEthnicity} onChange={e => setCpEthnicity(e.target.value)} placeholder="VD: Kinh" />
+              </div>
+              <div className="fld">
+                <div className="lbl"><span>Số thẻ BHYT</span></div>
+                <input type="text" value={cpBhyt} onChange={e => setCpBhyt(e.target.value)} maxLength={30} />
+              </div>
+              <div className="fld">
+                <div className="lbl"><span>Hạn thẻ BHYT</span></div>
+                <input type="date" value={cpBhytValidUntil} onChange={e => setCpBhytValidUntil(e.target.value)} />
+              </div>
+              <div className="fld full">
+                <div className="lbl"><span>Liên hệ khẩn cấp (Họ tên &amp; địa chỉ)</span></div>
+                <input type="text" value={cpEmergName} onChange={e => setCpEmergName(e.target.value)} />
+              </div>
+              <div className="fld">
+                <div className="lbl"><span>SĐT liên hệ khẩn cấp</span></div>
+                <input type="text" value={cpEmergPhone} onChange={e => setCpEmergPhone(e.target.value)} placeholder="10 chữ số" />
+              </div>
+            </div>
+            <div className="acts">
+              <button type="button" className="btn sec sm" onClick={() => setShowCreatePatient(false)}>Hủy</button>
+              <button type="submit" className="btn sm" disabled={savingPatient}>
+                {savingPatient ? 'Đang tạo…' : 'Tạo hồ sơ BN'}
               </button>
             </div>
-            <form onSubmit={e => void createPatient(e)}>
+          </form>
+        </Modal>
+      )}
+
+      {editPatientId !== null && (
+        <Modal
+          title={`Cập nhật hồ sơ bệnh nhân BN-${editPatientId}`}
+          maxWidth={540}
+          busy={savingPatient}
+          onClose={() => setEditPatientId(null)}
+        >
+          {epLoading ? (
+            <SkeletonPlaceholder variant="card" />
+          ) : (
+            <form onSubmit={e => void saveEditPatient(e)}>
               <div className="grid-2">
-                <div className="fld full">
-                  <div className="lbl"><span>Chọn Hồ sơ Người <span className="req">*</span></span></div>
-                  <select value={cpPersonId} onChange={e => setCpPersonId(e.target.value)} required>
-                    <option value="">— Chọn một người —</option>
-                    {cpCandidates.map(c => {
-                      const alreadyPat = existingPatientIds.has(c.personId);
-                      return (
-                        <option key={c.personId} value={c.personId} disabled={alreadyPat}>
-                          #{c.personId} — {c.fullName} ({c.phone}){alreadyPat ? ' [Đã là BN]' : ''}
-                        </option>
-                      );
-                    })}
-                  </select>
-                </div>
                 <div className="fld">
                   <div className="lbl"><span>Nghề nghiệp</span></div>
-                  <select value={cpOccupation} onChange={e => setCpOccupation(e.target.value)}>
-                    <option value="">— Không chọn —</option>
+                  <select value={epOccupation} onChange={e => setEpOccupation(e.target.value)}>
+                    <option value="">— Giữ nguyên —</option>
                     {ADMIN_OCCUPATION_OPTIONS.map(opt => (
                       <option key={opt.value} value={opt.value}>{opt.label}</option>
                     ))}
@@ -824,195 +897,148 @@ export function AdminPatientsPersonsSection() {
                 </div>
                 <div className="fld">
                   <div className="lbl"><span>Dân tộc</span></div>
-                  <input type="text" value={cpEthnicity} onChange={e => setCpEthnicity(e.target.value)} placeholder="VD: Kinh" />
+                  <input type="text" value={epEthnicity} onChange={e => setEpEthnicity(e.target.value)} />
                 </div>
                 <div className="fld">
                   <div className="lbl"><span>Số thẻ BHYT</span></div>
-                  <input type="text" value={cpBhyt} onChange={e => setCpBhyt(e.target.value)} maxLength={30} />
+                  <input type="text" value={epBhyt} onChange={e => setEpBhyt(e.target.value)} maxLength={30} />
                 </div>
                 <div className="fld">
                   <div className="lbl"><span>Hạn thẻ BHYT</span></div>
-                  <input type="date" value={cpBhytValidUntil} onChange={e => setCpBhytValidUntil(e.target.value)} />
+                  <input type="date" value={epBhytValidUntil} onChange={e => setEpBhytValidUntil(e.target.value)} />
                 </div>
                 <div className="fld full">
                   <div className="lbl"><span>Liên hệ khẩn cấp (Họ tên &amp; địa chỉ)</span></div>
-                  <input type="text" value={cpEmergName} onChange={e => setCpEmergName(e.target.value)} />
+                  <input type="text" value={epEmergName} onChange={e => setEpEmergName(e.target.value)} />
                 </div>
                 <div className="fld">
                   <div className="lbl"><span>SĐT liên hệ khẩn cấp</span></div>
-                  <input type="text" value={cpEmergPhone} onChange={e => setCpEmergPhone(e.target.value)} placeholder="10 chữ số" />
+                  <input type="text" value={epEmergPhone} onChange={e => setEpEmergPhone(e.target.value)} placeholder="10 chữ số" />
                 </div>
               </div>
               <div className="acts">
-                <button type="button" className="btn sec sm" onClick={() => setShowCreatePatient(false)}>Hủy</button>
+                <button type="button" className="btn sec sm" onClick={() => setEditPatientId(null)}>Hủy</button>
                 <button type="submit" className="btn sm" disabled={savingPatient}>
-                  {savingPatient ? 'Đang tạo…' : 'Tạo hồ sơ BN'}
+                  {savingPatient ? 'Đang lưu…' : 'Lưu thay đổi'}
                 </button>
               </div>
             </form>
-          </div>
-        </div>
-      )}
-
-      {editPatientId !== null && (
-        <div className="modal-bg" role="dialog" aria-modal="true" aria-label="Cập nhật hồ sơ bệnh nhân" onClick={() => setEditPatientId(null)}>
-          <div className="modal" style={{ maxWidth: 540 }} onClick={e => e.stopPropagation()}>
-            <h3>Cập nhật hồ sơ Bệnh nhân BN-{editPatientId}</h3>
-            {epLoading ? (
-              <SkeletonPlaceholder variant="card" />
-            ) : (
-              <form onSubmit={e => void saveEditPatient(e)}>
-                <div className="grid-2">
-                  <div className="fld">
-                    <div className="lbl"><span>Nghề nghiệp</span></div>
-                    <select value={epOccupation} onChange={e => setEpOccupation(e.target.value)}>
-                      <option value="">— Giữ nguyên —</option>
-                      {ADMIN_OCCUPATION_OPTIONS.map(opt => (
-                        <option key={opt.value} value={opt.value}>{opt.label}</option>
-                      ))}
-                    </select>
-                  </div>
-                  <div className="fld">
-                    <div className="lbl"><span>Dân tộc</span></div>
-                    <input type="text" value={epEthnicity} onChange={e => setEpEthnicity(e.target.value)} />
-                  </div>
-                  <div className="fld">
-                    <div className="lbl"><span>Số thẻ BHYT</span></div>
-                    <input type="text" value={epBhyt} onChange={e => setEpBhyt(e.target.value)} maxLength={30} />
-                  </div>
-                  <div className="fld">
-                    <div className="lbl"><span>Hạn thẻ BHYT</span></div>
-                    <input type="date" value={epBhytValidUntil} onChange={e => setEpBhytValidUntil(e.target.value)} />
-                  </div>
-                  <div className="fld full">
-                    <div className="lbl"><span>Liên hệ khẩn cấp (Họ tên &amp; địa chỉ)</span></div>
-                    <input type="text" value={epEmergName} onChange={e => setEpEmergName(e.target.value)} />
-                  </div>
-                  <div className="fld">
-                    <div className="lbl"><span>SĐT liên hệ khẩn cấp</span></div>
-                    <input type="text" value={epEmergPhone} onChange={e => setEpEmergPhone(e.target.value)} placeholder="10 chữ số" />
-                  </div>
-                </div>
-                <div className="acts">
-                  <button type="button" className="btn sec sm" onClick={() => setEditPatientId(null)}>Hủy</button>
-                  <button type="submit" className="btn sm" disabled={savingPatient}>
-                    {savingPatient ? 'Đang lưu…' : 'Lưu thay đổi'}
-                  </button>
-                </div>
-              </form>
-            )}
-          </div>
-        </div>
+          )}
+        </Modal>
       )}
 
       {showNewPerson && (
-        <div className="modal-bg" role="dialog" aria-modal="true" aria-label="Thêm hồ sơ người" onClick={() => setShowNewPerson(false)}>
-          <div className="modal" style={{ maxWidth: 540 }} onClick={e => e.stopPropagation()}>
-            <h3>Thêm hồ sơ Người (A2)</h3>
-            {personErr && (
-              <div className="alert err" style={{ marginBottom: 10 }}>
-                <div>{personErr}</div>
+        <Modal
+          title="Thêm hồ sơ người"
+          maxWidth={540}
+          busy={savingPerson}
+          onClose={() => setShowNewPerson(false)}
+        >
+          {personErr && (
+            <div className="alert err" style={{ marginBottom: 10 }}>
+              <div>{personErr}</div>
+            </div>
+          )}
+          <form onSubmit={e => void createPerson(e)}>
+            <div className="grid-2">
+              <div className="fld">
+                <div className="lbl"><span>Họ tên <span className="req">*</span></span></div>
+                <input type="text" value={newName} onChange={e => setNewName(e.target.value)} required />
               </div>
-            )}
-            <form onSubmit={e => void createPerson(e)}>
-              <div className="grid-2">
-                <div className="fld">
-                  <div className="lbl"><span>Họ tên <span className="req">*</span></span></div>
-                  <input type="text" value={newName} onChange={e => setNewName(e.target.value)} required />
-                </div>
-                <div className="fld">
-                  <div className="lbl"><span>Số điện thoại <span className="req">*</span></span></div>
-                  <input type="text" value={newPhone} onChange={e => setNewPhone(e.target.value)} placeholder="10 chữ số" required />
-                </div>
-                <div className="fld">
-                  <div className="lbl"><span>Số CCCD / CMND</span></div>
-                  <input type="text" value={newCitizenId} onChange={e => setNewCitizenId(e.target.value)} placeholder="Tùy chọn" />
-                </div>
-                <div className="fld">
-                  <div className="lbl"><span>Giới tính</span></div>
-                  <select value={newGender} onChange={e => setNewGender(e.target.value)}>
-                    <option value="Nam">Nam</option>
-                    <option value="Nu">Nữ</option>
-                  </select>
-                </div>
-                <div className="fld">
-                  <div className="lbl"><span>Ngày sinh</span></div>
-                  <input type="date" value={newDob} onChange={e => setNewDob(e.target.value)} />
-                </div>
-                <div className="fld">
-                  <div className="lbl"><span>Tỉnh / Thành phố</span></div>
-                  <input type="text" value={newProvince} onChange={e => setNewProvince(e.target.value)} />
-                </div>
-                <div className="fld">
-                  <div className="lbl"><span>Phường / Xã</span></div>
-                  <input type="text" value={newWard} onChange={e => setNewWard(e.target.value)} />
-                </div>
-                <div className="fld">
-                  <div className="lbl"><span>Số nhà, đường</span></div>
-                  <input type="text" value={newStreet} onChange={e => setNewStreet(e.target.value)} />
-                </div>
+              <div className="fld">
+                <div className="lbl"><span>Số điện thoại <span className="req">*</span></span></div>
+                <input type="text" value={newPhone} onChange={e => setNewPhone(e.target.value)} placeholder="10 chữ số" required />
               </div>
-              <div className="acts">
-                <button type="button" className="btn sec sm" onClick={() => setShowNewPerson(false)}>Hủy</button>
-                <button type="submit" className="btn sm" disabled={savingPerson}>
-                  {savingPerson ? 'Đang lưu…' : 'Tạo hồ sơ'}
-                </button>
+              <div className="fld">
+                <div className="lbl"><span>Số CCCD / CMND</span></div>
+                <input type="text" value={newCitizenId} onChange={e => setNewCitizenId(e.target.value)} placeholder="Tùy chọn" />
               </div>
-            </form>
-          </div>
-        </div>
+              <div className="fld">
+                <div className="lbl"><span>Giới tính</span></div>
+                <select value={newGender} onChange={e => setNewGender(e.target.value)}>
+                  <option value="Nam">Nam</option>
+                  <option value="Nu">Nữ</option>
+                </select>
+              </div>
+              <div className="fld">
+                <div className="lbl"><span>Ngày sinh</span></div>
+                <input type="date" value={newDob} onChange={e => setNewDob(e.target.value)} />
+              </div>
+              <div className="fld">
+                <div className="lbl"><span>Tỉnh / Thành phố</span></div>
+                <input type="text" value={newProvince} onChange={e => setNewProvince(e.target.value)} />
+              </div>
+              <div className="fld">
+                <div className="lbl"><span>Phường / Xã</span></div>
+                <input type="text" value={newWard} onChange={e => setNewWard(e.target.value)} />
+              </div>
+              <div className="fld">
+                <div className="lbl"><span>Số nhà, đường</span></div>
+                <input type="text" value={newStreet} onChange={e => setNewStreet(e.target.value)} />
+              </div>
+            </div>
+            <div className="acts">
+              <button type="button" className="btn sec sm" onClick={() => setShowNewPerson(false)}>Hủy</button>
+              <button type="submit" className="btn sm" disabled={savingPerson}>
+                {savingPerson ? 'Đang lưu…' : 'Tạo hồ sơ'}
+              </button>
+            </div>
+          </form>
+        </Modal>
       )}
 
       {editPerson && (
-        <div className="modal-bg" role="dialog" aria-modal="true" aria-label="Cập nhật hồ sơ người" onClick={() => setEditPerson(null)}>
-          <div className="modal" style={{ maxWidth: 540 }} onClick={e => e.stopPropagation()}>
-            <h3>Cập nhật hồ sơ Người #{editPerson.personId}</h3>
-            <form onSubmit={e => void saveEditPerson(e)}>
-              <div className="grid-2">
-                <div className="fld">
-                  <div className="lbl"><span>Họ tên <span className="req">*</span></span></div>
-                  <input type="text" value={eperName} onChange={e => setEperName(e.target.value)} required />
-                </div>
-                <div className="fld">
-                  <div className="lbl"><span>Số điện thoại</span></div>
-                  <input type="text" value={eperPhone} onChange={e => setEperPhone(e.target.value)} placeholder="10 chữ số" />
-                </div>
-                <div className="fld">
-                  <div className="lbl"><span>Giới tính</span></div>
-                  <select value={eperGender} onChange={e => setEperGender(e.target.value)}>
-                    <option value="Nam">Nam</option>
-                    <option value="Nu">Nữ</option>
-                  </select>
-                </div>
-                <div className="fld">
-                  <div className="lbl"><span>Ngày sinh</span></div>
-                  <input type="date" value={eperDob} onChange={e => setEperDob(e.target.value)} />
-                  {editPerson.dob !== '—' && !eperDob && (
-                    <div className="hint">Năm sinh hiện tại: {editPerson.dob} (chỉ nhập nếu đổi ngày sinh đầy đủ)</div>
-                  )}
-                </div>
-                <div className="fld">
-                  <div className="lbl"><span>Tỉnh / Thành phố</span></div>
-                  <input type="text" value={eperProvince} onChange={e => setEperProvince(e.target.value)} />
-                </div>
-                <div className="fld">
-                  <div className="lbl"><span>Phường / Xã</span></div>
-                  <input type="text" value={eperWard} onChange={e => setEperWard(e.target.value)} />
-                </div>
-                <div className="fld full">
-                  <div className="lbl"><span>Số nhà, đường</span></div>
-                  <input type="text" value={eperStreet} onChange={e => setEperStreet(e.target.value)} />
-                </div>
+        <Modal
+          title={`Cập nhật hồ sơ người #${editPerson.personId}`}
+          maxWidth={540}
+          busy={savingPerson}
+          onClose={() => setEditPerson(null)}
+        >
+          <form onSubmit={e => void saveEditPerson(e)}>
+            <div className="grid-2">
+              <div className="fld">
+                <div className="lbl"><span>Họ tên <span className="req">*</span></span></div>
+                <input type="text" value={eperName} onChange={e => setEperName(e.target.value)} required />
               </div>
-              <div className="acts">
-                <button type="button" className="btn sec sm" onClick={() => setEditPerson(null)}>Hủy</button>
-                <button type="submit" className="btn sm" disabled={savingPerson}>
-                  {savingPerson ? 'Đang lưu…' : 'Lưu thay đổi'}
-                </button>
+              <div className="fld">
+                <div className="lbl"><span>Số điện thoại</span></div>
+                <input type="text" value={eperPhone} onChange={e => setEperPhone(e.target.value)} placeholder="10 chữ số" />
               </div>
-            </form>
-          </div>
-        </div>
+              <div className="fld">
+                <div className="lbl"><span>Giới tính</span></div>
+                <select value={eperGender} onChange={e => setEperGender(e.target.value)}>
+                  <option value="Nam">Nam</option>
+                  <option value="Nu">Nữ</option>
+                </select>
+              </div>
+              <div className="fld">
+                <div className="lbl"><span>Ngày sinh</span></div>
+                <input type="date" value={eperDob} onChange={e => setEperDob(e.target.value)} />
+                {editPerson.dob !== '—' && !eperDob && (
+                  <div className="hint">Năm sinh hiện tại: {editPerson.dob} (chỉ nhập nếu đổi ngày sinh đầy đủ)</div>
+                )}
+              </div>
+              <div className="fld">
+                <div className="lbl"><span>Tỉnh / Thành phố</span></div>
+                <input type="text" value={eperProvince} onChange={e => setEperProvince(e.target.value)} />
+              </div>
+              <div className="fld">
+                <div className="lbl"><span>Phường / Xã</span></div>
+                <input type="text" value={eperWard} onChange={e => setEperWard(e.target.value)} />
+              </div>
+              <div className="fld full">
+                <div className="lbl"><span>Số nhà, đường</span></div>
+                <input type="text" value={eperStreet} onChange={e => setEperStreet(e.target.value)} />
+              </div>
+            </div>
+            <div className="acts">
+              <button type="button" className="btn sec sm" onClick={() => setEditPerson(null)}>Hủy</button>
+              <button type="submit" className="btn sm" disabled={savingPerson}>
+                {savingPerson ? 'Đang lưu…' : 'Lưu thay đổi'}
+              </button>
+            </div>
+          </form>
+        </Modal>
       )}
     </div>
   );

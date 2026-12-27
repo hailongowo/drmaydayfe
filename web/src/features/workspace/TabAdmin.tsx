@@ -58,7 +58,7 @@ const INSURANCE_OUTCOMES = [
   { value: 'Do', label: 'Đỡ' },
   { value: 'Khong do', label: 'Không đỡ' },
   { value: 'Nang hon', label: 'Nặng hơn' },
-  { value: 'Chet', label: 'Tử vong (Chet)' },
+  { value: 'Chet', label: 'Tử vong' },
   { value: 'Bien chung', label: 'Biến chứng' },
 ] as const;
 
@@ -635,7 +635,7 @@ export function TabAdmin({
     <div className="pane">
       {closed && (
         <div className="alert warn" style={{ marginBottom: 12 }}>
-          <span>🔒</span>
+          <Icon name="lock" size={18} />
           <div>
             Hồ sơ bệnh án đã đóng (<b>{record.status === 'completed' ? 'Hoàn tất' : 'Đã hủy'}</b>). Các thao tác chỉnh sửa
             và xóa trên hồ sơ đã bị khóa.
@@ -654,11 +654,11 @@ export function TabAdmin({
               disabled={closed}
               onChange={e => setRecordStatus(e.target.value)}
             >
-              <option value="draft">Nháp (draft)</option>
-              <option value="pending">Chờ xử lý (pending)</option>
-              <option value="in_progress">Đang xử lý (in_progress)</option>
-              <option value="completed">Hoàn tất (completed)</option>
-              <option value="cancelled">Đã hủy (cancelled)</option>
+              <option value="draft">Nháp</option>
+              <option value="pending">Chờ xử lý</option>
+              <option value="in_progress">Đang xử lý</option>
+              <option value="completed">Hoàn tất</option>
+              <option value="cancelled">Đã hủy</option>
             </select>
             <button
               type="button"
@@ -683,7 +683,6 @@ export function TabAdmin({
           <div className="fld">
             <div className="lbl">
               <span>Mã bệnh nhân</span>
-              <span className="src his">HIS</span>
             </div>
             <input type="text" readOnly value={`#${record.patientId}${patient?.hisCode ? ` · HIS: ${patient.hisCode}` : ''}`} />
           </div>
@@ -700,7 +699,14 @@ export function TabAdmin({
               <span className="src auto">Tự động</span>
             </div>
             <div className={`pill cls ${classificationText ? '' : 'none'}`}>
-              {classificationText ? `🩺 ${classificationText}` : 'Chưa có chẩn đoán xác định'}
+              {classificationText ? (
+                <>
+                  <Icon name="stethoscope" size={14} />
+                  {classificationText}
+                </>
+              ) : (
+                'Chưa có chẩn đoán xác định'
+              )}
             </div>
             <div className="hint">Tự cập nhật theo Chẩn đoán xác định (mục 6)</div>
           </div>
@@ -710,7 +716,12 @@ export function TabAdmin({
       {/* Card 2: Thông tin hành chính */}
       <section className="card">
         <header className="card-h">
-          <h3>Thông tin hành chính</h3>
+          <div>
+            <h3>Thông tin hành chính</h3>
+            <div className="muted sm" style={{ marginTop: 2 }}>
+              Chỉ đọc từ hồ sơ bệnh nhân trên hệ thống
+            </div>
+          </div>
           <button type="button" className="btn sec sm" onClick={onRefreshAdmin}>
             <Icon name="refresh" size={15} />
             Đồng bộ lại từ hệ thống
@@ -720,24 +731,15 @@ export function TabAdmin({
         <div className="subh">Thông tin cá nhân</div>
         <div className="grid">
           <div className="fld">
-            <div className="lbl">
-              <span>Họ và tên</span>
-              <span className="src his">HIS</span>
-            </div>
+            <div className="lbl"><span>Họ và tên</span></div>
             <input type="text" readOnly value={patient?.fullName ?? record.fullName} />
           </div>
           <div className="fld">
-            <div className="lbl">
-              <span>Mã HIS</span>
-              <span className="src his">HIS</span>
-            </div>
+            <div className="lbl"><span>Mã HIS</span></div>
             <input type="text" readOnly value={patient?.hisCode ?? 'Chưa cập nhật'} />
           </div>
           <div className="fld">
-            <div className="lbl">
-              <span>Năm sinh</span>
-              <span className="src his">HIS</span>
-            </div>
+            <div className="lbl"><span>Năm sinh</span></div>
             <input
               type="text"
               readOnly
@@ -749,38 +751,23 @@ export function TabAdmin({
             />
           </div>
           <div className="fld">
-            <div className="lbl">
-              <span>Giới tính</span>
-              <span className="src his">HIS</span>
-            </div>
+            <div className="lbl"><span>Giới tính</span></div>
             <input type="text" readOnly value={patient?.gender ?? 'Chưa cập nhật'} />
           </div>
           <div className="fld">
-            <div className="lbl">
-              <span>Số điện thoại</span>
-              <span className="src his">HIS</span>
-            </div>
+            <div className="lbl"><span>Số điện thoại</span></div>
             <input type="text" readOnly value={patient?.phone ?? 'Chưa cập nhật'} />
           </div>
           <div className="fld">
-            <div className="lbl">
-              <span>Nghề nghiệp</span>
-              <span className="src his">HIS</span>
-            </div>
+            <div className="lbl"><span>Nghề nghiệp</span></div>
             <input type="text" readOnly value={occupationLabel(patient?.occupation ?? null) ?? 'Chưa cập nhật'} />
           </div>
           <div className="fld">
-            <div className="lbl">
-              <span>Dân tộc</span>
-              <span className="src his">HIS</span>
-            </div>
+            <div className="lbl"><span>Dân tộc</span></div>
             <input type="text" readOnly value={patient?.ethnicity ?? 'Chưa cập nhật'} />
           </div>
           <div className="fld">
-            <div className="lbl">
-              <span>Nơi làm việc</span>
-              <span className="src his">HIS</span>
-            </div>
+            <div className="lbl"><span>Nơi làm việc</span></div>
             <input type="text" readOnly value={patient?.workplace ?? 'Chưa cập nhật'} />
           </div>
         </div>
@@ -788,15 +775,15 @@ export function TabAdmin({
         <div className="subh">Địa chỉ</div>
         <div className="grid">
           <div className="fld">
-            <div className="lbl"><span>Số nhà, thôn, phố</span><span className="src his">HIS</span></div>
+            <div className="lbl"><span>Số nhà, thôn, phố</span></div>
             <input type="text" readOnly value={patient?.streetAddress ?? 'Chưa cập nhật'} />
           </div>
           <div className="fld">
-            <div className="lbl"><span>Xã / phường</span><span className="src his">HIS</span></div>
+            <div className="lbl"><span>Xã / phường</span></div>
             <input type="text" readOnly value={patient?.wardCommune ?? 'Chưa cập nhật'} />
           </div>
           <div className="fld">
-            <div className="lbl"><span>Tỉnh / thành phố</span><span className="src his">HIS</span></div>
+            <div className="lbl"><span>Tỉnh / thành phố</span></div>
             <input type="text" readOnly value={patient?.provinceCity ?? 'Chưa cập nhật'} />
           </div>
         </div>
@@ -804,11 +791,11 @@ export function TabAdmin({
         <div className="subh">Bảo hiểm y tế &amp; Người nhà</div>
         <div className="grid">
           <div className="fld">
-            <div className="lbl"><span>Số thẻ BHYT</span><span className="src his">HIS</span></div>
+            <div className="lbl"><span>Số thẻ BHYT</span></div>
             <input type="text" readOnly value={patient?.healthInsuranceNumber ?? 'Chưa cập nhật'} />
           </div>
           <div className="fld">
-            <div className="lbl"><span>BHYT giá trị đến</span><span className="src his">HIS</span></div>
+            <div className="lbl"><span>BHYT giá trị đến</span></div>
             <input type="text" readOnly value={formatDateVn(patient?.healthInsuranceExpiryDate)} />
             {patient?.healthInsuranceExpiryDate && (
               <div className="hint">
@@ -819,11 +806,11 @@ export function TabAdmin({
             )}
           </div>
           <div className="fld">
-            <div className="lbl"><span>Người nhà – họ tên</span><span className="src his">HIS</span></div>
+            <div className="lbl"><span>Người nhà – họ tên</span></div>
             <input type="text" readOnly value={patient?.emergencyContactName ?? 'Chưa cập nhật'} />
           </div>
           <div className="fld">
-            <div className="lbl"><span>Người nhà – SĐT</span><span className="src his">HIS</span></div>
+            <div className="lbl"><span>Người nhà – SĐT</span></div>
             <input type="text" readOnly value={patient?.emergencyContactPhone ?? 'Chưa cập nhật'} />
           </div>
         </div>
@@ -832,14 +819,14 @@ export function TabAdmin({
       {/* Card 3: Thông tin chung hồ sơ & Chẩn đoán tuyến trước (A75) */}
       <section className="card">
         <header className="card-h">
-          <h3>Thông tin chung hồ sơ &amp; Chẩn đoán tuyến trước (A75)</h3>
+          <h3>Thông tin chung hồ sơ &amp; Chẩn đoán tuyến trước</h3>
           <button type="button" className="btn sm" disabled={closed || savingGeneral} onClick={() => void saveGeneralInfo()}>
             {savingGeneral ? 'Đang lưu…' : 'Lưu thông tin chung'}
           </button>
         </header>
         {generalError && (
           <div className="alert err">
-            <span>⚠</span>
+            <Icon name="alert-circle" size={18} />
             <div>{generalError}</div>
           </div>
         )}
@@ -1012,7 +999,7 @@ export function TabAdmin({
       >
         {formError && (
           <div className="alert err" style={{ marginBottom: 12 }}>
-            <span>⚠</span>
+            <Icon name="alert-circle" size={18} />
             <div>{formError}</div>
           </div>
         )}
@@ -1327,10 +1314,10 @@ export function TabAdmin({
       {/* Card 5: Lịch sử Báo động đỏ (A55) */}
       <ExpandableCard
         defaultExpanded={true}
-        header={<h3>Lịch sử sàng lọc Báo động đỏ (A55)</h3>}
+        header={<h3>Lịch sử sàng lọc Báo động đỏ</h3>}
         badge={
           !loadingExtra && redAlerts.length > 0 ? (
-            <span className="st cap">{redAlerts.length} lượt</span>
+            <span className="st warn">{redAlerts.length} lượt</span>
           ) : undefined
         }
       >

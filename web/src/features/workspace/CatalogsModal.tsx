@@ -10,7 +10,7 @@ import {
   type TestTypeItem,
   type WhealCharacteristic,
 } from '@/features/records/types';
-import { Icon } from '@/features/shared/Icon';
+import { Modal } from '@/features/shared/Modal';
 import { SkeletonPlaceholder } from '@/features/shared/Skeleton';
 
 type Tab = 'medicines' | 'tests' | 'wheals';
@@ -87,47 +87,46 @@ export function CatalogsModal({ onClose }: Props) {
   );
 
   return (
-    <div className="modal-bg" role="dialog" aria-modal="true" aria-label="Danh mục y khoa" onClick={onClose}>
-      <div className="modal" style={{ maxWidth: 820 }} onClick={e => e.stopPropagation()}>
-        <div className="row" style={{ justifyContent: 'space-between', marginBottom: 12 }}>
-          <h3 style={{ margin: 0 }}>Danh mục y khoa (Chỉ đọc)</h3>
-          <button type="button" className="btn ghost sm" onClick={onClose}>
-            <Icon name="close" size={16} />
-            Đóng
-          </button>
-        </div>
-
-        <div className="row" style={{ gap: 8, marginBottom: 12, flexWrap: 'wrap' }}>
+    <Modal title="Danh mục y khoa (Chỉ đọc)" maxWidth={820} onClose={onClose}>
+      <div className="row" style={{ gap: 10, marginBottom: 12, flexWrap: 'wrap', justifyContent: 'space-between' }}>
+        <div className="seg-tabs" role="tablist" aria-label="Nhóm danh mục y khoa">
           <button
             type="button"
-            className={`btn sm ${tab === 'medicines' ? '' : 'sec'}`}
+            role="tab"
+            aria-selected={tab === 'medicines'}
+            className={`seg-tab ${tab === 'medicines' ? 'on' : ''}`}
             onClick={() => setTab('medicines')}
           >
-            Thuốc ({medicines.length})
+            Thuốc <span className="cnt">{medicines.length}</span>
           </button>
           <button
             type="button"
-            className={`btn sm ${tab === 'tests' ? '' : 'sec'}`}
+            role="tab"
+            aria-selected={tab === 'tests'}
+            className={`seg-tab ${tab === 'tests' ? 'on' : ''}`}
             onClick={() => setTab('tests')}
           >
-            Loại nghiệm pháp ({tests.length})
+            Loại nghiệm pháp <span className="cnt">{tests.length}</span>
           </button>
           <button
             type="button"
-            className={`btn sm ${tab === 'wheals' ? '' : 'sec'}`}
+            role="tab"
+            aria-selected={tab === 'wheals'}
+            className={`seg-tab ${tab === 'wheals' ? 'on' : ''}`}
             onClick={() => setTab('wheals')}
           >
-            Đặc điểm sẩn phù ({wheals.length})
+            Đặc điểm sẩn phù <span className="cnt">{wheals.length}</span>
           </button>
-          <input
-            type="text"
-            className="search"
-            style={{ flex: 1, minWidth: 200 }}
-            value={query}
-            onChange={e => setQuery(e.target.value)}
-            placeholder="Tìm kiếm theo tên hoặc mã…"
-          />
         </div>
+        <input
+          type="text"
+          className="search"
+          style={{ flex: '1 1 220px', minWidth: 200 }}
+          value={query}
+          onChange={e => setQuery(e.target.value)}
+          placeholder="Tìm kiếm theo tên hoặc mã…"
+        />
+      </div>
 
         {error && (
           <div className="alert err" style={{ marginBottom: 12 }}>
@@ -221,7 +220,6 @@ export function CatalogsModal({ onClose }: Props) {
             </table>
           </div>
         )}
-      </div>
-    </div>
+    </Modal>
   );
 }

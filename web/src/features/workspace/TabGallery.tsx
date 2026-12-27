@@ -207,7 +207,7 @@ export function TabGallery({ recordId, recordType, isClosed = false, onZoomImage
     <div className="pane">
       {isClosed && (
         <div className="alert warn" style={{ marginBottom: 12 }}>
-          <span>🔒</span>
+          <Icon name="lock" size={18} />
           <div>Hồ sơ bệnh án đã đóng. Tải lên và xóa tệp đính kèm phòng khám đã bị khóa.</div>
         </div>
       )}
@@ -224,7 +224,7 @@ export function TabGallery({ recordId, recordType, isClosed = false, onZoomImage
         <header className="card-h">
           <h3>
             <Icon name="image" size={18} />
-            Ảnh chụp tại phòng khám &amp; Tệp đính kèm (A101 / A99 / A100)
+            Ảnh chụp tại phòng khám &amp; Tệp đính kèm
           </h3>
           <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
             <select
@@ -329,7 +329,7 @@ export function TabGallery({ recordId, recordType, isClosed = false, onZoomImage
         <section className="card">
           <header className="card-h">
             <h3>
-              Ảnh tổn thương theo đợt (Chỉ đọc · A115 / A113 / A114) <span className="src bn">BN tải lên</span>
+              Ảnh tổn thương theo đợt (Chỉ đọc) <span className="src bn">BN tải lên</span>
             </h3>
             {compareIds.length > 0 && (
               <button type="button" className="btn sec sm" onClick={() => setCompareIds([])}>

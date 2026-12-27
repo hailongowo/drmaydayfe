@@ -102,6 +102,44 @@ const glyphs = {
     </g>
   ),
   menu: <path d="M4 7h16M4 12h16M4 17h16" />,
+  dashboard: (
+    <g>
+      <rect x="3" y="3" width="7.5" height="7.5" rx="1.5" />
+      <rect x="13.5" y="3" width="7.5" height="7.5" rx="1.5" />
+      <rect x="3" y="13.5" width="7.5" height="7.5" rx="1.5" />
+      <rect x="13.5" y="13.5" width="7.5" height="7.5" rx="1.5" />
+    </g>
+  ),
+  users: (
+    <g>
+      <circle cx="9" cy="7.5" r="3.25" />
+      <path d="M3 19.5a6 6 0 0 1 12 0" />
+      <circle cx="16.5" cy="8.5" r="2.5" />
+      <path d="M16.5 13.5a4.5 4.5 0 0 1 4.5 4.5v1.5" />
+    </g>
+  ),
+  shield: <path d="M12 3l7.5 3v6c0 4.5-3.2 7.8-7.5 9-4.3-1.2-7.5-4.5-7.5-9V6L12 3Z M9 12l2 2 4-4" />,
+  building: (
+    <g>
+      <path d="M4 21V5a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v16M2 21h20M9 7h2M13 7h2M9 11h2M13 11h2M10 21v-5h4v5" />
+    </g>
+  ),
+  book: (
+    <g>
+      <path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v18H6.5A2.5 2.5 0 0 1 4 18.5v-13Z" />
+      <path d="M4 18.5A2.5 2.5 0 0 1 6.5 16H20" />
+    </g>
+  ),
+  'file-text': (
+    <g>
+      <path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9l-6-6Z" />
+      <path d="M14 3v6h6M8 13h8M8 17h5" />
+    </g>
+  ),
+  'arrow-right': <path d="M5 12h14M13 6l6 6-6 6" />,
+  'arrow-up': <path d="M12 19V5M6 11l6-6 6 6" />,
+  'arrow-down': <path d="M12 5v14M6 13l6 6 6-6" />,
+  circle: <circle cx="12" cy="12" r="9.5" />,
   sparkles: (
     <path d="M12 3l1.8 4.2L18 9l-4.2 1.8L12 15l-1.8-4.2L6 9l4.2-1.8L12 3ZM19 15l.9 2.1L22 18l-2.1.9L19 21l-.9-2.1L16 18l2.1-.9L19 15Z" />
   ),
