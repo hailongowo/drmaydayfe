@@ -1,3 +1,1 @@
-1. Tab lịch sử sàng lọc báo động đỏ không scroll được
-2. Tab lần khám - bấm vào chi tiết lần khám cũng không scroll được
-3. Kiểm tra lại màn hình, xem màn nào chưa có elastic scroll cho top và bottom thì thêm vào
+1.

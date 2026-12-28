@@ -22,7 +22,7 @@ import { calendarDay } from '@/shared/forms/values';
 import { ExpandableCard } from '@/shared/motion/ExpandableCard';
 import { StatusPanel } from '@/shared/ui/StatusPanel';
 import { TextBlock } from '@/shared/ui/TextBlock';
-import { formatDateVn } from '@/shared/utils/dates';
+import { formatDateVn, formatNumberVn } from '@/shared/utils/dates';
 import { withMinDelay } from '@/shared/utils/reloadDelay';
 
 type Props = {
@@ -139,7 +139,7 @@ export function CycleHistorySection({ client, patientId, title = 'Lịch sử th
   }, [client]);
 
   const avg28 = dailyScores.length > 0
-    ? (dailyScores.reduce((sum, s) => sum + s.totalScore, 0) / dailyScores.length).toFixed(1)
+    ? formatNumberVn(dailyScores.reduce((sum, s) => sum + s.totalScore, 0) / dailyScores.length, 1)
     : null;
 
   return (

@@ -39,6 +39,16 @@ jest.mock('expo-blur', () => {
     BlurView: View,
   };
 });
+jest.mock('expo-glass-effect', () => {
+  const { View } = jest.requireActual<typeof import('react-native')>('react-native');
+  return {
+    __esModule: true,
+    GlassView: View,
+    GlassContainer: View,
+    isLiquidGlassAvailable: () => false,
+    isGlassEffectAPIAvailable: () => false,
+  };
+});
 jest.mock('react-native-gesture-handler', () => {
   const { View } = jest.requireActual<typeof import('react-native')>('react-native');
   const makeGesture = () => {

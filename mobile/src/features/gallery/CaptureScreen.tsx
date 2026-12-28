@@ -20,6 +20,7 @@ import {
   decodeAttachment,
   decodeLesionPhoto,
   decodeLesionPhotoList,
+  PROGRESSION_STAGE_OPTIONS,
   validateImageAsset,
 } from './gallery';
 
@@ -318,12 +319,7 @@ export function CaptureScreen({
         label="Giai đoạn tiến triển (tùy chọn)"
         mode="single"
         layout="grid"
-        items={[
-          { id: '', label: 'Không chọn' },
-          { id: 'start', label: 'Khởi phát' },
-          { id: 'peak', label: 'Đỉnh điểm' },
-          { id: 'normal', label: 'Bình thường' },
-        ]}
+        items={[...PROGRESSION_STAGE_OPTIONS]}
         value={stage}
         disabled={busy}
         onChange={setStage}

@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react-native';
+import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import { useEffect, useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { Gesture } from 'react-native-gesture-handler';
@@ -98,6 +98,47 @@ test('SlideStack edge swipe gesture scopes to left edge and only activates on ri
     expect(calls.activeOffsetX).toEqual([[10]]);
     expect(calls.failOffsetX).toEqual([[-10]]);
     expect(calls.failOffsetY).toEqual([[[-18, 18]]]);
+  } finally {
+    panSpy.mockRestore();
+  }
+});
+
+test('SlideStack swipe-back commits pop cleanly without snapping back or firing duplicate pop', async () => {
+  const handlers: Record<string, (...args: unknown[]) => void> = {};
+  const makeTrackedGesture = () => {
+    const g: Record<string, unknown> = {};
+    for (const method of [
+      'enabled', 'hitSlop', 'manualActivation', 'activeOffsetX', 'activeOffsetY', 'failOffsetX', 'failOffsetY',
+      'onTouchesDown', 'onTouchesMove', 'onTouchesUp', 'onTouchesCancelled',
+      'onBegin', 'onStart', 'onUpdate', 'onEnd', 'onFinalize',
+    ]) {
+      g[method] = (...args: unknown[]) => {
+        if (method.startsWith('on') && typeof args[0] === 'function') {
+          handlers[method] = args[0] as (...a: unknown[]) => void;
+        }
+        return g;
+      };
+    }
+    return g;
+  };
+  const panSpy = jest.spyOn(Gesture, 'Pan').mockImplementation(makeTrackedGesture as never);
+  const onPop = jest.fn();
+  try {
+    await render(
+      <SlideStack
+        base={<Text>Base</Text>}
+        layers={[{ key: 'detail', content: <Text>Detail</Text> }]}
+        onPop={onPop}
+      />,
+    );
+    await act(async () => {
+      handlers.onBegin?.({ x: 12 });
+      handlers.onStart?.();
+      handlers.onUpdate?.({ translationX: 180 });
+      handlers.onEnd?.({ translationX: 180, velocityX: 900 });
+      handlers.onFinalize?.({}, true);
+    });
+    expect(onPop).toHaveBeenCalledTimes(1);
   } finally {
     panSpy.mockRestore();
   }

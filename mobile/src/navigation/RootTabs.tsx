@@ -2,8 +2,19 @@ import { BlurView } from 'expo-blur';
 import * as Notifications from 'expo-notifications';
 import { router } from 'expo-router';
 import { Tabs, type BottomTabBarProps } from 'expo-router/js-tabs';
-import { useContext, useEffect, useRef, useState } from 'react';
-import { Animated, Platform, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { useContext, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  Animated,
+  Easing,
+  type NativeScrollEvent,
+  type NativeSyntheticEvent,
+  Platform,
+  StyleSheet,
+  Text,
+  useWindowDimensions,
+  View,
+} from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { permits } from '@/core/policy/access';
 import { family, FontsReady } from '@/design/Fonts';
@@ -22,6 +33,13 @@ import { haptics } from '@/shared/motion/haptics';
 import { PressableScale } from '@/shared/motion/PressableScale';
 import { SPRINGS } from '@/shared/motion/springs';
 import { useReduceMotion, useReduceTransparency } from '@/shared/motion/useReduceMotion';
+import { LiquidGlassSurface, useLiquidGlassEnabled } from '@/shared/ui/liquidGlass';
+import {
+  createTabBarScrollTracker,
+  FloatingTabBarInsetContext,
+  TabBarVisibilityContext,
+  type TabBarVisibilityController,
+} from '@/shared/ui/tabBarInset';
 import { useActions, useSession } from './providers/SessionProvider';
 import { href } from './routes';
 import { useTree } from './RootStack';
@@ -34,6 +52,10 @@ const TAB_ICONS: Record<string, IconName> = {
   account: 'person',
 };
 
+const FLOATING_CAPSULE_HEIGHT = 60;
+const CLASSIC_BAR_MIN_HEIGHT = 56;
+const FLOATING_MIN_BOTTOM_GAP = 10;
+
 export function TabBar({
   state,
   descriptors,
@@ -41,16 +63,35 @@ export function TabBar({
   navigateToTab,
   insets,
   unreadCount = 0,
-}: BottomTabBarProps & { unreadCount?: number }) {
+  hidden = false,
+  onShowRequest,
+  onHeightChange,
+}: BottomTabBarProps & {
+  unreadCount?: number;
+  hidden?: boolean;
+  onShowRequest?: () => void;
+  onHeightChange?: (height: number) => void;
+}) {
   const guard = useContext(SheetGuard);
   const reduced = useReduceMotion();
   const reduceTransparency = useReduceTransparency();
+  const useLiquidGlass = useLiquidGlassEnabled();
   const fontsLoaded = useContext(FontsReady);
-  const [rowWidth, setRowWidth] = useState(0);
+  const [trackWidth, setTrackWidth] = useState(0);
+  const [barHeight, setBarHeight] = useState(0);
   const tabCount = Math.max(1, state.routes.length);
-  const slotWidth = rowWidth / tabCount;
+  const slotWidth = trackWidth / tabCount;
   const [indicatorX] = useState(() => new Animated.Value(0));
+  const [hideProgress] = useState(() => new Animated.Value(hidden ? 1 : 0));
   const initialized = useRef(false);
+  const prevIndexRef = useRef(state.index);
+
+  useEffect(() => {
+    if (prevIndexRef.current !== state.index) {
+      prevIndexRef.current = state.index;
+      onShowRequest?.();
+    }
+  }, [onShowRequest, state.index]);
 
   useEffect(() => {
     if (slotWidth <= 0) return;
@@ -67,16 +108,195 @@ export function TabBar({
     }).start();
   }, [indicatorX, reduced, slotWidth, state.index]);
 
-  const bottomPad = Math.max(insets.bottom, 10);
+  useEffect(() => {
+    const toValue = hidden ? 1 : 0;
+    if (reduced) {
+      Animated.timing(hideProgress, {
+        toValue,
+        duration: 140,
+        easing: Easing.out(Easing.quad),
+        useNativeDriver: true,
+      }).start();
+      return;
+    }
+    Animated.spring(hideProgress, {
+      toValue,
+      ...SPRINGS.ui,
+      useNativeDriver: true,
+    }).start();
+  }, [hidden, hideProgress, reduced]);
+
+  const bottomPad = Math.max(insets.bottom, FLOATING_MIN_BOTTOM_GAP);
+  const hideDistance = Math.max(
+    barHeight,
+    (useLiquidGlass ? FLOATING_CAPSULE_HEIGHT : CLASSIC_BAR_MIN_HEIGHT) + bottomPad,
+  ) + 20;
+  const translateY = hideProgress.interpolate({
+    inputRange: [0, 1],
+    outputRange: [0, hideDistance],
+  });
+  const glassOpacity = hideProgress.interpolate({
+    inputRange: [0, 0.85, 1],
+    outputRange: [1, 0.25, 0],
+  });
+  const glassScale = hideProgress.interpolate({
+    inputRange: [0, 1],
+    outputRange: [1, reduced ? 1 : 0.94],
+  });
+  const classicOpacity = hideProgress.interpolate({
+    inputRange: [0, 1],
+    outputRange: [1, 0.15],
+  });
+
+  if (useLiquidGlass) {
+    const sidePadLeft = Math.max(insets.left + 12, 12);
+    const sidePadRight = Math.max(insets.right + 12, 12);
+
+    return (
+      <Animated.View
+        testID="root-tab-bar-animated-host"
+        pointerEvents={hidden ? 'none' : 'box-none'}
+        accessibilityElementsHidden={hidden}
+        importantForAccessibility={hidden ? 'no-hide-descendants' : 'auto'}
+        style={[
+          styles.floatingHost,
+          {
+            paddingLeft: sidePadLeft,
+            paddingRight: sidePadRight,
+            paddingBottom: bottomPad,
+            opacity: glassOpacity,
+            transform: [{ translateY }, { scale: glassScale }],
+          },
+        ]}
+        onLayout={event => {
+          const nextHeight = Math.ceil(event.nativeEvent.layout.height);
+          if (nextHeight > 0) {
+            setBarHeight(prev => (Math.abs(prev - nextHeight) <= 1 ? prev : nextHeight));
+            onHeightChange?.(nextHeight);
+          }
+        }}
+      >
+        <View testID="root-tab-bar-capsule" style={styles.capsuleShadow}>
+          <LiquidGlassSurface
+            testID="root-tab-bar-native-glass"
+            glassEffectStyle="regular"
+            colorScheme="light"
+            isInteractive
+            style={styles.nativeGlassCapsule}
+          >
+            <View style={styles.capsuleInner}>
+              <View
+                style={styles.glassRow}
+                onLayout={event => {
+                  const next = event.nativeEvent.layout.width;
+                  if (next > 0 && Math.abs(next - trackWidth) > 1) setTrackWidth(next);
+                }}
+              >
+                {slotWidth > 0 && (
+                  <Animated.View
+                    pointerEvents="none"
+                    style={[
+                      styles.glassSliderTrack,
+                      { width: slotWidth, transform: [{ translateX: indicatorX }] },
+                    ]}
+                  >
+                    <View style={styles.activePillNativeGlass} />
+                  </Animated.View>
+                )}
+                {state.routes.map((route, index) => {
+                  const selected = state.index === index;
+                  const title = descriptors[route.key].options.title ?? route.name;
+                  const iconName = TAB_ICONS[route.name] ?? 'clipboard';
+                  const badgeText = route.name === 'notifications' ? formatUnreadBadge(unreadCount) : null;
+                  function activate() {
+                    const event = emitter.emit({ type: 'tabPress', target: route.key, canPreventDefault: true });
+                    if (!selected && !event.defaultPrevented) {
+                      haptics.selection();
+                      navigateToTab(route.key);
+                    }
+                  }
+                  return (
+                    <PressableScale
+                      key={route.key}
+                      scaleTo={0.93}
+                      containerStyle={styles.tabSlot}
+                      accessibilityRole="tab"
+                      accessibilityLabel={badgeText ? `${title}, ${badgeText} chưa đọc` : title}
+                      accessibilityState={{ selected }}
+                      onPress={() => (guard ? guard.request(activate) : activate())}
+                      onLongPress={() => emitter.emit({ type: 'tabLongPress', target: route.key })}
+                      style={({ pressed }) => [
+                        styles.glassTab,
+                        selected && trackWidth <= 0 && styles.tabSelectedGlassFallback,
+                        pressed && styles.pressed,
+                      ]}
+                    >
+                      <View style={styles.glassIconBox}>
+                        <Icon name={iconName} color={selected ? colors.primary : colors.inkMuted} size={21} />
+                        {badgeText !== null && (
+                          <View testID="notifications-tab-badge" style={styles.glassBadge}>
+                            <Text
+                              allowFontScaling={false}
+                              style={[
+                                styles.badgeText,
+                                fontsLoaded && { fontFamily: family[700] },
+                              ]}
+                            >
+                              {badgeText}
+                            </Text>
+                          </View>
+                        )}
+                      </View>
+                      <Text
+                        numberOfLines={1}
+                        adjustsFontSizeToFit
+                        minimumFontScale={0.85}
+                        maxFontSizeMultiplier={1.2}
+                        style={[
+                          styles.glassTabLabel,
+                          fontsLoaded && { fontFamily: selected ? family[600] : family[400] },
+                          { color: selected ? colors.primary : colors.inkMuted },
+                        ]}
+                      >
+                        {title}
+                      </Text>
+                    </PressableScale>
+                  );
+                })}
+              </View>
+            </View>
+          </LiquidGlassSurface>
+        </View>
+      </Animated.View>
+    );
+  }
+
   const useBlur = Platform.OS === 'ios' && !reduceTransparency;
 
   return (
-    <View
+    <Animated.View
+      testID="root-tab-bar-classic"
+      pointerEvents={hidden ? 'none' : 'auto'}
+      accessibilityElementsHidden={hidden}
+      importantForAccessibility={hidden ? 'no-hide-descendants' : 'auto'}
       style={[
+        styles.classicOverlayHost,
         styles.bar,
         reduceTransparency && styles.barSolid,
-        { paddingLeft: insets.left, paddingRight: insets.right },
+        {
+          paddingLeft: insets.left,
+          paddingRight: insets.right,
+          opacity: classicOpacity,
+          transform: [{ translateY }],
+        },
       ]}
+      onLayout={event => {
+        const nextHeight = Math.ceil(event.nativeEvent.layout.height);
+        if (nextHeight > 0) {
+          setBarHeight(prev => (Math.abs(prev - nextHeight) <= 1 ? prev : nextHeight));
+          onHeightChange?.(nextHeight);
+        }
+      }}
     >
       {useBlur && (
         <BlurView
@@ -90,7 +310,7 @@ export function TabBar({
         style={[styles.row, { paddingBottom: bottomPad }]}
         onLayout={event => {
           const next = event.nativeEvent.layout.width;
-          if (next > 0 && Math.abs(next - rowWidth) > 1) setRowWidth(next);
+          if (next > 0 && Math.abs(next - trackWidth) > 1) setTrackWidth(next);
         }}
       >
         {slotWidth > 0 && (
@@ -164,7 +384,7 @@ export function TabBar({
           );
         })}
       </View>
-    </View>
+    </Animated.View>
   );
 }
 
@@ -173,13 +393,42 @@ export function RootTabs() {
   const { personId } = useSession();
   const { client, consumeFreshLogin } = useActions();
   const reduced = useReduceMotion();
+  const useLiquidGlass = useLiquidGlassEnabled();
+  const insets = useSafeAreaInsets();
   const { width: windowWidth } = useWindowDimensions();
   const [guard] = useState(createSheetGuard);
+  const [measuredBarHeight, setMeasuredBarHeight] = useState<number | null>(null);
+  const [tabBarHidden, setTabBarHidden] = useState(false);
   const [animateEnter] = useState(() => process.env.NODE_ENV !== 'test' && consumeFreshLogin());
   const [slideX] = useState(() => new Animated.Value(animateEnter && !reduced ? Math.max(windowWidth, 360) : 0));
   const owner = tree === 'patient' ? (personId ?? null) : null;
   const unreadCount = useUnreadNotificationsCount(owner);
   const handledNotifRef = useRef<string | null>(null);
+  const fallbackInset =
+    (useLiquidGlass ? FLOATING_CAPSULE_HEIGHT : CLASSIC_BAR_MIN_HEIGHT) +
+    Math.max(insets.bottom, FLOATING_MIN_BOTTOM_GAP) +
+    (useLiquidGlass ? 8 : 0);
+  const tabBarInset = measuredBarHeight ?? fallbackInset;
+
+  const [tracker] = useState(() => createTabBarScrollTracker(setTabBarHidden));
+
+  const visibilityController = useMemo<TabBarVisibilityController>(() => ({
+    onScroll(event: NativeSyntheticEvent<NativeScrollEvent>) {
+      const { contentOffset, contentSize, layoutMeasurement } = event.nativeEvent;
+      tracker.onScroll({
+        y: contentOffset.y,
+        contentHeight: contentSize.height,
+        layoutHeight: layoutMeasurement.height,
+      });
+    },
+    show() {
+      tracker.reset();
+    },
+  }), [tracker]);
+
+  useEffect(() => {
+    tracker.reset();
+  }, [tracker, tree]);
 
   useEffect(() => {
     if (tree !== 'patient') return;
@@ -246,28 +495,42 @@ export function RootTabs() {
   if (tree === 'public') return null;
   return (
     <Animated.View style={[styles.sceneHost, { transform: [{ translateX: slideX }] }]}>
-      <SheetGuard.Provider value={guard}>
-        <Tabs
-          key={tree}
-          backBehavior="initialRoute"
-          tabBar={props => <TabBar {...props} unreadCount={unreadCount} />}
-          screenOptions={{ headerShown: false, sceneStyle: { backgroundColor: colors.canvas } }}
-        >
-          <Tabs.Protected guard={permits(tree, 'HOME')}>
-            <Tabs.Screen name="home" options={{ title: 'Trang chủ' }} />
-          </Tabs.Protected>
-          <Tabs.Protected guard={permits(tree, 'J')}>
-            <Tabs.Screen name="diary" options={{ title: 'Nhật ký' }} />
-            <Tabs.Screen name="history" options={{ title: 'Lịch sử' }} />
-          </Tabs.Protected>
-          <Tabs.Protected guard={permits(tree, 'N')}>
-            <Tabs.Screen name="notifications" options={{ title: 'Thông báo' }} />
-          </Tabs.Protected>
-          <Tabs.Protected guard={permits(tree, 'A')}>
-            <Tabs.Screen name="account" options={{ title: 'Tài khoản' }} />
-          </Tabs.Protected>
-        </Tabs>
-      </SheetGuard.Provider>
+      <FloatingTabBarInsetContext.Provider value={tabBarInset}>
+        <TabBarVisibilityContext.Provider value={visibilityController}>
+          <SheetGuard.Provider value={guard}>
+            <Tabs
+              key={tree}
+              backBehavior="initialRoute"
+              tabBar={props => (
+                <TabBar
+                  {...props}
+                  unreadCount={unreadCount}
+                  hidden={tabBarHidden}
+                  onShowRequest={visibilityController.show}
+                  onHeightChange={height => {
+                    setMeasuredBarHeight(prev => (prev !== null && Math.abs(prev - height) <= 1 ? prev : height));
+                  }}
+                />
+              )}
+              screenOptions={{ headerShown: false, sceneStyle: { backgroundColor: colors.canvas } }}
+            >
+              <Tabs.Protected guard={permits(tree, 'HOME')}>
+                <Tabs.Screen name="home" options={{ title: 'Trang chủ' }} />
+              </Tabs.Protected>
+              <Tabs.Protected guard={permits(tree, 'J')}>
+                <Tabs.Screen name="diary" options={{ title: 'Nhật ký' }} />
+                <Tabs.Screen name="history" options={{ title: 'Lịch sử' }} />
+              </Tabs.Protected>
+              <Tabs.Protected guard={permits(tree, 'N')}>
+                <Tabs.Screen name="notifications" options={{ title: 'Thông báo' }} />
+              </Tabs.Protected>
+              <Tabs.Protected guard={permits(tree, 'A')}>
+                <Tabs.Screen name="account" options={{ title: 'Tài khoản' }} />
+              </Tabs.Protected>
+            </Tabs>
+          </SheetGuard.Provider>
+        </TabBarVisibilityContext.Provider>
+      </FloatingTabBarInsetContext.Provider>
     </Animated.View>
   );
 }
@@ -276,6 +539,13 @@ const styles = StyleSheet.create({
   sceneHost: {
     flex: 1,
     backgroundColor: colors.canvas,
+  },
+  // Classic docked tab bar (Android, iOS < 26, Reduce Transparency)
+  classicOverlayHost: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    bottom: 0,
   },
   bar: {
     backgroundColor: Platform.OS === 'ios' ? 'rgba(255, 255, 255, 0.72)' : 'rgba(255, 255, 255, 0.96)',
@@ -360,5 +630,91 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     fontVariant: ['tabular-nums'],
     textAlign: 'center',
+  },
+  // Floating Liquid Glass tab bar (iOS 26+)
+  floatingHost: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    bottom: 0,
+    paddingTop: 6,
+    alignItems: 'center',
+  },
+  capsuleShadow: {
+    width: '100%',
+    maxWidth: 460,
+    borderRadius: radius.pill,
+    shadowColor: colors.ink,
+    shadowOpacity: 0.14,
+    shadowRadius: 18,
+    shadowOffset: { width: 0, height: 8 },
+  },
+  nativeGlassCapsule: {
+    borderRadius: radius.pill,
+  },
+  capsuleInner: {
+    padding: 4,
+    minHeight: FLOATING_CAPSULE_HEIGHT,
+    justifyContent: 'center',
+  },
+  glassRow: {
+    flexDirection: 'row',
+    position: 'relative',
+    alignItems: 'center',
+  },
+  glassSliderTrack: {
+    position: 'absolute',
+    top: 0,
+    bottom: 0,
+    left: 0,
+    paddingHorizontal: 2,
+  },
+  activePillNativeGlass: {
+    flex: 1,
+    borderRadius: radius.pill,
+    backgroundColor: 'rgba(0, 110, 105, 0.13)',
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: 'rgba(255, 255, 255, 0.65)',
+  },
+  glassTab: {
+    width: '100%',
+    justifyContent: 'center',
+    alignItems: 'center',
+    minHeight: 52,
+    paddingVertical: 5,
+    paddingHorizontal: 4,
+    gap: 2,
+    borderRadius: radius.pill,
+  },
+  tabSelectedGlassFallback: {
+    backgroundColor: 'rgba(0, 110, 105, 0.13)',
+  },
+  glassTabLabel: {
+    ...typography.caption,
+    fontSize: 11,
+    lineHeight: 14,
+    letterSpacing: 0.1,
+    textAlign: 'center',
+  },
+  glassIconBox: {
+    height: 24,
+    minWidth: 34,
+    alignItems: 'center',
+    justifyContent: 'center',
+    position: 'relative',
+  },
+  glassBadge: {
+    position: 'absolute',
+    top: -4,
+    right: -2,
+    minWidth: 17,
+    height: 17,
+    paddingHorizontal: 4,
+    borderRadius: radius.pill,
+    backgroundColor: colors.danger,
+    borderWidth: 1.5,
+    borderColor: colors.surface,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
 });

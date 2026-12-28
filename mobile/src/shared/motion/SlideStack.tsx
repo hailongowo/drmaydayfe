@@ -4,6 +4,7 @@ import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, {
   cancelAnimation,
   type SharedValue,
+  useAnimatedReaction,
   useAnimatedStyle,
   useSharedValue,
   withSpring,
@@ -34,6 +35,7 @@ const PARALLAX_RATIO = 0.22;
 const EDGE_HIT_WIDTH = 36;
 
 function SlidePane({
+  paneKey,
   children,
   covered,
   isTopActive,
@@ -41,10 +43,12 @@ function SlidePane({
   width,
   instant,
   topDragProgress,
+  gesturePopSeq,
   isImmediateUnderTop,
-  onPop,
+  onGesturePop,
   onExited,
 }: {
+  paneKey: string;
   children: ReactNode;
   covered: boolean;
   isTopActive: boolean;
@@ -52,12 +56,14 @@ function SlidePane({
   width: number;
   instant: boolean;
   topDragProgress: SharedValue<number>;
+  gesturePopSeq: SharedValue<number>;
   isImmediateUnderTop: boolean;
-  onPop?: () => void;
+  onGesturePop?: (key: string) => void;
   onExited?: () => void;
 }) {
   const safeWidth = Math.max(width, 320);
   const translateX = useSharedValue(instant ? 0 : safeWidth);
+  const startX = useSharedValue(0);
   const edgeEligible = useSharedValue(false);
   const swiping = useSharedValue(false);
   const onExitedRef = useRef(onExited);
@@ -70,14 +76,38 @@ function SlidePane({
     onExitedRef.current?.();
   }, []);
 
-  const notifyPop = useCallback(() => {
-    onPop?.();
-  }, [onPop]);
+  const notifyGesturePop = useCallback(() => {
+    onGesturePop?.(paneKey);
+  }, [onGesturePop, paneKey]);
+
+  // Keep underlying parallax strictly locked to the top pane's actual translateX on every UI frame.
+  useAnimatedReaction(
+    () => (isTopActive && !exiting && swiping.value ? Math.max(0, Math.min(1, translateX.value / safeWidth)) : -1),
+    progress => {
+      if (progress >= 0) {
+        topDragProgress.set(progress);
+      }
+    },
+    [exiting, isTopActive, safeWidth],
+  );
+
+  // When the pane directly above finishes a swipe-back pop, commit this pane at x=0 atomically on the UI thread
+  // so it never snaps back to -PARALLAX_RATIO and springs rightward after React removes the top layer.
+  useAnimatedReaction(
+    () => gesturePopSeq.value,
+    (cur, prev) => {
+      if (prev !== null && cur !== prev && isImmediateUnderTop) {
+        cancelAnimation(translateX);
+        translateX.set(0);
+      }
+    },
+    [isImmediateUnderTop],
+  );
 
   useEffect(() => {
     const target = exiting ? safeWidth : covered ? -safeWidth * PARALLAX_RATIO : 0;
 
-    if (instant) {
+    if (instant || Math.abs(translateX.get() - target) < 0.5) {
       translateX.set(target);
       if (exiting) notifyExited();
       return;
@@ -97,7 +127,7 @@ function SlidePane({
   const edgePan = useMemo(
     () =>
       Gesture.Pan()
-        .enabled(isTopActive && !exiting && Boolean(onPop) && !instant)
+        .enabled(isTopActive && !exiting && Boolean(onGesturePop) && !instant)
         .hitSlop({ left: 0, width: EDGE_HIT_WIDTH })
         .activeOffsetX(10)
         .failOffsetX(-10)
@@ -109,56 +139,83 @@ function SlidePane({
           if (!edgeEligible.get()) return;
           swiping.set(true);
           cancelAnimation(translateX);
+          startX.set(translateX.get());
         })
         .onUpdate(event => {
           if (!edgeEligible.get()) return;
-          const nextX = Math.max(0, Math.min(safeWidth, event.translationX));
+          const nextX = Math.max(0, Math.min(safeWidth, startX.get() + event.translationX));
           translateX.set(nextX);
           topDragProgress.set(nextX / safeWidth);
         })
         .onEnd(event => {
           if (!edgeEligible.get()) return;
-          const currentX = Math.max(0, event.translationX);
+          const currentX = Math.max(0, Math.min(safeWidth, startX.get() + event.translationX));
           const projectedX = currentX + projectMomentum(event.velocityX, 0.992);
           if (projectedX > safeWidth * 0.35) {
-            topDragProgress.set(withSpring(1, SPRINGS.ui));
             translateX.set(
               withSpring(
                 safeWidth,
                 { ...SPRINGS.ui, velocity: Math.max(event.velocityX, 600) },
                 finished => {
-                  swiping.set(false);
                   if (finished) {
-                    topDragProgress.set(0);
-                    scheduleOnRN(notifyPop);
+                    topDragProgress.set(1);
+                    gesturePopSeq.set(gesturePopSeq.get() + 1);
+                    swiping.set(false);
+                    scheduleOnRN(notifyGesturePop);
                   }
                 },
               ),
             );
           } else {
-            swiping.set(false);
-            topDragProgress.set(withSpring(0, SPRINGS.ui));
-            translateX.set(withSpring(0, { ...SPRINGS.ui, velocity: event.velocityX }));
+            translateX.set(
+              withSpring(0, { ...SPRINGS.ui, velocity: event.velocityX }, finished => {
+                if (finished) {
+                  swiping.set(false);
+                  topDragProgress.set(0);
+                }
+              }),
+            );
           }
         })
         .onFinalize((_, success) => {
           const wasSwiping = swiping.get();
           edgeEligible.set(false);
           if (wasSwiping && !success) {
-            swiping.set(false);
-            topDragProgress.set(withSpring(0, SPRINGS.ui));
-            translateX.set(withSpring(0, SPRINGS.ui));
+            translateX.set(
+              withSpring(0, SPRINGS.ui, finished => {
+                if (finished) {
+                  swiping.set(false);
+                  topDragProgress.set(0);
+                }
+              }),
+            );
           }
         }),
-    [edgeEligible, exiting, instant, isTopActive, notifyPop, onPop, safeWidth, swiping, topDragProgress, translateX],
+    [
+      edgeEligible,
+      exiting,
+      gesturePopSeq,
+      instant,
+      isTopActive,
+      notifyGesturePop,
+      onGesturePop,
+      safeWidth,
+      startX,
+      swiping,
+      topDragProgress,
+      translateX,
+    ],
   );
 
   const paneStyle = useAnimatedStyle(() => {
-    const parallaxOffset = isImmediateUnderTop
-      ? topDragProgress.value * safeWidth * PARALLAX_RATIO
-      : 0;
+    if (isImmediateUnderTop) {
+      const parallaxOffset = topDragProgress.value * safeWidth * PARALLAX_RATIO;
+      return {
+        transform: [{ translateX: Math.min(0, translateX.value + parallaxOffset) }],
+      };
+    }
     return {
-      transform: [{ translateX: translateX.value + parallaxOffset }],
+      transform: [{ translateX: translateX.value }],
     };
   });
 
@@ -189,32 +246,55 @@ export function SlideStack({ base, layers, onPop }: SlideStackProps) {
 
   const baseX = useSharedValue(0);
   const topDragProgress = useSharedValue(0);
+  const gesturePopSeq = useSharedValue(0);
   const [tracked, setTracked] = useState<{
     prevLayers: readonly SlideLayer[];
     exitingLayers: SlideLayer[];
-  }>({ prevLayers: layers, exitingLayers: [] });
+    gesturePoppedKey: string | null;
+  }>({ prevLayers: layers, exitingLayers: [], gesturePoppedKey: null });
 
   if (tracked.prevLayers !== layers) {
     const prev = tracked.prevLayers;
     if (instant) {
-      setTracked({ prevLayers: layers, exitingLayers: [] });
+      setTracked({ prevLayers: layers, exitingLayers: [], gesturePoppedKey: null });
     } else {
       const currentKeys = new Set(layers.map(item => item.key));
-      const removed = prev.filter(item => !currentKeys.has(item.key));
+      const gestureKey = tracked.gesturePoppedKey;
+      const removed = prev.filter(item => !currentKeys.has(item.key) && item.key !== gestureKey);
+      const nextGestureKey = gestureKey && !currentKeys.has(gestureKey) ? null : gestureKey;
       const nextExiting = tracked.exitingLayers.filter(item => !currentKeys.has(item.key));
       for (const item of removed) {
         if (!nextExiting.some(existing => existing.key === item.key)) {
           nextExiting.push(item);
         }
       }
-      setTracked({ prevLayers: layers, exitingLayers: nextExiting });
+      setTracked({ prevLayers: layers, exitingLayers: nextExiting, gesturePoppedKey: nextGestureKey });
     }
   }
+
+  const handleGesturePop = useCallback(
+    (key: string) => {
+      setTracked(cur => ({ ...cur, gesturePoppedKey: key }));
+      onPop?.();
+    },
+    [onPop],
+  );
 
   const exitingLayers = instant ? [] : tracked.exitingLayers;
 
   const baseCovered = layers.length > 0;
   const baseDirectlyUnderTop = layers.length === 1;
+
+  useAnimatedReaction(
+    () => gesturePopSeq.value,
+    (cur, prev) => {
+      if (prev !== null && cur !== prev && baseDirectlyUnderTop) {
+        cancelAnimation(baseX);
+        baseX.set(0);
+      }
+    },
+    [baseDirectlyUnderTop],
+  );
 
   useEffect(() => {
     topDragProgress.set(0);
@@ -222,7 +302,7 @@ export function SlideStack({ base, layers, onPop }: SlideStackProps) {
 
   useEffect(() => {
     const target = baseCovered ? -safeWidth * PARALLAX_RATIO : 0;
-    if (instant) {
+    if (instant || Math.abs(baseX.get() - target) < 0.5) {
       baseX.set(target);
       return;
     }
@@ -234,7 +314,7 @@ export function SlideStack({ base, layers, onPop }: SlideStackProps) {
       ? topDragProgress.value * safeWidth * PARALLAX_RATIO
       : 0;
     return {
-      transform: [{ translateX: baseX.value + parallaxOffset }],
+      transform: [{ translateX: Math.min(0, baseX.value + parallaxOffset) }],
     };
   });
 
@@ -265,6 +345,7 @@ export function SlideStack({ base, layers, onPop }: SlideStackProps) {
         return (
           <SlidePane
             key={entry.key}
+            paneKey={entry.key}
             covered={covered}
             isTopActive={isTopActive}
             isImmediateUnderTop={isImmediateUnderTop}
@@ -272,7 +353,8 @@ export function SlideStack({ base, layers, onPop }: SlideStackProps) {
             width={safeWidth}
             instant={instant}
             topDragProgress={topDragProgress}
-            onPop={onPop}
+            gesturePopSeq={gesturePopSeq}
+            onGesturePop={onPop ? handleGesturePop : undefined}
             onExited={
               entry.exiting
                 ? () => {

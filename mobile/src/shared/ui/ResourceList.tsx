@@ -4,6 +4,7 @@ import { FlatList, StyleSheet } from 'react-native';
 import { space } from '@/design/tokens';
 import { PullToRefresh, type PullScrollProps } from '@/shared/motion/PullToRefresh';
 import { StatusPanel } from './StatusPanel';
+import { useFloatingTabBarInset, useTabBarVisibility } from './tabBarInset';
 
 export type ResourceListProps<T> = {
   rows: readonly T[];
@@ -23,6 +24,8 @@ export type ResourceListProps<T> = {
 
 export function ResourceList<T>({ rows, keyOf, renderRow, emptyMessage, loading, error, retry,
   refresh, refreshing = false, loadMore, loadingMore, moreError, itemGap = space.gap }: ResourceListProps<T>) {
+  const tabBarInset = useFloatingTabBarInset();
+  const tabBarVisibility = useTabBarVisibility();
   const pending = loading || refreshing || loadingMore;
   const renderList = (pullProps?: PullScrollProps) => (
     <FlatList
@@ -31,10 +34,16 @@ export function ResourceList<T>({ rows, keyOf, renderRow, emptyMessage, loading,
       keyExtractor={keyOf}
       renderItem={({ item }) => renderRow(item)}
       showsVerticalScrollIndicator={false}
-      contentContainerStyle={[styles.content, { gap: itemGap }]}
-      onScroll={pullProps?.onScroll}
+      contentContainerStyle={[
+        styles.content,
+        { gap: itemGap, paddingBottom: space.padding + tabBarInset },
+      ]}
+      onScroll={event => {
+        pullProps?.onScroll(event);
+        tabBarVisibility?.onScroll(event);
+      }}
       onScrollEndDrag={pullProps?.onScrollEndDrag}
-      scrollEventThrottle={pullProps?.scrollEventThrottle}
+      scrollEventThrottle={pullProps?.scrollEventThrottle ?? 16}
       bounces={pullProps?.bounces ?? true}
       alwaysBounceVertical={pullProps?.alwaysBounceVertical ?? true}
       overScrollMode={pullProps?.overScrollMode ?? 'always'}

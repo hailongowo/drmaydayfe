@@ -20,7 +20,7 @@ import { ScreenFrame } from '@/shared/ui/ScreenFrame';
 import { SourceValue } from '@/shared/ui/SourceValue';
 import { StatusPanel } from '@/shared/ui/StatusPanel';
 import { TextBlock } from '@/shared/ui/TextBlock';
-import { formatDateTimeVn, formatDateVn } from '@/shared/utils/dates';
+import { formatDateTimeVn, formatDateVn, formatNumberVn } from '@/shared/utils/dates';
 import { withMinDelay } from '@/shared/utils/reloadDelay';
 
 import {
@@ -31,9 +31,12 @@ import {
   decodeVitalSignsList,
   type ExamDetail,
   type ExamLesionDetailItem,
+  examSessionTypeLabel,
   examStatusLabel,
   formatClinicalFindingsRows,
   type StimulationSessionData,
+  testResultLabel,
+  testUnitLabel,
   type VitalSignItem,
 } from '../visits';
 
@@ -279,7 +282,7 @@ export function VisitDetailScreen({
                 <SourceValue compact icon="calendar" label="Ngày khám" value={formatDateVn(detail.examDate)} />
                 <SourceValue compact icon="info" label="Trạng thái" value={examStatusLabel(detail.status)} />
                 {!!detail.examSessionType && (
-                  <SourceValue compact icon="clipboard" label="Loại phiên khám" value={detail.examSessionType} />
+                  <SourceValue compact icon="clipboard" label="Loại phiên khám" value={examSessionTypeLabel(detail.examSessionType)} />
                 )}
                 <SourceValue
                   compact
@@ -296,7 +299,7 @@ export function VisitDetailScreen({
                     label="Sốt"
                     value={
                       detail.hasFever
-                        ? (detail.feverTemperatureC != null ? `Có (${detail.feverTemperatureC} °C)` : 'Có')
+                        ? (detail.feverTemperatureC != null ? `Có (${formatNumberVn(detail.feverTemperatureC)} °C)` : 'Có')
                         : 'Không'
                     }
                   />
@@ -396,8 +399,8 @@ export function VisitDetailScreen({
                     )}
                     <View style={styles.grid}>
                       {!!v.consciousnessLevel && <SourceValue compact label="Tri giác" value={v.consciousnessLevel} />}
-                      {v.temperature != null && <SourceValue compact label="Nhiệt độ" value={`${v.temperature} °C`} />}
-                      {v.heartRate != null && <SourceValue compact label="Mạch" value={`${v.heartRate} l/p`} />}
+                      {v.temperature != null && <SourceValue compact label="Nhiệt độ" value={`${formatNumberVn(v.temperature)} °C`} />}
+                      {v.heartRate != null && <SourceValue compact label="Mạch" value={`${v.heartRate} lần/phút`} />}
                       {(v.systolicBp != null || v.diastolicBp != null) && (
                         <SourceValue
                           compact
@@ -405,8 +408,8 @@ export function VisitDetailScreen({
                           value={`${v.systolicBp ?? '—'}/${v.diastolicBp ?? '—'} mmHg`}
                         />
                       )}
-                      {v.respiratoryRate != null && <SourceValue compact label="Nhịp thở" value={`${v.respiratoryRate} l/p`} />}
-                      {v.oxygenSaturation != null && <SourceValue compact label="SpO2" value={`${v.oxygenSaturation}%`} />}
+                      {v.respiratoryRate != null && <SourceValue compact label="Nhịp thở" value={`${v.respiratoryRate} lần/phút`} />}
+                      {v.oxygenSaturation != null && <SourceValue compact label="SpO2" value={`${formatNumberVn(v.oxygenSaturation)}%`} />}
                     </View>
                   </View>
                 ))}
@@ -428,12 +431,12 @@ export function VisitDetailScreen({
                     <View style={styles.grid}>
                       {!!item.lesionType && <SourceValue compact label="Loại tổn thương" value={item.lesionType} />}
                       {!!item.otherLesionType && <SourceValue compact label="Loại khác" value={item.otherLesionType} />}
-                      {item.maximumSizeMm != null && <SourceValue compact label="Kích thước tối đa" value={`${item.maximumSizeMm} mm`} />}
-                      {item.minimumSizeMm != null && <SourceValue compact label="Kích thước tối thiểu" value={`${item.minimumSizeMm} mm`} />}
-                      {item.uniformSizeMm != null && <SourceValue compact label="Kích thước đồng đều" value={`${item.uniformSizeMm} mm`} />}
-                      {item.size != null && <SourceValue compact label="Kích thước" value={`${item.size} mm`} />}
-                      {item.averageDuration != null && <SourceValue compact label="Thời gian tồn tại TB" value={`${item.averageDuration} giờ`} />}
-                      {item.duration != null && <SourceValue compact label="Thời gian tồn tại" value={`${item.duration} giờ`} />}
+                      {item.maximumSizeMm != null && <SourceValue compact label="Kích thước tối đa" value={`${formatNumberVn(item.maximumSizeMm)} mm`} />}
+                      {item.minimumSizeMm != null && <SourceValue compact label="Kích thước tối thiểu" value={`${formatNumberVn(item.minimumSizeMm)} mm`} />}
+                      {item.uniformSizeMm != null && <SourceValue compact label="Kích thước đồng đều" value={`${formatNumberVn(item.uniformSizeMm)} mm`} />}
+                      {item.size != null && <SourceValue compact label="Kích thước" value={`${formatNumberVn(item.size)} mm`} />}
+                      {item.averageDuration != null && <SourceValue compact label="Thời gian tồn tại TB" value={`${formatNumberVn(item.averageDuration)} giờ`} />}
+                      {item.duration != null && <SourceValue compact label="Thời gian tồn tại" value={`${formatNumberVn(item.duration)} giờ`} />}
                       {item.whealCount != null && <SourceValue compact label="Số lượng sẩn phù" value={item.whealCount} />}
                       {item.quantity != null && <SourceValue compact label="Số lượng" value={item.quantity} />}
                       {!!item.progression && <SourceValue compact label="Diễn biến" value={item.progression} />}
@@ -462,7 +465,7 @@ export function VisitDetailScreen({
                       value={
                         stimulation.antihistamineDiscontinued
                           ? (stimulation.antihistamineDiscontinuationDays != null
-                            ? `Có (${stimulation.antihistamineDiscontinuationDays} ngày)`
+                            ? `Có (${formatNumberVn(stimulation.antihistamineDiscontinuationDays)} ngày)`
                             : 'Có')
                           : 'Không'
                       }
@@ -475,34 +478,41 @@ export function VisitDetailScreen({
                       value={
                         stimulation.corticosteroidDiscontinued
                           ? (stimulation.corticosteroidDiscontinuationDays != null
-                            ? `Có (${stimulation.corticosteroidDiscontinuationDays} ngày)`
+                            ? `Có (${formatNumberVn(stimulation.corticosteroidDiscontinuationDays)} ngày)`
                             : 'Có')
                           : 'Không'
                       }
                     />
                   )}
                 </View>
-                {stimulation.results.map(res => (
-                  <View key={res.resultId} style={styles.subCard}>
-                    <TextBlock
-                      variant="action"
-                      text={res.testTypeName || res.otherTriggerName || `Test #${res.resultId}`}
-                    />
-                    <View style={styles.grid}>
-                      {!!res.result && <SourceValue compact label="Kết quả" value={res.result} />}
-                      {(res.numericThreshold != null || res.textThreshold) && (
-                        <SourceValue
-                          compact
-                          label="Ngưỡng"
-                          value={`${res.numericThreshold ?? res.textThreshold}${res.unit ? ` ${res.unit}` : ''}`}
-                        />
-                      )}
-                      {res.itchNrsScore != null && <SourceValue compact label="Ngứa (NRS)" value={res.itchNrsScore} />}
-                      {res.painNrsScore != null && <SourceValue compact label="Đau (NRS)" value={res.painNrsScore} />}
-                      {res.burningNrsScore != null && <SourceValue compact label="Bỏng rát (NRS)" value={res.burningNrsScore} />}
+                {stimulation.results.map(res => {
+                  const unitText = testUnitLabel(res.unit);
+                  const thresholdDisplay =
+                    res.numericThreshold != null
+                      ? formatNumberVn(res.numericThreshold)
+                      : res.textThreshold;
+                  return (
+                    <View key={res.resultId} style={styles.subCard}>
+                      <TextBlock
+                        variant="action"
+                        text={res.testTypeName || res.otherTriggerName || `Test #${res.resultId}`}
+                      />
+                      <View style={styles.grid}>
+                        {!!res.result && <SourceValue compact label="Kết quả" value={testResultLabel(res.result)} />}
+                        {!!thresholdDisplay && (
+                          <SourceValue
+                            compact
+                            label="Ngưỡng"
+                            value={`${thresholdDisplay}${unitText ? ` ${unitText}` : ''}`}
+                          />
+                        )}
+                        {res.itchNrsScore != null && <SourceValue compact label="Ngứa (NRS)" value={res.itchNrsScore} />}
+                        {res.painNrsScore != null && <SourceValue compact label="Đau (NRS)" value={res.painNrsScore} />}
+                        {res.burningNrsScore != null && <SourceValue compact label="Bỏng rát (NRS)" value={res.burningNrsScore} />}
+                      </View>
                     </View>
-                  </View>
-                ))}
+                  );
+                })}
               </View>
             )}
           </View>

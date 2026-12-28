@@ -5,6 +5,7 @@ import {
   findFirstAndLatestPhotos,
   hasDuplicateBodyLocation,
   MAX_IMAGE_BYTES,
+  progressionStageLabel,
   validateComparisonPair,
   validateEpisodeDraft,
   validateEpisodeName,
@@ -132,5 +133,12 @@ describe('gallery & capture (P626-P629)', () => {
         episode_details: 'Ngứa nhiều',
       });
     }
+  });
+
+  test('maps progression stage codes to Vietnamese display labels', () => {
+    expect(progressionStageLabel('start')).toBe('Khởi phát');
+    expect(progressionStageLabel('peak')).toBe('Đỉnh điểm');
+    expect(progressionStageLabel('normal')).toBe('Bình thường');
+    expect(progressionStageLabel('')).toBe('');
   });
 });

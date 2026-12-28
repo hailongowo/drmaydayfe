@@ -19,6 +19,8 @@ function useAnimatedProps(updater) {
   return updater();
 }
 
+function useAnimatedReaction(_prepare, _react) { }
+
 function withSpring(toValue, _config, cb) {
   if (typeof cb === 'function') cb(true);
   return toValue;
@@ -69,6 +71,7 @@ module.exports = {
   useSharedValue,
   useAnimatedStyle,
   useAnimatedProps,
+  useAnimatedReaction,
   withSpring,
   withTiming,
   withRepeat,

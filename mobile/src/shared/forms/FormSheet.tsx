@@ -21,6 +21,7 @@ import { useReduceMotion } from '@/shared/motion/useReduceMotion';
 import { ActionButton } from '@/shared/ui/ActionButton';
 import { ConfirmDialog } from '@/shared/ui/ConfirmDialog';
 import { IconButton } from '@/shared/ui/IconButton';
+import { FloatingTabBarInsetContext, useFloatingTabBarInset, useTabBarVisibility } from '@/shared/ui/tabBarInset';
 import { TextBlock } from '@/shared/ui/TextBlock';
 
 type Leave = (after?: () => void) => void;
@@ -91,6 +92,8 @@ function OpenSheet({ heading, children, dirty, submitting, onSave, onCancel, sav
   const guard = useContext(SheetGuard);
   const reduced = useReduceMotion();
   const insets = useSafeAreaInsets();
+  const tabBarInset = useFloatingTabBarInset();
+  const tabBarVisibility = useTabBarVisibility();
   const { height: windowHeight } = useWindowDimensions();
   const dismissDistance = Math.max(windowHeight, 720);
   const title = useRef<HostInstance>(null);
@@ -103,6 +106,10 @@ function OpenSheet({ heading, children, dirty, submitting, onSave, onCancel, sav
   const dragY = useSharedValue(0);
   const dragOffset = useSharedValue(0);
   const dismissing = useSharedValue(false);
+
+  useEffect(() => {
+    tabBarVisibility?.show();
+  }, [tabBarVisibility]);
 
   useEffect(() => {
     if (reduced) {
@@ -274,9 +281,11 @@ function OpenSheet({ heading, children, dirty, submitting, onSave, onCancel, sav
           overScrollMode="always"
           contentContainerStyle={styles.content}
         >
-          {children}
+          <FloatingTabBarInsetContext.Provider value={0}>
+            {children}
+          </FloatingTabBarInsetContext.Provider>
         </ScrollView>
-        <View style={[styles.footerActions, { paddingBottom: Math.max(insets.bottom, space.padding) }]}>
+        <View style={[styles.footerActions, { paddingBottom: Math.max(insets.bottom, space.padding) + tabBarInset }]}>
           <ActionButton icon="save" label={saveLabel} busyLabel="Đang lưu…" busy={submitting}
             disabled={!!disabledReason || !dirty} disabledReason={disabledReason ?? 'Chưa có thay đổi.'} onPress={() => { void save(); }} />
         </View>

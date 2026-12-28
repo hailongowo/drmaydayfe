@@ -33,6 +33,25 @@ function isMissingError(err: unknown): boolean {
   return err instanceof RequestError && (err.status === 404 || err.code === '1004');
 }
 
+function asstResultLabel(value: string): string {
+  switch (value.trim().toLowerCase()) {
+    case 'duong tinh':
+    case 'duong_tinh':
+    case 'positive':
+      return 'Dương tính';
+    case 'am tinh':
+    case 'am_tinh':
+    case 'negative':
+      return 'Âm tính';
+    case 'chua lam':
+    case 'chua_lam':
+    case 'not_done':
+      return 'Chưa làm';
+    default:
+      return value.trim();
+  }
+}
+
 export function ClinicalDataScreen({ client, recordType, examId, onBack }: Props) {
   const isMan = recordType === 'MAN';
   const [lab, setLab] = useState<LabResultData | null>(null);
@@ -146,7 +165,7 @@ export function ClinicalDataScreen({ client, recordType, examId, onBack }: Props
                 {lab.acuteTryptase != null && <SourceValue compact label="Tryptase cấp" value={lab.acuteTryptase} />}
                 {lab.baselineTryptase != null && <SourceValue compact label="Tryptase nền" value={lab.baselineTryptase} />}
                 {!!lab.autologousSerumSkinTestResult && (
-                  <SourceValue compact label="ASST" value={lab.autologousSerumSkinTestResult} />
+                  <SourceValue compact label="ASST" value={asstResultLabel(lab.autologousSerumSkinTestResult)} />
                 )}
                 {lab.antiTpo != null && <SourceValue compact label="Anti-TPO" value={lab.antiTpo} />}
                 {lab.tsh != null && <SourceValue compact label="TSH" value={lab.tsh} />}

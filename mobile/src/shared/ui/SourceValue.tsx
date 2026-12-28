@@ -2,6 +2,7 @@ import { StyleSheet, View } from 'react-native';
 
 import { Icon, type IconName } from '@/design/icons/Icon';
 import { colors, radius, space } from '@/design/tokens';
+import { formatNumberVn } from '@/shared/utils/dates';
 import { TextBlock } from './TextBlock';
 
 export type SourceValueProps = {
@@ -15,7 +16,12 @@ export type SourceValueProps = {
 
 export function SourceValue({ label, value, source, unit, icon, compact = false }: SourceValueProps) {
   const missing = value == null || (typeof value === 'string' && !value.trim());
-  const display = typeof value === 'boolean' ? (value ? 'Có' : 'Không') : String(value);
+  const display =
+    typeof value === 'boolean'
+      ? (value ? 'Có' : 'Không')
+      : typeof value === 'number'
+        ? formatNumberVn(value)
+        : String(value);
 
   if (compact) {
     return (

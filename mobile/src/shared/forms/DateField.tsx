@@ -25,9 +25,12 @@ export function DateField({ label, required, value, mode, onChange, error, disab
   const [draft, setDraft] = useState<Date>();
   const [outsideRange, setOutsideRange] = useState(false);
   const [time, setTime] = useState(false);
-  const current = value && pickerDate(value, mode);
-  const display = current && value ? value.slice(0, 10).split('-').reverse().join('/') +
-    (current.offset ? ' ' + timeOfDay(current.date) + ' ' + current.offset : '') : 'Chọn ngày';
+  const current = value ? pickerDate(value, mode) : undefined;
+  const dateLabel = current && value ? value.slice(0, 10).split('-').reverse().join('/') : '';
+  const zoneLabel = current?.offset === 'Z' ? 'UTC' : current?.offset;
+  const display = current && value
+    ? (current.offset ? `${timeOfDay(current.date)} ${dateLabel} (${zoneLabel})` : dateLabel)
+    : 'Chọn ngày';
   const problem = error ?? (outsideRange ? 'Chọn thời điểm trong khoảng cho phép.' : value && !current ? 'Ngày không hợp lệ. Vui lòng chọn lại.' : undefined);
 
   function open() {
@@ -55,7 +58,7 @@ export function DateField({ label, required, value, mode, onChange, error, disab
         <SafeAreaView style={{ flex: 1, backgroundColor: colors.surface }}>
           <ScrollView bounces alwaysBounceVertical overScrollMode="always" contentContainerStyle={{ padding: space.padding, gap: space.padding }}>
             <TextBlock role="header" variant="question" text={label} />
-            <DateTimePicker mode={mode} value={draft} display="spinner" themeVariant="light"
+            <DateTimePicker mode={mode} value={draft} display="spinner" locale="vi-VN" themeVariant="light"
               minimumDate={minimumDate} maximumDate={maximumDate}
               onValueChange={(_, date) => setDraft(date)} />
             <ActionButton label="Xong" onPress={() => apply(draft)} />

@@ -1,6 +1,8 @@
 import { object, RequestError } from '@/core/http/contracts/decode';
 import { pickerDate } from '@/shared/forms/values';
-import { positiveInt } from '@/shared/utils/dates';
+import { formatNumberVn, positiveInt } from '@/shared/utils/dates';
+
+import { normalizeClinicalValueVn } from './records';
 
 export type ExamDoctor = {
   doctorId: number;
@@ -113,6 +115,69 @@ export function examStatusLabel(status: string | null | undefined): string {
       return 'Đã hoàn tất';
     default:
       return status?.trim() || 'Đã ghi nhận';
+  }
+}
+
+export function examSessionTypeLabel(value: string | null | undefined): string | undefined {
+  const trimmed = value?.trim();
+  if (!trimmed) return undefined;
+  switch (trimmed.toLowerCase()) {
+    case 'lan_dau':
+    case 'lan dau':
+    case 'first':
+    case 'initial':
+      return 'Khám lần đầu';
+    case 'tai_kham':
+    case 'tai kham':
+    case 'follow_up':
+    case 'follow-up':
+      return 'Tái khám';
+    case 'cap_cuu':
+    case 'cap cuu':
+    case 'emergency':
+      return 'Cấp cứu';
+    default:
+      return normalizeClinicalValueVn(trimmed);
+  }
+}
+
+export function testResultLabel(value: string | null | undefined): string | undefined {
+  const trimmed = value?.trim();
+  if (!trimmed) return undefined;
+  switch (trimmed.toLowerCase()) {
+    case 'duong tinh':
+    case 'duong_tinh':
+    case 'positive':
+      return 'Dương tính';
+    case 'am tinh':
+    case 'am_tinh':
+    case 'negative':
+      return 'Âm tính';
+    case 'chua lam':
+    case 'chua_lam':
+    case 'not_done':
+      return 'Chưa làm';
+    default:
+      return normalizeClinicalValueVn(trimmed);
+  }
+}
+
+export function testUnitLabel(unit: string | null | undefined): string {
+  const trimmed = unit?.trim();
+  if (!trimmed) return '';
+  switch (trimmed.toLowerCase()) {
+    case 'phut':
+      return 'phút';
+    case 'diem':
+      return 'điểm';
+    case 'gio':
+      return 'giờ';
+    case 'ngay':
+      return 'ngày';
+    case 'tuan':
+      return 'tuần';
+    default:
+      return trimmed;
   }
 }
 
@@ -387,6 +452,14 @@ const CLINICAL_FINDING_LABELS: Record<string, string> = {
   severe_angioedema_hospitalization_count: 'Số lần nhập viện do phù mạch nặng',
   other_organ_abnormalities: 'Bất thường cơ quan khác',
   other_organ_abnormality_details: 'Chi tiết bất thường cơ quan khác',
+  angioedema_side: 'Vị trí bên phù mạch',
+  spontaneous_urticaria_duration_weeks: 'Thời gian mày đay tự phát (tuần)',
+  inducible_urticaria_duration_weeks: 'Thời gian mày đay cảm ứng (tuần)',
+  equivalent_urticaria_pattern: 'Hai thể tương đương',
+  urticaria_pattern_unknown: 'Chưa rõ thể chiếm ưu thế',
+  onset_order_relative_to_wheals: 'Thứ tự xuất hiện so với sẩn phù',
+  angioedema_within_last_week: 'Có phù mạch trong tuần qua',
+  occurrence_interval: 'Tần suất xuất hiện',
 };
 
 export function formatClinicalFindingsRows(
@@ -401,10 +474,11 @@ export function formatClinicalFindingsRows(
     if (typeof raw === 'boolean') {
       formatted = raw ? 'Có' : 'Không';
     } else if (typeof raw === 'number') {
-      formatted = String(raw);
+      formatted = formatNumberVn(raw);
     } else if (typeof raw === 'string') {
-      if (!raw.trim()) continue;
-      formatted = raw.trim();
+      const normalized = normalizeClinicalValueVn(raw);
+      if (!normalized) continue;
+      formatted = normalized;
     } else {
       continue;
     }

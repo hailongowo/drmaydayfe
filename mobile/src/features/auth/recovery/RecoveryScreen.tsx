@@ -292,7 +292,7 @@ export function RecoveryScreen({ client, onBack, onSuccess }: Props) {
             <ActionButton
               variant="secondary"
               icon="refresh"
-              label={resendLeft > 0 ? `Gửi lại mã (${resendLeft}s)` : 'Gửi lại mã'}
+              label={resendLeft > 0 ? `Gửi lại mã (${resendLeft} giây)` : 'Gửi lại mã'}
               busy={busyAction === 'send'}
               disabled={busyAction === 'reset' || rateLimited || resendLeft > 0}
               disabledReason={

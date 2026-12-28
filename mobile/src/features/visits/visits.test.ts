@@ -1,9 +1,15 @@
 import { RequestError } from '@/core/http/contracts/decode';
+import { formatDateTimeVn, formatIsoDurationVn, formatNumberVn } from '@/shared/utils/dates';
 
+import { formatRecordSectionRows, normalizeClinicalValueVn } from './records';
 import {
   decodeExamDetail,
   decodeExamHistoryList,
+  examSessionTypeLabel,
+  formatClinicalFindingsRows,
   parseDecimalNumber,
+  testResultLabel,
+  testUnitLabel,
   validateVisitCreate,
   validateVisitUpdate,
 } from './visits';
@@ -132,5 +138,116 @@ describe('visits decoders & validation (P614-P617)', () => {
       status: 'completed',
     });
     expect(detail).toMatchObject({ examId: 103, doctorId: null, doctor: null, clinic: null });
+  });
+
+  test('localizes all medical record section labels, skips internal IDs, and normalizes Vietnamese values', () => {
+    const diagnosisRows = formatRecordSectionRows({
+      record_id: 6,
+      record_type: 'MAN',
+      primary_diagnosis: 'Phu mach don thuan',
+      csu_subtype: 'Chong lap Type I + Type IIb',
+      dermographism: true,
+      cold_urticaria: false,
+      disease_course_manifestation: 'Chi san phu',
+    });
+    expect(diagnosisRows).toEqual([
+      { label: 'Chẩn đoán chính', value: 'Phù mạch đơn thuần' },
+      { label: 'Phân nhóm CSU', value: 'Chồng lấp Type I + Type IIb' },
+      { label: 'Chứng da vẽ nổi', value: 'Có' },
+      { label: 'Mày đay do lạnh', value: 'Không' },
+      { label: 'Biểu hiện quá trình bệnh', value: 'Chỉ sẩn phù' },
+    ]);
+
+    const selfHistoryRows = formatRecordSectionRows({
+      record_id: 6,
+      personal_history_id: 99,
+      atopic_history: 'CO',
+      allergy_history: 'KHONG_RO',
+      thyroid_disease_history: true,
+      drug_allergy: true,
+      drug_allergy_details: 'Penicillin',
+    });
+    expect(selfHistoryRows).toEqual([
+      { label: 'Tiền sử cơ địa dị ứng', value: 'Có' },
+      { label: 'Tiền sử dị ứng', value: 'Không rõ' },
+      { label: 'Tiền sử bệnh tuyến giáp', value: 'Có' },
+      { label: 'Dị ứng thuốc', value: 'Có' },
+      { label: 'Chi tiết dị ứng thuốc', value: 'Penicillin' },
+    ]);
+
+    const allergyRows = formatRecordSectionRows({
+      record_id: 6,
+      allergy_context_id: 12,
+      suspected_medication: 'NSAID',
+      medication_exposure_duration: 1.5,
+      previous_medication_reaction: true,
+      other_suspected_trigger: 'Phấn hoa',
+    });
+    expect(allergyRows).toEqual([
+      { label: 'Thuốc nghi ngờ', value: 'NSAID' },
+      { label: 'Thời gian từ khi dùng thuốc đến khởi phát', value: '1,5' },
+      { label: 'Từng phản ứng với thuốc này', value: 'Có' },
+      { label: 'Tác nhân nghi ngờ khác', value: 'Phấn hoa' },
+    ]);
+
+    const prevRows = formatRecordSectionRows({
+      record_id: 6,
+      previous_episode_history_id: 15,
+      had_similar_previous_episodes: true,
+      age_at_onset: 28,
+      previous_hospitalization: 'Khong',
+      time_since_last_episode: 3.5,
+    });
+    expect(prevRows).toEqual([
+      { label: 'Từng có đợt bệnh tương tự', value: 'Có' },
+      { label: 'Tuổi khởi phát', value: '28' },
+      { label: 'Từng nhập viện', value: 'Không' },
+      { label: 'Thời gian từ đợt gần nhất', value: '3,5' },
+    ]);
+
+    const infectionRows = formatRecordSectionRows({
+      record_id: 6,
+      infection_status_id: 18,
+      cough: true,
+      sore_throat: false,
+      respiratory_symptom_duration: 2.5,
+    });
+    expect(infectionRows).toEqual([
+      { label: 'Ho', value: 'Có' },
+      { label: 'Đau họng', value: 'Không' },
+      { label: 'Thời gian triệu chứng hô hấp', value: '2,5' },
+    ]);
+
+    expect(normalizeClinicalValueVn('Khoi benh')).toBe('Khỏi bệnh');
+    expect(normalizeClinicalValueVn('Khong ro')).toBe('Không rõ');
+    expect(normalizeClinicalValueVn('2026-12-20')).toBe('20/12/2026');
+    expect(normalizeClinicalValueVn('PT2H30M')).toBe('2 giờ 30 phút');
+  });
+
+  test('localizes chronic exam findings, test results/units, date-only formatDateTimeVn, and Vietnamese decimals', () => {
+    const findings = formatClinicalFindingsRows({
+      exam_id: 101,
+      record_type: 'MAN',
+      angioedema_side: 'Hai bên',
+      spontaneous_urticaria_duration_weeks: 12.5,
+      angioedema_within_last_week: true,
+    });
+    expect(findings).toEqual([
+      { label: 'Vị trí bên phù mạch', value: 'Hai bên' },
+      { label: 'Thời gian mày đay tự phát (tuần)', value: '12,5' },
+      { label: 'Có phù mạch trong tuần qua', value: 'Có' },
+    ]);
+
+    expect(examSessionTypeLabel('LAN_DAU')).toBe('Khám lần đầu');
+    expect(examSessionTypeLabel('TAI_KHAM')).toBe('Tái khám');
+    expect(testResultLabel('Duong tinh')).toBe('Dương tính');
+    expect(testResultLabel('Am tinh')).toBe('Âm tính');
+    expect(testUnitLabel('phut')).toBe('phút');
+    expect(testUnitLabel('diem')).toBe('điểm');
+
+    expect(formatDateTimeVn('2026-12-28')).toBe('28/12/2026');
+    expect(formatNumberVn(38.5)).toBe('38,5');
+    expect(formatNumberVn(3.5, 1)).toBe('3,5');
+    expect(formatIsoDurationVn('P1DT2H')).toBe('1 ngày 2 giờ');
   });
 });

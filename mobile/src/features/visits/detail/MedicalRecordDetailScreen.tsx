@@ -6,7 +6,7 @@ import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 
 import type { createClient } from '@/core/http/client';
 import { RequestError } from '@/core/http/contracts/decode';
-import { Icon } from '@/design/icons/Icon';
+import { Icon, type IconName } from '@/design/icons/Icon';
 import { colors, radius, shadows, space } from '@/design/tokens';
 import {
   type AttachmentItem,
@@ -16,6 +16,8 @@ import {
 } from '@/features/gallery/gallery';
 import { createMultipartFile } from '@/platform/media/multipart';
 import { Field } from '@/shared/forms/Field';
+import { ExpandableCard } from '@/shared/motion/ExpandableCard';
+import { haptics } from '@/shared/motion/haptics';
 import { SwipeDownDismiss } from '@/shared/motion/SwipeDownDismiss';
 import { ActionButton } from '@/shared/ui/ActionButton';
 import { ConfirmDialog } from '@/shared/ui/ConfirmDialog';
@@ -24,25 +26,22 @@ import { ScreenFrame } from '@/shared/ui/ScreenFrame';
 import { SourceValue } from '@/shared/ui/SourceValue';
 import { StatusPanel } from '@/shared/ui/StatusPanel';
 import { TextBlock } from '@/shared/ui/TextBlock';
-import { formatDateTimeVn, formatDateVn } from '@/shared/utils/dates';
+import { formatDateTimeVn, formatDateVn, formatNumberVn } from '@/shared/utils/dates';
 import { withMinDelay } from '@/shared/utils/reloadDelay';
 
-import { VisitHistoryList } from '../history/VisitHistoryList';
 import {
   decodePatientRecordDetail,
   formatRecordSectionRows,
   isRecordClosed,
+  normalizeClinicalValueVn,
   type PatientMedicalRecordDetail,
   recordStatusLabel,
 } from '../records';
-import type { ExamHistoryItem } from '../visits';
 
 type Props = {
   client: ReturnType<typeof createClient>;
-  patientId: number;
   recordId: number;
   onBack: () => void;
-  onSelectVisit: (item: ExamHistoryItem) => void;
   onOpenPrescriptions: (recordId: number) => void;
   onOpenGallery: (recordId: number) => void;
   onOpenDeclaration: (recordId: number, templateId: string, readOnly: boolean) => void;
@@ -69,10 +68,8 @@ function readError(error: unknown, label: string) {
 
 export function MedicalRecordDetailScreen({
   client,
-  patientId,
   recordId,
   onBack,
-  onSelectVisit,
   onOpenPrescriptions,
   onOpenGallery,
   onOpenDeclaration,
@@ -88,8 +85,14 @@ export function MedicalRecordDetailScreen({
   const [viewerAtt, setViewerAtt] = useState<AttachmentItem | null>(null);
   const [confirmDelete, setConfirmDelete] = useState<AttachmentItem | null>(null);
   const [deleting, setDeleting] = useState(false);
+  const [expandedSections, setExpandedSections] = useState<Record<string, boolean>>({});
   const deleteTriggerRef = useRef<HostInstance>(null);
   const [tick, reload] = useReducer((n: number) => n + 1, 0);
+
+  const toggleSection = useCallback((sectionKey: string) => {
+    haptics.selection();
+    setExpandedSections(cur => ({ ...cur, [sectionKey]: !cur[sectionKey] }));
+  }, []);
 
   const network = useNetworkState();
   const offline = network.isConnected === false || network.isInternetReachable === false;
@@ -137,7 +140,6 @@ export function MedicalRecordDetailScreen({
   const refreshAll = useCallback(() => {
     client.invalidate('A69');
     client.invalidate('A101');
-    client.invalidate('A70');
     setDetail(undefined);
     setDetailError('');
     setAttLoading(true);
@@ -258,7 +260,12 @@ export function MedicalRecordDetailScreen({
                   />
                 )}
                 {detail.onsetWeeks != null && (
-                  <SourceValue compact icon="clock" label="Thời gian khởi phát" value={`${detail.onsetWeeks} tuần`} />
+                  <SourceValue
+                    compact
+                    icon="clock"
+                    label="Thời gian khởi phát"
+                    value={`${formatNumberVn(detail.onsetWeeks)} tuần`}
+                  />
                 )}
                 {!!detail.firstExaminationAt && (
                   <SourceValue
@@ -293,11 +300,20 @@ export function MedicalRecordDetailScreen({
                   />
                 )}
                 {!!detail.insuranceOutcome && (
-                  <SourceValue compact icon="info" label="Kết quả điều trị BHYT" value={detail.insuranceOutcome} />
+                  <SourceValue
+                    compact
+                    icon="info"
+                    label="Kết quả điều trị BHYT"
+                    value={normalizeClinicalValueVn(detail.insuranceOutcome)}
+                  />
                 )}
               </View>
               {!!detail.primaryDiagnosis && (
-                <SourceValue icon="stethoscope" label="Chẩn đoán xác định" value={detail.primaryDiagnosis} />
+                <SourceValue
+                  icon="stethoscope"
+                  label="Chẩn đoán xác định"
+                  value={normalizeClinicalValueVn(detail.primaryDiagnosis)}
+                />
               )}
               {!!detail.initialClinicDiagnosis && (
                 <SourceValue icon="stethoscope" label="Chẩn đoán ban đầu tại phòng khám" value={detail.initialClinicDiagnosis} />
@@ -309,7 +325,10 @@ export function MedicalRecordDetailScreen({
                 <SourceValue
                   icon="person"
                   label="Tiền sử gia đình"
-                  value={[detail.familyHistory, detail.familyHistoryDetails].filter(Boolean).join(' — ')}
+                  value={[
+                    normalizeClinicalValueVn(detail.familyHistory),
+                    detail.familyHistoryDetails?.trim(),
+                  ].filter(Boolean).join(' — ')}
                 />
               )}
 
@@ -342,41 +361,71 @@ export function MedicalRecordDetailScreen({
               </View>
             </View>
 
-            {[
-              { title: 'Chẩn đoán chi tiết', rows: formatRecordSectionRows(detail.diagnosis) },
-              { title: 'Tiền sử bản thân', rows: formatRecordSectionRows(detail.selfHistory) },
-              { title: 'Các đợt bệnh trước đây', rows: formatRecordSectionRows(detail.previousEpisodes) },
-              { title: 'Bối cảnh dị ứng / yếu tố khởi phát', rows: formatRecordSectionRows(detail.allergyContext) },
-              { title: 'Tình trạng nhiễm trùng', rows: formatRecordSectionRows(detail.infectionStatus) },
-            ]
+            {(
+              [
+                {
+                  key: 'diagnosis',
+                  icon: 'stethoscope' as IconName,
+                  title: 'Chẩn đoán chi tiết',
+                  rows: formatRecordSectionRows(detail.diagnosis),
+                },
+                {
+                  key: 'selfHistory',
+                  icon: 'person' as IconName,
+                  title: 'Tiền sử bản thân',
+                  rows: formatRecordSectionRows(detail.selfHistory),
+                },
+                {
+                  key: 'previousEpisodes',
+                  icon: 'clock' as IconName,
+                  title: 'Các đợt bệnh trước đây',
+                  rows: formatRecordSectionRows(detail.previousEpisodes),
+                },
+                {
+                  key: 'allergyContext',
+                  icon: 'alert-circle' as IconName,
+                  title: 'Bối cảnh dị ứng / yếu tố khởi phát',
+                  rows: formatRecordSectionRows(detail.allergyContext),
+                },
+                {
+                  key: 'infectionStatus',
+                  icon: 'activity' as IconName,
+                  title: 'Tình trạng nhiễm trùng',
+                  rows: formatRecordSectionRows(detail.infectionStatus),
+                },
+              ]
+            )
               .filter(sec => sec.rows.length > 0)
-              .map(sec => (
-                <View key={sec.title} style={styles.section}>
-                  <View style={styles.sectionHeader}>
-                    <Icon name="clipboard" color={colors.primary} size={20} />
-                    <TextBlock role="header" variant="action" tone="primary" text={sec.title} />
-                  </View>
-                  <View style={styles.grid}>
-                    {sec.rows.map(row => (
-                      <SourceValue key={row.label} compact label={row.label} value={row.value} />
-                    ))}
-                  </View>
-                </View>
-              ))}
-
-            <View style={styles.section}>
-              <View style={styles.sectionHeader}>
-                <Icon name="clock" color={colors.primary} size={20} />
-                <TextBlock role="header" variant="action" tone="primary" text="Các lần khám thuộc hồ sơ" />
-              </View>
-              <VisitHistoryList
-                client={client}
-                patientId={patientId}
-                filterRecordId={recordId}
-                refreshSignal={tick}
-                onSelectVisit={onSelectVisit}
-              />
-            </View>
+              .map(sec => {
+                const expanded = Boolean(expandedSections[sec.key]);
+                return (
+                  <ExpandableCard
+                    key={sec.key}
+                    expanded={expanded}
+                    onToggle={() => toggleSection(sec.key)}
+                    accessibilityLabel={`${sec.title}, ${sec.rows.length} mục`}
+                    header={
+                      <>
+                        <View style={styles.sectionBadge}>
+                          <Icon name={sec.icon} color={colors.primary} size={18} />
+                        </View>
+                        <View style={styles.sectionHeaderText}>
+                          <TextBlock role="header" variant="action" tone="primary" text={sec.title} />
+                          <TextBlock variant="caption" tone="inkMuted" text={`${sec.rows.length} mục`} />
+                        </View>
+                      </>
+                    }
+                  >
+                    <View style={styles.expandedContent}>
+                      <View style={styles.grid}>
+                        {sec.rows.map(row => (
+                          <SourceValue key={row.label} compact label={row.label} value={row.value} />
+                        ))}
+                      </View>
+                    </View>
+                  </ExpandableCard>
+                );
+              })}
 
             <View style={styles.section}>
               <View style={styles.sectionHeader}>
@@ -509,6 +558,23 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: space.gap,
+  },
+  sectionBadge: {
+    width: 38,
+    height: 38,
+    borderRadius: radius.control,
+    backgroundColor: colors.selected,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  sectionHeaderText: {
+    flex: 1,
+    gap: 2,
+  },
+  expandedContent: {
+    paddingTop: space.gap,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: colors.divider,
   },
   grid: {
     flexDirection: 'row',

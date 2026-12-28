@@ -53,6 +53,8 @@ import {
   type LesionPhoto,
   occurrenceContextLabel,
   OTHER_OCCURRENCE_CONTEXT,
+  PROGRESSION_STAGE_OPTIONS,
+  progressionStageLabel,
   validateComparisonPair,
   validateEpisodeDraft,
   validateLocationName,
@@ -938,7 +940,7 @@ export function GalleryScreen({ client, role = 'PATIENT', recordId, onBack }: Pr
                         />
                         {!!photo.progressionStage && (
                           <View style={styles.stagePill}>
-                            <TextBlock variant="caption" tone="primary" text={photo.progressionStage} />
+                            <TextBlock variant="caption" tone="primary" text={progressionStageLabel(photo.progressionStage)} />
                           </View>
                         )}
                         {(photo.itchNrs != null || photo.painNrs != null || photo.burningNrs != null) && (
@@ -1144,12 +1146,7 @@ export function GalleryScreen({ client, role = 'PATIENT', recordId, onBack }: Pr
               label="Giai đoạn tiến triển"
               mode="single"
               layout="grid"
-              items={[
-                { id: '', label: 'Không chọn' },
-                { id: 'start', label: 'Khởi phát' },
-                { id: 'peak', label: 'Đỉnh điểm' },
-                { id: 'normal', label: 'Bình thường' },
-              ]}
+              items={[...PROGRESSION_STAGE_OPTIONS]}
               value={stageDraft}
               disabled={sheetSaving}
               onChange={v => { setStageDraft(v); if (sheetError) setSheetError(''); }}

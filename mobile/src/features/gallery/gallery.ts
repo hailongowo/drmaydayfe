@@ -21,6 +21,20 @@ export const EPISODE_TIME_UNIT_OPTIONS = [
   { id: 'day', label: 'Ngày' },
 ] as const;
 
+export const PROGRESSION_STAGE_OPTIONS = [
+  { id: '', label: 'Không chọn' },
+  { id: 'start', label: 'Khởi phát' },
+  { id: 'peak', label: 'Đỉnh điểm' },
+  { id: 'normal', label: 'Bình thường' },
+] as const;
+
+export function progressionStageLabel(stage: string | null | undefined): string {
+  if (!stage) return '';
+  const trimmed = stage.trim();
+  const found = PROGRESSION_STAGE_OPTIONS.find(o => o.id && o.id === trimmed.toLowerCase());
+  return found ? found.label : trimmed;
+}
+
 export function occurrenceContextLabel(value: string | null | undefined): string | null {
   if (!value) return null;
   const found = EPISODE_CONTEXT_OPTIONS.find(o => o.id === value);

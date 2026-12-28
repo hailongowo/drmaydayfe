@@ -7,10 +7,37 @@ export function formatDateVn(isoDate: string | null | undefined): string {
 
 export function formatDateTimeVn(iso: string | null | undefined): string {
   if (!iso) return '—';
-  const date = new Date(iso);
+  const trimmed = iso.trim();
+  if (/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) {
+    return formatDateVn(trimmed);
+  }
+  const date = new Date(trimmed);
   if (Number.isNaN(date.getTime())) return iso;
   const pad = (n: number) => String(n).padStart(2, '0');
   return `${pad(date.getHours())}:${pad(date.getMinutes())} ${pad(date.getDate())}/${pad(date.getMonth() + 1)}/${date.getFullYear()}`;
+}
+
+export function formatNumberVn(value: number | null | undefined, fractionDigits?: number): string {
+  if (value == null || !Number.isFinite(value)) return '—';
+  const text = fractionDigits !== undefined ? value.toFixed(fractionDigits) : String(value);
+  return text.replace('.', ',');
+}
+
+export function formatIsoDurationVn(raw: string): string | null {
+  const match = /^P(?:(\d+)Y)?(?:(\d+)M)?(?:(\d+)W)?(?:(\d+)D)?(?:T(?:(\d+)H)?(?:(\d+)M)?(?:(\d+(?:\.\d+)?)S)?)?$/i.exec(
+    raw.trim(),
+  );
+  if (!match) return null;
+  const [, years, months, weeks, days, hours, minutes, seconds] = match;
+  const parts: string[] = [];
+  if (years) parts.push(`${years} năm`);
+  if (months) parts.push(`${months} tháng`);
+  if (weeks) parts.push(`${weeks} tuần`);
+  if (days) parts.push(`${days} ngày`);
+  if (hours) parts.push(`${hours} giờ`);
+  if (minutes) parts.push(`${minutes} phút`);
+  if (seconds) parts.push(`${seconds.replace('.', ',')} giây`);
+  return parts.length > 0 ? parts.join(' ') : null;
 }
 
 export function toOffsetIso(date: Date = new Date()): string {

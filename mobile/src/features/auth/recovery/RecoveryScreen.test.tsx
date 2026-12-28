@@ -73,7 +73,7 @@ describe('RecoveryScreen', () => {
     await fireEvent.changeText(screen.getByLabelText('Số điện thoại'), '0912345678');
     await fireEvent.press(screen.getByRole('button', { name: 'Gửi mã khôi phục' }));
 
-    expect(screen.getByRole('button', { name: 'Gửi lại mã (45s)' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Gửi lại mã (45 giây)' })).toBeDisabled();
     for (let i = 0; i < 45; i += 1) {
       await act(async () => {
         jest.advanceTimersByTime(1000);

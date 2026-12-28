@@ -44,9 +44,10 @@ test.each(['ios', 'android'] as const)('%s date picker waits for final confirmat
   jest.replaceProperty(Platform, 'OS', os);
   const change = jest.fn();
   await render(<DateField mode="datetime" label="Thời điểm" value="2024-02-29T01:25:00+07:00" onChange={change} />);
-  const open = () => fireEvent.press(screen.getByText('29/02/2024 01:25 +07:00'));
+  const open = () => fireEvent.press(screen.getByText('01:25 29/02/2024 (+07:00)'));
   const select = () => fireEvent(screen.getByTestId('picker'), 'valueChange', {}, new Date(2024, 2, 1, 13, 45));
   await open();
+  if (os === 'ios') expect(screen.getByTestId('picker').props.locale).toBe('vi-VN');
   await select();
   expect(change).not.toHaveBeenCalled();
   if (os === 'ios') await fireEvent.press(screen.getByText('Hủy'));

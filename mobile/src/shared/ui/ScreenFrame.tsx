@@ -1,5 +1,5 @@
 import { BlurView } from 'expo-blur';
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { Animated, KeyboardAvoidingView, Platform, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets, type EdgeInsets } from 'react-native-safe-area-context';
 
@@ -8,6 +8,7 @@ import { colors, sizes, space } from '@/design/tokens';
 import { PullToRefresh } from '@/shared/motion/PullToRefresh';
 import { useReduceTransparency } from '@/shared/motion/useReduceMotion';
 import { IconButton } from './IconButton';
+import { FloatingTabBarInsetContext, useFloatingTabBarInset, useTabBarVisibility } from './tabBarInset';
 import { TextBlock } from './TextBlock';
 
 export type ScreenFrameProps = {
@@ -40,7 +41,17 @@ export function ScreenFrame({
   refreshing = false,
 }: ScreenFrameProps) {
   const insets = useSafeAreaInsets();
+  const tabBarInset = useFloatingTabBarInset();
+  const tabBarVisibility = useTabBarVisibility();
   const { top, bottom, left, right } = { ...insets, ...safeInsets };
+  const scrollBottomPad = !footer && tabBarInset > 0 ? space.padding + tabBarInset : space.padding;
+  const bodyChildren = scroll || footer ? (
+    <FloatingTabBarInsetContext.Provider value={0}>{children}</FloatingTabBarInsetContext.Provider>
+  ) : children;
+
+  useEffect(() => {
+    if (footer || onBack) tabBarVisibility?.show();
+  }, [footer, onBack, tabBarVisibility]);
   const { width } = useWindowDimensions();
   const reduceTransparency = useReduceTransparency();
   const margin = width - left - right < 400 ? space.padding : space.group;
@@ -116,10 +127,16 @@ export function ScreenFrame({
                   onScroll={event => {
                     pullProps.onScroll(event);
                     scrollY.setValue(Math.max(0, event.nativeEvent.contentOffset.y));
+                    if (!footer) tabBarVisibility?.onScroll(event);
                   }}
-                  contentContainerStyle={[styles.body, styles.column, { paddingHorizontal: margin }, centered && styles.center]}
+                  contentContainerStyle={[
+                    styles.body,
+                    styles.column,
+                    { paddingHorizontal: margin, paddingBottom: scrollBottomPad },
+                    centered && styles.center,
+                  ]}
                 >
-                  {children}
+                  {bodyChildren}
                 </ScrollView>
               )}
             </PullToRefresh>
@@ -134,15 +151,21 @@ export function ScreenFrame({
               scrollEventThrottle={16}
               onScroll={event => {
                 scrollY.setValue(Math.max(0, event.nativeEvent.contentOffset.y));
+                if (!footer) tabBarVisibility?.onScroll(event);
               }}
-              contentContainerStyle={[styles.body, styles.column, { paddingHorizontal: margin }, centered && styles.center]}
+              contentContainerStyle={[
+                styles.body,
+                styles.column,
+                { paddingHorizontal: margin, paddingBottom: scrollBottomPad },
+                centered && styles.center,
+              ]}
             >
-              {children}
+              {bodyChildren}
             </ScrollView>
           )
         ) : (
           <View style={[styles.column, styles.nonScrollBody, { paddingHorizontal: margin }]}>
-            {children}
+            {bodyChildren}
           </View>
         )}
         {footer && (
@@ -150,7 +173,11 @@ export function ScreenFrame({
             style={[styles.fixed, styles.footerChrome]}
             showsVerticalScrollIndicator={false}
             keyboardShouldPersistTaps="handled"
-            contentContainerStyle={[styles.footer, styles.column, { paddingHorizontal: margin }]}
+            contentContainerStyle={[
+              styles.footer,
+              styles.column,
+              { paddingHorizontal: margin, paddingBottom: space.padding + tabBarInset },
+            ]}
           >
             {footer}
           </ScrollView>

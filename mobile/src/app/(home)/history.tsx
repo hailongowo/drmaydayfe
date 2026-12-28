@@ -14,6 +14,7 @@ import { VisitDetailScreen } from '@/features/visits/detail/VisitDetailScreen';
 import { VisitHistoryList } from '@/features/visits/history/VisitHistoryList';
 import {
   decodePatientRecordPage,
+  normalizeClinicalValueVn,
   type PatientMedicalRecord,
   recordStatusLabel,
 } from '@/features/visits/records';
@@ -160,10 +161,8 @@ export default function History() {
         content: (
           <MedicalRecordDetailScreen
             client={client}
-            patientId={personId}
             recordId={view.recordId}
             onBack={popView}
-            onSelectVisit={item => pushView({ kind: 'visit', item })}
             onOpenPrescriptions={recordId => pushView({ kind: 'prescriptions', recordId })}
             onOpenGallery={recordId => pushView({ kind: 'gallery', recordId })}
             onOpenDeclaration={(recordId, templateId, readOnly) =>
@@ -308,7 +307,9 @@ export default function History() {
                       tone="inkMuted"
                       text={`${recordStatusLabel(rec.status)}${rec.createdAt ? ` · ${formatDateVn(rec.createdAt)}` : ''}`}
                     />
-                    {!!rec.primaryDiagnosis && <TextBlock variant="caption" tone="primary" text={rec.primaryDiagnosis} />}
+                    {!!rec.primaryDiagnosis && (
+                      <TextBlock variant="caption" tone="primary" text={normalizeClinicalValueVn(rec.primaryDiagnosis)} />
+                    )}
                   </View>
                   <Icon name="chevron-right" color={colors.inkMuted} size={18} />
                 </PressableScale>
