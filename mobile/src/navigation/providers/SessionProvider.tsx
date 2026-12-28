@@ -5,6 +5,7 @@ import { enableAppSwitcherProtectionAsync, preventScreenCaptureAsync } from 'exp
 import { readEnvironment } from '@/core/config/environment';
 import { RequestError } from '@/core/http/contracts/decode';
 import { raw } from '@/core/http/raw';
+import { hideOfflinePopup } from '@/core/network/offline';
 import { createSession } from '@/core/session/coordinator';
 import { treeFor, Tree } from '@/core/policy/access';
 import { Icon } from '@/design/icons/Icon';
@@ -15,6 +16,7 @@ import { createGate, Gate } from '@/features/triage/gate';
 import { cancelAllReminders } from '@/platform/notifications/reminders';
 import { createVault } from '@/platform/vault';
 import { createSnapshotVault, type SnapshotVault } from '@/platform/vault/snapshot';
+import { OfflinePopup } from '@/shared/ui/OfflinePopup';
 import { TextBlock } from '@/shared/ui/TextBlock';
 
 const SESSION_HEARTBEAT_MS = 4000;
@@ -140,6 +142,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   // When replaced by another device: lock UI with non-dismissible modal while booting back to triage screen
   useEffect(() => {
     if (!sessionReplaced) return;
+    hideOfflinePopup();
     freshLogin.current = false;
     gate.reset();
     void session.snapshots.clear().catch(() => { });
@@ -165,6 +168,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     showLogin: !sessionReplaced && !stale && passed && (state.phase === 'guest' || state.phase === 'expired' ||
       (active && state.role === 'PATIENT' && !patient)),
     leave() {
+      hideOfflinePopup();
       freshLogin.current = false;
       setPrefillLoginId('');
       gate.reset();
@@ -189,6 +193,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       await session.start(c, g);
     },
     signOut() {
+      hideOfflinePopup();
       freshLogin.current = false;
       setPrefillLoginId('');
       gate.reset();
@@ -198,6 +203,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       void done.then(ok => { if (ok && session.snapshot().generation === g) message('Đã đăng xuất.'); });
     },
     passwordChanged() {
+      hideOfflinePopup();
       freshLogin.current = false;
       setPrefillLoginId('');
       gate.reset();
@@ -237,6 +243,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         </View>
       </View>
     </Modal>
+    <OfflinePopup />
     {failed && <Text>Không thể bảo vệ màn hình. Vui lòng mở lại ứng dụng.</Text>}
     {state.phase === 'storage' && <Text accessibilityRole="alert">Lỗi kho phiên. Dữ liệu đã bị khóa. Vui lòng mở lại ứng dụng.</Text>}
     {covered && <View style={[StyleSheet.absoluteFill, { backgroundColor: 'white' }]} />}

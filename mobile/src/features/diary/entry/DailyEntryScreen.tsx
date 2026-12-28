@@ -1,9 +1,9 @@
-import { useNetworkState } from 'expo-network';
 import { useEffect, useRef, useState } from 'react';
 import { AppState, StyleSheet, View } from 'react-native';
 
 import type { createClient } from '@/core/http/client';
 import { RequestError } from '@/core/http/contracts/decode';
+import { useOfflineGuard } from '@/core/network/offline';
 import { Icon } from '@/design/icons/Icon';
 import { colors, radius, space } from '@/design/tokens';
 import { FormSheet } from '@/shared/forms/FormSheet';
@@ -60,8 +60,7 @@ export function DailyEntryScreen({
 
   const locked = useRef(false);
   const live = useRef(false);
-  const network = useNetworkState();
-  const offline = network.isConnected === false || network.isInternetReachable === false;
+  const { guardOffline } = useOfflineGuard();
 
   useEffect(() => {
     live.current = true;
@@ -82,7 +81,7 @@ export function DailyEntryScreen({
 
   const hssNum = parseScoreChoice(hss);
   const issNum = parseScoreChoice(iss);
-  const ready = hssNum !== undefined && issNum !== undefined && !dayChanged && !offline;
+  const ready = hssNum !== undefined && issNum !== undefined && !dayChanged;
   const initialHssStr = initialHss === undefined ? '' : String(initialHss);
   const initialIssStr = initialIss === undefined ? '' : String(initialIss);
   const dirty = mode === 'create'
@@ -91,6 +90,7 @@ export function DailyEntryScreen({
 
   async function save() {
     if (locked.current || saving || !ready) return;
+    if (guardOffline('Cần có kết nối mạng để lưu điểm nhật ký.')) return;
     if (calendarDay(new Date()) !== openedDay) {
       setDayChanged(true);
       setError('Đã chuyển sang ngày mới. Vui lòng quay lại Nhật ký để kiểm tra lại.');
@@ -165,11 +165,9 @@ export function DailyEntryScreen({
 
   const disabledReason = dayChanged
     ? 'Ngày đã thay đổi, cần tải lại Nhật ký.'
-    : offline
-      ? 'Kết nối mạng để lưu điểm.'
-      : hssNum === undefined || issNum === undefined
-        ? 'Chọn đủ cả mức độ sẩn phù và mức độ ngứa.'
-        : undefined;
+    : hssNum === undefined || issNum === undefined
+      ? 'Chọn đủ cả mức độ sẩn phù và mức độ ngứa.'
+      : undefined;
 
   const isBackfill = Boolean(targetDate && targetDate !== openedDay);
   const heading = mode === 'create'

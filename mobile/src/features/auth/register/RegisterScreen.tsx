@@ -3,6 +3,7 @@ import { AccessibilityInfo, Animated, BackHandler, type HostInstance, Keyboard, 
 
 import type { createClient } from '@/core/http/client';
 import { RequestError } from '@/core/http/contracts/decode';
+import { useOfflineGuard } from '@/core/network/offline';
 import { Icon } from '@/design/icons/Icon';
 import { colors, radius, shadows, space } from '@/design/tokens';
 import { ChoiceGroup } from '@/shared/forms/ChoiceGroup';
@@ -42,6 +43,7 @@ type Props = {
 
 export function RegisterScreen({ client, onBack, onSuccess }: Props) {
   const reduced = useReduceMotion();
+  const { guardOffline } = useOfflineGuard();
   const [step, setStep] = useState<Step>('account');
   const [draft, setDraft] = useState<RegisterDraft>(emptyRegisterDraft);
   const [step1Submitted, setStep1Submitted] = useState(false);
@@ -173,6 +175,7 @@ export function RegisterScreen({ client, onBack, onSuccess }: Props) {
 
   async function submit(skipOptional = false) {
     if (locked.current || busy) return;
+    if (guardOffline('Cần có kết nối mạng để đăng ký tài khoản.')) return;
     const effectiveDraft: RegisterDraft = skipOptional
       ? {
         ...emptyRegisterDraft,

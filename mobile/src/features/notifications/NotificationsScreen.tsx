@@ -4,6 +4,7 @@ import { BackHandler, type HostInstance, Platform, StyleSheet, View } from 'reac
 
 import type { createClient } from '@/core/http/client';
 import { RequestError } from '@/core/http/contracts/decode';
+import { useOfflineGuard } from '@/core/network/offline';
 import { Icon } from '@/design/icons/Icon';
 import { colors, radius, shadows, space } from '@/design/tokens';
 import { SectionTabs, type SectionTabItem } from '@/shared/clinical/SectionTabs';
@@ -71,6 +72,7 @@ export function NotificationsScreen({ client, owner = null, onBack }: Props) {
   const deleteTriggerRef = useRef<HostInstance>(null);
   const tokenSyncedRef = useRef(false);
   const seqRef = useRef(0);
+  const { guardOffline } = useOfflineGuard();
 
   // Best-effort N04 registration when native device push token is available (gracefully skipped in Expo Go).
   useEffect(() => {
@@ -135,6 +137,7 @@ export function NotificationsScreen({ client, owner = null, onBack }: Props) {
 
   const loadMore = useCallback(() => {
     if (!nextPage || loadingMore) return;
+    if (guardOffline('Cần có kết nối mạng để tải thêm thông báo.')) return;
     const seq = ++seqRef.current;
     setLoadingMore(true);
     setMoreError('');
@@ -155,10 +158,11 @@ export function NotificationsScreen({ client, owner = null, onBack }: Props) {
         setLoadingMore(false);
       })
       .finally(() => q.release());
-  }, [client, loadingMore, nextPage]);
+  }, [client, guardOffline, loadingMore, nextPage]);
 
   async function markRead(item: NotificationItem) {
     if (item.isRead) return;
+    if (guardOffline('Cần có kết nối mạng để đánh dấu đã đọc.')) return;
     try {
       const updated = await client.write('N02', { path: { id: String(item.id) } }, decodeNotification);
       client.invalidate('N01');
@@ -171,6 +175,7 @@ export function NotificationsScreen({ client, owner = null, onBack }: Props) {
   async function markAllRead() {
     const unreadItems = rows.filter(r => !r.isRead);
     if (markingAllRead || unreadItems.length === 0) return;
+    if (guardOffline('Cần có kết nối mạng để đánh dấu tất cả đã đọc.')) return;
     setMarkingAllRead(true);
     setActionError('');
     try {
@@ -199,6 +204,10 @@ export function NotificationsScreen({ client, owner = null, onBack }: Props) {
 
   async function confirmDeleteSingleRow() {
     if (!confirmDeleteRow || deletingRow) return;
+    if (guardOffline('Cần có kết nối mạng để xóa thông báo.', { afterModalClose: true })) {
+      setConfirmDeleteRow(null);
+      return;
+    }
     const targetId = confirmDeleteRow.id;
     setDeletingRow(true);
     setActionError('');
@@ -217,6 +226,7 @@ export function NotificationsScreen({ client, owner = null, onBack }: Props) {
 
   async function removeAll() {
     if (deletingAll || rows.length === 0) return;
+    if (guardOffline('Cần có kết nối mạng để xóa tất cả thông báo.')) return;
     setDeletingAll(true);
     setActionError('');
     const failedIds = new Set<number>();
@@ -282,14 +292,16 @@ export function NotificationsScreen({ client, owner = null, onBack }: Props) {
   }, [loading, refreshing, owner, unread]);
 
   const refreshList = useCallback(() => {
+    if (guardOffline('Cần có kết nối mạng để tải lại thông báo.')) return;
     client.invalidate('N01');
     setRefreshing(true);
     setError('');
     setActionError('');
     setTick(n => n + 1);
-  }, [client]);
+  }, [client, guardOffline]);
 
   const retryLoad = useCallback(() => {
+    if (guardOffline('Cần có kết nối mạng để tải lại thông báo.')) return;
     client.invalidate('N01');
     if (rows.length > 0) {
       setRefreshing(true);
@@ -299,7 +311,7 @@ export function NotificationsScreen({ client, owner = null, onBack }: Props) {
     setError('');
     setActionError('');
     setTick(n => n + 1);
-  }, [client, rows.length]);
+  }, [client, guardOffline, rows.length]);
 
   return (
     <View style={{ flex: 1 }}>
@@ -359,6 +371,7 @@ export function NotificationsScreen({ client, owner = null, onBack }: Props) {
                 testID={`notification-row-${item.id}`}
                 disabled={deletingAll || deletingRow}
                 onDelete={async () => {
+                  if (guardOffline('Cần có kết nối mạng để xóa thông báo.')) return false;
                   setConfirmDeleteRow(item);
                   return false;
                 }}

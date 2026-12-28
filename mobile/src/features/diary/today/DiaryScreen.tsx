@@ -1,8 +1,8 @@
-import { useNetworkState } from 'expo-network';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { type HostInstance, StyleSheet, View } from 'react-native';
 
 import { RequestError } from '@/core/http/contracts/decode';
+import { useOfflineGuard } from '@/core/network/offline';
 import { Icon } from '@/design/icons/Icon';
 import { colors, radius, shadows, space } from '@/design/tokens';
 import {
@@ -83,8 +83,7 @@ export function DiaryScreen({ client, owner, refreshSignal = 0, historySection, 
   const [confirmCycleStatus, setConfirmCycleStatus] = useState<'HOAN_THANH' | 'HUY' | null>(null);
   const cycleTriggerRef = useRef<HostInstance>(null);
 
-  const network = useNetworkState();
-  const offline = network.isConnected === false || network.isInternetReachable === false;
+  const { guardOffline } = useOfflineGuard();
   const effectiveStartDate = newStartDate ?? dayStamp;
 
   const tabs: SectionTabItem<DiaryTab>[] = [
@@ -146,7 +145,8 @@ export function DiaryScreen({ client, owner, refreshSignal = 0, historySection, 
   }
 
   async function createNewCycle() {
-    if (cycleBusy || offline) return;
+    if (cycleBusy) return;
+    if (guardOffline('Cần có kết nối mạng để tạo chu kỳ mới.')) return;
     const minStart = addDaysIso(dayStamp, -6);
     if (!effectiveStartDate || effectiveStartDate < minStart || effectiveStartDate > dayStamp) {
       setCycleActionError(`Ngày bắt đầu phải trong 7 ngày gần nhất (${formatDateVn(minStart)} – ${formatDateVn(dayStamp)}).`);
@@ -182,7 +182,11 @@ export function DiaryScreen({ client, owner, refreshSignal = 0, historySection, 
   }
 
   async function updateActiveCycleStatus(nextStatus: 'HOAN_THANH' | 'HUY') {
-    if (!cycle || cycleBusy || offline) return;
+    if (!cycle || cycleBusy) return;
+    if (guardOffline('Cần có kết nối mạng để cập nhật trạng thái chu kỳ.', { afterModalClose: true })) {
+      setConfirmCycleStatus(null);
+      return;
+    }
     setCycleBusy(true);
     setCycleActionError('');
     setBanner('');
@@ -236,18 +240,26 @@ export function DiaryScreen({ client, owner, refreshSignal = 0, historySection, 
 
   const formattedHour = `${String(reminderHour).padStart(2, '0')}:00`;
 
+  const handleRefresh = () => {
+    if (guardOffline('Cần có kết nối mạng để tải lại nhật ký.')) return;
+    setBanner('');
+    setCycleActionError('');
+    refresh();
+    onRefreshAll?.();
+  };
+
+  const handleRetry = () => {
+    if (guardOffline('Cần có kết nối mạng để tải lại nhật ký.')) return;
+    refresh();
+  };
+
   return (
     <View style={{ flex: 1 }}>
       <ScreenFrame
         title="Nhật ký"
         overlay="none"
         safeInsets={{ bottom: 0 }}
-        onRefresh={() => {
-          setBanner('');
-          setCycleActionError('');
-          refresh();
-          onRefreshAll?.();
-        }}
+        onRefresh={handleRefresh}
         refreshing={loading}
       >
         {tabs.length > 1 && (
@@ -262,7 +274,7 @@ export function DiaryScreen({ client, owner, refreshSignal = 0, historySection, 
             {loading ? (
               <StatusPanel state="loading" skeleton="detail" message="Đang kiểm tra điều kiện nhật ký hôm nay…" />
             ) : error ? (
-              <StatusPanel state="error" message={error} retry={blocked ? undefined : refresh} />
+              <StatusPanel state="error" message={error} retry={blocked ? undefined : handleRetry} />
             ) : eligibility ? (
               <View style={styles.content}>
                 {!hasActiveRecord ? (
@@ -319,7 +331,7 @@ export function DiaryScreen({ client, owner, refreshSignal = 0, historySection, 
                         <StatusPanel
                           state="error"
                           message="Dữ liệu điểm hôm nay chưa đồng bộ hoặc thiếu mã điểm. Vui lòng tải lại trước khi sửa."
-                          retry={refresh}
+                          retry={handleRetry}
                         />
                       )}
                       {canCreate && eligibility.activeRecordId && (
@@ -327,6 +339,7 @@ export function DiaryScreen({ client, owner, refreshSignal = 0, historySection, 
                           icon="plus"
                           label="Ghi điểm hôm nay"
                           onPress={() => {
+                            if (guardOffline('Cần có kết nối mạng để ghi điểm nhật ký.')) return;
                             setBanner('');
                             setEntry({ mode: 'create', recordId: eligibility.activeRecordId! });
                           }}
@@ -338,6 +351,7 @@ export function DiaryScreen({ client, owner, refreshSignal = 0, historySection, 
                           icon="edit"
                           label="Sửa điểm hôm nay"
                           onPress={() => {
+                            if (guardOffline('Cần có kết nối mạng để sửa điểm nhật ký.')) return;
                             setBanner('');
                             setEntry({
                               mode: 'edit',
@@ -354,7 +368,7 @@ export function DiaryScreen({ client, owner, refreshSignal = 0, historySection, 
                     </View>
 
                     {cycleError ? (
-                      <StatusPanel state="error" message={cycleError} retry={refresh} />
+                      <StatusPanel state="error" message={cycleError} retry={handleRetry} />
                     ) : cycle ? (
                       <View style={{ gap: space.padding }}>
                         {(() => {
@@ -387,6 +401,7 @@ export function DiaryScreen({ client, owner, refreshSignal = 0, historySection, 
                               }}
                               onPressDay={dayNum => {
                                 if (!eligibility.activeRecordId) return;
+                                if (guardOffline('Cần có kết nối mạng để ghi hoặc sửa điểm nhật ký.')) return;
                                 const dayIso = addDaysIso(cycle.startDate, dayNum - 1);
                                 if (dayIso > dayStamp) return;
                                 const existing = logsByDay.get(dayNum) ?? allScoresByDate.get(dayIso);
@@ -420,7 +435,10 @@ export function DiaryScreen({ client, owner, refreshSignal = 0, historySection, 
                             icon="image"
                             trailingIcon="chevron-right"
                             label="Xem album ảnh tổn thương"
-                            onPress={() => onOpenGallery(eligibility.activeRecordId!)}
+                            onPress={() => {
+                              if (guardOffline('Cần có kết nối mạng để mở album ảnh tổn thương.')) return;
+                              onOpenGallery(eligibility.activeRecordId!);
+                            }}
                           />
                         )}
 
@@ -445,15 +463,21 @@ export function DiaryScreen({ client, owner, refreshSignal = 0, historySection, 
                                   variant="secondary"
                                   icon="check"
                                   label="Hoàn thành chu kỳ"
-                                  disabled={cycleBusy || offline}
-                                  onPress={() => setConfirmCycleStatus('HOAN_THANH')}
+                                  disabled={cycleBusy}
+                                  onPress={() => {
+                                    if (guardOffline('Cần có kết nối mạng để hoàn thành chu kỳ.')) return;
+                                    setConfirmCycleStatus('HOAN_THANH');
+                                  }}
                                 />
                                 <ActionButton
                                   variant="danger"
                                   icon="close"
                                   label="Hủy chu kỳ"
-                                  disabled={cycleBusy || offline}
-                                  onPress={() => setConfirmCycleStatus('HUY')}
+                                  disabled={cycleBusy}
+                                  onPress={() => {
+                                    if (guardOffline('Cần có kết nối mạng để hủy chu kỳ.')) return;
+                                    setConfirmCycleStatus('HUY');
+                                  }}
                                 />
                               </View>
                             </ExpandableCard>
@@ -484,7 +508,6 @@ export function DiaryScreen({ client, owner, refreshSignal = 0, historySection, 
                           icon="plus"
                           label="Tạo chu kỳ mới"
                           busy={cycleBusy}
-                          disabled={offline}
                           onPress={() => { void createNewCycle(); }}
                         />
                       </View>

@@ -3,6 +3,7 @@ import { StyleSheet, View } from 'react-native';
 
 import type { createClient } from '@/core/http/client';
 import { RequestError } from '@/core/http/contracts/decode';
+import { useOfflineGuard } from '@/core/network/offline';
 import { Icon } from '@/design/icons/Icon';
 import { colors, radius, shadows, space } from '@/design/tokens';
 import { calendarDay } from '@/shared/forms/values';
@@ -45,6 +46,7 @@ export function Aas7Section({
   const [logs, setLogs] = useState<Aas7Log[] | undefined>(undefined);
   const [error, setError] = useState('');
   const [tick, reload] = useReducer((n: number) => n + 1, 0);
+  const { guardOffline } = useOfflineGuard();
 
   useEffect(() => {
     let live = true;
@@ -71,11 +73,12 @@ export function Aas7Section({
   }, [client, patientId, tick, refreshSignal]);
 
   const refresh = useCallback(() => {
+    if (guardOffline('Cần có kết nối mạng để tải lại nhật ký sưng phù.')) return;
     client.invalidate('A136');
     setLogs(undefined);
     setError('');
     reload();
-  }, [client]);
+  }, [client, guardOffline]);
 
   const today = calendarDay(new Date());
   const yesterdayDate = new Date();
@@ -114,13 +117,19 @@ export function Aas7Section({
                       variant="secondary"
                       icon="edit"
                       label="Sửa ghi nhận hôm nay"
-                      onPress={() => onEditLog?.(todayLog)}
+                      onPress={() => {
+                        if (guardOffline('Cần có kết nối mạng để sửa ghi nhận sưng phù.')) return;
+                        onEditLog?.(todayLog);
+                      }}
                     />
                   ) : (
                     <ActionButton
                       icon="plus"
                       label="Ghi nhận sưng phù hôm nay"
-                      onPress={() => onCreateNew?.(today)}
+                      onPress={() => {
+                        if (guardOffline('Cần có kết nối mạng để ghi nhận sưng phù.')) return;
+                        onCreateNew?.(today);
+                      }}
                     />
                   )}
                   {!yesterdayLog && (
@@ -128,7 +137,10 @@ export function Aas7Section({
                       variant="secondary"
                       icon="calendar"
                       label="Điền bù ngày hôm qua"
-                      onPress={() => onCreateNew?.(yesterday)}
+                      onPress={() => {
+                        if (guardOffline('Cần có kết nối mạng để điền bù ghi nhận sưng phù.')) return;
+                        onCreateNew?.(yesterday);
+                      }}
                     />
                   )}
                 </View>
@@ -166,7 +178,10 @@ export function Aas7Section({
                         icon="edit"
                         label={`Sửa ghi nhận ngày ${formatDateVn(item.trackingDate)}`}
                         variant="tinted"
-                        onPress={() => onEditLog(item)}
+                        onPress={() => {
+                          if (guardOffline('Cần có kết nối mạng để sửa ghi nhận sưng phù.')) return;
+                          onEditLog(item);
+                        }}
                       />
                     )}
                   </View>

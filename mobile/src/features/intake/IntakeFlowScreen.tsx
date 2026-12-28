@@ -1,10 +1,10 @@
 import * as ImagePicker from 'expo-image-picker';
-import { useNetworkState } from 'expo-network';
 import { useEffect, useRef, useState } from 'react';
 import { Animated, BackHandler, Image, StyleSheet, View } from 'react-native';
 
 import type { createClient } from '@/core/http/client';
 import { RequestError } from '@/core/http/contracts/decode';
+import { useOfflineGuard } from '@/core/network/offline';
 import { Icon } from '@/design/icons/Icon';
 import { colors, radius, shadows, space } from '@/design/tokens';
 import { decodeAttachment, validateImageAsset } from '@/features/gallery/gallery';
@@ -125,8 +125,7 @@ export function IntakeFlowScreen({
   const [doneScale] = useState(() => new Animated.Value(reduced ? 1 : 0.6));
 
   const live = useRef(true);
-  const network = useNetworkState();
-  const offline = network.isConnected === false || network.isInternetReachable === false;
+  const { guardOffline } = useOfflineGuard();
 
   useEffect(() => {
     live.current = true;
@@ -196,6 +195,7 @@ export function IntakeFlowScreen({
   const risk = evaluateStep3Risk(step2, step3);
 
   async function findNearestHospital() {
+    if (guardOffline('Cần có kết nối mạng để tìm cơ sở y tế gần nhất.')) return;
     setMapNotice('');
     const res = await openNearestHospital();
     if (!res.opened) {
@@ -313,7 +313,8 @@ export function IntakeFlowScreen({
   }
 
   async function attachImageToQuestion(question: TemplateQuestion, source: 'camera' | 'library') {
-    if (imageBusyQ || offline || saving || readOnly) return;
+    if (imageBusyQ || saving || readOnly) return;
+    if (guardOffline('Cần có kết nối mạng để đính kèm ảnh.')) return;
     const perm =
       source === 'camera'
         ? await ImagePicker.requestCameraPermissionsAsync()
@@ -374,7 +375,8 @@ export function IntakeFlowScreen({
   }
 
   async function removeAnswerImage(questionId: string, imageId: number) {
-    if (imageBusyQ || offline) return;
+    if (imageBusyQ) return;
+    if (guardOffline('Cần có kết nối mạng để xóa ảnh đính kèm.')) return;
     setImageBusyQ(questionId);
     try {
       await client.write('AI03', { path: { id: String(imageId) } }, () => undefined);
@@ -401,7 +403,8 @@ export function IntakeFlowScreen({
   }, [existingRecordId]);
 
   async function saveCurrentSectionAndAdvance() {
-    if (!template || saving || offline) return;
+    if (!template || saving) return;
+    if (!readOnly && guardOffline('Cần có kết nối mạng để lưu phiếu khai báo.')) return;
     const visIds = visibleQuestionIds(template.sections, answers);
     const activeSections = template.sections.filter(s => s.questions.some(q => visIds.has(q.questionId)));
     const safeIdx = Math.min(sectionIdx, Math.max(0, activeSections.length - 1));
@@ -497,7 +500,8 @@ export function IntakeFlowScreen({
   }
 
   async function createChronicRecord() {
-    if (saving || offline) return;
+    if (saving) return;
+    if (guardOffline('Cần có kết nối mạng để tạo hồ sơ mạn tính.')) return;
     setSaving(true);
     setError('');
     try {
@@ -719,8 +723,10 @@ export function IntakeFlowScreen({
             icon="clipboard"
             label="Bắt đầu khai báo chi tiết"
             busy={templateLoading}
-            disabled={offline}
-            onPress={() => { void loadAcuteTemplate(recordId); }}
+            onPress={() => {
+              if (guardOffline('Cần có kết nối mạng để tải phiếu khai báo chi tiết.')) return;
+              void loadAcuteTemplate(recordId);
+            }}
           />
         }
       >
@@ -754,7 +760,16 @@ export function IntakeFlowScreen({
             onPress={() => { void findNearestHospital(); }}
           />
         </View>
-        {!!templateError && <StatusPanel state="error" message={templateError} retry={() => { void loadAcuteTemplate(recordId); }} />}
+        {!!templateError && (
+          <StatusPanel
+            state="error"
+            message={templateError}
+            retry={() => {
+              if (guardOffline('Cần có kết nối mạng để tải phiếu khai báo chi tiết.')) return;
+              void loadAcuteTemplate(recordId);
+            }}
+          />
+        )}
       </ScreenFrame>
     );
   }
@@ -763,7 +778,14 @@ export function IntakeFlowScreen({
     return (
       <ScreenFrame title="Khai báo của bạn" safeInsets={{ bottom: 0 }} onBack={onBack}>
         {templateError ? (
-          <StatusPanel state="error" message={templateError} retry={() => { void loadAcuteTemplate(recordId); }} />
+          <StatusPanel
+            state="error"
+            message={templateError}
+            retry={() => {
+              if (guardOffline('Cần có kết nối mạng để tải phiếu khai báo chi tiết.')) return;
+              void loadAcuteTemplate(recordId);
+            }}
+          />
         ) : (
           <StatusPanel state="loading" skeleton="detail" message="Đang tải phiếu khai báo…" />
         )}
@@ -816,7 +838,6 @@ export function IntakeFlowScreen({
             }
             busyLabel="Đang lưu…"
             busy={saving}
-            disabled={!readOnly && offline}
             onPress={() => { void saveCurrentSectionAndAdvance(); }}
           />
         }
@@ -860,7 +881,7 @@ export function IntakeFlowScreen({
                       icon="camera"
                       label="Chụp ảnh"
                       busy={imageBusyQ === q.questionId}
-                      disabled={offline || saving}
+                      disabled={saving}
                       onPress={() => { void attachImageToQuestion(q, 'camera'); }}
                     />
                   </View>
@@ -870,7 +891,7 @@ export function IntakeFlowScreen({
                       icon="image"
                       label="Thư viện"
                       busy={imageBusyQ === q.questionId}
-                      disabled={offline || saving}
+                      disabled={saving}
                       onPress={() => { void attachImageToQuestion(q, 'library'); }}
                     />
                   </View>
@@ -1047,7 +1068,6 @@ export function IntakeFlowScreen({
             label="Tạo hồ sơ theo dõi mạn tính"
             busyLabel="Đang tạo hồ sơ…"
             busy={saving}
-            disabled={offline}
             onPress={() => { void createChronicRecord(); }}
           />
         }

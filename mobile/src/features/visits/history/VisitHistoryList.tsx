@@ -3,6 +3,7 @@ import { StyleSheet, View } from 'react-native';
 
 import type { createClient } from '@/core/http/client';
 import { RequestError } from '@/core/http/contracts/decode';
+import { useOfflineGuard } from '@/core/network/offline';
 import { Icon } from '@/design/icons/Icon';
 import { colors, radius, space } from '@/design/tokens';
 import { VisitRow } from '@/shared/clinical/VisitRow';
@@ -53,6 +54,7 @@ export function VisitHistoryList({
   const [error, setError] = useState('');
   const [expandedRecords, setExpandedRecords] = useState<Record<number, boolean>>({});
   const [tick, reload] = useReducer((n: number) => n + 1, 0);
+  const { guardOffline } = useOfflineGuard();
 
   const toggleRecord = useCallback((recordId: number) => {
     haptics.selection();
@@ -87,11 +89,12 @@ export function VisitHistoryList({
   }, [client, patientId, filterRecordId, onFollowUpDatesLoaded, tick, refreshSignal]);
 
   const retry = useCallback(() => {
+    if (guardOffline('Cần có kết nối mạng để tải lại lịch sử lần khám.')) return;
     client.invalidate('A70');
     setItems(undefined);
     setError('');
     reload();
-  }, [client]);
+  }, [client, guardOffline]);
 
   if (error) {
     return <StatusPanel state="error" message={error} retry={retry} />;
@@ -125,7 +128,10 @@ export function VisitHistoryList({
             recordId={row.recordId}
             followUpDate={row.followUpDate}
             doctorName={row.doctor?.doctorName}
-            onPress={() => onSelectVisit(row)}
+            onPress={() => {
+              if (guardOffline('Cần có kết nối mạng để xem chi tiết lần khám.')) return;
+              onSelectVisit(row);
+            }}
           />
         ))}
       </View>
@@ -181,7 +187,10 @@ export function VisitHistoryList({
                       variant="text"
                       icon="pill"
                       label="Đơn thuốc"
-                      onPress={() => onOpenPrescriptions(recordId)}
+                      onPress={() => {
+                        if (guardOffline('Cần có kết nối mạng để xem đơn thuốc.')) return;
+                        onOpenPrescriptions(recordId);
+                      }}
                     />
                   )}
                   {onOpenGallery && group.recordType === 'MAN' && (
@@ -189,7 +198,10 @@ export function VisitHistoryList({
                       variant="text"
                       icon="image"
                       label="Ảnh tổn thương"
-                      onPress={() => onOpenGallery(recordId)}
+                      onPress={() => {
+                        if (guardOffline('Cần có kết nối mạng để mở kho ảnh tổn thương.')) return;
+                        onOpenGallery(recordId);
+                      }}
                     />
                   )}
                 </View>
@@ -204,7 +216,10 @@ export function VisitHistoryList({
                     recordId={row.recordId}
                     followUpDate={row.followUpDate}
                     doctorName={row.doctor?.doctorName}
-                    onPress={() => onSelectVisit(row)}
+                    onPress={() => {
+                      if (guardOffline('Cần có kết nối mạng để xem chi tiết lần khám.')) return;
+                      onSelectVisit(row);
+                    }}
                   />
                 ))}
               </View>

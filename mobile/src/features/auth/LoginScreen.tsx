@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Animated, BackHandler, Keyboard, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { RequestError, type SessionExpiredReason } from '@/core/http/contracts/decode';
+import { useOfflineGuard } from '@/core/network/offline';
 import { DoctorWebOnlyError } from '@/core/session/credentials';
 import { colors, space } from '@/design/tokens';
 import { Icon } from '@/design/icons/Icon';
@@ -47,6 +48,7 @@ type Props = {
 };
 export function LoginScreen({ submit, back, expired, expiredReason, notice, initialIdentifier, onRegister, onRecovery, successHoldMs }: Props) {
   const reduced = useReduceMotion();
+  const { guardOffline } = useOfflineGuard();
   const [id, setId] = useState(() => initialIdentifier ?? '');
   const [prevInitialId, setPrevInitialId] = useState(initialIdentifier);
   if (initialIdentifier !== prevInitialId) {
@@ -118,6 +120,7 @@ export function LoginScreen({ submit, back, expired, expiredReason, notice, init
   }, [back]);
   async function send() {
     if (locked.current || loading) return;
+    if (guardOffline('Cần có kết nối mạng để đăng nhập.')) return;
     if (needsId || needsPassword) {
       report('');
       setShowMissing(true);
@@ -205,11 +208,17 @@ export function LoginScreen({ submit, back, expired, expiredReason, notice, init
           onPress={() => { void send(); }} />
         {onRegister && (
           <ActionButton variant="secondary" icon="user-plus" label="Đăng ký bệnh nhân"
-            disabled={loading} hideDisabledReason onPress={onRegister} />
+            disabled={loading} hideDisabledReason onPress={() => {
+              if (guardOffline('Cần có kết nối mạng để đăng ký tài khoản.')) return;
+              onRegister();
+            }} />
         )}
         {onRecovery && (
           <ActionButton variant="text" icon="key" label="Quên mật khẩu"
-            disabled={loading} hideDisabledReason onPress={onRecovery} />
+            disabled={loading} hideDisabledReason onPress={() => {
+              if (guardOffline('Cần có kết nối mạng để khôi phục mật khẩu.')) return;
+              onRecovery();
+            }} />
         )}
         <ActionButton variant="text" icon="arrow-left" label="Về sàng lọc"
           disabled={loading} hideDisabledReason onPress={back} />

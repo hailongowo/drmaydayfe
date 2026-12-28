@@ -3,6 +3,7 @@ import { BackHandler, StyleSheet, View } from 'react-native';
 
 import type { createClient } from '@/core/http/client';
 import { RequestError } from '@/core/http/contracts/decode';
+import { useOfflineGuard } from '@/core/network/offline';
 import { colors, radius, space } from '@/design/tokens';
 import { ScreenFrame } from '@/shared/ui/ScreenFrame';
 import { SourceValue } from '@/shared/ui/SourceValue';
@@ -60,15 +61,17 @@ export function ClinicalDataScreen({ client, recordType, examId, onBack }: Props
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [tick, setTick] = useState(0);
+  const { guardOffline } = useOfflineGuard();
 
   const reload = useCallback(() => {
+    if (guardOffline('Cần có kết nối mạng để tải lại dữ liệu cận lâm sàng.')) return;
     client.invalidate('A92');
     client.invalidate('CL03');
     client.invalidate('CL01');
     setLoading(true);
     setError('');
     setTick(n => n + 1);
-  }, [client]);
+  }, [client, guardOffline]);
 
   useEffect(() => {
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {

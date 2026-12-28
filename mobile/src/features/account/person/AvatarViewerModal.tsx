@@ -24,7 +24,6 @@ export function AvatarViewerModal({
   visible,
   avatarUrl,
   readOnly = false,
-  offline,
   busy,
   errorMessage,
   onClose,
@@ -73,12 +72,12 @@ export function AvatarViewerModal({
               <PressableScale
                 accessibilityRole="button"
                 accessibilityLabel="Xóa ảnh đại diện"
-                disabled={offline || busy}
+                disabled={busy}
                 onPress={onDeleteAvatar}
                 style={({ pressed }) => [
                   styles.topIconBtn,
                   styles.deleteBtn,
-                  (offline || busy) && styles.disabledBtn,
+                  busy && styles.disabledBtn,
                   pressed && styles.pressedBtn,
                 ]}
               >
@@ -141,8 +140,7 @@ export function AvatarViewerModal({
                     label="Chụp ảnh đại diện"
                     busy={busy}
                     busyLabel="Đang tải ảnh lên…"
-                    disabled={offline || busy}
-                    disabledReason="Kết nối mạng để thay đổi ảnh đại diện."
+                    disabled={busy}
                     onPress={onTakeAvatarPhoto}
                   />
                 )}
@@ -152,8 +150,7 @@ export function AvatarViewerModal({
                   label="Thay đổi ảnh đại diện"
                   busy={busy}
                   busyLabel="Đang tải ảnh lên…"
-                  disabled={offline || busy}
-                  disabledReason="Kết nối mạng để thay đổi ảnh đại diện."
+                  disabled={busy}
                   onPress={onChangeAvatar}
                 />
               </View>

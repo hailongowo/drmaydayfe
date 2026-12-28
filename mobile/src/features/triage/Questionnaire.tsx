@@ -1,6 +1,7 @@
 import { ReactNode, useCallback, useEffect, useRef, useSyncExternalStore } from 'react';
 import { AccessibilityInfo, HostInstance, Platform, StyleSheet, View } from 'react-native';
 
+import { showOfflinePopup } from '@/core/network/offline';
 import { Icon } from '@/design/icons/Icon';
 import { colors, radius, shadows, sizes, space } from '@/design/tokens';
 import { haptics } from '@/shared/motion/haptics';
@@ -77,7 +78,13 @@ export function Questionnaire({ gate, pack, online, message, children }: Props) 
             onPress={() => {
               haptics.selection();
               if (!gate.snapshot().none) gate.select();
-              if (online) void gate.send();
+              if (online) {
+                void gate.send();
+              } else {
+                showOfflinePopup(
+                  'Bạn đang ngoại tuyến. Vui lòng kết nối mạng để gửi kết quả sàng lọc và tiếp tục đăng nhập.',
+                );
+              }
             }}>
             <Icon name={state.none ? 'check-circle' : 'shield-check'} color={colors.primary} size={22} />
             <View style={{ flex: 1 }}>

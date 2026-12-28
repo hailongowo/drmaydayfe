@@ -1,9 +1,9 @@
 import * as ImagePicker from 'expo-image-picker';
-import { useNetworkState } from 'expo-network';
 import { type ComponentRef, type ReactNode, useEffect, useRef, useState } from 'react';
 import { AccessibilityInfo, type HostInstance, Image, StyleSheet, type TextInput, View } from 'react-native';
 
 import { RequestError } from '@/core/http/contracts/decode';
+import { useOfflineGuard } from '@/core/network/offline';
 import { Icon } from '@/design/icons/Icon';
 import { colors, radius, shadows, space } from '@/design/tokens';
 import { validateImageAsset } from '@/features/gallery/gallery';
@@ -182,13 +182,16 @@ export function PersonScreen({ logout, extraSections, onOpenPassword, onRefreshE
   const [confirmDeleteAvatar, setConfirmDeleteAvatar] = useState(false);
   const deleteTriggerRef = useRef<HostInstance>(null);
 
-  const network = useNetworkState();
-  const offline = network.isConnected === false || network.isInternetReachable === false;
-  const disabledReason = offline ? 'Kết nối mạng để lưu.' : form.dirty && !form.valid ?
-    'Kiểm tra các trường đã sửa.' : undefined;
+  const { offline, guardOffline } = useOfflineGuard();
+  const disabledReason = form.dirty && !form.valid ? 'Kiểm tra các trường đã sửa.' : undefined;
 
   async function pickAndUploadAvatar(source: 'library' | 'camera' = 'library') {
-    if (avatarBusy || offline) return;
+    if (avatarBusy) return;
+    if (offline) {
+      setAvatarViewerOpen(false);
+      guardOffline('Cần có kết nối mạng để thay đổi ảnh đại diện.', { afterModalClose: true });
+      return;
+    }
     setAvatarNotice(null);
     const perm =
       source === 'camera'
@@ -271,8 +274,9 @@ export function PersonScreen({ logout, extraSections, onOpenPassword, onRefreshE
   }
 
   async function removeAvatar() {
-    if (avatarBusy || offline) return;
+    if (avatarBusy) return;
     setConfirmDeleteAvatar(false);
+    if (guardOffline('Cần có kết nối mạng để xóa ảnh đại diện.', { afterModalClose: true })) return;
     setAvatarBusy(true);
     setAvatarNotice(null);
     try {
@@ -288,10 +292,31 @@ export function PersonScreen({ logout, extraSections, onOpenPassword, onRefreshE
     }
   }
 
+  const handleRefresh = () => {
+    if (guardOffline('Cần có kết nối mạng để tải lại hồ sơ.')) return;
+    refresh();
+    onRefreshExtra?.();
+  };
+
+  const handleReloadProfile = () => {
+    if (guardOffline('Cần có kết nối mạng để tải lại hồ sơ.')) return;
+    refresh();
+  };
+
+  const handleOpenEdit = () => {
+    if (guardOffline('Cần có kết nối mạng để chỉnh sửa thông tin cá nhân.')) return;
+    form.open();
+  };
+
+  const handleSave = () => {
+    if (guardOffline('Cần có kết nối mạng để lưu thông tin cá nhân.')) return;
+    void form.save();
+  };
+
   return <>
     <FormSheet heading="Sửa thông tin cá nhân" visible={!!form.draft} dirty={form.dirty}
-      onCancel={form.cancel} submitting={!!form.saving} onSave={form.save} disabledReason={disabledReason}
-      background={<ScreenFrame title="Hồ sơ của tôi" overlay="none" safeInsets={{ bottom: 0 }} onRefresh={() => { refresh(); onRefreshExtra?.(); }} refreshing={!person && !error}>
+      onCancel={form.cancel} submitting={!!form.saving} onSave={handleSave} disabledReason={disabledReason}
+      background={<ScreenFrame title="Hồ sơ của tôi" overlay="none" safeInsets={{ bottom: 0 }} onRefresh={handleRefresh} refreshing={!person && !error}>
         {offlineFallback && savedAt && (
           <StatusPanel state="saved" updatedAt={savedAt} message="Đang xem bản lưu ngoại tuyến (chỉ đọc)." />
         )}
@@ -300,18 +325,28 @@ export function PersonScreen({ logout, extraSections, onOpenPassword, onRefreshE
         {person ? (
           <Profile
             person={person}
-            open={form.open}
-            reload={offlineFallback || notice?.state === 'error' ? () => refresh() : undefined}
+            open={handleOpenEdit}
+            reload={offlineFallback || notice?.state === 'error' ? handleReloadProfile : undefined}
             onOpenAvatar={() => setAvatarViewerOpen(true)}
           />
         ) : error ? (
-          <StatusPanel state="error" message={error} retry={blocked ? undefined : () => refresh()} />
+          <StatusPanel state="error" message={error} retry={blocked ? undefined : handleReloadProfile} />
         ) : (
           <StatusPanel state="loading" message="Đang tải hồ sơ…" />
         )}
         {extraSections}
         <View style={styles.logout}>
-          {onOpenPassword && <ActionButton variant="secondary" icon="key" label="Đổi mật khẩu" onPress={onOpenPassword} />}
+          {onOpenPassword && (
+            <ActionButton
+              variant="secondary"
+              icon="key"
+              label="Đổi mật khẩu"
+              onPress={() => {
+                if (guardOffline('Cần có kết nối mạng để đổi mật khẩu.')) return;
+                onOpenPassword();
+              }}
+            />
+          )}
           {logout}
         </View>
       </ScreenFrame>}>
@@ -333,6 +368,7 @@ export function PersonScreen({ logout, extraSections, onOpenPassword, onRefreshE
       onDeleteAvatar={() => {
         // Close viewer modal first so iOS never stacks two <Modal> instances simultaneously.
         setAvatarViewerOpen(false);
+        if (guardOffline('Cần có kết nối mạng để xóa ảnh đại diện.', { afterModalClose: true })) return;
         setTimeout(() => setConfirmDeleteAvatar(true), 120);
       }}
     />

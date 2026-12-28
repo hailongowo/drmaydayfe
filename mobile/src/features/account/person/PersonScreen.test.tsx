@@ -3,6 +3,7 @@ import * as network from 'expo-network';
 import { Text } from 'react-native';
 
 import { createClient } from '@/core/http/client';
+import { getOfflinePopupSnapshot, resetOfflinePopup } from '@/core/network/offline';
 import { PersonScreen } from './PersonScreen';
 
 const data = { person_id: 2, full_name: 'QA', phone_number: '0000000000', date_of_birth: 1990, gender: 'Nu' };
@@ -27,7 +28,7 @@ async function open() {
   await fireEvent.changeText(screen.getByLabelText(address), 'QA address');
 }
 beforeEach(() => { jest.useFakeTimers(); });
-afterEach(() => { jest.restoreAllMocks(); jest.useRealTimers(); });
+afterEach(() => { resetOfflinePopup(); jest.restoreAllMocks(); jest.useRealTimers(); });
 
 test.each(['PATIENT', 'DOCTOR'])('%s reads, edits once and renders the new GET', async role => {
   let finish!: (value: Response) => void;
@@ -121,17 +122,31 @@ test.each(['timeout', 'foreign', 'server', 'network', 'mismatch'])('uncertain PU
   expect(fetch.mock.calls.map(([, init]) => init?.method)).toEqual(['GET', 'PUT', 'GET', 'GET']);
 });
 
-test('connection loss disables saving, reconnect does not dispatch', async () => {
-  const state = jest.spyOn(network, 'useNetworkState').mockReturnValue({ isConnected: false });
+test('connection loss blocks saving with offline popup, reconnect does not dispatch', async () => {
+  const state = jest.spyOn(network, 'useNetworkState').mockReturnValue({ isConnected: true });
   const fetch = jest.spyOn(global, 'fetch').mockResolvedValue(reply());
   const client = clientFor();
   const view = await mount(client);
   await open();
-  expect(button('Lưu')).toBeDisabled();
+  state.mockReturnValue({ isConnected: false });
+  await view.rerender(<PersonScreen owner={2} client={client} logout={null} />);
+  await press('Lưu');
+  expect(getOfflinePopupSnapshot().visible).toBe(true);
+  expect(fetch).toHaveBeenCalledTimes(1);
+  resetOfflinePopup();
   state.mockReturnValue({ isConnected: true });
   await view.rerender(<PersonScreen owner={2} client={client} logout={null} />);
   expect(button('Lưu')).toBeEnabled();
   expect(fetch).toHaveBeenCalledTimes(1);
+});
+
+test('tapping edit while offline shows offline popup and does not open sheet', async () => {
+  jest.spyOn(network, 'useNetworkState').mockReturnValue({ isConnected: false });
+  jest.spyOn(global, 'fetch').mockResolvedValue(reply());
+  await mount();
+  await press(edit);
+  expect(getOfflinePopupSnapshot().visible).toBe(true);
+  expect(screen.queryByLabelText(address)).toBeNull();
 });
 
 test('a new session offline never renders the previous owner or draft', async () => {

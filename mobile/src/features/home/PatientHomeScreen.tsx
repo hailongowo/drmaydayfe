@@ -3,6 +3,7 @@ import { type HostInstance, Image, StyleSheet, View } from 'react-native';
 import Svg, { Circle, Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 
 import type { createClient } from '@/core/http/client';
+import { useOfflineGuard } from '@/core/network/offline';
 import { Icon } from '@/design/icons/Icon';
 import { colors, radius, shadows, space } from '@/design/tokens';
 import { notificationTypeLabel } from '@/features/notifications/notifications';
@@ -61,6 +62,7 @@ export function PatientHomeScreen({
   const [dialing, setDialing] = useState(false);
   const [dialUnavailable, setDialUnavailable] = useState(false);
   const [failedAvatarUrl, setFailedAvatarUrl] = useState<string | null>(null);
+  const { guardOffline } = useOfflineGuard();
   const emergencyPhone = approvedPack()?.default_emergency_phone ?? '115';
   const {
     loading,
@@ -88,9 +90,14 @@ export function PatientHomeScreen({
   const galleryRecordId =
     eligibility?.activeRecordId ?? (openRecordType === 'MAN' && openRecordId ? String(openRecordId) : null);
 
+  const handleRefresh = () => {
+    if (guardOffline('Cần có kết nối mạng để tải lại trang chủ.')) return;
+    refresh();
+  };
+
   return (
     <View style={{ flex: 1 }}>
-      <ScreenFrame overlay="none" safeInsets={{ bottom: 0 }} onRefresh={refresh} refreshing={loading}>
+      <ScreenFrame overlay="none" safeInsets={{ bottom: 0 }} onRefresh={handleRefresh} refreshing={loading}>
         <View style={styles.bannerCard} testID="home-hero-banner">
           <Svg
             accessible={false}
@@ -155,7 +162,7 @@ export function PatientHomeScreen({
         {loading ? (
           <StatusPanel state="loading" skeleton="detail" message="Đang tải trang chủ…" />
         ) : error ? (
-          <StatusPanel state="error" message={error} retry={refresh} />
+          <StatusPanel state="error" message={error} retry={handleRefresh} />
         ) : (
           <>
             {latestRedAlert && (
@@ -197,7 +204,10 @@ export function PatientHomeScreen({
                   icon="plus"
                   trailingIcon="chevron-right"
                   label="Bắt đầu khai báo bệnh"
-                  onPress={onOpenIntake ?? onOpenHistory}
+                  onPress={() => {
+                    if (guardOffline('Cần có kết nối mạng để khai báo bệnh và tạo hồ sơ.')) return;
+                    (onOpenIntake ?? onOpenHistory)();
+                  }}
                 />
               </View>
             )}
@@ -276,6 +286,7 @@ export function PatientHomeScreen({
                     accessibilityRole="button"
                     accessibilityLabel="Kho ảnh"
                     onPress={() => {
+                      if (guardOffline('Cần có kết nối mạng để mở kho ảnh tổn thương.')) return;
                       haptics.selection();
                       if (galleryRecordId && onOpenGallery) {
                         onOpenGallery(galleryRecordId);

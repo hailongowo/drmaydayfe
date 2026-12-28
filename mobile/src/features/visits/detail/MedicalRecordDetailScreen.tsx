@@ -1,11 +1,11 @@
 import * as ImagePicker from 'expo-image-picker';
-import { useNetworkState } from 'expo-network';
 import { useCallback, useEffect, useReducer, useRef, useState } from 'react';
 import { BackHandler, type HostInstance, Image, Modal, Pressable, StyleSheet, View } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 
 import type { createClient } from '@/core/http/client';
 import { RequestError } from '@/core/http/contracts/decode';
+import { useOfflineGuard } from '@/core/network/offline';
 import { Icon, type IconName } from '@/design/icons/Icon';
 import { colors, radius, shadows, space } from '@/design/tokens';
 import {
@@ -94,8 +94,7 @@ export function MedicalRecordDetailScreen({
     setExpandedSections(cur => ({ ...cur, [sectionKey]: !cur[sectionKey] }));
   }, []);
 
-  const network = useNetworkState();
-  const offline = network.isConnected === false || network.isInternetReachable === false;
+  const { guardOffline } = useOfflineGuard();
 
   useEffect(() => {
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
@@ -138,6 +137,7 @@ export function MedicalRecordDetailScreen({
   }, [client, recordId, tick]);
 
   const refreshAll = useCallback(() => {
+    if (guardOffline('Cần có kết nối mạng để tải lại chi tiết hồ sơ.')) return;
     client.invalidate('A69');
     client.invalidate('A101');
     setDetail(undefined);
@@ -146,10 +146,11 @@ export function MedicalRecordDetailScreen({
     setAttNotice('');
     setAttError('');
     reload();
-  }, [client]);
+  }, [client, guardOffline]);
 
   async function uploadRecordAttachment(source: 'camera' | 'library') {
-    if (uploading || offline) return;
+    if (uploading) return;
+    if (guardOffline('Cần có kết nối mạng để tải ảnh đính kèm lên hồ sơ.')) return;
     setAttError('');
     setAttNotice('');
     try {
@@ -205,6 +206,10 @@ export function MedicalRecordDetailScreen({
 
   async function deleteAttachmentConfirmed() {
     if (!confirmDelete || deleting) return;
+    if (guardOffline('Cần có kết nối mạng để xóa ảnh đính kèm.', { afterModalClose: true })) {
+      setConfirmDelete(null);
+      return;
+    }
     setDeleting(true);
     setAttError('');
     try {
@@ -339,7 +344,10 @@ export function MedicalRecordDetailScreen({
                     icon="clipboard"
                     trailingIcon="chevron-right"
                     label={closed ? 'Xem lại khai báo của bạn' : 'Khai báo của bạn'}
-                    onPress={() => onOpenDeclaration(detail.recordId, detail.templateId!, closed)}
+                    onPress={() => {
+                      if (guardOffline('Cần có kết nối mạng để mở phiếu khai báo.')) return;
+                      onOpenDeclaration(detail.recordId, detail.templateId!, closed);
+                    }}
                   />
                 )}
                 <ActionButton
@@ -347,7 +355,10 @@ export function MedicalRecordDetailScreen({
                   icon="pill"
                   trailingIcon="chevron-right"
                   label="Đơn thuốc & chỉ dẫn"
-                  onPress={() => onOpenPrescriptions(detail.recordId)}
+                  onPress={() => {
+                    if (guardOffline('Cần có kết nối mạng để xem đơn thuốc.')) return;
+                    onOpenPrescriptions(detail.recordId);
+                  }}
                 />
                 {detail.recordType === 'MAN' && (
                   <ActionButton
@@ -355,7 +366,10 @@ export function MedicalRecordDetailScreen({
                     icon="image"
                     trailingIcon="chevron-right"
                     label="Thư viện tổn thương da"
-                    onPress={() => onOpenGallery(detail.recordId)}
+                    onPress={() => {
+                      if (guardOffline('Cần có kết nối mạng để mở thư viện tổn thương da.')) return;
+                      onOpenGallery(detail.recordId);
+                    }}
                   />
                 )}
               </View>
@@ -438,7 +452,7 @@ export function MedicalRecordDetailScreen({
                   <Field
                     label="Ghi chú / mô tả ảnh đính kèm (tùy chọn)"
                     value={uploadNote}
-                    disabled={uploading || offline}
+                    disabled={uploading}
                     onChange={setUploadNote}
                   />
                   <View style={styles.uploadRow}>
@@ -448,7 +462,6 @@ export function MedicalRecordDetailScreen({
                         icon="camera"
                         label="Chụp ảnh"
                         busy={uploading}
-                        disabled={offline}
                         onPress={() => { void uploadRecordAttachment('camera'); }}
                       />
                     </View>
@@ -458,7 +471,6 @@ export function MedicalRecordDetailScreen({
                         icon="image"
                         label="Thư viện"
                         busy={uploading}
-                        disabled={offline}
                         onPress={() => { void uploadRecordAttachment('library'); }}
                       />
                     </View>
@@ -482,7 +494,10 @@ export function MedicalRecordDetailScreen({
                         <Pressable
                           accessibilityRole="button"
                           accessibilityLabel={`Xem ảnh ${att.originalFileName ?? att.attachmentId}`}
-                          onPress={() => setViewerAtt(att)}
+                          onPress={() => {
+                            if (guardOffline('Cần có kết nối mạng để xem ảnh đính kèm.')) return;
+                            setViewerAtt(att);
+                          }}
                           style={styles.attMain}
                         >
                           <Image source={{ uri: att.fileUrl, cache: 'reload' }} style={styles.attThumb} resizeMode="cover" />
@@ -498,7 +513,10 @@ export function MedicalRecordDetailScreen({
                               variant="danger"
                               label="Xóa ảnh đính kèm"
                               size={18}
-                              onPress={() => setConfirmDelete(att)}
+                              onPress={() => {
+                                if (guardOffline('Cần có kết nối mạng để xóa ảnh đính kèm.')) return;
+                                setConfirmDelete(att);
+                              }}
                             />
                           </View>
                         )}

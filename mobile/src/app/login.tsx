@@ -1,6 +1,7 @@
 import { router } from 'expo-router';
 import { useEffect, useSyncExternalStore } from 'react';
 import { BackHandler } from 'react-native';
+import { useOfflineGuard } from '@/core/network/offline';
 import { ActionButton } from '@/shared/ui/ActionButton';
 import { ScreenFrame } from '@/shared/ui/ScreenFrame';
 import { TextBlock } from '@/shared/ui/TextBlock';
@@ -11,6 +12,7 @@ import { href } from '@/navigation/routes';
 export default function Login() {
   const { phase, expiredReason } = useSession();
   const { signIn, leave, gate, retry, notice, announce, prefillLoginId } = useActions();
+  const { guardOffline } = useOfflineGuard();
   const { binding } = useSyncExternalStore(gate.subscribe, gate.snapshot);
   useEffect(() => {
     if (phase !== 'active') return;
@@ -20,7 +22,15 @@ export default function Login() {
   if (phase === 'active') return <ScreenFrame centered>
     <TextBlock announce text={binding === 'blocked' ? 'Không thể xác minh chủ phiên sàng lọc.' :
       binding === 'retry' ? 'Chưa gắn được phiên sàng lọc. Kiểm tra kết nối rồi thử lại.' : 'Đang gắn phiên sàng lọc…'} />
-    {binding === 'retry' && <ActionButton label="Thử lại" onPress={retry} />}
+    {binding === 'retry' && (
+      <ActionButton
+        label="Thử lại"
+        onPress={() => {
+          if (guardOffline('Cần có kết nối mạng để gắn phiên sàng lọc.')) return;
+          retry();
+        }}
+      />
+    )}
     <ActionButton variant="text" label="Đăng xuất và về sàng lọc" onPress={leave} />
   </ScreenFrame>;
   return (

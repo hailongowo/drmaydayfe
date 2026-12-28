@@ -4,6 +4,7 @@ import Svg, { Circle, Line, Polyline, Text as SvgText } from 'react-native-svg';
 
 import type { createClient } from '@/core/http/client';
 import { RequestError } from '@/core/http/contracts/decode';
+import { useOfflineGuard } from '@/core/network/offline';
 import { Icon } from '@/design/icons/Icon';
 import { colors, radius, shadows, space } from '@/design/tokens';
 import {
@@ -48,6 +49,7 @@ export function CycleHistorySection({ client, patientId, title = 'Lịch sử th
   const [details, setDetails] = useState<Record<string, { loading?: boolean; data?: Uas7CycleDetail; error?: string }>>({});
   const [tick, reload] = useReducer((n: number) => n + 1, 0);
   const liveRef = useRef(true);
+  const { guardOffline } = useOfflineGuard();
 
   useEffect(() => {
     liveRef.current = true;
@@ -97,6 +99,7 @@ export function CycleHistorySection({ client, patientId, title = 'Lịch sử th
 
   const loadCycleDetail = useCallback(
     (cycleId: string) => {
+      if (guardOffline('Cần có kết nối mạng để tải chi tiết chu kỳ.')) return;
       setDetails(cur => ({ ...cur, [cycleId]: { loading: true } }));
       const q = client.get('A86', { path: { id: cycleId } }, decodeCycleDetail(patientId));
       void withMinDelay(q.promise)
@@ -113,7 +116,7 @@ export function CycleHistorySection({ client, patientId, title = 'Lịch sử th
           q.release();
         });
     },
-    [client, patientId],
+    [client, guardOffline, patientId],
   );
 
   const toggleCycle = useCallback(
@@ -122,21 +125,25 @@ export function CycleHistorySection({ client, patientId, title = 'Lịch sử th
         setExpandedId(null);
         return;
       }
+      if (!details[cycleId]?.data && !details[cycleId]?.loading) {
+        if (guardOffline('Cần có kết nối mạng để tải chi tiết chu kỳ.')) return;
+      }
       setExpandedId(cycleId);
       if (details[cycleId]?.data || details[cycleId]?.loading) return;
       loadCycleDetail(cycleId);
     },
-    [details, expandedId, loadCycleDetail],
+    [details, expandedId, guardOffline, loadCycleDetail],
   );
 
   const retryList = useCallback(() => {
+    if (guardOffline('Cần có kết nối mạng để tải lại lịch sử chu kỳ.')) return;
     client.invalidate('A88');
     client.invalidate('A89');
     setCycles(undefined);
     setDetails({});
     setError('');
     reload();
-  }, [client]);
+  }, [client, guardOffline]);
 
   const avg28 = dailyScores.length > 0
     ? formatNumberVn(dailyScores.reduce((sum, s) => sum + s.totalScore, 0) / dailyScores.length, 1)

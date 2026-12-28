@@ -1,7 +1,7 @@
-import { useNetworkState } from 'expo-network';
 import { type ComponentRef, type ReactNode, useRef } from 'react';
 import { StyleSheet, type TextInput, View } from 'react-native';
 
+import { useOfflineGuard } from '@/core/network/offline';
 import { Icon } from '@/design/icons/Icon';
 import { colors, radius, shadows, space } from '@/design/tokens';
 import { DateField } from '@/shared/forms/DateField';
@@ -71,8 +71,7 @@ export function PatientSection(
 ) {
   const { profile, error, notice, refresh, blocked, offlineFallback } = usePatient(props);
   const form = useUpdatePatient(props, profile, refresh);
-  const network = useNetworkState();
-  const offline = network.isConnected === false || network.isInternetReachable === false;
+  const { guardOffline } = useOfflineGuard();
   const readOnly = props.readOnly || offlineFallback;
 
   const ethnicityRef = useRef<ComponentRef<typeof TextInput>>(null);
@@ -80,11 +79,24 @@ export function PatientSection(
   const contactNameRef = useRef<ComponentRef<typeof TextInput>>(null);
   const contactPhoneRef = useRef<ComponentRef<typeof TextInput>>(null);
 
-  const disabledReason = offline
-    ? 'Kết nối mạng để lưu.'
-    : form.dirty && !form.valid
-      ? 'Kiểm tra các trường đã sửa.'
-      : undefined;
+  const disabledReason = form.dirty && !form.valid
+    ? 'Kiểm tra các trường đã sửa.'
+    : undefined;
+
+  const handleRefresh = () => {
+    if (guardOffline('Cần có kết nối mạng để tải lại thông tin hành chính.')) return;
+    refresh();
+  };
+
+  const handleOpenEdit = () => {
+    if (guardOffline('Cần có kết nối mạng để chỉnh sửa thông tin hành chính.')) return;
+    form.open();
+  };
+
+  const handleSave = () => {
+    if (guardOffline('Cần có kết nối mạng để lưu thông tin hành chính.')) return;
+    void form.save();
+  };
 
   const card = (
     <View style={styles.section}>
@@ -95,16 +107,16 @@ export function PatientSection(
         </View>
         {profile && !readOnly &&
           (notice?.state === 'error' ? (
-            <IconButton icon="refresh" label="Tải lại thông tin hành chính" variant="tinted" onPress={() => refresh()} />
+            <IconButton icon="refresh" label="Tải lại thông tin hành chính" variant="tinted" onPress={handleRefresh} />
           ) : (
-            <IconButton icon="edit" label="Sửa thông tin hành chính" variant="tinted" onPress={form.open} />
+            <IconButton icon="edit" label="Sửa thông tin hành chính" variant="tinted" onPress={handleOpenEdit} />
           ))}
       </View>
       {notice && <StatusPanel state={notice.state} message={notice.message} />}
       {profile ? (
         <PatientSummary profile={profile} />
       ) : error ? (
-        <StatusPanel state="error" message={error} retry={blocked ? undefined : () => refresh()} />
+        <StatusPanel state="error" message={error} retry={blocked ? undefined : handleRefresh} />
       ) : (
         <StatusPanel state="loading" message="Đang tải thông tin hành chính…" />
       )}
@@ -118,7 +130,7 @@ export function PatientSection(
       dirty={form.dirty}
       submitting={!!form.saving}
       onCancel={form.cancel}
-      onSave={() => { void form.save(); }}
+      onSave={handleSave}
       disabledReason={disabledReason}
       background={props.renderBackground ? props.renderBackground(card, () => refresh()) : card}
     >

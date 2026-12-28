@@ -1,9 +1,9 @@
-import { useNetworkState } from 'expo-network';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { BackHandler, Keyboard, StyleSheet, View } from 'react-native';
 
 import type { createClient } from '@/core/http/client';
 import { RequestError } from '@/core/http/contracts/decode';
+import { useOfflineGuard } from '@/core/network/offline';
 import { Icon } from '@/design/icons/Icon';
 import { colors, radius, space } from '@/design/tokens';
 import { ChoiceGroup } from '@/shared/forms/ChoiceGroup';
@@ -49,17 +49,17 @@ export function PreVisitReportScreen({ client, examId, followUpDate, onBack }: P
   const [banner, setBanner] = useState('');
   const [tick, setTick] = useState(0);
 
+  const live = useRef(true);
+  const lockedRef = useRef(false);
+  const { guardOffline } = useOfflineGuard();
+
   const reload = useCallback(() => {
+    if (guardOffline('Cần có kết nối mạng để tải lại báo cáo trước tái khám.')) return;
     client.invalidate('B01');
     setLoading(true);
     setLoadError('');
     setTick(n => n + 1);
-  }, [client]);
-
-  const live = useRef(true);
-  const lockedRef = useRef(false);
-  const network = useNetworkState();
-  const offline = network.isConnected === false || network.isInternetReachable === false;
+  }, [client, guardOffline]);
 
   useEffect(() => {
     live.current = true;
@@ -113,7 +113,8 @@ export function PreVisitReportScreen({ client, examId, followUpDate, onBack }: P
   const readOnly = Boolean(report?.locked);
 
   async function save() {
-    if (readOnly || lockedRef.current || saving || offline) return;
+    if (readOnly || lockedRef.current || saving) return;
+    if (guardOffline('Cần có kết nối mạng để gửi báo cáo trước tái khám.')) return;
     const check = validatePreVisitDraft(draft);
     if (!check.valid || !check.body) {
       setSaveError(check.errors.join(' '));
@@ -190,8 +191,6 @@ export function PreVisitReportScreen({ client, examId, followUpDate, onBack }: P
             label={report ? 'Cập nhật báo cáo' : 'Gửi báo cáo'}
             busyLabel="Đang lưu báo cáo…"
             busy={saving}
-            disabled={offline}
-            disabledReason={offline ? 'Kết nối mạng để gửi.' : undefined}
             onPress={() => { void save(); }}
           />
         ) : undefined

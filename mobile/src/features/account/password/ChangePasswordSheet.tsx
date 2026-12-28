@@ -1,8 +1,8 @@
-import { useNetworkState } from 'expo-network';
 import { type ComponentRef, type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
 import { AccessibilityInfo, type HostInstance, Keyboard, type TextInput } from 'react-native';
 
 import type { createClient } from '@/core/http/client';
+import { useOfflineGuard } from '@/core/network/offline';
 import { FormSheet } from '@/shared/forms/FormSheet';
 import { PasswordChecklist } from '@/shared/forms/PasswordChecklist';
 import { SecretField } from '@/shared/forms/SecretField';
@@ -37,8 +37,7 @@ export function ChangePasswordSheet({ client, visible, onClose, onChanged, backg
   const confirmRef = useRef<ComponentRef<typeof TextInput>>(null);
   const alertRef = useRef<HostInstance>(null);
 
-  const network = useNetworkState();
-  const offline = network.isConnected === false || network.isInternetReachable === false;
+  const { guardOffline } = useOfflineGuard();
 
   useEffect(() => {
     live.current = true;
@@ -65,7 +64,8 @@ export function ChangePasswordSheet({ client, visible, onClose, onChanged, backg
   }, [onClose, saving]);
 
   async function save() {
-    if (locked.current || saving || offline) return;
+    if (locked.current || saving) return;
+    if (guardOffline('Cần có kết nối mạng để đổi mật khẩu.')) return;
     setSubmitted(true);
     if (!check.valid || !check.payload) {
       setMessage('Vui lòng kiểm tra lại các trường mật khẩu.');
@@ -100,11 +100,9 @@ export function ChangePasswordSheet({ client, visible, onClose, onChanged, backg
     }
   }
 
-  const disabledReason = offline
-    ? 'Kết nối mạng để đổi mật khẩu.'
-    : check.dirty && !check.valid
-      ? 'Kiểm tra lại thông tin mật khẩu.'
-      : undefined;
+  const disabledReason = check.dirty && !check.valid
+    ? 'Kiểm tra lại thông tin mật khẩu.'
+    : undefined;
 
   return (
     <FormSheet

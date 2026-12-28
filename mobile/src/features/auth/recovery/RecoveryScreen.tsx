@@ -2,6 +2,7 @@ import { type ComponentRef, useCallback, useEffect, useRef, useState } from 'rea
 import { AccessibilityInfo, BackHandler, type HostInstance, Keyboard, StyleSheet, type TextInput, View } from 'react-native';
 
 import type { createClient } from '@/core/http/client';
+import { useOfflineGuard } from '@/core/network/offline';
 import { Icon } from '@/design/icons/Icon';
 import { colors, radius, space } from '@/design/tokens';
 import { Field } from '@/shared/forms/Field';
@@ -33,6 +34,7 @@ type Props = {
 };
 
 export function RecoveryScreen({ client, onBack, onSuccess }: Props) {
+  const { guardOffline } = useOfflineGuard();
   const [step, setStep] = useState<'phone' | 'reset'>('phone');
   const [phone, setPhone] = useState('');
   const [resetToken, setResetToken] = useState('');
@@ -100,6 +102,7 @@ export function RecoveryScreen({ client, onBack, onSuccess }: Props) {
 
   async function requestCode(isResend = false) {
     if (locked.current || busy || rateLimited || (isResend && resendLeft > 0)) return;
+    if (guardOffline('Cần có kết nối mạng để gửi mã khôi phục.')) return;
     const check = validateRecoveryPhone(phone);
     if (!check.valid) {
       setPhoneError(check.error);
@@ -134,6 +137,7 @@ export function RecoveryScreen({ client, onBack, onSuccess }: Props) {
 
   async function submitReset() {
     if (locked.current || busy) return;
+    if (guardOffline('Cần có kết nối mạng để đặt lại mật khẩu.')) return;
     const check = validateResetForm(phone, resetToken, newPassword, confirmPassword);
     if (!check.valid || !check.payload) {
       setErrors(check.errors);

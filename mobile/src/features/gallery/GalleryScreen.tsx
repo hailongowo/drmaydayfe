@@ -1,10 +1,10 @@
-import { useNetworkState } from 'expo-network';
 import { useCallback, useEffect, useReducer, useRef, useState } from 'react';
 import { BackHandler, type HostInstance, Image, Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 
 import type { createClient } from '@/core/http/client';
 import { RequestError } from '@/core/http/contracts/decode';
+import { useOfflineGuard } from '@/core/network/offline';
 import { Icon } from '@/design/icons/Icon';
 import { colors, radius, shadows, space } from '@/design/tokens';
 import { ChoiceGroup } from '@/shared/forms/ChoiceGroup';
@@ -133,8 +133,7 @@ export function GalleryScreen({ client, role = 'PATIENT', recordId, onBack }: Pr
   const [banner, setBanner] = useState('');
   const [tick, reload] = useReducer((n: number) => n + 1, 0);
 
-  const network = useNetworkState();
-  const offline = network.isConnected === false || network.isInternetReachable === false;
+  const { guardOffline } = useOfflineGuard();
 
   useEffect(() => {
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
@@ -256,6 +255,7 @@ export function GalleryScreen({ client, role = 'PATIENT', recordId, onBack }: Pr
   );
 
   function openCreateEpisodeSheet() {
+    if (guardOffline('Cần có kết nối mạng để tạo đợt tổn thương.')) return;
     setEpisodeDraft({
       name: '',
       onsetAt: toOffsetIso(),
@@ -271,6 +271,7 @@ export function GalleryScreen({ client, role = 'PATIENT', recordId, onBack }: Pr
   }
 
   function openEditEpisodeSheet(ep: LesionEpisode) {
+    if (guardOffline('Cần có kết nối mạng để sửa đợt tổn thương.')) return;
     setEpisodeDraft({
       name: ep.name,
       onsetAt: ep.onsetAt ?? '',
@@ -286,6 +287,7 @@ export function GalleryScreen({ client, role = 'PATIENT', recordId, onBack }: Pr
   }
 
   function openCreateLocationSheet() {
+    if (guardOffline('Cần có kết nối mạng để tạo vị trí tổn thương.')) return;
     setBodySide('front');
     setSelectedRegion('');
     setLegacyCustomLocation('');
@@ -295,6 +297,7 @@ export function GalleryScreen({ client, role = 'PATIENT', recordId, onBack }: Pr
   }
 
   function openEditLocationSheet(loc: LesionLocation) {
+    if (guardOffline('Cần có kết nối mạng để đổi vị trí tổn thương.')) return;
     const parsed = parseBodyLocation(loc.bodyLocation);
     if (parsed) {
       setBodySide(parsed.side);
@@ -318,7 +321,8 @@ export function GalleryScreen({ client, role = 'PATIENT', recordId, onBack }: Pr
   }
 
   async function saveSheet() {
-    if (sheetSaving || offline) return;
+    if (sheetSaving) return;
+    if (guardOffline('Cần có kết nối mạng để lưu thay đổi.')) return;
     if (sheet === 'episode') {
       const check = validateEpisodeDraft(episodeDraft, 'create', recordId);
       if (!check.valid) { setSheetError(check.error); return; }
@@ -447,7 +451,11 @@ export function GalleryScreen({ client, role = 'PATIENT', recordId, onBack }: Pr
   }
 
   async function executeDelete() {
-    if (!confirmDelete || deleting || offline) return;
+    if (!confirmDelete || deleting) return;
+    if (guardOffline('Cần có kết nối mạng để xóa dữ liệu.', { afterModalClose: true })) {
+      setConfirmDelete(null);
+      return;
+    }
     const target = confirmDelete;
     setDeleting(true);
     setError('');
@@ -509,6 +517,7 @@ export function GalleryScreen({ client, role = 'PATIENT', recordId, onBack }: Pr
   }
 
   function openCompare() {
+    if (guardOffline('Cần có kết nối mạng để xem và so sánh ảnh.')) return;
     if (!photos || compareIds.length !== 2) return;
     const p1 = photos.find(p => p.photoId === compareIds[0]);
     const p2 = photos.find(p => p.photoId === compareIds[1]);
@@ -565,12 +574,21 @@ export function GalleryScreen({ client, role = 'PATIENT', recordId, onBack }: Pr
       overlay="none"
       headerRight={
         isPatient && selectedEpisode && selectedLocation ? (
-          <IconButton icon="camera" label="Thêm ảnh mới" variant="tinted" onPress={() => setCaptureOpen(true)} />
+          <IconButton
+            icon="camera"
+            label="Thêm ảnh mới"
+            variant="tinted"
+            onPress={() => {
+              if (guardOffline('Cần có kết nối mạng để thêm ảnh tổn thương.')) return;
+              setCaptureOpen(true);
+            }}
+          />
         ) : undefined
       }
       safeInsets={{ bottom: 0 }}
       onBack={onBack}
       onRefresh={() => {
+        if (guardOffline('Cần có kết nối mạng để tải lại album ảnh.')) return;
         client.invalidate('A115');
         client.invalidate('A101');
         setEpisodes(undefined);
@@ -585,6 +603,7 @@ export function GalleryScreen({ client, role = 'PATIENT', recordId, onBack }: Pr
           state="error"
           message={error}
           retry={() => {
+            if (guardOffline('Cần có kết nối mạng để tải lại album ảnh.')) return;
             client.invalidate('A115');
             client.invalidate('A101');
             setEpisodes(undefined);
@@ -632,6 +651,7 @@ export function GalleryScreen({ client, role = 'PATIENT', recordId, onBack }: Pr
                         accessibilityRole="button"
                         accessibilityState={{ selected: active }}
                         onPress={() => {
+                          if (!active && guardOffline('Cần có kết nối mạng để tải dữ liệu đợt tổn thương.')) return;
                           haptics.selection();
                           setSelectedEpisode(ep);
                           setLocations(undefined);
@@ -684,7 +704,10 @@ export function GalleryScreen({ client, role = 'PATIENT', recordId, onBack }: Pr
                         scaleTo={0.96}
                         accessibilityRole="button"
                         accessibilityLabel="Xóa đợt"
-                        onPress={() => setConfirmDelete({ kind: 'episode', item: selectedEpisode })}
+                        onPress={() => {
+                          if (guardOffline('Cần có kết nối mạng để xóa đợt tổn thương.')) return;
+                          setConfirmDelete({ kind: 'episode', item: selectedEpisode });
+                        }}
                         style={styles.inlineLink}
                       >
                         <Icon name="trash" color={colors.danger} size={15} />
@@ -721,6 +744,7 @@ export function GalleryScreen({ client, role = 'PATIENT', recordId, onBack }: Pr
                     state="error"
                     message={locationsError}
                     retry={() => {
+                      if (guardOffline('Cần có kết nối mạng để tải lại vị trí tổn thương.')) return;
                       client.invalidate('A113');
                       setLocations(undefined);
                       setLocationsError('');
@@ -746,6 +770,7 @@ export function GalleryScreen({ client, role = 'PATIENT', recordId, onBack }: Pr
                             accessibilityRole="button"
                             accessibilityState={{ selected: active }}
                             onPress={() => {
+                              if (!active && guardOffline('Cần có kết nối mạng để tải ảnh vị trí tổn thương.')) return;
                               haptics.selection();
                               setSelectedLocation(loc);
                               setPhotos(undefined);
@@ -773,7 +798,10 @@ export function GalleryScreen({ client, role = 'PATIENT', recordId, onBack }: Pr
                           scaleTo={0.96}
                           accessibilityRole="button"
                           accessibilityLabel="Xóa vị trí"
-                          onPress={() => setConfirmDelete({ kind: 'location', item: selectedLocation })}
+                          onPress={() => {
+                            if (guardOffline('Cần có kết nối mạng để xóa vị trí tổn thương.')) return;
+                            setConfirmDelete({ kind: 'location', item: selectedLocation });
+                          }}
                           style={styles.inlineLink}
                         >
                           <Icon name="trash" color={colors.danger} size={15} />
@@ -795,7 +823,15 @@ export function GalleryScreen({ client, role = 'PATIENT', recordId, onBack }: Pr
                   <TextBlock role="header" variant="action" tone="ink" text={`Ảnh · ${selectedLocation.bodyLocation}`} />
                 </View>
                 {isPatient && (
-                  <IconButton icon="camera" label="Chụp / chọn ảnh mới" variant="tinted" onPress={() => setCaptureOpen(true)} />
+                  <IconButton
+                    icon="camera"
+                    label="Chụp / chọn ảnh mới"
+                    variant="tinted"
+                    onPress={() => {
+                      if (guardOffline('Cần có kết nối mạng để thêm ảnh tổn thương.')) return;
+                      setCaptureOpen(true);
+                    }}
+                  />
                 )}
               </View>
 
@@ -807,6 +843,7 @@ export function GalleryScreen({ client, role = 'PATIENT', recordId, onBack }: Pr
                       accessibilityRole="button"
                       accessibilityLabel="Mở so sánh ảnh đầu tiên và mới nhất"
                       onPress={() => {
+                        if (guardOffline('Cần có kết nối mạng để xem và so sánh ảnh.')) return;
                         setCompareError('');
                         setCompareIds([firstLatest.first.photoId, firstLatest.latest.photoId]);
                         setCompareOpen(true);
@@ -820,6 +857,7 @@ export function GalleryScreen({ client, role = 'PATIENT', recordId, onBack }: Pr
                       accessibilityRole="button"
                       accessibilityLabel="Xem ảnh đầu tiên"
                       onPress={() => {
+                        if (guardOffline('Cần có kết nối mạng để xem ảnh.')) return;
                         setZoom(1);
                         setViewerPhoto(firstLatest.first);
                       }}
@@ -842,6 +880,7 @@ export function GalleryScreen({ client, role = 'PATIENT', recordId, onBack }: Pr
                       accessibilityRole="button"
                       accessibilityLabel="Xem ảnh mới nhất"
                       onPress={() => {
+                        if (guardOffline('Cần có kết nối mạng để xem ảnh.')) return;
                         setZoom(1);
                         setViewerPhoto(firstLatest.latest);
                       }}
@@ -886,6 +925,7 @@ export function GalleryScreen({ client, role = 'PATIENT', recordId, onBack }: Pr
                   state="error"
                   message={photosError}
                   retry={() => {
+                    if (guardOffline('Cần có kết nối mạng để tải lại danh sách ảnh.')) return;
                     client.invalidate('A114');
                     setPhotos(undefined);
                     setPhotosError('');
@@ -907,6 +947,7 @@ export function GalleryScreen({ client, role = 'PATIENT', recordId, onBack }: Pr
                             accessibilityRole="button"
                             accessibilityLabel="Xem ảnh phóng to"
                             onPress={() => {
+                              if (guardOffline('Cần có kết nối mạng để xem ảnh.')) return;
                               setZoom(1);
                               setViewerPhoto(photo);
                             }}
@@ -961,6 +1002,7 @@ export function GalleryScreen({ client, role = 'PATIENT', recordId, onBack }: Pr
                               variant="tinted"
                               size={16}
                               onPress={() => {
+                                if (guardOffline('Cần có kết nối mạng để sửa thông tin ảnh.')) return;
                                 setEditingPhoto(photo);
                                 setStageDraft(photo.progressionStage ?? '');
                                 setItchDraft(photo.itchNrs != null ? String(photo.itchNrs) : '');
@@ -975,7 +1017,10 @@ export function GalleryScreen({ client, role = 'PATIENT', recordId, onBack }: Pr
                               label="Xóa ảnh"
                               variant="danger"
                               size={16}
-                              onPress={() => setConfirmDelete({ kind: 'photo', item: photo })}
+                              onPress={() => {
+                                if (guardOffline('Cần có kết nối mạng để xóa ảnh tổn thương.')) return;
+                                setConfirmDelete({ kind: 'photo', item: photo });
+                              }}
                             />
                           </View>
                         )}
@@ -1137,7 +1182,7 @@ export function GalleryScreen({ client, role = 'PATIENT', recordId, onBack }: Pr
         submitting={sheetSaving}
         onCancel={() => setSheet('none')}
         onSave={() => { void saveSheet(); }}
-        disabledReason={offline ? 'Kết nối mạng để lưu.' : !sheetCanSave ? 'Nhập thông tin không để trống.' : undefined}
+        disabledReason={!sheetCanSave ? 'Nhập thông tin không để trống.' : undefined}
         background={main}
       >
         {sheet === 'editPhoto' ? (

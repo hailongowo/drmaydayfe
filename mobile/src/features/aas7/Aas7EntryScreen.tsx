@@ -1,9 +1,9 @@
-import { useNetworkState } from 'expo-network';
 import { useEffect, useRef, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
 import type { createClient } from '@/core/http/client';
 import { RequestError } from '@/core/http/contracts/decode';
+import { useOfflineGuard } from '@/core/network/offline';
 import { Icon } from '@/design/icons/Icon';
 import { colors, radius, space } from '@/design/tokens';
 import { ChoiceGroup } from '@/shared/forms/ChoiceGroup';
@@ -89,8 +89,7 @@ export function Aas7EntryScreen({
   const locked = useRef(false);
   const live = useRef(false);
 
-  const network = useNetworkState();
-  const offline = network.isConnected === false || network.isInternetReachable === false;
+  const { guardOffline } = useOfflineGuard();
 
   useEffect(() => {
     live.current = true;
@@ -124,7 +123,8 @@ export function Aas7EntryScreen({
         : undefined;
 
   async function save() {
-    if (locked.current || saving || offline) return;
+    if (locked.current || saving) return;
+    if (guardOffline('Cần có kết nối mạng để lưu nhật ký sưng phù.')) return;
     setSubmitted(true);
     if (!check.valid || !check.body) {
       setError('Vui lòng chọn đủ các mục bắt buộc.');
@@ -174,7 +174,6 @@ export function Aas7EntryScreen({
       dirty={dirty}
       submitting={saving}
       saveLabel={mode === 'create' ? 'Lưu ghi nhận' : 'Cập nhật ghi nhận'}
-      disabledReason={offline ? 'Kết nối mạng để lưu.' : undefined}
       onSave={() => { void save(); }}
       onCancel={onBack}
     >

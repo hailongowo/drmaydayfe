@@ -3,6 +3,7 @@ import { BackHandler, StyleSheet, View } from 'react-native';
 
 import type { createClient } from '@/core/http/client';
 import { RequestError } from '@/core/http/contracts/decode';
+import { useOfflineGuard } from '@/core/network/offline';
 import { Icon } from '@/design/icons/Icon';
 import { colors, radius, space } from '@/design/tokens';
 import { ExpandableCard } from '@/shared/motion/ExpandableCard';
@@ -61,6 +62,7 @@ export function PrescriptionsScreen({ client, recordId, onBack }: Props) {
   const seqRef = useRef(0);
   const stopSeqRef = useRef(0);
   const liveRef = useRef(true);
+  const { guardOffline } = useOfflineGuard();
 
   useEffect(() => {
     liveRef.current = true;
@@ -121,6 +123,7 @@ export function PrescriptionsScreen({ client, recordId, onBack }: Props) {
 
   const loadMore = useCallback(() => {
     if (!nextPage || loadingMore) return;
+    if (guardOffline('Cần có kết nối mạng để tải thêm đơn thuốc.')) return;
     const seq = ++seqRef.current;
     setLoadingMore(true);
     setMoreError('');
@@ -145,10 +148,11 @@ export function PrescriptionsScreen({ client, recordId, onBack }: Props) {
         setLoadingMore(false);
       })
       .finally(() => q.release());
-  }, [client, loadingMore, nextPage, recordId]);
+  }, [client, guardOffline, loadingMore, nextPage, recordId]);
 
   const loadStopInstructions = useCallback(
     (prescriptionId: string) => {
+      if (guardOffline('Cần có kết nối mạng để tải hướng dẫn ngừng thuốc.')) return;
       const stopSeq = ++stopSeqRef.current;
       setStopMap(cur => ({ ...cur, [prescriptionId]: { loading: true } }));
       const q = client.get(
@@ -178,7 +182,7 @@ export function PrescriptionsScreen({ client, recordId, onBack }: Props) {
         })
         .finally(() => q.release());
     },
-    [client],
+    [client, guardOffline],
   );
 
   const toggleExpand = useCallback(
@@ -187,18 +191,25 @@ export function PrescriptionsScreen({ client, recordId, onBack }: Props) {
         setExpandedId(null);
         return;
       }
+      const existing = stopMap[prescriptionId];
+      if (!existing?.data && !existing?.loading) {
+        if (guardOffline('Cần có kết nối mạng để tải hướng dẫn ngừng thuốc.')) return;
+      }
       setExpandedId(prescriptionId);
-      loadStopInstructions(prescriptionId);
+      if (!existing?.data && !existing?.loading) {
+        loadStopInstructions(prescriptionId);
+      }
     },
-    [expandedId, loadStopInstructions],
+    [expandedId, guardOffline, loadStopInstructions, stopMap],
   );
 
   const reloadList = useCallback(() => {
+    if (guardOffline('Cần có kết nối mạng để tải lại danh sách đơn thuốc.')) return;
     client.invalidate('A95');
     setLoading(true);
     setError('');
     setRefreshTick(n => n + 1);
-  }, [client]);
+  }, [client, guardOffline]);
 
   return (
     <View style={{ flex: 1 }}>

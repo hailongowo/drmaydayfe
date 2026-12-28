@@ -3,6 +3,7 @@ import { BackHandler, StyleSheet, View } from 'react-native';
 
 import type { createClient } from '@/core/http/client';
 import { RequestError } from '@/core/http/contracts/decode';
+import { useOfflineGuard } from '@/core/network/offline';
 import { Icon } from '@/design/icons/Icon';
 import { colors, radius, space } from '@/design/tokens';
 import {
@@ -186,7 +187,10 @@ export function VisitDetailScreen({
     };
   }, [client, currentPersonId, examId, recordId, tick]);
 
+  const { guardOffline } = useOfflineGuard();
+
   const refreshAll = useCallback(() => {
+    if (guardOffline('Cần có kết nối mạng để tải lại chi tiết lần khám.')) return;
     client.invalidate('A65');
     client.invalidate('A67');
     client.invalidate('A68');
@@ -197,7 +201,7 @@ export function VisitDetailScreen({
     setDetail(undefined);
     setDetailError('');
     reload();
-  }, [client]);
+  }, [client, guardOffline]);
 
   if (subScreen === 'preVisit' && detail && detail.recordType === 'MAN') {
     return (
@@ -324,14 +328,20 @@ export function VisitDetailScreen({
                   icon="pill"
                   trailingIcon="chevron-right"
                   label="Xem đơn thuốc"
-                  onPress={() => setSubScreen('prescriptions')}
+                  onPress={() => {
+                    if (guardOffline('Cần có kết nối mạng để xem đơn thuốc.')) return;
+                    setSubScreen('prescriptions');
+                  }}
                 />
                 <ActionButton
                   variant="secondary"
                   icon="flask"
                   trailingIcon="chevron-right"
                   label="Cận lâm sàng & Thang đo"
-                  onPress={() => setSubScreen('clinicalData')}
+                  onPress={() => {
+                    if (guardOffline('Cần có kết nối mạng để xem cận lâm sàng và thang đo.')) return;
+                    setSubScreen('clinicalData');
+                  }}
                 />
                 {showPreVisitEntry && (
                   <View style={styles.preVisitBox}>
@@ -341,7 +351,10 @@ export function VisitDetailScreen({
                       icon="clipboard"
                       trailingIcon="chevron-right"
                       label={preVisit ? 'Xem / cập nhật tự đánh giá trước tái khám' : 'Tự đánh giá trước tái khám'}
-                      onPress={() => setSubScreen('preVisit')}
+                      onPress={() => {
+                        if (guardOffline('Cần có kết nối mạng để mở báo cáo trước tái khám.')) return;
+                        setSubScreen('preVisit');
+                      }}
                     />
                   </View>
                 )}

@@ -2,6 +2,7 @@ import { router, useIsFocused } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
+import { useOfflineGuard } from '@/core/network/offline';
 import { permits } from '@/core/policy/access';
 import { Icon } from '@/design/icons/Icon';
 import { colors, radius, shadows, space } from '@/design/tokens';
@@ -52,6 +53,7 @@ type PushedView =
 export default function History() {
   const { client } = useActions();
   const { generation, personId, tree, phase } = useSession();
+  const { guardOffline } = useOfflineGuard();
   const [stackState, setStackState] = useState<{ generation: number; items: PushedView[] }>(() => ({
     generation,
     items: [],
@@ -82,11 +84,12 @@ export default function History() {
   }, []);
 
   const pushView = useCallback((view: PushedView) => {
+    if (guardOffline('Cần có kết nối mạng để mở nội dung này.')) return;
     setStackState(cur => ({
       generation,
       items: [...(cur.generation === generation ? cur.items : []), view],
     }));
-  }, [generation]);
+  }, [generation, guardOffline]);
 
   const popView = useCallback(() => {
     setStackState(cur => ({
@@ -267,6 +270,7 @@ export default function History() {
       safeInsets={{ bottom: 0 }}
       refreshing={recordsLoading}
       onRefresh={() => {
+        if (guardOffline('Cần có kết nối mạng để tải lại lịch sử.')) return;
         setRecordsLoading(true);
         client.invalidate('A71');
         client.invalidate('A70');

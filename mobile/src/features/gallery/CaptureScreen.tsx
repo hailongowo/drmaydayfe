@@ -1,9 +1,9 @@
-import { useNetworkState } from 'expo-network';
 import { useEffect, useRef, useState } from 'react';
 import { BackHandler, Image, StyleSheet, View } from 'react-native';
 
 import type { createClient } from '@/core/http/client';
 import { RequestError } from '@/core/http/contracts/decode';
+import { useOfflineGuard } from '@/core/network/offline';
 import { colors, radius, space } from '@/design/tokens';
 import { createMultipartFile } from '@/platform/media/multipart';
 import { type PickedImage, pickFromCamera, pickFromLibrary } from '@/platform/media/picker';
@@ -66,8 +66,7 @@ export function CaptureScreen({
 
   const locked = useRef(false);
   const live = useRef(false);
-  const network = useNetworkState();
-  const offline = network.isConnected === false || network.isInternetReachable === false;
+  const { guardOffline } = useOfflineGuard();
   const busy = step === 'uploading' || step === 'linking';
 
   useEffect(() => {
@@ -85,6 +84,7 @@ export function CaptureScreen({
 
   async function handlePick(source: 'camera' | 'library') {
     if (busy) return;
+    if (guardOffline('Cần có kết nối mạng để tải ảnh tổn thương.')) return;
     setError('');
     const result = source === 'camera' ? await pickFromCamera() : await pickFromLibrary();
     if (!live.current) return;
@@ -168,7 +168,8 @@ export function CaptureScreen({
   }
 
   async function startUploadAndLink() {
-    if (locked.current || busy || offline) return;
+    if (locked.current || busy) return;
+    if (guardOffline('Cần có kết nối mạng để tải lên và gắn ảnh tổn thương.')) return;
     if (uploadedAttachmentId !== null) {
       locked.current = true;
       try {
@@ -243,15 +244,13 @@ export function CaptureScreen({
           label={uploadedAttachmentId !== null ? 'Thử gắn lại ảnh đã tải' : 'Tải lên và gắn ảnh'}
           busyLabel={step === 'uploading' ? 'Đang tải ảnh lên…' : 'Đang lưu ảnh vào vị trí…'}
           busy={busy}
-          disabled={offline || (!asset && uploadedAttachmentId === null) || step === 'uncertain_upload'}
+          disabled={(!asset && uploadedAttachmentId === null) || step === 'uncertain_upload'}
           disabledReason={
-            offline
-              ? 'Kết nối mạng để tải ảnh.'
-              : step === 'uncertain_upload'
-                ? 'Hãy quay lại album để đối chiếu trước khi tải lại.'
-                : !asset
-                  ? 'Chọn hoặc chụp một ảnh trước.'
-                  : undefined
+            step === 'uncertain_upload'
+              ? 'Hãy quay lại album để đối chiếu trước khi tải lại.'
+              : !asset
+                ? 'Chọn hoặc chụp một ảnh trước.'
+                : undefined
           }
           onPress={() => { void startUploadAndLink(); }}
         />

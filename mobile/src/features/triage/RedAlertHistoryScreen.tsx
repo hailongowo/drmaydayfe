@@ -3,6 +3,7 @@ import { BackHandler, StyleSheet, View } from 'react-native';
 
 import type { createClient } from '@/core/http/client';
 import { RequestError } from '@/core/http/contracts/decode';
+import { useOfflineGuard } from '@/core/network/offline';
 import { Icon } from '@/design/icons/Icon';
 import { colors, radius, space } from '@/design/tokens';
 import { ResourceList } from '@/shared/ui/ResourceList';
@@ -25,6 +26,7 @@ export function RedAlertHistoryScreen({ client, patientId, onBack }: Props) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [tick, setTick] = useState(0);
+  const { guardOffline } = useOfflineGuard();
 
   useEffect(() => {
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
@@ -64,11 +66,12 @@ export function RedAlertHistoryScreen({ client, patientId, onBack }: Props) {
   }, [client, patientId, tick]);
 
   const reloadList = useCallback(() => {
+    if (guardOffline('Cần có kết nối mạng để tải lại lịch sử báo động đỏ.')) return;
     client.invalidate('A55');
     setLoading(true);
     setError('');
     setTick(n => n + 1);
-  }, [client]);
+  }, [client, guardOffline]);
 
   return (
     <ScreenFrame
