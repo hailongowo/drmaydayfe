@@ -4,6 +4,7 @@ import { ScreenFrame } from '@/shared/ui/ScreenFrame';
 import { StatusPanel } from '@/shared/ui/StatusPanel';
 import { TextBlock } from '@/shared/ui/TextBlock';
 import { readEnvironment } from '@/core/config/environment';
+import { useOffline } from '@/core/network/offline';
 
 import { Gate } from './gate';
 import { Questionnaire } from './Questionnaire';
@@ -23,8 +24,9 @@ export default function BootstrapScreen({ gate, children }: { gate?: Gate; child
     process.env.EXPO_PUBLIC_API_BASE_URL,
   );
   const status = useConfigStatus(config, gate, retryKey);
+  const offline = useOffline();
   const pack = useSyncExternalStore(gate?.subscribe ?? (() => () => { }), () => gate?.pack);
-  const online = !!config.origin && status === 'ready' && !!gate?.canSubmit();
+  const online = !!config.origin && !offline && status === 'ready' && !!gate?.canSubmit();
   if (gate && pack) return <Questionnaire gate={gate} pack={pack}
     online={online}
     message={!config.origin ? 'Ứng dụng chưa được kết nối hệ thống.' : status === 'invalid' || status === 'ready' && !online
@@ -34,7 +36,7 @@ export default function BootstrapScreen({ gate, children }: { gate?: Gate; child
   const panelState = !config.origin || status === 'invalid' || status === 'offline' ? 'error' : status === 'ready' ? 'success' : status;
 
   return (
-    <ScreenFrame centered>
+    <ScreenFrame overlay="ambient" centered>
       <TextBlock role="header" variant="question" tone="primary" text="DrMayDay" />
       <StatusPanel
         state={panelState}

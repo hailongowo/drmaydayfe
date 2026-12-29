@@ -17,12 +17,13 @@ import {
   type LesionPhotoItem,
 } from '@/features/records/types';
 import { ConfirmDialog } from '@/features/shared/ConfirmDialog';
+import { DateTimeInputVn } from '@/features/shared/DateInputVn';
 import { Icon } from '@/features/shared/Icon';
 import { Modal } from '@/features/shared/Modal';
 import { CheckMorphIcon } from '@/features/shared/MorphingIcons';
 import { SkeletonPlaceholder } from '@/features/shared/Skeleton';
 import { useToast } from '@/features/shared/ToastContext';
-import { formatDateTimeVn, formatDateVn } from '@/shared/dates';
+import { formatDateTimeVn, formatDateVn, toDatetimeLocal } from '@/shared/dates';
 
 type Props = {
   recordId: number;
@@ -54,17 +55,6 @@ const PROGRESSION_PRESETS = ['Mới xuất hiện', 'Đang tiến triển', 'Đ�
 function nowDatetimeLocal(): string {
   const now = new Date();
   const local = new Date(now.getTime() - now.getTimezoneOffset() * 60000);
-  return local.toISOString().slice(0, 16);
-}
-
-function toDatetimeLocal(iso: string | null | undefined): string {
-  if (!iso) return '';
-  const dt = new Date(iso);
-  if (Number.isNaN(dt.getTime())) {
-    const m = iso.match(/^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2})/);
-    return m ? m[1]! : '';
-  }
-  const local = new Date(dt.getTime() - dt.getTimezoneOffset() * 60000);
   return local.toISOString().slice(0, 16);
 }
 
@@ -742,7 +732,7 @@ export function TabGallery({
                     <div className="empty" style={{ border: 0, borderRadius: 0 }}>
                       {url ? (
                         <a href={url} target="_blank" rel="noreferrer" className="btn sec sm">
-                          Mở tệp ({att.fileFormat ?? 'PDF/File'})
+                          {att.fileFormat ? `Mở tệp (${att.fileFormat})` : 'Mở tệp'}
                         </a>
                       ) : (
                         att.originalFileName
@@ -1005,7 +995,7 @@ export function TabGallery({
                               }
                             />
                           ) : (
-                            <div className="empty">Không có URL ảnh</div>
+                            <div className="empty">Chưa có ảnh hiển thị</div>
                           )}
                           <div className="gi">
                             <div>
@@ -1155,11 +1145,10 @@ export function TabGallery({
                   <span>Thời điểm khởi phát</span>
                   <b className="req">*</b>
                 </label>
-                <input
+                <DateTimeInputVn
                   id="ep-onset"
-                  type="datetime-local"
                   value={epOnsetAt}
-                  onChange={e => setEpOnsetAt(e.target.value)}
+                  onChange={setEpOnsetAt}
                 />
               </div>
             </div>
@@ -1302,11 +1291,10 @@ export function TabGallery({
                 <label className="lbl" htmlFor="loc-onset">
                   <span>Thời điểm xuất hiện tại vị trí</span>
                 </label>
-                <input
+                <DateTimeInputVn
                   id="loc-onset"
-                  type="datetime-local"
                   value={locOnsetAt}
-                  onChange={e => setLocOnsetAt(e.target.value)}
+                  onChange={setLocOnsetAt}
                 />
               </div>
               <div className="fld">
@@ -1449,11 +1437,10 @@ export function TabGallery({
                 <label className="lbl" htmlFor="photo-captured">
                   <span>Thời điểm chụp</span>
                 </label>
-                <input
+                <DateTimeInputVn
                   id="photo-captured"
-                  type="datetime-local"
                   value={photoCapturedAt}
-                  onChange={e => setPhotoCapturedAt(e.target.value)}
+                  onChange={setPhotoCapturedAt}
                 />
               </div>
             </div>

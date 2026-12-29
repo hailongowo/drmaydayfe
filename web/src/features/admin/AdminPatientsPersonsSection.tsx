@@ -3,6 +3,7 @@ import { type FormEvent, useEffect, useState } from 'react';
 import { describeError, isRecord } from '@/core/http/decode';
 import { useSession } from '@/core/session/SessionContext';
 import { OCCUPATION_LABELS } from '@/features/records/types';
+import { DateInputVn } from '@/features/shared/DateInputVn';
 import { Icon } from '@/features/shared/Icon';
 import { Modal } from '@/features/shared/Modal';
 import { SkeletonPlaceholder } from '@/features/shared/Skeleton';
@@ -853,7 +854,7 @@ export function AdminPatientsPersonsSection() {
               </div>
               <div className="fld">
                 <div className="lbl"><span>Hạn thẻ BHYT</span></div>
-                <input type="date" value={cpBhytValidUntil} onChange={e => setCpBhytValidUntil(e.target.value)} />
+                <DateInputVn value={cpBhytValidUntil} onChange={setCpBhytValidUntil} />
               </div>
               <div className="fld full">
                 <div className="lbl"><span>Liên hệ khẩn cấp (Họ tên &amp; địa chỉ)</span></div>
@@ -905,7 +906,7 @@ export function AdminPatientsPersonsSection() {
                 </div>
                 <div className="fld">
                   <div className="lbl"><span>Hạn thẻ BHYT</span></div>
-                  <input type="date" value={epBhytValidUntil} onChange={e => setEpBhytValidUntil(e.target.value)} />
+                  <DateInputVn value={epBhytValidUntil} onChange={setEpBhytValidUntil} />
                 </div>
                 <div className="fld full">
                   <div className="lbl"><span>Liên hệ khẩn cấp (Họ tên &amp; địa chỉ)</span></div>
@@ -962,7 +963,7 @@ export function AdminPatientsPersonsSection() {
               </div>
               <div className="fld">
                 <div className="lbl"><span>Ngày sinh</span></div>
-                <input type="date" value={newDob} onChange={e => setNewDob(e.target.value)} />
+                <DateInputVn value={newDob} onChange={setNewDob} />
               </div>
               <div className="fld">
                 <div className="lbl"><span>Tỉnh / Thành phố</span></div>
@@ -1013,7 +1014,7 @@ export function AdminPatientsPersonsSection() {
               </div>
               <div className="fld">
                 <div className="lbl"><span>Ngày sinh</span></div>
-                <input type="date" value={eperDob} onChange={e => setEperDob(e.target.value)} />
+                <DateInputVn value={eperDob} onChange={setEperDob} />
                 {editPerson.dob !== '—' && !eperDob && (
                   <div className="hint">Năm sinh hiện tại: {editPerson.dob} (chỉ nhập nếu đổi ngày sinh đầy đủ)</div>
                 )}

@@ -22,7 +22,7 @@ import { SourceValue } from '@/shared/ui/SourceValue';
 import { StatusPanel } from '@/shared/ui/StatusPanel';
 import { TextBlock } from '@/shared/ui/TextBlock';
 import { formatDateTimeVn, formatDateVn, formatNumberVn } from '@/shared/utils/dates';
-import { withMinDelay } from '@/shared/utils/reloadDelay';
+import { waitMinDelay } from '@/shared/utils/reloadDelay';
 
 import {
   decodeExamDetail,
@@ -80,6 +80,7 @@ export function VisitDetailScreen({
   const [preVisit, setPreVisit] = useState<PreVisitReport | null>(null);
   const [hasNewerExam, setHasNewerExam] = useState(false);
   const [subScreen, setSubScreen] = useState<SubScreen>('none');
+  const [preVisitDirty, setPreVisitDirty] = useState(false);
   const [tick, reload] = useReducer((n: number) => n + 1, 0);
 
   useEffect(() => {
@@ -93,6 +94,7 @@ export function VisitDetailScreen({
 
   useEffect(() => {
     let live = true;
+    const startedAt = Date.now();
     const qDet = client.get('A65', { path: { exam_id: String(examId) } }, decodeExamDetail(recordId));
     const qVitals = client.get('A68', { query: { exam_id: String(examId) } }, decodeVitalSignsList(examId));
     const qLesions = client.get('A67', { query: { exam_id: String(examId) } }, decodeExamLesionDetailsList(examId));
@@ -106,11 +108,15 @@ export function VisitDetailScreen({
     let releaseAct: (() => void) | undefined;
     let releaseProms: (() => void) | undefined;
 
-    void withMinDelay(qDet.promise)
-      .then(data => {
+    async function load() {
+      try {
+        const data = await qDet.promise;
         if (!live) return;
-        setDetail(data);
-        setDetailError('');
+
+        let stimPromise: Promise<StimulationSessionData | null> = Promise.resolve(null);
+        let prePromise: Promise<PreVisitReport | null> = Promise.resolve(null);
+        let actPromise: Promise<ActivityAssessmentData | null> = Promise.resolve(null);
+        let promsPromise: Promise<PromsData | null> = Promise.resolve(null);
 
         if (data.recordType === 'MAN') {
           const qStim = client.get(
@@ -119,60 +125,62 @@ export function VisitDetailScreen({
             decodeStimulationSession(examId),
           );
           releaseStim = qStim.release;
-          void qStim.promise
-            .then(stim => { if (live) setStimulation(stim); })
-            .catch(() => { if (live) setStimulation(null); });
+          stimPromise = qStim.promise.catch(() => null);
 
           const qPre = client.get('B01', { path: { exam_id: String(examId) } }, decodePreVisitReport(examId));
           releasePreVisit = qPre.release;
-          void qPre.promise
-            .then(rep => { if (live) setPreVisit(rep); })
-            .catch(() => { if (live) setPreVisit(null); });
+          prePromise = qPre.promise.catch(() => null);
 
           const qAct = client.get('CL01', { query: { exam_id: String(examId) } }, decodeActivityAssessment(examId));
           releaseAct = qAct.release;
-          void qAct.promise
-            .then(act => { if (live) setActivity(act); })
-            .catch(() => { if (live) setActivity(null); });
+          actPromise = qAct.promise.catch(() => null);
 
           const qProms = client.get('CL03', { query: { exam_id: String(examId) } }, decodeProms(examId));
           releaseProms = qProms.release;
-          void qProms.promise
-            .then(p => { if (live) setProms(p); })
-            .catch(() => { if (live) setProms(null); });
-        } else {
-          setStimulation(null);
-          setPreVisit(null);
-          setActivity(null);
-          setProms(null);
+          promsPromise = qProms.promise.catch(() => null);
         }
 
-        void qHistory.promise
-          .then(list => {
-            if (!live) return;
-            const newer = list.some(
-              item =>
-                item.examId !== data.examId &&
-                (item.visitNumber > data.visitNumber || item.examDate > data.examDate),
-            );
-            setHasNewerExam(newer);
-          })
-          .catch(() => { if (live) setHasNewerExam(false); });
-      })
-      .catch(err => {
+        const [vitalsList, lesionsList, historyList, stim, pre, act, promsData] = await Promise.all([
+          qVitals.promise.catch(() => [] as VitalSignItem[]),
+          qLesions.promise.catch(() => [] as ExamLesionDetailItem[]),
+          qHistory.promise.catch(() => []),
+          stimPromise,
+          prePromise,
+          actPromise,
+          promsPromise,
+        ]);
+
+        if (!qDet.cached) {
+          await waitMinDelay(startedAt);
+        }
+        if (!live) return;
+
+        setDetail(data);
+        setDetailError('');
+        setVitals(vitalsList);
+        setLesionDetails(lesionsList);
+        setStimulation(stim);
+        setPreVisit(pre);
+        setActivity(act);
+        setProms(promsData);
+        setHasNewerExam(
+          historyList.some(
+            item =>
+              item.examId !== data.examId &&
+              (item.visitNumber > data.visitNumber || item.examDate > data.examDate),
+          ),
+        );
+      } catch (err) {
+        if (!qDet.cached) {
+          await waitMinDelay(startedAt);
+        }
         if (live) {
-          client.invalidate('A65');
           setDetailError(readError(err, 'chi tiết lần khám'));
         }
-      });
+      }
+    }
 
-    void qVitals.promise
-      .then(list => { if (live) setVitals(list); })
-      .catch(() => { if (live) setVitals([]); });
-
-    void qLesions.promise
-      .then(list => { if (live) setLesionDetails(list); })
-      .catch(() => { if (live) setLesionDetails([]); });
+    void load();
 
     return () => {
       live = false;
@@ -191,17 +199,17 @@ export function VisitDetailScreen({
 
   const refreshAll = useCallback(() => {
     if (guardOffline('Cần có kết nối mạng để tải lại chi tiết lần khám.')) return;
-    client.invalidate('A65');
-    client.invalidate('A67');
-    client.invalidate('A68');
-    client.invalidate('A124');
-    client.invalidate('B01');
-    client.invalidate('CL01');
-    client.invalidate('CL03');
+    client.invalidate('A65', { path: { exam_id: String(examId) } });
+    client.invalidate('A67', { query: { exam_id: String(examId) } });
+    client.invalidate('A68', { query: { exam_id: String(examId) } });
+    client.invalidate('A124', { path: { record_id: String(recordId), exam_id: String(examId) } });
+    client.invalidate('B01', { path: { exam_id: String(examId) } });
+    client.invalidate('CL01', { query: { exam_id: String(examId) } });
+    client.invalidate('CL03', { query: { exam_id: String(examId) } });
     setDetail(undefined);
     setDetailError('');
     reload();
-  }, [client, guardOffline]);
+  }, [client, examId, guardOffline, recordId]);
 
   if (subScreen === 'preVisit' && detail && detail.recordType === 'MAN') {
     return (
@@ -210,10 +218,14 @@ export function VisitDetailScreen({
         role={role}
         examId={detail.examId}
         followUpDate={detail.followUpDate}
+        onSaved={() => setPreVisitDirty(true)}
         onBack={() => {
           setSubScreen('none');
-          client.invalidate('B01');
-          reload();
+          if (preVisitDirty) {
+            setPreVisitDirty(false);
+            client.invalidate('B01', { path: { exam_id: String(detail.examId) } });
+            reload();
+          }
         }}
       />
     );
@@ -329,7 +341,10 @@ export function VisitDetailScreen({
                   trailingIcon="chevron-right"
                   label="Xem đơn thuốc"
                   onPress={() => {
-                    if (guardOffline('Cần có kết nối mạng để xem đơn thuốc.')) return;
+                    const rxCached = client.hasCached('A95', {
+                      query: { record_id: recordId, page: 1, page_size: 20 },
+                    });
+                    if (!rxCached && guardOffline('Cần có kết nối mạng để xem đơn thuốc.')) return;
                     setSubScreen('prescriptions');
                   }}
                 />
@@ -339,7 +354,13 @@ export function VisitDetailScreen({
                   trailingIcon="chevron-right"
                   label="Cận lâm sàng & Thang đo"
                   onPress={() => {
-                    if (guardOffline('Cần có kết nối mạng để xem cận lâm sàng và thang đo.')) return;
+                    const clinCached =
+                      client.hasCached('A92', { query: { exam_id: String(detail.examId) } }) ||
+                      (detail.recordType === 'MAN' && (
+                        client.hasCached('CL01', { query: { exam_id: String(detail.examId) } }) ||
+                        client.hasCached('CL03', { query: { exam_id: String(detail.examId) } })
+                      ));
+                    if (!clinCached && guardOffline('Cần có kết nối mạng để xem cận lâm sàng và thang đo.')) return;
                     setSubScreen('clinicalData');
                   }}
                 />
@@ -352,7 +373,9 @@ export function VisitDetailScreen({
                       trailingIcon="chevron-right"
                       label={preVisit ? 'Xem / cập nhật tự đánh giá trước tái khám' : 'Tự đánh giá trước tái khám'}
                       onPress={() => {
-                        if (guardOffline('Cần có kết nối mạng để mở báo cáo trước tái khám.')) return;
+                        const preCached = client.hasCached('B01', { path: { exam_id: String(detail.examId) } });
+                        if (!preCached && guardOffline('Cần có kết nối mạng để mở báo cáo trước tái khám.')) return;
+                        setPreVisitDirty(false);
                         setSubScreen('preVisit');
                       }}
                     />

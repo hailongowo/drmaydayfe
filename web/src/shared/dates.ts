@@ -20,18 +20,127 @@ export function addDaysIso(baseIso: string, days: number): string {
   return local.toISOString().slice(0, 10);
 }
 
+function pad2(n: number): string {
+  return String(n).padStart(2, '0');
+}
+
+const HAS_TZ_RE = /(?:Z|[+-]\d{2}:?\d{2})$/i;
+
 export function formatDateVn(iso: string | null | undefined): string {
   if (!iso) return '—';
-  const match = iso.slice(0, 10).match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  const trimmed = iso.trim();
+  if (!trimmed) return '—';
+  if (trimmed.includes('T') && HAS_TZ_RE.test(trimmed)) {
+    const dt = new Date(trimmed);
+    if (!Number.isNaN(dt.getTime())) {
+      return `${pad2(dt.getDate())}/${pad2(dt.getMonth() + 1)}/${dt.getFullYear()}`;
+    }
+  }
+  const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(trimmed);
   if (!match) return iso;
   return `${match[3]}/${match[2]}/${match[1]}`;
 }
 
 export function formatDateTimeVn(iso: string | null | undefined): string {
   if (!iso) return '—';
-  const datePart = formatDateVn(iso);
-  const timeMatch = iso.match(/T(\d{2}:\d{2})/);
-  return timeMatch ? `${datePart} · ${timeMatch[1]}` : datePart;
+  const trimmed = iso.trim();
+  if (!trimmed) return '—';
+  if (/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) {
+    return formatDateVn(trimmed);
+  }
+  const dt = new Date(trimmed);
+  if (!Number.isNaN(dt.getTime())) {
+    return `${pad2(dt.getHours())}:${pad2(dt.getMinutes())} ${pad2(dt.getDate())}/${pad2(dt.getMonth() + 1)}/${dt.getFullYear()}`;
+  }
+  const datePart = formatDateVn(trimmed);
+  const timeMatch = /T(\d{2}:\d{2})/.exec(trimmed);
+  return timeMatch ? `${timeMatch[1]} ${datePart}` : datePart;
+}
+
+export function toDatetimeLocal(iso: string | null | undefined): string {
+  if (!iso) return '';
+  const trimmed = iso.trim();
+  if (!trimmed) return '';
+  const dt = new Date(trimmed);
+  if (!Number.isNaN(dt.getTime())) {
+    return `${dt.getFullYear()}-${pad2(dt.getMonth() + 1)}-${pad2(dt.getDate())}T${pad2(dt.getHours())}:${pad2(dt.getMinutes())}`;
+  }
+  const m = /^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2})/.exec(trimmed);
+  return m ? m[1]! : '';
+}
+
+export function formatNumberVn(value: number | null | undefined, fractionDigits?: number): string {
+  if (value == null || !Number.isFinite(value)) return '—';
+  const text = fractionDigits !== undefined ? value.toFixed(fractionDigits) : String(value);
+  return text.replace('.', ',');
+}
+
+export function formatGenderVn(gender: string | null | undefined): string {
+  if (!gender) return '—';
+  switch (gender.trim().toLowerCase()) {
+    case 'nam':
+    case 'male':
+    case 'm':
+      return 'Nam';
+    case 'nu':
+    case 'nữ':
+    case 'female':
+    case 'f':
+      return 'Nữ';
+    case 'khac':
+    case 'khác':
+    case 'other':
+      return 'Khác';
+    default:
+      return gender.trim();
+  }
+}
+
+export const TREATMENT_GROUP_OPTIONS: ReadonlyArray<{ value: string; label: string }> = [
+  { value: 'Khang histamine H1 TH2', label: 'Kháng histamine H1 thế hệ 2' },
+  { value: 'Sinh hoc/dich', label: 'Sinh học / Đích' },
+  { value: 'Uc che mien dich', label: 'Ức chế miễn dịch' },
+  { value: 'Corticosteroid toan than', label: 'Corticosteroid toàn thân' },
+  { value: 'Khac', label: 'Nhóm khác' },
+];
+
+export function formatTreatmentGroupVn(val: string | null | undefined): string {
+  if (!val) return '—';
+  const trimmed = val.trim();
+  return TREATMENT_GROUP_OPTIONS.find(g => g.value.toLowerCase() === trimmed.toLowerCase())?.label ?? trimmed;
+}
+
+export function formatRoutingResultVn(code: string | null | undefined): string {
+  const normalized = (code ?? '').trim().toUpperCase();
+  if (!normalized) return '—';
+  switch (normalized) {
+    case 'CHUYEN_BUOC_1':
+      return 'Chuyển sang bước 1';
+    case 'NGUY_CO_PHAN_VE':
+      return 'Nguy cơ phản vệ';
+    default:
+      return code!.trim().replace(/_/g, ' ');
+  }
+}
+
+const CLINICAL_LABEL_MAP: Record<string, string> = {
+  'khong xac dinh': 'Không xác định',
+  'chong lap type i + type iib': 'Chồng lấp Type I + Type IIb',
+  'phu mach don thuan': 'Phù mạch đơn thuần',
+  'duong tinh': 'Dương tính',
+  duong_tinh: 'Dương tính',
+  'am tinh': 'Âm tính',
+  am_tinh: 'Âm tính',
+  'chua lam': 'Chưa làm',
+  phut: 'phút',
+  diem: 'điểm',
+  giay: 'giây',
+};
+
+export function formatClinicalLabelVn(val: string | null | undefined): string {
+  if (!val) return '';
+  const trimmed = val.trim();
+  return CLINICAL_LABEL_MAP[trimmed.toLowerCase()] ?? trimmed;
 }
 
 export function initialsFromName(fullName: string | null | undefined): string {

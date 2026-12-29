@@ -19,6 +19,7 @@ import { openNearestHospital } from '@/platform/location/location';
 import { ChoiceGroup } from '@/shared/forms/ChoiceGroup';
 import { DateField } from '@/shared/forms/DateField';
 import { Field } from '@/shared/forms/Field';
+import { FieldLabel } from '@/shared/forms/FieldLabel';
 import { haptics } from '@/shared/motion/haptics';
 import { SPRINGS } from '@/shared/motion/springs';
 import { useReduceMotion } from '@/shared/motion/useReduceMotion';
@@ -28,7 +29,7 @@ import { ProgressBar } from '@/shared/ui/ProgressBar';
 import { ScreenFrame } from '@/shared/ui/ScreenFrame';
 import { StatusPanel } from '@/shared/ui/StatusPanel';
 import { TextBlock } from '@/shared/ui/TextBlock';
-import { withMinDelay } from '@/shared/utils/reloadDelay';
+import { waitMinDelay, withMinDelay } from '@/shared/utils/reloadDelay';
 
 import {
   ANAPHYLAXIS_HISTORY_OPTIONS,
@@ -90,7 +91,10 @@ export function IntakeFlowScreen({
   onOpenGallery,
 }: Props) {
   const [stage, setStage] = useState<Stage>(existingRecordId ? 'acute_form' : 'step2');
-  const [checkingOpen, setCheckingOpen] = useState(!existingRecordId);
+  const [checkingOpen, setCheckingOpen] = useState(
+    () => !existingRecordId && !client.hasCached('A71', { query: { page: 1 } }),
+  );
+  const [checkOpenTick, setCheckOpenTick] = useState(0);
   const [openRecord, setOpenRecord] = useState<PatientMedicalRecord | null>(null);
   const [createdType, setCreatedType] = useState<'CAP' | 'MAN' | null>(null);
   const [step2, setStep2] = useState<Step2Answers>({
@@ -153,7 +157,7 @@ export function IntakeFlowScreen({
     if (existingRecordId) return;
     let active = true;
     const q = client.get('A71', { query: { page: 1 } }, decodePatientRecordPage);
-    void q.promise
+    void (q.cached ? q.promise : withMinDelay(q.promise))
       .then(list => {
         if (!active) return;
         const current = list.find(r => !isRecordClosed(r.status)) ?? null;
@@ -170,7 +174,7 @@ export function IntakeFlowScreen({
       active = false;
       q.release();
     };
-  }, [client, existingRecordId]);
+  }, [client, existingRecordId, checkOpenTick]);
 
   useEffect(() => {
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
@@ -204,31 +208,41 @@ export function IntakeFlowScreen({
   }
 
   async function loadAcuteTemplate(targetRecordId?: number | null) {
-    setTemplateLoading(true);
+    const startedAt = Date.now();
+    const defaultTemplateCached = client.hasCached('FB01', { path: { template_id: templateId } });
+    const answersCached =
+      !targetRecordId || client.hasCached('FB03', { path: { id: String(targetRecordId) } });
+    if (!(defaultTemplateCached && answersCached)) {
+      setTemplate(null);
+      setTemplateLoading(true);
+    }
     setTemplateError('');
+    setStage('acute_form');
     let chosenTemplateId = templateId;
-    const listQ = client.get('FB05', { query: { is_active: true, page: 1, limit: 20 } }, decodeTemplateListPage);
-    try {
-      const list = await listQ.promise;
-      const matched = list.find(t => t.codeTemplate === templateId && t.isActive);
-      if (matched) chosenTemplateId = matched.codeTemplate;
-    } catch {
-      // Fall back to default templateId if FB05 fails.
-    } finally {
-      listQ.release();
+    if (!defaultTemplateCached) {
+      const listQ = client.get('FB05', { query: { is_active: true, page: 1, limit: 20 } }, decodeTemplateListPage);
+      try {
+        const list = await listQ.promise;
+        const matched = list.find(t => t.codeTemplate === templateId && t.isActive);
+        if (matched) chosenTemplateId = matched.codeTemplate;
+      } catch {
+        // Fall back to default templateId if FB05 fails.
+      } finally {
+        listQ.release();
+      }
     }
 
     const q = client.get('FB01', { path: { template_id: chosenTemplateId } }, decodeTemplateTree);
     const ansQ = targetRecordId
       ? client.get('FB03', { path: { id: String(targetRecordId) } }, decodeStoredAnswers)
       : null;
+    const skipDelay = q.cached && (!ansQ || ansQ.cached);
     try {
-      const [data, stored] = await withMinDelay(
-        Promise.all([
-          q.promise,
-          ansQ ? ansQ.promise : Promise.resolve(null),
-        ]),
-      );
+      const [data, stored] = await Promise.all([
+        q.promise,
+        ansQ ? ansQ.promise : Promise.resolve(null),
+      ]);
+      if (!skipDelay) await waitMinDelay(startedAt);
       if (!live.current) return;
       const patientSections = patientVisibleSections(data);
       setTemplate({ ...data, sections: patientSections });
@@ -252,6 +266,7 @@ export function IntakeFlowScreen({
       setSectionIdx(0);
       setStage('acute_form');
     } catch {
+      if (!skipDelay) await waitMinDelay(startedAt);
       if (!live.current) return;
       setTemplateError('Không tải được phiếu khai báo triệu chứng. Vui lòng thử lại.');
     } finally {
@@ -529,7 +544,7 @@ export function IntakeFlowScreen({
 
   if (!existingRecordId && checkingOpen) {
     return (
-      <ScreenFrame title="Khai báo bệnh & Tạo hồ sơ" safeInsets={{ bottom: 0 }} onBack={onBack}>
+      <ScreenFrame title="Khai báo bệnh & Tạo hồ sơ" hideTabBar onBack={onBack}>
         <StatusPanel state="loading" skeleton="detail" message="Đang kiểm tra hồ sơ hiện có…" />
       </ScreenFrame>
     );
@@ -539,8 +554,15 @@ export function IntakeFlowScreen({
     return (
       <ScreenFrame
         title="Hồ sơ đang theo dõi"
-        safeInsets={{ bottom: 0 }}
+        hideTabBar
         onBack={onBack}
+        refreshing={checkingOpen}
+        onRefresh={() => {
+          if (guardOffline('Cần có kết nối mạng để tải lại trạng thái hồ sơ.')) return;
+          client.invalidate('A71');
+          setCheckingOpen(true);
+          setCheckOpenTick(n => n + 1);
+        }}
         footer={
           onOpenRecord ? (
             <ActionButton
@@ -563,7 +585,7 @@ export function IntakeFlowScreen({
             text={`Hồ sơ #${openRecord.recordId} (${openRecord.recordType === 'MAN' ? 'Mày đay mạn tính' : 'Mày đay cấp tính'} · ${recordStatusLabel(openRecord.status)}) hiện vẫn đang theo dõi. Mỗi bệnh nhân chỉ có một hồ sơ mở tại một thời điểm.`}
           />
           {!onOpenRecord && (
-            <TextBlock variant="caption" text="Hãy mở hồ sơ này trong mục Lịch sử để tiếp tục khai báo hoặc xem kết quả khám." />
+            <TextBlock variant="caption" text="Hãy mở hồ sơ này trong mục Bệnh án để tiếp tục khai báo hoặc xem kết quả khám." />
           )}
         </View>
       </ScreenFrame>
@@ -575,7 +597,7 @@ export function IntakeFlowScreen({
     return (
       <ScreenFrame
         title="Phân loại triệu chứng"
-        safeInsets={{ bottom: 0 }}
+        hideTabBar
         onBack={onBack}
         footer={
           <ActionButton
@@ -624,11 +646,13 @@ export function IntakeFlowScreen({
     return (
       <ScreenFrame
         title="Dấu hiệu nguy cơ & yếu tố nghi ngờ"
-        safeInsets={{ bottom: 0 }}
+        hideTabBar
         onBack={() => setStage('step2')}
-        footer={
+        headerRight={
           <ActionButton
-            label="Tiếp tục khai báo bệnh án"
+            size="compact"
+            label="Tiếp"
+            accessibilityLabel="Tiếp tục khai báo bệnh án"
             trailingIcon="chevron-right"
             onPress={() => setStage(branch === 'MAN' ? 'chronic_guidance' : 'acute_advice')}
           />
@@ -702,7 +726,7 @@ export function IntakeFlowScreen({
           />
         )}
         <ChoiceGroup
-          label="Bệnh nền / tiền sử liên quan (chọn tất cả nếu có)"
+          label="Bệnh nền / tiền sử liên quan"
           mode="multiple"
           items={[...UNDERLYING_RISK_CONDITIONS]}
           value={step3.underlyingConditions}
@@ -716,7 +740,7 @@ export function IntakeFlowScreen({
     return (
       <ScreenFrame
         title="Mày đay cấp (dưới 6 tuần)"
-        safeInsets={{ bottom: 0 }}
+        hideTabBar
         onBack={() => setStage('step3')}
         footer={
           <ActionButton
@@ -776,7 +800,11 @@ export function IntakeFlowScreen({
 
   if (stage === 'acute_form' && !template) {
     return (
-      <ScreenFrame title="Khai báo của bạn" safeInsets={{ bottom: 0 }} onBack={onBack}>
+      <ScreenFrame
+        title="Khai báo của bạn"
+        hideTabBar
+        onBack={() => (existingRecordId ? onBack() : setStage('acute_advice'))}
+      >
         {templateError ? (
           <StatusPanel
             state="error"
@@ -800,7 +828,7 @@ export function IntakeFlowScreen({
       return (
         <ScreenFrame
           title="Tự khai triệu chứng"
-          safeInsets={{ bottom: 0 }}
+          hideTabBar
           onBack={() => (existingRecordId ? onBack() : setStage('acute_advice'))}
         >
           <StatusPanel
@@ -818,16 +846,38 @@ export function IntakeFlowScreen({
     return (
       <ScreenFrame
         title={readOnly ? `Xem khai báo (${progress})` : `Tự khai (${progress})`}
-        safeInsets={{ bottom: 0 }}
+        hideTabBar
         onBack={
           saving
             ? undefined
             : () => (safeIdx > 0 ? setSectionIdx(safeIdx - 1) : existingRecordId ? onBack() : setStage('acute_advice'))
         }
-        footer={
+        refreshing={readOnly ? templateLoading : false}
+        onRefresh={
+          readOnly
+            ? () => {
+              if (guardOffline('Cần có kết nối mạng để tải lại phiếu khai báo.')) return;
+              client.invalidate('FB01');
+              client.invalidate('FB03');
+              void loadAcuteTemplate(recordId);
+            }
+            : undefined
+        }
+        headerRight={
           <ActionButton
-            icon={readOnly ? 'chevron-right' : 'save'}
+            size="compact"
+            icon={readOnly ? undefined : 'save'}
+            trailingIcon={readOnly ? 'chevron-right' : undefined}
             label={
+              readOnly
+                ? safeIdx + 1 < activeSections.length
+                  ? 'Tiếp'
+                  : 'Đóng'
+                : safeIdx + 1 < activeSections.length
+                  ? 'Lưu & tiếp'
+                  : 'Lưu'
+            }
+            accessibilityLabel={
               readOnly
                 ? safeIdx + 1 < activeSections.length
                   ? 'Phần tiếp theo'
@@ -901,7 +951,7 @@ export function IntakeFlowScreen({
                 <View style={styles.imgRow}>
                   {imgs.map(img => (
                     <View key={img.id} style={styles.imgWrap}>
-                      <Image source={{ uri: img.fileUrl, cache: 'reload' }} style={styles.imgThumb} resizeMode="cover" />
+                      <Image source={{ uri: img.fileUrl }} style={styles.imgThumb} resizeMode="cover" />
                       {!readOnly && (
                         <IconButton
                           icon="trash"
@@ -922,7 +972,7 @@ export function IntakeFlowScreen({
           if (type === 'image_upload') {
             return (
               <View key={q.questionId} style={styles.card}>
-                <TextBlock variant="action" text={q.questionText + (q.isRequired ? ' *' : '')} />
+                <FieldLabel variant="action" text={q.questionText} required={q.isRequired} />
                 {!!q.helpText && <TextBlock variant="caption" text={q.helpText} />}
                 {imgBlock}
               </View>
@@ -1060,7 +1110,7 @@ export function IntakeFlowScreen({
     return (
       <ScreenFrame
         title="Mày đay mạn tính (từ 6 tuần)"
-        safeInsets={{ bottom: 0 }}
+        hideTabBar
         onBack={() => setStage('step3')}
         footer={
           <ActionButton
@@ -1114,7 +1164,8 @@ export function IntakeFlowScreen({
   return (
     <ScreenFrame
       title="Hoàn tất khai báo"
-      safeInsets={{ bottom: 0 }}
+      overlay="ambient"
+      hideTabBar
       footer={donePrimaryFooter}
     >
       <ProgressBar testID="intake-progress" progress={1} label="Hoàn tất hồ sơ" />

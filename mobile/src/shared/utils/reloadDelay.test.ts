@@ -74,8 +74,8 @@ describe('reloadDelay', () => {
     expect(error.message).toBe('boom');
   });
 
-  test('keeps default MIN_RELOAD_DELAY_MS under 400ms', () => {
-    expect(MIN_RELOAD_DELAY_MS).toBeLessThanOrEqual(400);
+  test('uses 1 second as default MIN_RELOAD_DELAY_MS', () => {
+    expect(MIN_RELOAD_DELAY_MS).toBe(1000);
   });
 
   test('waitMinDelay resolves immediately when already past target', async () => {

@@ -58,20 +58,29 @@ export function ClinicalDataScreen({ client, recordType, examId, onBack }: Props
   const [lab, setLab] = useState<LabResultData | null>(null);
   const [proms, setProms] = useState<PromsData | null>(null);
   const [activity, setActivity] = useState<ActivityAssessmentData | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(
+    () =>
+      !(
+        client.hasCached('A92', { query: { exam_id: String(examId) } }) ||
+        (isMan && (
+          client.hasCached('CL03', { query: { exam_id: String(examId) } }) ||
+          client.hasCached('CL01', { query: { exam_id: String(examId) } })
+        ))
+      ),
+  );
   const [error, setError] = useState('');
   const [tick, setTick] = useState(0);
   const { guardOffline } = useOfflineGuard();
 
   const reload = useCallback(() => {
     if (guardOffline('Cần có kết nối mạng để tải lại dữ liệu cận lâm sàng.')) return;
-    client.invalidate('A92');
-    client.invalidate('CL03');
-    client.invalidate('CL01');
+    client.invalidate('A92', { query: { exam_id: String(examId) } });
+    client.invalidate('CL03', { query: { exam_id: String(examId) } });
+    client.invalidate('CL01', { query: { exam_id: String(examId) } });
     setLoading(true);
     setError('');
     setTick(n => n + 1);
-  }, [client, guardOffline]);
+  }, [client, examId, guardOffline]);
 
   useEffect(() => {
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
@@ -89,13 +98,14 @@ export function ClinicalDataScreen({ client, recordType, examId, onBack }: Props
       ? client.get('CL01', { query: { exam_id: String(examId) } }, decodeActivityAssessment(examId))
       : null;
 
-    void withMinDelay(
-      Promise.allSettled([
-        labQ.promise,
-        promsQ ? promsQ.promise : Promise.resolve(null),
-        actQ ? actQ.promise : Promise.resolve(null),
-      ]),
-    ).then(([labRes, promsRes, actRes]) => {
+    const anyCached = Boolean(labQ.cached || promsQ?.cached || actQ?.cached);
+    const batch = Promise.allSettled([
+      labQ.promise,
+      promsQ ? promsQ.promise : Promise.resolve(null),
+      actQ ? actQ.promise : Promise.resolve(null),
+    ]);
+
+    void (anyCached ? batch : withMinDelay(batch)).then(([labRes, promsRes, actRes]) => {
       if (!live) return;
       let anyRealError = false;
       let anySuccess = false;

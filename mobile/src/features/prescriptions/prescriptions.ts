@@ -148,7 +148,7 @@ export function decodePrescription(expectedRecordId?: number) {
   };
 }
 
-export function decodePrescriptionList(expectedRecordId: number) {
+export function decodePrescriptionList(expectedRecordId?: number) {
   const one = decodePrescription(expectedRecordId);
   return (data: unknown): PrescriptionItem[] => {
     if (!Array.isArray(data)) throw new RequestError('malformed');

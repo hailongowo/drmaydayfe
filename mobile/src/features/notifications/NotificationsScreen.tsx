@@ -1,15 +1,14 @@
 import * as Notifications from 'expo-notifications';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { BackHandler, type HostInstance, Platform, StyleSheet, View } from 'react-native';
+import { BackHandler, Platform, StyleSheet, View } from 'react-native';
 
 import type { createClient } from '@/core/http/client';
 import { RequestError } from '@/core/http/contracts/decode';
-import { useOfflineGuard } from '@/core/network/offline';
+import { useOffline, useOfflineGuard } from '@/core/network/offline';
 import { Icon } from '@/design/icons/Icon';
 import { colors, radius, shadows, space } from '@/design/tokens';
 import { SectionTabs, type SectionTabItem } from '@/shared/clinical/SectionTabs';
 import { PressableScale } from '@/shared/motion/PressableScale';
-import { ConfirmDialog } from '@/shared/ui/ConfirmDialog';
 import { IconButton } from '@/shared/ui/IconButton';
 import { ResourceList } from '@/shared/ui/ResourceList';
 import { ScreenFrame } from '@/shared/ui/ScreenFrame';
@@ -28,6 +27,14 @@ import {
   type NotificationItem,
   notificationTypeLabel,
 } from './notifications';
+import {
+  hasNotificationTarget,
+  isNotificationTargetCached,
+  notificationIconName,
+  notificationTargetLabel,
+  type ResolvedNotificationScreen,
+  resolveNotificationTarget,
+} from './notificationTarget';
 import { SwipeableNotificationRow } from './SwipeableNotificationRow';
 import { setUnreadNotificationsCount } from './unreadStore';
 
@@ -51,13 +58,23 @@ function isReminderNotification(item: NotificationItem): boolean {
 type Props = {
   client: ReturnType<typeof createClient>;
   owner?: number | null;
+  refreshSignal?: number;
   onBack?: () => void;
+  onOpenTarget?: (target: ResolvedNotificationScreen) => void;
 };
 
-export function NotificationsScreen({ client, owner = null, onBack }: Props) {
+export function NotificationsScreen({
+  client,
+  owner = null,
+  refreshSignal = 0,
+  onBack,
+  onOpenTarget,
+}: Props) {
   const [rows, setRows] = useState<NotificationItem[]>([]);
   const [filter, setFilter] = useState<NotificationFilter>('all');
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(
+    () => !client.hasCached('N01', { query: { page: 1, page_size: 20 } }),
+  );
   const [refreshing, setRefreshing] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
   const [error, setError] = useState('');
@@ -67,12 +84,25 @@ export function NotificationsScreen({ client, owner = null, onBack }: Props) {
   const [tick, setTick] = useState(0);
   const [deletingAll, setDeletingAll] = useState(false);
   const [markingAllRead, setMarkingAllRead] = useState(false);
-  const [confirmDeleteRow, setConfirmDeleteRow] = useState<NotificationItem | null>(null);
-  const [deletingRow, setDeletingRow] = useState(false);
-  const deleteTriggerRef = useRef<HostInstance>(null);
+  const [deletingCount, setDeletingCount] = useState(0);
+  const [openingId, setOpeningId] = useState<number | null>(null);
+  const deletingIdsRef = useRef<Set<number>>(new Set());
+  const openingRef = useRef(false);
+  const mountedRef = useRef(true);
   const tokenSyncedRef = useRef(false);
   const seqRef = useRef(0);
+  const loadedOnceRef = useRef(false);
+  const prevRefreshSignalRef = useRef(refreshSignal);
+  const prevTickRef = useRef(tick);
+  const offline = useOffline();
   const { guardOffline } = useOfflineGuard();
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
 
   // Best-effort N04 registration when native device push token is available (gracefully skipped in Expo Go).
   useEffect(() => {
@@ -105,27 +135,37 @@ export function NotificationsScreen({ client, owner = null, onBack }: Props) {
   useEffect(() => {
     let live = true;
     const seq = ++seqRef.current;
+    const signalChanged = refreshSignal !== prevRefreshSignalRef.current;
+    const tickChanged = tick !== prevTickRef.current;
+    prevRefreshSignalRef.current = refreshSignal;
+    prevTickRef.current = tick;
+    const isSilent = loadedOnceRef.current && signalChanged && !tickChanged;
+
     const q = client.get('N01', { query: { page: 1, page_size: 20 } }, decodeNotificationPage);
-    void withMinDelay(q.promise)
+    const task = isSilent || q.cached ? q.promise : withMinDelay(q.promise);
+    void task
       .then(res => {
         if (!live || seq !== seqRef.current) return;
+        loadedOnceRef.current = true;
         setRows(res.content);
         if (owner !== null) setUnreadNotificationsCount(owner, countUnread(res.content));
         setNextPage(res.page < res.totalPages ? res.page + 1 : null);
         setError('');
         setMoreError('');
-        setActionError('');
+        if (!isSilent) setActionError('');
         setLoading(false);
         setRefreshing(false);
       })
       .catch(err => {
         if (!live || seq !== seqRef.current) return;
-        client.invalidate('N01');
-        setError(
-          err instanceof RequestError && (err.kind === 'network' || err.kind === 'timeout')
-            ? 'Không thể kết nối. Hãy kiểm tra mạng.'
-            : 'Không tải được hộp thư thông báo.',
-        );
+        loadedOnceRef.current = true;
+        if (!isSilent) {
+          setError(
+            err instanceof RequestError && (err.kind === 'network' || err.kind === 'timeout')
+              ? 'Không thể kết nối. Hãy kiểm tra mạng.'
+              : 'Không tải được hộp thư thông báo.',
+          );
+        }
         setLoading(false);
         setRefreshing(false);
       });
@@ -133,7 +173,7 @@ export function NotificationsScreen({ client, owner = null, onBack }: Props) {
       live = false;
       q.release();
     };
-  }, [client, owner, tick]);
+  }, [client, owner, tick, refreshSignal]);
 
   const loadMore = useCallback(() => {
     if (!nextPage || loadingMore) return;
@@ -142,7 +182,7 @@ export function NotificationsScreen({ client, owner = null, onBack }: Props) {
     setLoadingMore(true);
     setMoreError('');
     const q = client.get('N01', { query: { page: nextPage, page_size: 20 } }, decodeNotificationPage);
-    void q.promise
+    void withMinDelay(q.promise)
       .then(res => {
         if (seq !== seqRef.current) return;
         setRows(cur => {
@@ -160,15 +200,64 @@ export function NotificationsScreen({ client, owner = null, onBack }: Props) {
       .finally(() => q.release());
   }, [client, guardOffline, loadingMore, nextPage]);
 
-  async function markRead(item: NotificationItem) {
+  async function markRead(item: NotificationItem, opts?: { silentOffline?: boolean }) {
     if (item.isRead) return;
-    if (guardOffline('Cần có kết nối mạng để đánh dấu đã đọc.')) return;
+    if (opts?.silentOffline) {
+      if (offline) return;
+    } else if (guardOffline('Cần có kết nối mạng để đánh dấu đã đọc.')) {
+      return;
+    }
     try {
       const updated = await client.write('N02', { path: { id: String(item.id) } }, decodeNotification);
       client.invalidate('N01');
-      setRows(cur => cur.map(r => (r.id === item.id ? updated : r)));
+      if (mountedRef.current) {
+        setRows(cur => cur.map(r => (r.id === item.id ? updated : r)));
+      }
     } catch {
       // Ignore transient mark-read failure; user can retry on tap.
+    }
+  }
+
+  async function handlePressNotification(item: NotificationItem) {
+    if (openingRef.current || deletingAll || markingAllRead || deletingIdsRef.current.has(item.id)) {
+      return;
+    }
+
+    const canJump = Boolean(onOpenTarget && hasNotificationTarget(item));
+    if (!canJump) {
+      await markRead(item);
+      return;
+    }
+
+    const targetCached = isNotificationTargetCached(client, item);
+    if (!targetCached && guardOffline('Cần có kết nối mạng để mở nội dung liên quan.')) {
+      return;
+    }
+
+    setActionError('');
+    openingRef.current = true;
+    setOpeningId(item.id);
+
+    const wasUnread = !item.isRead;
+    if (wasUnread && !offline) {
+      void markRead(item, { silentOffline: true });
+    }
+
+    try {
+      const res = await resolveNotificationTarget(client, item, {
+        refreshFresh: wasUnread && !offline,
+      });
+      if (!mountedRef.current) return;
+      if (res.ok) {
+        onOpenTarget?.(res.screen);
+      } else {
+        setActionError(res.message);
+      }
+    } finally {
+      openingRef.current = false;
+      if (mountedRef.current) {
+        setOpeningId(null);
+      }
     }
   }
 
@@ -202,25 +291,30 @@ export function NotificationsScreen({ client, owner = null, onBack }: Props) {
     }
   }
 
-  async function confirmDeleteSingleRow() {
-    if (!confirmDeleteRow || deletingRow) return;
-    if (guardOffline('Cần có kết nối mạng để xóa thông báo.', { afterModalClose: true })) {
-      setConfirmDeleteRow(null);
-      return;
-    }
-    const targetId = confirmDeleteRow.id;
-    setDeletingRow(true);
+  function startDeleteRow(item: NotificationItem): boolean | Promise<boolean> {
+    if (deletingIdsRef.current.has(item.id)) return false;
+    if (guardOffline('Cần có kết nối mạng để xóa thông báo.')) return false;
+    return deleteSingleRow(item.id);
+  }
+
+  async function deleteSingleRow(targetId: number): Promise<boolean> {
+    deletingIdsRef.current.add(targetId);
+    setDeletingCount(deletingIdsRef.current.size);
     setActionError('');
     try {
       await client.write('N03', { path: { id: String(targetId) } }, () => undefined);
       client.invalidate('N01');
-      setRows(cur => cur.filter(r => r.id !== targetId));
-      setConfirmDeleteRow(null);
+      return true;
     } catch {
-      setConfirmDeleteRow(null);
-      setActionError('Không xóa được thông báo. Vui lòng thử lại.');
+      if (mountedRef.current) {
+        setActionError('Không xóa được thông báo. Vui lòng thử lại.');
+      }
+      return false;
     } finally {
-      setDeletingRow(false);
+      deletingIdsRef.current.delete(targetId);
+      if (mountedRef.current) {
+        setDeletingCount(deletingIdsRef.current.size);
+      }
     }
   }
 
@@ -313,79 +407,82 @@ export function NotificationsScreen({ client, owner = null, onBack }: Props) {
     setTick(n => n + 1);
   }, [client, guardOffline, rows.length]);
 
+  const deletingAnyRow = deletingCount > 0;
+
   return (
-    <View style={{ flex: 1 }}>
-      <ScreenFrame
-        title={unread > 0 ? `Thông báo (${unread})` : 'Thông báo'}
-        overlay="none"
-        headerRight={
-          !loading && unread > 0 ? (
-            <IconButton
-              icon="check"
-              label="Đánh dấu tất cả đã đọc"
-              variant="tinted"
-              disabled={markingAllRead || refreshing || deletingAll || deletingRow}
-              onPress={() => { void markAllRead(); }}
-            />
-          ) : undefined
-        }
-        safeInsets={{ bottom: 0 }}
-        onBack={onBack}
-        scroll={false}
-      >
-        {!loading && rows.length > 0 && (
-          <View style={styles.topStack}>
-            <SectionTabs tabs={FILTER_CHIPS} active={filter} onChange={setFilter} />
-            <HoldToDeleteButton
-              busy={deletingAll}
-              disabled={loading || refreshing || markingAllRead || deletingRow}
-              onDeleteAll={removeAll}
-            />
-          </View>
-        )}
-        {!!actionError && (
-          <View style={styles.topAction}>
-            <StatusPanel state="error" message={actionError} />
-          </View>
-        )}
-        <View ref={deleteTriggerRef} style={{ flex: 1 }}>
-          <ResourceList
-            rows={loading ? [] : filteredRows}
-            keyOf={item => String(item.id)}
-            emptyMessage={
-              rows.length === 0
-                ? 'Bạn chưa có thông báo nào.'
-                : 'Không có thông báo nào trong mục lọc này.'
-            }
-            loading={loading}
-            error={error || undefined}
-            itemGap={0}
-            refresh={refreshList}
-            refreshing={refreshing}
-            retry={retryLoad}
-            loadMore={nextPage ? loadMore : undefined}
-            loadingMore={loadingMore}
-            moreError={moreError || undefined}
-            renderRow={item => (
+    <ScreenFrame
+      title={unread > 0 ? `Thông báo (${unread})` : 'Thông báo'}
+      headerRight={
+        !loading && unread > 0 ? (
+          <IconButton
+            icon="check"
+            label="Đánh dấu tất cả đã đọc"
+            variant="tinted"
+            disabled={markingAllRead || refreshing || deletingAll || deletingAnyRow}
+            onPress={() => { void markAllRead(); }}
+          />
+        ) : undefined
+      }
+      safeInsets={{ bottom: 0 }}
+      onBack={onBack}
+      scroll={false}
+    >
+      {!loading && rows.length > 0 && (
+        <View style={styles.topStack}>
+          <SectionTabs tabs={FILTER_CHIPS} active={filter} onChange={setFilter} />
+          <HoldToDeleteButton
+            busy={deletingAll}
+            disabled={loading || refreshing || markingAllRead || deletingAnyRow}
+            onDeleteAll={removeAll}
+          />
+        </View>
+      )}
+      {!!actionError && (
+        <View style={styles.topAction}>
+          <StatusPanel state="error" message={actionError} />
+        </View>
+      )}
+      <View style={{ flex: 1 }}>
+        <ResourceList
+          rows={filteredRows}
+          keyOf={item => String(item.id)}
+          emptyMessage={
+            rows.length === 0
+              ? 'Bạn chưa có thông báo nào.'
+              : 'Không có thông báo nào trong mục lọc này.'
+          }
+          loading={loading}
+          error={error || undefined}
+          itemGap={0}
+          refresh={refreshList}
+          refreshing={refreshing}
+          retry={retryLoad}
+          loadMore={nextPage ? loadMore : undefined}
+          loadingMore={loadingMore}
+          moreError={moreError || undefined}
+          renderRow={item => {
+            const targetLabel = onOpenTarget ? notificationTargetLabel(item) : null;
+            return (
               <SwipeableNotificationRow
                 testID={`notification-row-${item.id}`}
-                disabled={deletingAll || deletingRow}
-                onDelete={async () => {
-                  if (guardOffline('Cần có kết nối mạng để xóa thông báo.')) return false;
-                  setConfirmDeleteRow(item);
-                  return false;
+                disabled={deletingAll || refreshing || markingAllRead || openingId !== null}
+                onDelete={() => startDeleteRow(item)}
+                onDismissed={() => {
+                  if (!mountedRef.current) return;
+                  setRows(cur => cur.filter(r => r.id !== item.id));
                 }}
               >
                 <PressableScale
                   scaleTo={0.985}
-                  onPress={() => { void markRead(item); }}
+                  disabled={openingId !== null}
+                  onPress={() => { void handlePressNotification(item); }}
                   style={[styles.card, !item.isRead && styles.unreadCard]}
                 >
                   <View style={styles.rowTop}>
                     <View style={styles.titleRow}>
                       {!item.isRead && <View style={styles.unreadDot} />}
                       <Icon
-                        name={item.type === 'appointment' ? 'calendar' : item.type === 'lab_result' ? 'flask' : 'info'}
+                        name={notificationIconName(item, 'info')}
                         color={colors.primary}
                         size={17}
                       />
@@ -401,24 +498,24 @@ export function NotificationsScreen({ client, owner = null, onBack }: Props) {
                   </View>
                   <TextBlock variant="action" text={item.title} />
                   <TextBlock tone="inkMuted" text={item.body} />
+                  {targetLabel && (
+                    <View style={styles.targetRow}>
+                      <TextBlock
+                        variant="caption"
+                        tone="primary"
+                        text={openingId === item.id ? 'Đang mở…' : targetLabel}
+                        style={styles.targetText}
+                      />
+                      <Icon name="chevron-right" color={colors.primary} size={15} />
+                    </View>
+                  )}
                 </PressableScale>
               </SwipeableNotificationRow>
-            )}
-          />
-        </View>
-      </ScreenFrame>
-      <ConfirmDialog
-        visible={confirmDeleteRow !== null}
-        summary="Xóa thông báo này?"
-        detail={confirmDeleteRow ? confirmDeleteRow.title : ''}
-        confirmLabel="Xóa"
-        danger
-        busy={deletingRow}
-        trigger={deleteTriggerRef}
-        cancel={() => setConfirmDeleteRow(null)}
-        confirm={() => { void confirmDeleteSingleRow(); }}
-      />
-    </View>
+            );
+          }}
+        />
+      </View>
+    </ScreenFrame>
   );
 }
 
@@ -470,5 +567,17 @@ const styles = StyleSheet.create({
   timeText: {
     fontSize: 13,
     lineHeight: 18,
+  },
+  targetRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'flex-end',
+    gap: 2,
+    paddingTop: 2,
+  },
+  targetText: {
+    fontSize: 13,
+    lineHeight: 18,
+    fontWeight: '600',
   },
 });

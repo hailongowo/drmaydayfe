@@ -92,3 +92,16 @@ test('instant mode unmounts overlay immediately once ready', async () => {
   expect(screen.queryByTestId('launch-screen')).toBeNull();
   expect(onFinish).toHaveBeenCalledTimes(1);
 });
+
+test('supports captionless preload reuse with custom testID and no extra status text', async () => {
+  await render(
+    <LaunchScreen ready={false} testID="session-preload-screen" caption={null} holdMs={0} exitMs={0} animateEnter={false}>
+      <Text>Trang chủ</Text>
+    </LaunchScreen>,
+  );
+
+  expect(screen.getByTestId('session-preload-screen')).toBeVisible();
+  expect(screen.getByRole('header', { name: 'DrMayDay' })).toBeVisible();
+  expect(screen.getByText('Sàng lọc an toàn & theo dõi mày đay')).toBeVisible();
+  expect(screen.queryByText('Đang chuẩn bị sàng lọc…')).toBeNull();
+});

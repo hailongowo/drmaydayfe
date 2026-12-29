@@ -1,1 +1,2 @@
-1.
+1. chức năng nhắc nhở ghi nhật kí đã kiểm tra xem có nhật kí UAS7 active không chưa, tránh trường hợp không có nhật kí mà vẫn báo
+2. sửa các phần yêu cầu lựa chọn 0 1 2 3 (không khó chịu, nhẹ, vừa, nặng) thành 1 slider hết, có 4 mốc. Mốc 0 chỉ cần số 0 ở dưới slider, mốc 1 có số 1 ở dưới mốc và mô tả "Nhẹ" ở trên mốc, tương tự với 2 3

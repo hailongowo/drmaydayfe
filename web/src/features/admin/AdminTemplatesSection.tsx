@@ -3,6 +3,7 @@ import { type FormEvent, useEffect, useState } from 'react';
 import { describeError, isRecord } from '@/core/http/decode';
 import { useSession } from '@/core/session/SessionContext';
 import { ConfirmDialog } from '@/features/shared/ConfirmDialog';
+import { DateInputVn } from '@/features/shared/DateInputVn';
 import { Icon } from '@/features/shared/Icon';
 import { Modal } from '@/features/shared/Modal';
 import { SkeletonPlaceholder } from '@/features/shared/Skeleton';
@@ -797,10 +798,9 @@ export function AdminTemplatesSection() {
         )}
 
         {q.typeQuestion === 'date' && (
-          <input
-            type="date"
+          <DateInputVn
             value={typeof ans === 'string' ? ans : ''}
-            onChange={e => setPreviewAnswers(cur => ({ ...cur, [q.questionId]: e.target.value }))}
+            onChange={val => setPreviewAnswers(cur => ({ ...cur, [q.questionId]: val }))}
           />
         )}
 

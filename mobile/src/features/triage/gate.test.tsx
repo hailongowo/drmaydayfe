@@ -1,8 +1,10 @@
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import { AccessibilityInfo, Linking, Platform } from 'react-native';
 
+import { getOfflinePopupSnapshot, resetOfflinePopup } from '@/core/network/offline';
 import { createClient } from '@/core/http/client';
 import { RequestError } from '@/core/http/contracts/decode';
+import { OfflinePopup } from '@/shared/ui/OfflinePopup';
 import { pack, response, result, uuid } from './__fixtures__/screening';
 import * as config from './api/config';
 import { createGate } from './gate';
@@ -22,7 +24,7 @@ function setup() {
   gate.configure(pack);
   return { gate, fetch, open, client };
 }
-afterEach(() => { jest.clearAllMocks(); jest.restoreAllMocks(); jest.useRealTimers(); });
+afterEach(() => { resetOfflinePopup(); jest.clearAllMocks(); jest.restoreAllMocks(); jest.useRealTimers(); });
 
 test('A54 requires a supported version, complete questions and the approved dial target', () => {
   const remote = { ...pack, default_emergency_phone: config.approvedPack()?.default_emergency_phone };
@@ -57,6 +59,7 @@ test('a changed A54 clears a previous negative choice and a failed refresh block
 test('refresh cannot replace an active warning or write the old answers with changed content', async () => {
   const { gate, fetch } = setup();
   gate.select(config.keys[0]);
+  gate.confirm();
   const next = { ...pack, emergency_warning_message: 'New warning' };
   gate.configure(next);
   expect(gate.pack).toBe(pack);
@@ -68,21 +71,38 @@ test('refresh cannot replace an active warning or write the old answers with cha
   expect(gate.snapshot().selected).toEqual([]);
 });
 
-test('offline rows start empty, immediate warning, review, none excludes signs, no POST on dismiss', async () => {
+test('offline rows allow multi-select before confirm, show offline popup on proceed-to-login, and none excludes signs', async () => {
   const { gate, fetch } = setup();
-  await render(<Questionnaire gate={gate} pack={pack} online={false} message="Offline" />);
+  await render(<>
+    <Questionnaire gate={gate} pack={pack} online={false} message="Offline" />
+    <OfflinePopup />
+  </>);
   expect(screen.getAllByRole('checkbox', { checked: false })).toHaveLength(4);
+  expect(screen.getByText('Hoặc')).toBeVisible();
+  const confirmButton = screen.getByRole('button', { name: 'Xác nhận' });
+  expect(confirmButton).toBeDisabled();
   await fireEvent.press(screen.getByText('Description 0'));
+  await fireEvent.press(screen.getByText('Description 2'));
+  expect(gate.snapshot()).toMatchObject({ selected: [config.keys[0], config.keys[2]], warning: false, overlay: false });
+  expect(screen.queryByText(pack.emergency_warning_message)).toBeNull();
+  await fireEvent.press(screen.getByRole('button', { name: 'Xác nhận' }));
   expect(screen.getByText(pack.emergency_warning_message)).toBeVisible();
+  expect(screen.queryByText('Từ chối gọi')).toBeNull();
+  expect(screen.queryByText('Quay lại')).toBeNull();
   expect(screen.queryByText('Mở trình gọi')).toBeNull();
   expect(screen.queryByText('Xem lại lựa chọn')).toBeNull();
-  await fireEvent.press(screen.getByText('Từ chối gọi'));
-  expect(screen.getByText('Gọi 0000000000')).toBeVisible();
+  await fireEvent.press(screen.getByText('Đến đăng nhập'));
+  expect(getOfflinePopupSnapshot().visible).toBe(true);
+  expect(screen.getByText('Đang ngoại tuyến')).toBeVisible();
+  expect(gate.snapshot()).toMatchObject({ warning: true, overlay: true, proceedToLogin: false });
+  await fireEvent.press(screen.getByRole('button', { name: 'Đã hiểu' }));
+  await fireEvent(screen.getByTestId('emergency-panel'), 'requestClose');
   await fireEvent.press(screen.getByText('Không có dấu hiệu nào'));
   expect(gate.snapshot()).toMatchObject({ selected: [], none: true, warning: false });
   expect(screen.getByText(/Chưa gửi lựa chọn/)).toBeVisible();
   await fireEvent.press(screen.getByText('Description 1'));
   expect(gate.snapshot().none).toBe(false);
+  expect(gate.snapshot().warning).toBe(false);
   expect(fetch).not.toHaveBeenCalled();
 });
 
@@ -99,32 +119,47 @@ test('reconnecting requires an explicit press and sends the negative choice once
   expect(gate.snapshot()).toMatchObject({ none: true, write: 'saved' });
 });
 
-test('agreement opens the dialer and includes the press in the first A56', async () => {
+test('agreement opens the dialer, includes multiple signs in the first A56, and shows proceed-to-login instead of back', async () => {
   const { gate, fetch, open } = setup();
   fetch.mockImplementation(async (_, init) => response(201, result(JSON.parse(String(init?.body)))));
   await render(<Questionnaire gate={gate} pack={pack} online message="" />);
   await fireEvent.press(screen.getByText('Description 0'));
+  await fireEvent.press(screen.getByText('Description 3'));
+  expect(screen.queryByText(pack.emergency_warning_message)).toBeNull();
+  await fireEvent.press(screen.getByRole('button', { name: 'Xác nhận' }));
   expect(open).not.toHaveBeenCalled();
   await fireEvent.press(screen.getByText('Đồng ý gọi'));
   expect(open).toHaveBeenCalledTimes(1);
   expect(fetch).toHaveBeenCalledTimes(1);
   expect(JSON.parse(String(fetch.mock.calls[0][1]?.body))).toMatchObject({
+    [config.keys[0]]: true,
+    [config.keys[1]]: false,
+    [config.keys[2]]: false,
+    [config.keys[3]]: true,
     confirmed_emergency_call: true, emergency_call_button_pressed: true, emergency_phone_number: '0000000000',
   });
   expect(gate.snapshot().write).toBe('saved');
+  expect(screen.queryByText('Quay lại')).toBeNull();
+  expect(screen.getByText('Đến đăng nhập')).toBeVisible();
+  await fireEvent.press(screen.getByText('Đến đăng nhập'));
+  expect(gate.snapshot()).toMatchObject({ proceedToLogin: true, overlay: false, warning: true });
 });
 
-test.each(config.keys)('asks before opening the dialer for %s', async key => {
+test.each(config.keys)('asks before opening the dialer after confirm for %s', async key => {
   const { gate, fetch, open } = setup();
   await render(<Questionnaire gate={gate} pack={pack} online={false} message="Offline" />);
   await fireEvent.press(screen.getByText(pack.questions.find(q => q.field_key === key)!.description));
+  expect(screen.queryByText(pack.emergency_warning_message)).toBeNull();
+  await fireEvent.press(screen.getByRole('button', { name: 'Xác nhận' }));
   const question = 'Bạn có muốn gọi cấp cứu ngay bây giờ không?';
   expect(screen.getByText(question)).toBeVisible();
   expect(screen.getByText(pack.default_emergency_phone)).toBeVisible();
-  expect(screen.getByText('Từ chối gọi')).toBeVisible();
+  expect(screen.queryByText('Từ chối gọi')).toBeNull();
+  expect(screen.getByText('Đến đăng nhập')).toBeVisible();
   expect(screen.queryByText('Mở trình gọi')).toBeNull();
   await fireEvent.press(screen.getByText('Đồng ý gọi'));
   expect(screen.queryByText(question)).toBeNull();
+  expect(screen.getByText('Đến đăng nhập')).toBeVisible();
   expect(open).toHaveBeenCalledTimes(1);
   expect(open).toHaveBeenCalledWith('tel:0000000000');
   expect(fetch).not.toHaveBeenCalled();
@@ -137,6 +172,7 @@ test.each(['android', 'ios'] as const)('warning focus and return after Back on %
   const { gate } = setup();
   await render(<Questionnaire gate={gate} pack={pack} online={false} message="Offline" />);
   await fireEvent.press(screen.getByText('Description 1'));
+  await fireEvent.press(screen.getByRole('button', { name: 'Xác nhận' }));
   const panel = screen.getByTestId('emergency-panel');
   await fireEvent(panel, 'show');
   expect(focus).toHaveBeenCalledTimes(1);
@@ -144,13 +180,14 @@ test.each(['android', 'ios'] as const)('warning focus and return after Back on %
   if (os === 'ios') await act(() => panel.props.onDismiss());
   else await act(() => jest.advanceTimersByTime(32));
   expect(focus).toHaveBeenCalledTimes(2);
-  expect(gate.snapshot().overlay).toBe(false);
+  expect(gate.snapshot()).toMatchObject({ overlay: false, warning: false, selected: [config.keys[1]] });
 });
 
 test('offline consent opens without network and a later explicit press can be included in A56', async () => {
   const { gate, open, fetch } = setup();
   fetch.mockImplementation(async (_, init) => response(201, result(JSON.parse(String(init?.body)))));
   gate.select(config.keys[1]);
+  gate.confirm();
   gate.decide(true, false);
   expect(open).not.toHaveBeenCalled();
   await gate.dial(false);
@@ -165,20 +202,24 @@ test('offline consent opens without network and a later explicit press can be in
   expect(gate.snapshot().write).toBe('saved');
 });
 
-test('refusal sends only both false flags, keeps contact and never dials', async () => {
+test('proceed-to-login without dialing sends both false flags, marks proceedToLogin, and never dials', async () => {
   const { gate, fetch, open } = setup();
   fetch.mockImplementation(async (_, init) => response(201, result(JSON.parse(String(init?.body)))));
   await render(<Questionnaire gate={gate} pack={pack} online message="" />);
   await fireEvent.press(screen.getByText('Description 0'));
-  await fireEvent.press(screen.getByText('Từ chối gọi'));
-  expect(gate.snapshot()).toMatchObject({ write: 'saved', warning: true, overlay: false });
+  await fireEvent.press(screen.getByRole('button', { name: 'Xác nhận' }));
+  await fireEvent.press(screen.getByText('Đến đăng nhập'));
+  expect(gate.snapshot()).toMatchObject({ write: 'saved', warning: true, overlay: false, proceedToLogin: true });
   expect(JSON.parse(String(fetch.mock.calls[0][1]?.body))).toMatchObject({
     confirmed_emergency_call: false, emergency_call_button_pressed: false,
   });
   expect(screen.getByText('Gọi 0000000000')).toBeVisible();
+  expect(screen.getByText('Đến đăng nhập')).toBeVisible();
   expect(open).not.toHaveBeenCalled();
   await fireEvent.press(screen.getByText('Description 1'));
   expect(gate.snapshot().selected).toEqual(config.keys.slice(0, 2));
+  expect(gate.snapshot().overlay).toBe(false);
+  await fireEvent.press(screen.getByRole('button', { name: 'Xác nhận' }));
   expect(gate.snapshot().overlay).toBe(true);
 });
 
@@ -190,7 +231,8 @@ test('changing to none after refusal ignores the late warning response', async (
   })).mockImplementationOnce(async (_, init) => response(201, result(JSON.parse(String(init?.body)))));
   await render(<Questionnaire gate={gate} pack={pack} online message="" />);
   await fireEvent.press(screen.getByText('Description 0'));
-  await fireEvent.press(screen.getByText('Từ chối gọi'));
+  await fireEvent.press(screen.getByRole('button', { name: 'Xác nhận' }));
+  await act(async () => { gate.decide(false, true); gate.show(false); });
   await fireEvent.press(screen.getByText('Không có dấu hiệu nào'));
   expect(fetch).toHaveBeenCalledTimes(2);
   await act(async () => { finish(); });
@@ -208,7 +250,8 @@ test.each([200, 500])('dial immediately before A56 completes, no handler, A57 st
   open.mockRejectedValue(new Error());
   await render(<Questionnaire gate={gate} pack={pack} online message="" />);
   await fireEvent.press(screen.getByText('Description 0'));
-  await fireEvent.press(screen.getByText('Từ chối gọi'));
+  await fireEvent.press(screen.getByRole('button', { name: 'Xác nhận' }));
+  await act(async () => { gate.decide(false, true); gate.show(false); });
   expect(open).not.toHaveBeenCalled();
   await fireEvent.press(screen.getByText('Gọi 0000000000'));
   expect(gate.snapshot().overlay).toBe(false);
@@ -242,6 +285,7 @@ test.each([200, 201, 0])('ambiguous status %i, contradiction or timeout locks th
   expect(gate.snapshot()).toMatchObject({ write: 'unknown', warning: status !== 0 });
   if (!status) {
     gate.select(config.keys[1]);
+    gate.confirm();
     gate.decide(true, true);
     await gate.dial(true);
     expect(gate.snapshot().warning).toBe(true);
@@ -249,7 +293,7 @@ test.each([200, 201, 0])('ambiguous status %i, contradiction or timeout locks th
   }
 });
 
-test('a sign overrides pending negative A56 immediately and discards late success', async () => {
+test('a sign overrides pending negative A56 and discards late success after confirm', async () => {
   const { gate, fetch, open } = setup();
   const focus = jest.spyOn(AccessibilityInfo, 'sendAccessibilityEvent').mockImplementation(() => { });
   let finish!: () => void;
@@ -260,6 +304,7 @@ test('a sign overrides pending negative A56 immediately and discards late succes
   await fireEvent.press(screen.getByText('Không có dấu hiệu nào'));
   expect(gate.snapshot().write).toBe('sending');
   await fireEvent.press(screen.getByText('Description 1'));
+  await fireEvent.press(screen.getByRole('button', { name: 'Xác nhận' }));
   await fireEvent(screen.getByTestId('emergency-panel'), 'show');
   expect(focus).toHaveBeenCalled();
   await fireEvent.press(screen.getByText('Đồng ý gọi'));
@@ -319,6 +364,7 @@ test.each([false, true])('mismatched screening_id blocks follow-up, risk=%s', as
     ...result(body), ...(risk ? JSON.parse(String(init?.body)) : { patient_id: 2 }), screening_id: 4,
   }));
   gate.select(risk ? config.keys[0] : undefined);
+  if (risk) gate.confirm();
   await gate.send(risk || undefined);
   if (risk) {
     await act(async () => { await gate.dial(true); });
@@ -328,6 +374,25 @@ test.each([false, true])('mismatched screening_id blocks follow-up, risk=%s', as
     expect(gate.snapshot().binding).toBe('blocked');
   }
   expect(fetch).toHaveBeenCalledTimes(2);
+});
+
+test('red-alert screening binds to patient after proceeding to login (agreed or declined)', async () => {
+  const { gate, fetch } = setup();
+  let body: Record<string, unknown> = {};
+  fetch.mockImplementationOnce(async (_, init) => {
+    body = JSON.parse(String(init?.body));
+    return response(201, result(body));
+  }).mockImplementationOnce(async () => response(200, { ...result(body), patient_id: 2 }));
+  gate.select(config.keys[0]);
+  gate.select(config.keys[2]);
+  gate.confirm();
+  await act(async () => { await gate.dial(true); });
+  expect(gate.snapshot().write).toBe('saved');
+  gate.proceedToLogin(true);
+  await gate.bind(2);
+  expect(gate.snapshot().binding).toBe('attached');
+  expect(fetch).toHaveBeenCalledTimes(2);
+  expect(fetch.mock.calls[1][0]).toContain('/' + uuid + '/attach-patient');
 });
 
 test('late creation cannot unlock another generation even with the same UUID', async () => {
@@ -342,6 +407,7 @@ test('late creation cannot unlock another generation even with the same UUID', a
   gate.reset();
   gate.claim(2);
   gate.select(config.keys[0]);
+  gate.confirm();
   finish();
   await pending;
   expect(gate.snapshot()).toMatchObject({ generation: 2, warning: true, overlay: true });
@@ -352,6 +418,7 @@ test('failed A56 cannot block dialing or trigger A57', async () => {
   const { gate, fetch, open } = setup();
   fetch.mockRejectedValue(new Error());
   gate.select(config.keys[0]);
+  gate.confirm();
   await gate.send(true);
   await gate.dial(true);
   expect(open).toHaveBeenCalledTimes(1);

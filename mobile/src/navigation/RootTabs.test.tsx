@@ -17,7 +17,7 @@ function makeTabBarProps(activeIndex = 0) {
   const descriptors = {
     'home-key': { options: { title: 'Trang chủ' } },
     'diary-key': { options: { title: 'Nhật ký' } },
-    'history-key': { options: { title: 'Lịch sử' } },
+    'history-key': { options: { title: 'Bệnh án' } },
     'notifications-key': { options: { title: 'Thông báo' } },
     'account-key': { options: { title: 'Tài khoản' } },
   };
@@ -88,7 +88,7 @@ describe('Liquid Glass TabBar', () => {
 
     expect(screen.getByTestId('root-tab-bar-classic')).toBeVisible();
     expect(screen.queryByTestId('root-tab-bar-native-glass')).toBeNull();
-    expect(screen.getByRole('tab', { name: 'Lịch sử', selected: true })).toBeVisible();
+    expect(screen.getByRole('tab', { name: 'Bệnh án', selected: true })).toBeVisible();
   });
 
   test('disables pointer events and hides accessibility when collapsed on scroll', async () => {

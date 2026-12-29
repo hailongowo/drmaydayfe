@@ -11,9 +11,10 @@ import {
   type PrescriptionItem,
   type StopMedicationData,
 } from '@/features/records/types';
+import { DateInputVn } from '@/features/shared/DateInputVn';
 import { Icon } from '@/features/shared/Icon';
 import { useToast } from '@/features/shared/ToastContext';
-import { formatDateVn, todayIso } from '@/shared/dates';
+import { formatDateVn, formatTreatmentGroupVn, todayIso } from '@/shared/dates';
 
 type Props = {
   recordId: number;
@@ -204,10 +205,10 @@ export function StepPrescriptions({ recordId, examId, isClosed = false }: Props)
     }
 
     const mappedItems = drugs
-      .filter(d => (d.mode === 'catalog' ? d.medicineId : d.customMedicineName.trim()))
+      .filter(d => (d.mode === 'catalog' ? d.medicineId.trim() : d.customMedicineName.trim()))
       .map(d => ({
         ...(d.mode === 'catalog'
-          ? { medicine_id: Number(d.medicineId) }
+          ? { medicine_id: d.medicineId.trim() }
           : { custom_medicine_name: d.customMedicineName.trim() }),
         dosage: d.dosage.trim(),
         duration: d.duration.trim(),
@@ -411,7 +412,7 @@ export function StepPrescriptions({ recordId, examId, isClosed = false }: Props)
           <div className="grid" style={{ marginBottom: 14 }}>
             <div className="fld">
               <label className="lbl" htmlFor="rx-date"><span>Ngày kê đơn</span></label>
-              <input id="rx-date" type="date" value={prescribedDate} disabled={!!editingId} onChange={e => setPrescribedDate(e.target.value)} />
+              <DateInputVn id="rx-date" value={prescribedDate} disabled={!!editingId} onChange={setPrescribedDate} />
             </div>
             <div className="fld">
               <label className="lbl" htmlFor="rx-st"><span>Trạng thái đơn</span></label>
@@ -467,7 +468,7 @@ export function StepPrescriptions({ recordId, examId, isClosed = false }: Props)
                             <option key={m.medicineId} value={m.medicineId}>
                               {m.medicineName}
                               {m.activeIngredient ? ` (${m.activeIngredient})` : ''}
-                              {m.treatmentGroup ? ` · ${m.treatmentGroup}` : ''}
+                              {m.treatmentGroup ? ` · ${formatTreatmentGroupVn(m.treatmentGroup)}` : ''}
                             </option>
                           ))}
                         </select>
@@ -601,11 +602,10 @@ export function StepPrescriptions({ recordId, examId, isClosed = false }: Props)
                           />
                         </td>
                         <td>
-                          <input
-                            type="date"
+                          <DateInputVn
                             value={s.stopFromDate}
-                            onChange={e =>
-                              setStops(prev => prev.map((r, i) => (i === idx ? { ...r, stopFromDate: e.target.value } : r)))
+                            onChange={val =>
+                              setStops(prev => prev.map((r, i) => (i === idx ? { ...r, stopFromDate: val } : r)))
                             }
                           />
                         </td>

@@ -15,6 +15,7 @@ import {
   type PreVisitReportData,
 } from '@/features/records/types';
 import { ConfirmDialog } from '@/features/shared/ConfirmDialog';
+import { DateInputVn } from '@/features/shared/DateInputVn';
 import { Icon } from '@/features/shared/Icon';
 import { CheckMorphIcon } from '@/features/shared/MorphingIcons';
 import { useToast } from '@/features/shared/ToastContext';
@@ -279,7 +280,7 @@ export function TabClinical({
 
   function generateAutoSummary() {
     const parts: string[] = [];
-    parts.push(`Bệnh nhân ${record.fullName}, bệnh án ${record.recordType} #${record.recordId}.`);
+    parts.push(`Bệnh nhân ${record.fullName}, bệnh án ${isMan ? 'mày đay mạn' : 'mày đay cấp'} #${record.recordId}.`);
     if (examDetail) {
       parts.push(`Lần khám thứ ${examDetail.visitNumber} ngày ${formatDateVn(examDetail.examDate)}.`);
     }
@@ -306,7 +307,7 @@ export function TabClinical({
       {isClosed && (
         <div className="alert warn" style={{ marginBottom: 12 }}>
           <Icon name="lock" size={18} />
-          <div>Hồ sơ bệnh án đã đóng. Tab chuyên môn hiện đang ở chế độ chỉ đọc.</div>
+          <div>Hồ sơ bệnh án đã đóng. Mục chuyên môn hiện đang ở chế độ chỉ đọc.</div>
         </div>
       )}
 
@@ -384,7 +385,7 @@ export function TabClinical({
             <h2>
               {currentStepMeta.no}. {currentStepMeta.label}
             </h2>
-            <span className="crumb">B. Chuyên môn · {record.recordType}</span>
+            <span className="crumb">B. Chuyên môn · {isMan ? 'Mày đay mạn' : 'Mày đay cấp'}</span>
           </div>
 
           <div key={activeStep} className="pane-enter">
@@ -428,12 +429,11 @@ export function TabClinical({
                         <span>Ngày khám</span>
                         <b className="req">*</b>
                       </label>
-                      <input
+                      <DateInputVn
                         id="ex-date"
-                        type="date"
                         disabled={isClosed}
                         value={examDate}
-                        onChange={e => setExamDate(e.target.value)}
+                        onChange={setExamDate}
                       />
                     </div>
                     <div className="fld">
@@ -725,17 +725,16 @@ export function TabClinical({
                   <div className="grid">
                     <div className="fld">
                       <label className="lbl" htmlFor="fup-date"><span>Ngày hẹn tái khám</span></label>
-                      <input
+                      <DateInputVn
                         id="fup-date"
-                        type="date"
                         disabled={isClosed}
                         value={followUpDate}
-                        onChange={e => setFollowUpDate(e.target.value)}
+                        onChange={setFollowUpDate}
                       />
                       <div className="hint">
                         {isMan
-                          ? 'Bệnh nhân cần có ngày hẹn tái khám để nhận nhắc lịch và gửi Báo cáo trước tái khám (B.9).'
-                          : 'Bệnh nhân sẽ nhận lời nhắc lịch qua app.'}
+                          ? 'Bệnh nhân cần có ngày hẹn tái khám để nhận nhắc lịch và gửi Báo cáo trước tái khám.'
+                          : 'Bệnh nhân sẽ nhận lời nhắc lịch qua ứng dụng.'}
                       </div>
                     </div>
                     <div className="fld">
@@ -842,7 +841,7 @@ export function TabClinical({
         summary={`Hoàn tất lần khám #${activeExamId ?? ''}?`}
         detail={
           isMan && !followUpDate
-            ? 'Cảnh báo: Bạn chưa nhập Ngày hẹn tái khám cho bệnh án MẠN này. Nếu hoàn tất khi chưa có ngày hẹn tái khám, bệnh nhân sẽ KHÔNG thể gửi Báo cáo trước tái khám (B.9) trên ứng dụng. Bạn vẫn muốn hoàn tất?'
+            ? 'Cảnh báo: Bạn chưa nhập Ngày hẹn tái khám cho bệnh án MẠN này. Nếu hoàn tất khi chưa có ngày hẹn tái khám, bệnh nhân sẽ KHÔNG thể gửi Báo cáo trước tái khám trên ứng dụng. Bạn vẫn muốn hoàn tất?'
             : 'Xác nhận lưu tất cả thông tin buổi khám và đánh dấu lần khám này đã hoàn tất?'
         }
         confirmLabel="Hoàn tất lần khám"

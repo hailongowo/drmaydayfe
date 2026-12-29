@@ -16,6 +16,7 @@ type State = {
   dialing?: boolean;
   unavailable?: boolean;
   write?: 'sending' | 'saved' | 'unknown';
+  proceedToLogin?: boolean;
   binding?: 'pending' | 'retry' | 'blocked' | 'attached';
 };
 const empty = (): State => ({ selected: [], none: false, warning: false, overlay: false });
@@ -47,11 +48,18 @@ export function createGate(client: Client) {
     patch({});
   }
   function configure(next?: Pack) {
+    const hadRemote = !!remote;
     remote = next;
     // Never change the wording under an open warning or an in-flight write.
-    if (state.warning || state.write) return;
+    if (state.warning || state.write) {
+      if (hadRemote !== !!remote) patch({});
+      return;
+    }
     const incoming = next ?? local;
-    if (pack && incoming && samePack(pack, incoming)) return;
+    if (pack && incoming && samePack(pack, incoming)) {
+      if (hadRemote !== !!remote) patch({});
+      return;
+    }
     if (state.started !== undefined) {
       reset();
       return;
@@ -67,7 +75,13 @@ export function createGate(client: Client) {
       state.write !== 'saved' || !attempt.selected.length) return;
     updated = true;
     const current = attempt;
-    void recordPress(client, current, pressedAt).catch(() => {
+    const time = pressedAt;
+    patch({ write: 'sending' });
+    void recordPress(client, current, time).then(saved => {
+      if (attempt !== current) return;
+      attempt = saved;
+      patch({ write: 'saved', ...(state.proceedToLogin && { overlay: false }) });
+    }).catch(() => {
       if (attempt === current) patch({ write: 'unknown' });
     });
   }
@@ -88,7 +102,7 @@ export function createGate(client: Client) {
       const created = await submit(client, current, consent === undefined ? undefined : { confirmed: consent, pressedAt: press });
       if (attempt !== current) return;
       attempt = created;
-      patch({ write: 'saved' });
+      patch({ write: 'saved', ...(state.proceedToLogin && { overlay: false }) });
       updateCall();
     } catch (error) {
       if (attempt !== current) return;
@@ -110,36 +124,66 @@ export function createGate(client: Client) {
     subscribe(fn: () => void) { listeners.add(fn); return () => { listeners.delete(fn); }; },
     select(key?: string) {
       if (!pack || (key !== undefined && !keys.includes(key))) return;
+      const wasWarning = state.warning;
       // Editing after a refusal starts a separate attempt. Late A56 results
       // belong to the previous UUID and cannot overwrite the new answers.
       if (reviewingRefusal()) {
         attempt = undefined;
         pressedAt = undefined;
         updated = false;
-        state = { ...empty(), selected: state.selected, warning: true };
+        state = { ...empty(), selected: state.selected };
       }
-      // Drop the negative attempt before opening local help. Its POST may still complete.
+      // Drop the negative attempt before selecting symptoms. Its POST may still complete.
       if (state.write) {
         if (key && state.write !== 'saved' && !state.warning) {
           attempt = undefined;
-          patch({ write: 'unknown', warning: true, overlay: true, none: false, selected: [key] });
+          const selected = state.selected.includes(key)
+            ? state.selected.filter(item => item !== key)
+            : [...state.selected, key];
+          patch({ write: 'unknown', warning: false, overlay: false, none: false, proceedToLogin: false, selected });
         }
         return;
       }
       const selected = key === undefined ? [] : state.selected.includes(key)
         ? state.selected.filter(item => item !== key) : [...state.selected, key];
-      const warning = selected.length > 0;
-      if (!warning && state.warning && pack !== (remote ?? local) &&
+      if (!selected.length && wasWarning && pack !== (remote ?? local) &&
         (!remote || !samePack(pack, remote))) {
         reset();
         return;
       }
       patch({
         started: state.started ?? Date.now(), selected, none: key === undefined && !state.none,
-        consent: undefined, unavailable: false, warning, overlay: warning && !!key && selected.includes(key)
+        consent: undefined, unavailable: false, warning: false, overlay: false, proceedToLogin: false,
       });
     },
-    show(overlay: boolean) { if (state.warning) patch({ overlay }); },
+    confirm() {
+      if (!pack || !state.selected.length) return;
+      if (state.warning) {
+        patch({ overlay: true, proceedToLogin: false });
+        return;
+      }
+      if (state.write === 'saved' || state.write === 'sending') return;
+      patch({
+        started: state.started ?? Date.now(),
+        warning: true,
+        overlay: true,
+        none: false,
+        unavailable: false,
+        proceedToLogin: false,
+      });
+    },
+    show(overlay: boolean) {
+      if (!state.warning) return;
+      if (!overlay && state.consent === undefined && !state.write) {
+        if (pack && pack !== (remote ?? local) && (!remote || !samePack(pack, remote))) {
+          reset();
+          return;
+        }
+        patch({ overlay: false, warning: false });
+        return;
+      }
+      patch({ overlay });
+    },
     decide(confirmed: boolean, online: boolean) {
       if (!state.warning || state.consent === true) return;
       if (!state.write && online && canSubmit()) void send(confirmed);
@@ -151,16 +195,33 @@ export function createGate(client: Client) {
       patch({ consent: true, dialing: true, unavailable: false });
       const opening = openDialer(pack.default_emergency_phone);
       const time = new Date().toISOString();
+      pressedAt = !attempt ? time : (pressedAt ?? time);
       if (!attempt && online) void send(true, time);
       if (attempt) {
-        pressedAt ??= time;
         updateCall();
       }
       const opened = await opening;
       if (epoch === lifecycle) patch({ dialing: false, unavailable: !opened });
     },
+    proceedToLogin(online: boolean) {
+      if (!state.warning) return;
+      if (state.write === 'saved') {
+        patch({ proceedToLogin: true, overlay: false });
+        return;
+      }
+      if (state.write === 'sending') {
+        patch({ proceedToLogin: true });
+        return;
+      }
+      if (!attempt && !state.write && online && canSubmit()) {
+        const confirmed = state.consent === true;
+        patch({ consent: confirmed, proceedToLogin: true });
+        void send(confirmed, confirmed ? pressedAt : undefined);
+      }
+    },
     async bind(personId: number) {
-      if (!attempt || !('screeningId' in attempt) || state.warning || state.write !== 'saved' || !state.none ||
+      const ready = state.none ? !state.warning : (state.warning && !!state.proceedToLogin);
+      if (!attempt || !('screeningId' in attempt) || !ready || state.write !== 'saved' ||
         (state.binding && state.binding !== 'retry') || (owner !== undefined && owner !== personId)) return;
       const current = attempt;
       owner = personId;

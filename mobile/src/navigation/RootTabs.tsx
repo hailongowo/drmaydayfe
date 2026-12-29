@@ -15,11 +15,16 @@ import {
   View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useKeyboardState } from 'react-native-keyboard-controller';
 
+import { useOffline } from '@/core/network/offline';
 import { permits } from '@/core/policy/access';
 import { family, FontsReady } from '@/design/Fonts';
 import { Icon, type IconName } from '@/design/icons/Icon';
 import { colors, radius, typography } from '@/design/tokens';
+import type { PatientProfile } from '@/features/account/patient/patient';
+import type { Person } from '@/features/account/person/person';
+import { LaunchScreen } from '@/features/triage/LaunchScreen';
 import { countUnread, decodeNotificationPage } from '@/features/notifications/notifications';
 import {
   clearUnreadNotificationsCount,
@@ -28,7 +33,13 @@ import {
   useUnreadNotificationsCount,
 } from '@/features/notifications/unreadStore';
 import { targetRouteForNotification } from '@/platform/notifications/reminders';
-import { createSheetGuard, SheetGuard } from '@/shared/forms/FormSheet';
+import {
+  createSheetGuard,
+  createSheetPortalStore,
+  SheetGuard,
+  SheetOverlayHost,
+  SheetPortalContext,
+} from '@/shared/forms/FormSheet';
 import { haptics } from '@/shared/motion/haptics';
 import { PressableScale } from '@/shared/motion/PressableScale';
 import { SPRINGS } from '@/shared/motion/springs';
@@ -40,6 +51,7 @@ import {
   TabBarVisibilityContext,
   type TabBarVisibilityController,
 } from '@/shared/ui/tabBarInset';
+import { preloadPatientTabs } from './preload';
 import { useActions, useSession } from './providers/SessionProvider';
 import { href } from './routes';
 import { useTree } from './RootStack';
@@ -47,7 +59,7 @@ import { useTree } from './RootStack';
 const TAB_ICONS: Record<string, IconName> = {
   home: 'home',
   diary: 'journal',
-  history: 'clock',
+  history: 'clipboard',
   notifications: 'bell',
   account: 'person',
 };
@@ -390,20 +402,37 @@ export function TabBar({
 
 export function RootTabs() {
   const tree = useTree();
-  const { personId } = useSession();
-  const { client, consumeFreshLogin } = useActions();
+  const { generation, userId, personId, role, expiresAt } = useSession();
+  const { client, snapshots, consumeFreshLogin } = useActions();
+  const offline = useOffline();
   const reduced = useReduceMotion();
   const useLiquidGlass = useLiquidGlassEnabled();
   const insets = useSafeAreaInsets();
   const { width: windowWidth } = useWindowDimensions();
   const [guard] = useState(createSheetGuard);
+  const [sheetPortal] = useState(createSheetPortalStore);
   const [measuredBarHeight, setMeasuredBarHeight] = useState<number | null>(null);
   const [tabBarHidden, setTabBarHidden] = useState(false);
-  const [animateEnter] = useState(() => process.env.NODE_ENV !== 'test' && consumeFreshLogin());
-  const [slideX] = useState(() => new Animated.Value(animateEnter && !reduced ? Math.max(windowWidth, 360) : 0));
+  const [hideLockCount, setHideLockCount] = useState(0);
+  const keyboardVisible = useKeyboardState(state => state.isVisible);
   const owner = tree === 'patient' ? (personId ?? null) : null;
+  const shouldGatePreload = process.env.NODE_ENV !== 'test' && owner !== null && !offline;
+  const [gatedOnMount] = useState(() => shouldGatePreload);
+  const [animateEnter] = useState(() => {
+    const fresh = consumeFreshLogin();
+    return process.env.NODE_ENV !== 'test' && fresh && !shouldGatePreload;
+  });
+  const [slideX] = useState(() => new Animated.Value(animateEnter && !reduced ? Math.max(windowWidth, 360) : 0));
+  const [preloadedGen, setPreloadedGen] = useState<number | null>(() =>
+    shouldGatePreload ? null : generation,
+  );
+  const preloading = shouldGatePreload && preloadedGen !== generation;
   const unreadCount = useUnreadNotificationsCount(owner);
   const handledNotifRef = useRef<string | null>(null);
+  const offlineRef = useRef(offline);
+  useEffect(() => {
+    offlineRef.current = offline;
+  }, [offline]);
   const fallbackInset =
     (useLiquidGlass ? FLOATING_CAPSULE_HEIGHT : CLASSIC_BAR_MIN_HEIGHT) +
     Math.max(insets.bottom, FLOATING_MIN_BOTTOM_GAP) +
@@ -424,11 +453,64 @@ export function RootTabs() {
     show() {
       tracker.reset();
     },
+    acquireHide() {
+      let released = false;
+      setHideLockCount(n => n + 1);
+      return () => {
+        if (released) return;
+        released = true;
+        setHideLockCount(n => Math.max(0, n - 1));
+      };
+    },
   }), [tracker]);
 
   useEffect(() => {
     tracker.reset();
   }, [tracker, tree]);
+
+  useEffect(() => {
+    if (tree !== 'patient' || owner === null) return;
+    if (process.env.NODE_ENV === 'test') return;
+    if (preloadedGen === generation) return;
+    if (offlineRef.current) {
+      setPreloadedGen(generation);
+      return;
+    }
+
+    let live = true;
+    let syncedPerson: Person | undefined;
+    let syncedPatient: PatientProfile | undefined;
+
+    const persistProfileSnapshot = () => {
+      if (!userId || !personId || role !== 'PATIENT') return;
+      void snapshots.save({
+        userId,
+        personId,
+        role,
+        expiresAt: expiresAt ?? Date.now() + 3600_000,
+        syncedAt: new Date().toISOString(),
+        person: syncedPerson,
+        patient: syncedPatient,
+      }).catch(() => { });
+    };
+
+    void preloadPatientTabs(client, owner, {
+      onPersonSynced: person => {
+        syncedPerson = person;
+        persistProfileSnapshot();
+      },
+      onPatientSynced: patient => {
+        syncedPatient = patient;
+        persistProfileSnapshot();
+      },
+    }).finally(() => {
+      if (live) setPreloadedGen(generation);
+    });
+
+    return () => {
+      live = false;
+    };
+  }, [client, expiresAt, generation, owner, personId, preloadedGen, role, snapshots, tree, userId]);
 
   useEffect(() => {
     if (tree !== 'patient') return;
@@ -481,6 +563,7 @@ export function RootTabs() {
   }, [client, owner]);
 
   useEffect(() => {
+    if (preloading) return;
     if (!animateEnter || reduced) {
       slideX.setValue(0);
       return;
@@ -490,48 +573,62 @@ export function RootTabs() {
       ...SPRINGS.ui,
       useNativeDriver: true,
     }).start();
-  }, [animateEnter, reduced, slideX]);
+  }, [animateEnter, preloading, reduced, slideX]);
 
   if (tree === 'public') return null;
   return (
-    <Animated.View style={[styles.sceneHost, { transform: [{ translateX: slideX }] }]}>
-      <FloatingTabBarInsetContext.Provider value={tabBarInset}>
-        <TabBarVisibilityContext.Provider value={visibilityController}>
-          <SheetGuard.Provider value={guard}>
-            <Tabs
-              key={tree}
-              backBehavior="initialRoute"
-              tabBar={props => (
-                <TabBar
-                  {...props}
-                  unreadCount={unreadCount}
-                  hidden={tabBarHidden}
-                  onShowRequest={visibilityController.show}
-                  onHeightChange={height => {
-                    setMeasuredBarHeight(prev => (prev !== null && Math.abs(prev - height) <= 1 ? prev : height));
-                  }}
-                />
-              )}
-              screenOptions={{ headerShown: false, sceneStyle: { backgroundColor: colors.canvas } }}
-            >
-              <Tabs.Protected guard={permits(tree, 'HOME')}>
-                <Tabs.Screen name="home" options={{ title: 'Trang chủ' }} />
-              </Tabs.Protected>
-              <Tabs.Protected guard={permits(tree, 'J')}>
-                <Tabs.Screen name="diary" options={{ title: 'Nhật ký' }} />
-                <Tabs.Screen name="history" options={{ title: 'Lịch sử' }} />
-              </Tabs.Protected>
-              <Tabs.Protected guard={permits(tree, 'N')}>
-                <Tabs.Screen name="notifications" options={{ title: 'Thông báo' }} />
-              </Tabs.Protected>
-              <Tabs.Protected guard={permits(tree, 'A')}>
-                <Tabs.Screen name="account" options={{ title: 'Tài khoản' }} />
-              </Tabs.Protected>
-            </Tabs>
-          </SheetGuard.Provider>
-        </TabBarVisibilityContext.Provider>
-      </FloatingTabBarInsetContext.Provider>
-    </Animated.View>
+    <LaunchScreen
+      ready={!preloading}
+      testID="session-preload-screen"
+      caption={null}
+      holdMs={0}
+      exitMs={gatedOnMount ? undefined : 0}
+      animateEnter={false}
+    >
+      {preloading ? null : (
+        <Animated.View style={[styles.sceneHost, { transform: [{ translateX: slideX }] }]}>
+          <FloatingTabBarInsetContext.Provider value={tabBarInset}>
+            <TabBarVisibilityContext.Provider value={visibilityController}>
+              <SheetGuard.Provider value={guard}>
+                <SheetPortalContext.Provider value={sheetPortal}>
+                  <Tabs
+                    key={tree}
+                    backBehavior="initialRoute"
+                    tabBar={props => (
+                      <TabBar
+                        {...props}
+                        unreadCount={unreadCount}
+                        hidden={tabBarHidden || keyboardVisible || hideLockCount > 0}
+                        onShowRequest={visibilityController.show}
+                        onHeightChange={height => {
+                          setMeasuredBarHeight(prev => (prev !== null && Math.abs(prev - height) <= 1 ? prev : height));
+                        }}
+                      />
+                    )}
+                    screenOptions={{ headerShown: false, sceneStyle: { backgroundColor: colors.canvas } }}
+                  >
+                    <Tabs.Protected guard={permits(tree, 'HOME')}>
+                      <Tabs.Screen name="home" options={{ title: 'Trang chủ' }} />
+                    </Tabs.Protected>
+                    <Tabs.Protected guard={permits(tree, 'J')}>
+                      <Tabs.Screen name="diary" options={{ title: 'Nhật ký' }} />
+                      <Tabs.Screen name="history" options={{ title: 'Bệnh án' }} />
+                    </Tabs.Protected>
+                    <Tabs.Protected guard={permits(tree, 'N')}>
+                      <Tabs.Screen name="notifications" options={{ title: 'Thông báo' }} />
+                    </Tabs.Protected>
+                    <Tabs.Protected guard={permits(tree, 'A')}>
+                      <Tabs.Screen name="account" options={{ title: 'Tài khoản' }} />
+                    </Tabs.Protected>
+                  </Tabs>
+                  <SheetOverlayHost />
+                </SheetPortalContext.Provider>
+              </SheetGuard.Provider>
+            </TabBarVisibilityContext.Provider>
+          </FloatingTabBarInsetContext.Provider>
+        </Animated.View>
+      )}
+    </LaunchScreen>
   );
 }
 

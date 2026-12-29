@@ -15,8 +15,10 @@ import {
   type WhealCharacteristic,
 } from '@/features/records/types';
 import { ConfirmDialog } from '@/features/shared/ConfirmDialog';
+import { DateTimeInputVn } from '@/features/shared/DateInputVn';
 import { Icon } from '@/features/shared/Icon';
 import { useToast } from '@/features/shared/ToastContext';
+import { formatClinicalLabelVn, formatNumberVn, toDatetimeLocal } from '@/shared/dates';
 
 type Props = {
   mode: 'lesions' | 'stimulation';
@@ -39,12 +41,6 @@ function boolVal(obj: Record<string, unknown> | null | undefined, key: string): 
   if (v === true) return 'true';
   if (v === false) return 'false';
   return '';
-}
-
-function toDatetimeLocal(iso: string | null): string {
-  if (!iso) return '';
-  const m = iso.match(/^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2})/);
-  return m ? m[1]! : '';
 }
 
 function mergeFindings(
@@ -334,7 +330,7 @@ export function StepLesionsStimulation({
     setError('');
     try {
       await client.write(isMan ? 'A80' : 'A77', { body }, () => ({}));
-      pushToast(`Đã lưu khám lâm sàng thể ${recordType}.`, 'ok');
+      pushToast(`Đã lưu khám lâm sàng thể ${isMan ? 'mạn' : 'cấp'}.`, 'ok');
       onFindingsSaved?.();
     } catch (err) {
       setError(describeError(err, 'Không lưu được khám lâm sàng.'));
@@ -705,9 +701,17 @@ export function StepLesionsStimulation({
                 </thead>
                 <tbody>
                   {session.results.map(r => {
-                    const isPos = r.result === 'Duong tinh' || r.result === 'DUONG_TINH';
-                    const resLabel =
-                      r.result === 'Duong tinh' ? '(+) Dương tính' : r.result === 'Am tinh' ? '(−) Âm tính' : r.result ?? '—';
+                    const normRes = (r.result ?? '').trim().toLowerCase();
+                    const isPos = normRes === 'duong tinh' || normRes === 'duong_tinh';
+                    const isNeg = normRes === 'am tinh' || normRes === 'am_tinh';
+                    const resLabel = isPos
+                      ? '(+) Dương tính'
+                      : isNeg
+                        ? '(−) Âm tính'
+                        : r.result
+                          ? formatClinicalLabelVn(r.result)
+                          : '—';
+                    const unitLabel = r.unit ? formatClinicalLabelVn(r.unit) : '';
                     return (
                       <tr key={r.resultId}>
                         <td>
@@ -719,9 +723,9 @@ export function StepLesionsStimulation({
                         </td>
                         <td>
                           {r.numericThreshold != null
-                            ? `${r.numericThreshold} ${r.unit ?? ''}`
+                            ? `${formatNumberVn(r.numericThreshold)}${unitLabel ? ` ${unitLabel}` : ''}`
                             : r.textThreshold
-                              ? `${r.textThreshold} ${r.unit ?? ''}`
+                              ? `${r.textThreshold}${unitLabel ? ` ${unitLabel}` : ''}`
                               : '—'}
                         </td>
                         <td>
@@ -808,7 +812,7 @@ export function StepLesionsStimulation({
                     <span>Đơn vị</span>
                     {(resNumThresh.trim() || resTextThresh.trim()) && <b className="req"> *</b>}
                   </label>
-                  <input id="st-unit" type="text" value={resUnit} onChange={e => setResUnit(e.target.value)} placeholder="°C, phut, kg, nm, diem…" />
+                  <input id="st-unit" type="text" value={resUnit} onChange={e => setResUnit(e.target.value)} placeholder="°C, phút, kg, nm, điểm…" />
                 </div>
                 <div className="fld">
                   <label className="lbl" htmlFor="st-oth"><span>Căn nguyên khác (chỉ cho loại &quot;Khác&quot;)</span></label>
@@ -869,7 +873,7 @@ export function StepLesionsStimulation({
       <section className="card">
         <header className="card-h">
           <h3>
-            <span className="no">2.2a</span>Khám lâm sàng đợt hiện tại ({isMan ? 'MAN · A80' : 'CAP · A77'})
+            <span className="no">2.2a</span>Khám lâm sàng đợt hiện tại
           </h3>
           <button type="button" className="btn sm" disabled={savingFindings || isClosed} onClick={() => void saveFindings()}>
             {savingFindings ? 'Đang lưu…' : 'Lưu khám lâm sàng'}
@@ -1094,7 +1098,7 @@ export function StepLesionsStimulation({
       <section className="card">
         <header className="card-h">
           <h3>
-            <span className="no">2.2b</span>Bảng chi tiết tổn thương ({recordType} · A67/A58/A74/A63)
+            <span className="no">2.2b</span>Bảng chi tiết tổn thương
           </h3>
         </header>
 
@@ -1264,7 +1268,7 @@ export function StepLesionsStimulation({
                 </div>
                 <div className="fld">
                   <label className="lbl" htmlFor="les-mat"><span>Thời điểm đo</span></label>
-                  <input id="les-mat" type="datetime-local" value={lMeasuredAt} onChange={e => setLMeasuredAt(e.target.value)} />
+                  <DateTimeInputVn id="les-mat" value={lMeasuredAt} onChange={setLMeasuredAt} />
                 </div>
               </div>
             ) : (

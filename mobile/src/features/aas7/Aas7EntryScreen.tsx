@@ -218,7 +218,7 @@ export function Aas7EntryScreen({
           <ScoreSlider
             label="Khó chịu về thể chất (đau, bỏng rát, ngứa)"
             required
-            options={DISCOMFORT_OPTIONS.map(o => ({ id: o.id, label: o.label }))}
+            options={DISCOMFORT_OPTIONS}
             value={draft.discomfortLevel}
             disabled={saving}
             onChange={v => edit('discomfortLevel', v)}
@@ -228,7 +228,7 @@ export function Aas7EntryScreen({
           <ScoreSlider
             label="Ảnh hưởng hoạt động hằng ngày"
             required
-            options={ACTIVITY_OPTIONS.map(o => ({ id: o.id, label: o.label }))}
+            options={ACTIVITY_OPTIONS}
             value={draft.activityLimitation}
             disabled={saving}
             onChange={v => edit('activityLimitation', v)}
@@ -238,7 +238,7 @@ export function Aas7EntryScreen({
           <ScoreSlider
             label="Ảnh hưởng đến ngoại hình"
             required
-            options={APPEARANCE_OPTIONS.map(o => ({ id: o.id, label: o.label }))}
+            options={APPEARANCE_OPTIONS}
             value={draft.appearanceImpact}
             disabled={saving}
             onChange={v => edit('appearanceImpact', v)}
@@ -248,7 +248,7 @@ export function Aas7EntryScreen({
           <ScoreSlider
             label="Mức độ nghiêm trọng chung của đợt sưng"
             required
-            options={SEVERITY_OPTIONS.map(o => ({ id: o.id, label: o.label }))}
+            options={SEVERITY_OPTIONS}
             value={draft.overallSeverity}
             disabled={saving}
             onChange={v => edit('overallSeverity', v)}

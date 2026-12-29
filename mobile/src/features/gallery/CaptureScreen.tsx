@@ -9,7 +9,7 @@ import { createMultipartFile } from '@/platform/media/multipart';
 import { type PickedImage, pickFromCamera, pickFromLibrary } from '@/platform/media/picker';
 import { ChoiceGroup } from '@/shared/forms/ChoiceGroup';
 import { DateField } from '@/shared/forms/DateField';
-import { Field } from '@/shared/forms/Field';
+import { StepSlider } from '@/shared/forms/StepSlider';
 import { ActionButton } from '@/shared/ui/ActionButton';
 import { ScreenFrame } from '@/shared/ui/ScreenFrame';
 import { StatusPanel } from '@/shared/ui/StatusPanel';
@@ -48,21 +48,12 @@ export function CaptureScreen({
   const [asset, setAsset] = useState<PickedImage | null>(null);
   const [capturedAt, setCapturedAt] = useState(toOffsetIso());
   const [stage, setStage] = useState('');
-  const [itchNrs, setItchNrs] = useState('');
-  const [painNrs, setPainNrs] = useState('');
-  const [burningNrs, setBurningNrs] = useState('');
+  const [itchNrs, setItchNrs] = useState(0);
+  const [painNrs, setPainNrs] = useState(0);
+  const [burningNrs, setBurningNrs] = useState(0);
   const [step, setStep] = useState<StepStatus>('idle');
   const [uploadedAttachmentId, setUploadedAttachmentId] = useState<number | null>(null);
   const [error, setError] = useState('');
-
-  function parseOptionalNrs(raw: string, label: string): { value?: number; error?: string } {
-    const trimmed = raw.trim();
-    if (!trimmed) return {};
-    if (!/^\d+$/.test(trimmed)) return { error: `${label} phải là số nguyên từ 0 đến 10.` };
-    const num = Number(trimmed);
-    if (num < 0 || num > 10) return { error: `${label} phải nằm trong khoảng 0–10.` };
-    return { value: num };
-  }
 
   const locked = useRef(false);
   const live = useRef(false);
@@ -126,16 +117,6 @@ export function CaptureScreen({
         existingQ.release();
       }
 
-      const itch = parseOptionalNrs(itchNrs, 'Mức độ ngứa');
-      const pain = parseOptionalNrs(painNrs, 'Mức độ đau');
-      const burning = parseOptionalNrs(burningNrs, 'Mức độ bỏng rát');
-      const nrsErr = itch.error ?? pain.error ?? burning.error;
-      if (nrsErr) {
-        setStep('uploaded_needs_link');
-        setError(nrsErr);
-        return;
-      }
-
       await client.write(
         'A105',
         {
@@ -145,9 +126,9 @@ export function CaptureScreen({
             location_id: String(locationId),
             captured_at: capturedAt || toOffsetIso(),
             ...(stage.trim() ? { progression_stage: stage.trim() } : {}),
-            ...(itch.value !== undefined ? { diem_ngua_nrs: itch.value } : {}),
-            ...(pain.value !== undefined ? { diem_dau_nrs: pain.value } : {}),
-            ...(burning.value !== undefined ? { diem_bong_rat_nrs: burning.value } : {}),
+            diem_ngua_nrs: itchNrs,
+            diem_dau_nrs: painNrs,
+            diem_bong_rat_nrs: burningNrs,
           },
         },
         decodeLesionPhoto(locationId),
@@ -182,15 +163,6 @@ export function CaptureScreen({
 
     if (!asset) {
       setError('Vui lòng chụp hoặc chọn ảnh trước khi tải lên.');
-      return;
-    }
-
-    const itch = parseOptionalNrs(itchNrs, 'Mức độ ngứa');
-    const pain = parseOptionalNrs(painNrs, 'Mức độ đau');
-    const burning = parseOptionalNrs(burningNrs, 'Mức độ bỏng rát');
-    const nrsErr = itch.error ?? pain.error ?? burning.error;
-    if (nrsErr) {
-      setError(nrsErr);
       return;
     }
 
@@ -236,13 +208,15 @@ export function CaptureScreen({
   return (
     <ScreenFrame
       title="Thêm ảnh tổn thương"
-      safeInsets={{ bottom: 0 }}
+      hideTabBar
       onBack={busy ? undefined : onBack}
-      footer={
+      headerRight={
         <ActionButton
+          size="compact"
           icon="save"
-          label={uploadedAttachmentId !== null ? 'Thử gắn lại ảnh đã tải' : 'Tải lên và gắn ảnh'}
-          busyLabel={step === 'uploading' ? 'Đang tải ảnh lên…' : 'Đang lưu ảnh vào vị trí…'}
+          label={uploadedAttachmentId !== null ? 'Gắn lại' : 'Lưu'}
+          accessibilityLabel={uploadedAttachmentId !== null ? 'Thử gắn lại ảnh đã tải' : 'Tải lên và gắn ảnh'}
+          busyLabel={step === 'uploading' ? 'Đang tải…' : 'Đang lưu…'}
           busy={busy}
           disabled={(!asset && uploadedAttachmentId === null) || step === 'uncertain_upload'}
           disabledReason={
@@ -315,7 +289,7 @@ export function CaptureScreen({
         onChange={setCapturedAt}
       />
       <ChoiceGroup
-        label="Giai đoạn tiến triển (tùy chọn)"
+        label="Giai đoạn tiến triển"
         mode="single"
         layout="grid"
         items={[...PROGRESSION_STAGE_OPTIONS]}
@@ -325,44 +299,46 @@ export function CaptureScreen({
       />
 
       <View style={styles.nrsCard}>
-        <TextBlock variant="action" tone="primary" text="Điểm triệu chứng tại vùng chụp (0–10, tùy chọn)" />
-        <View style={styles.nrsRow}>
-          <View style={{ flex: 1 }}>
-            <Field
-              label="Ngứa (0–10)"
-              keyboardType="number-pad"
-              value={itchNrs}
-              disabled={busy}
-              onChange={v => {
-                setItchNrs(v);
-                if (error) setError('');
-              }}
-            />
-          </View>
-          <View style={{ flex: 1 }}>
-            <Field
-              label="Đau (0–10)"
-              keyboardType="number-pad"
-              value={painNrs}
-              disabled={busy}
-              onChange={v => {
-                setPainNrs(v);
-                if (error) setError('');
-              }}
-            />
-          </View>
-          <View style={{ flex: 1 }}>
-            <Field
-              label="Bỏng rát (0–10)"
-              keyboardType="number-pad"
-              value={burningNrs}
-              disabled={busy}
-              onChange={v => {
-                setBurningNrs(v);
-                if (error) setError('');
-              }}
-            />
-          </View>
+        <TextBlock variant="action" tone="primary" text="Điểm triệu chứng tại vùng chụp" />
+        <View style={styles.nrsList}>
+          <StepSlider
+            label="Ngứa"
+            min={0}
+            max={10}
+            step={1}
+            value={itchNrs}
+            disabled={busy}
+            onChange={v => {
+              setItchNrs(v);
+              if (error) setError('');
+            }}
+          />
+          <View style={styles.nrsDivider} />
+          <StepSlider
+            label="Đau"
+            min={0}
+            max={10}
+            step={1}
+            value={painNrs}
+            disabled={busy}
+            onChange={v => {
+              setPainNrs(v);
+              if (error) setError('');
+            }}
+          />
+          <View style={styles.nrsDivider} />
+          <StepSlider
+            label="Bỏng rát"
+            min={0}
+            max={10}
+            step={1}
+            value={burningNrs}
+            disabled={busy}
+            onChange={v => {
+              setBurningNrs(v);
+              if (error) setError('');
+            }}
+          />
         </View>
       </View>
 
@@ -390,15 +366,18 @@ const styles = StyleSheet.create({
     backgroundColor: colors.surface,
   },
   nrsCard: {
-    gap: space.gap,
+    gap: space.padding,
     padding: space.padding,
     borderRadius: radius.card,
-    borderWidth: 1,
+    borderWidth: StyleSheet.hairlineWidth,
     borderColor: colors.divider,
     backgroundColor: colors.surface,
   },
-  nrsRow: {
-    flexDirection: 'row',
-    gap: space.gap,
+  nrsList: {
+    gap: 12,
+  },
+  nrsDivider: {
+    height: StyleSheet.hairlineWidth,
+    backgroundColor: colors.divider,
   },
 });

@@ -196,7 +196,7 @@ export function DailyEntryScreen({
       <ScoreSlider
         label="Mức độ sẩn phù"
         required
-        options={HSS_OPTIONS.map(o => ({ id: o.id, label: o.label }))}
+        options={HSS_OPTIONS}
         value={hss}
         disabled={saving || dayChanged}
         onChange={v => {
@@ -208,7 +208,7 @@ export function DailyEntryScreen({
       <ScoreSlider
         label="Mức độ ngứa"
         required
-        options={ISS_OPTIONS.map(o => ({ id: o.id, label: o.label }))}
+        options={ISS_OPTIONS}
         value={iss}
         disabled={saving || dayChanged}
         onChange={v => {

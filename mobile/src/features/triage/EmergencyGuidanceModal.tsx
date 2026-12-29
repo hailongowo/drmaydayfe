@@ -2,10 +2,16 @@ import { ReactNode, useEffect, useRef, useState } from 'react';
 import { AccessibilityInfo, type HostInstance, Modal, StyleSheet, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
-import { Icon } from '@/design/icons/Icon';
+import {
+  getOfflinePopupSnapshot,
+  hideOfflinePopup,
+  registerOfflineModalHost,
+} from '@/core/network/offline';
+import { Icon, type IconName } from '@/design/icons/Icon';
 import { colors, radius, space } from '@/design/tokens';
 import { openNearestHospital, shareEmergencyLocation } from '@/platform/location/location';
 import { ActionButton } from '@/shared/ui/ActionButton';
+import { OfflinePopupOverlay } from '@/shared/ui/OfflinePopup';
 import { ScreenFrame } from '@/shared/ui/ScreenFrame';
 import { TextBlock } from '@/shared/ui/TextBlock';
 
@@ -33,6 +39,11 @@ type Props = {
   dialing?: boolean;
   unavailable?: boolean;
   closeLabel: string;
+  closeVariant?: 'primary' | 'secondary' | 'text';
+  closeTrailingIcon?: IconName;
+  closeBusy?: boolean;
+  closeBusyLabel?: string;
+  closeDisabled?: boolean;
   onDial: () => void | Promise<void>;
   onClose: () => void;
   onRequestClose?: () => void;
@@ -50,6 +61,11 @@ export function EmergencyGuidanceModal({
   dialing = false,
   unavailable = false,
   closeLabel,
+  closeVariant = 'text',
+  closeTrailingIcon,
+  closeBusy = false,
+  closeBusyLabel,
+  closeDisabled = false,
   onDial,
   onClose,
   onRequestClose,
@@ -70,20 +86,31 @@ export function EmergencyGuidanceModal({
     return () => clearInterval(timer);
   }, [visible, callStartedAt]);
 
-  function resetLocalState() {
-    setLocNote('');
-    setLocBusy('none');
-    setCallStartedAt(null);
-    setElapsedSec(0);
+  const [prevVisible, setPrevVisible] = useState(visible);
+  if (prevVisible !== visible) {
+    setPrevVisible(visible);
+    if (!visible) {
+      setLocNote('');
+      setLocBusy('none');
+      setCallStartedAt(null);
+      setElapsedSec(0);
+    }
   }
 
+  useEffect(() => {
+    if (!visible) return;
+    return registerOfflineModalHost();
+  }, [visible]);
+
   function handleClose() {
-    resetLocalState();
     onClose();
   }
 
   function handleRequestClose() {
-    resetLocalState();
+    if (getOfflinePopupSnapshot().visible) {
+      hideOfflinePopup();
+      return;
+    }
     (onRequestClose ?? onClose)();
   }
 
@@ -148,7 +175,16 @@ export function EmergencyGuidanceModal({
                   busy={dialing}
                   onPress={() => { void handleDial(); }}
                 />
-                <ActionButton variant="text" label={closeLabel} onPress={handleClose} />
+                <ActionButton
+                  variant={closeVariant}
+                  trailingIcon={closeTrailingIcon}
+                  label={closeLabel}
+                  busy={closeBusy}
+                  busyLabel={closeBusyLabel}
+                  disabled={closeDisabled}
+                  hideDisabledReason
+                  onPress={handleClose}
+                />
                 {unavailable && <TextBlock role="alert" tone="danger" text="Không mở được trình gọi trên thiết bị này." />}
                 {footerExtra}
               </View>
@@ -222,6 +258,7 @@ export function EmergencyGuidanceModal({
               </View>
             </View>
           </ScreenFrame>
+          <OfflinePopupOverlay />
         </View>
       </SafeAreaProvider>
     </Modal>

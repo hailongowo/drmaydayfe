@@ -5,6 +5,7 @@ import { useSession } from '@/core/session/SessionContext';
 import { decodePersonProfile, type PersonProfile } from '@/features/records/types';
 import { AvatarViewerModal } from '@/features/shared/AvatarViewerModal';
 import { ConfirmDialog } from '@/features/shared/ConfirmDialog';
+import { DateInputVn } from '@/features/shared/DateInputVn';
 import { Icon } from '@/features/shared/Icon';
 import { Modal } from '@/features/shared/Modal';
 import { EyeMorphIcon } from '@/features/shared/MorphingIcons';
@@ -140,7 +141,7 @@ export function AccountModal({ onClose }: Props) {
       if (gender) body.gender = gender;
       if (dob.trim()) {
         if (!/^\d{4}-\d{2}-\d{2}$/.test(dob.trim())) {
-          setError('Ngày sinh phải có định dạng YYYY-MM-DD.');
+          setError('Ngày sinh không hợp lệ.');
           setSavingProfile(false);
           return;
         }
@@ -365,7 +366,7 @@ export function AccountModal({ onClose }: Props) {
                   <label className="lbl" htmlFor="acc-dob">
                     <span>Ngày sinh mới {profile?.dateOfBirth ? `(hiện tại: năm ${profile.dateOfBirth})` : ''}</span>
                   </label>
-                  <input id="acc-dob" type="date" value={dob} onChange={e => setDob(e.target.value)} />
+                  <DateInputVn id="acc-dob" value={dob} onChange={setDob} />
                 </div>
                 <div className="fld">
                   <label className="lbl" htmlFor="acc-prov"><span>Tỉnh / Thành phố</span></label>

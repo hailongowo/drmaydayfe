@@ -16,7 +16,7 @@ import { Icon } from '@/features/shared/Icon';
 import { Modal } from '@/features/shared/Modal';
 import { SkeletonPlaceholder } from '@/features/shared/Skeleton';
 import { useToast } from '@/features/shared/ToastContext';
-import { ageFromYearOrDate, formatDateVn, formatRecordStatus, todayIso } from '@/shared/dates';
+import { ageFromYearOrDate, formatDateVn, formatGenderVn, formatRecordStatus, todayIso } from '@/shared/dates';
 
 type Props = {
   onClose: () => void;
@@ -133,7 +133,8 @@ export function PatientSearchModal({ onClose, onRecordCreated, onSelectRecordId 
         );
       }
       const namedCreated = preservePatientName(created, selected?.fullName);
-      pushToast(`Đã tạo bệnh án ${type} #${namedCreated.recordId} cho ${namedCreated.fullName}`, 'ok');
+      const typeLabel = type === 'MAN' ? 'MẠN' : 'CẤP';
+      pushToast(`Đã tạo bệnh án ${typeLabel} #${namedCreated.recordId} cho ${namedCreated.fullName}`, 'ok');
       onRecordCreated(namedCreated);
       onClose();
     } catch (err) {
@@ -142,7 +143,7 @@ export function PatientSearchModal({ onClose, onRecordCreated, onSelectRecordId 
           'Bệnh nhân hiện đã có bệnh án đang mở (chưa hoàn tất hoặc chưa hủy). Vui lòng mở bệnh án hiện tại hoặc đóng hồ sơ cũ trước khi tạo mới.',
         );
       } else {
-        setError(describeError(err, `Không thể tạo bệnh án ${type}.`));
+        setError(describeError(err, `Không thể tạo bệnh án ${type === 'MAN' ? 'MẠN' : 'CẤP'}.`));
       }
     } finally {
       setCreatingType(null);
@@ -209,7 +210,7 @@ export function PatientSearchModal({ onClose, onRecordCreated, onSelectRecordId 
                       <td>
                         <b>{p.fullName}</b>
                         <div className="muted sm">
-                          #{p.patientId} · {p.gender ?? '—'} · {ageFromYearOrDate(p.yearOfBirth)}
+                          #{p.patientId} · {formatGenderVn(p.gender)} · {ageFromYearOrDate(p.yearOfBirth)}
                         </div>
                       </td>
                       <td>{p.phone ?? '—'}</td>
@@ -244,7 +245,7 @@ export function PatientSearchModal({ onClose, onRecordCreated, onSelectRecordId 
                   </dd>
                   <dt>Giới tính / Năm sinh</dt>
                   <dd>
-                    {selected.gender ?? '—'} · {selected.yearOfBirth ?? '—'}{' '}
+                    {formatGenderVn(selected.gender)} · {selected.yearOfBirth ?? '—'}{' '}
                     {selected.yearOfBirth ? `(${ageFromYearOrDate(selected.yearOfBirth)})` : ''}
                   </dd>
                   <dt>Số điện thoại</dt>
@@ -279,7 +280,7 @@ export function PatientSearchModal({ onClose, onRecordCreated, onSelectRecordId 
                   <div className="alert info" style={{ marginBottom: 12 }}>
                     <div style={{ width: '100%' }}>
                       <div>
-                        Đang có bệnh án <b>#{selected.currentRecord.recordId}</b> ({selected.currentRecord.recordType}) ·{' '}
+                        Đang có bệnh án <b>#{selected.currentRecord.recordId}</b> ({selected.currentRecord.recordType === 'MAN' ? 'MẠN' : 'CẤP'}) ·{' '}
                         <b>{formatRecordStatus(selected.currentRecord.status).label}</b>
                       </div>
                       {selected.currentRecord.primaryDiagnosis && (
@@ -319,17 +320,17 @@ export function PatientSearchModal({ onClose, onRecordCreated, onSelectRecordId 
                 {templates.length > 0 && (
                   <div className="fld" style={{ marginBottom: 10 }}>
                     <label className="lbl" htmlFor="new-rec-tpl">
-                      <span>Biểu mẫu động (tùy chọn)</span>
+                      <span>Phiếu hỏi bệnh (tùy chọn)</span>
                     </label>
                     <select
                       id="new-rec-tpl"
                       value={selectedTemplateId}
                       onChange={e => setSelectedTemplateId(e.target.value)}
                     >
-                      <option value="">Không dùng biểu mẫu động</option>
+                      <option value="">Không chọn phiếu hỏi bệnh</option>
                       {templates.map(t => (
                         <option key={t.code} value={t.code}>
-                          {t.name} ({t.code})
+                          {t.name}
                         </option>
                       ))}
                     </select>

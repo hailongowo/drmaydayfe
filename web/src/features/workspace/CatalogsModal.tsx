@@ -12,6 +12,7 @@ import {
 } from '@/features/records/types';
 import { Modal } from '@/features/shared/Modal';
 import { SkeletonPlaceholder } from '@/features/shared/Skeleton';
+import { formatTreatmentGroupVn } from '@/shared/dates';
 
 type Tab = 'medicines' | 'tests' | 'wheals';
 
@@ -61,7 +62,8 @@ export function CatalogsModal({ onClose }: Props) {
             m =>
               m.medicineName.toLowerCase().includes(q) ||
               (m.activeIngredient ?? '').toLowerCase().includes(q) ||
-              (m.treatmentGroup ?? '').toLowerCase().includes(q),
+              (m.treatmentGroup ?? '').toLowerCase().includes(q) ||
+              formatTreatmentGroupVn(m.treatmentGroup).toLowerCase().includes(q),
           ),
     [medicines, q],
   );
@@ -158,7 +160,7 @@ export function CatalogsModal({ onClose }: Props) {
                       <td><code>#{m.medicineId}</code></td>
                       <td><b>{m.medicineName}</b></td>
                       <td>{m.activeIngredient ?? '—'}</td>
-                      <td>{m.treatmentGroup ?? '—'}</td>
+                      <td>{formatTreatmentGroupVn(m.treatmentGroup)}</td>
                     </tr>
                   ))
                 )}

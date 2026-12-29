@@ -1,4 +1,4 @@
-import { type ReactNode, useContext, useEffect, useRef, useState } from 'react';
+import { type ReactNode, useContext, useEffect, useId, useRef, useState } from 'react';
 import { Animated, Easing, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Circle, Defs, G, LinearGradient, Path, Rect, Stop } from 'react-native-svg';
@@ -15,13 +15,21 @@ export const LAUNCH_EXIT_MS = 240;
 
 type Props = {
   ready: boolean;
-  children: ReactNode;
+  children?: ReactNode;
   holdMs?: number;
   exitMs?: number;
   onFinish?: () => void;
+  testID?: string;
+  caption?: string | null;
+  accessibilityLabel?: string;
+  animateEnter?: boolean;
 };
 
 function LaunchBackground() {
+  const idPrefix = useId().replace(/[^a-zA-Z0-9_-]/g, '');
+  const canvasId = `launchCanvas_${idPrefix}`;
+  const topWaveId = `launchTopWave_${idPrefix}`;
+  const bottomWaveId = `launchBottomWave_${idPrefix}`;
   return (
     <Svg
       accessible={false}
@@ -34,29 +42,29 @@ function LaunchBackground() {
       preserveAspectRatio="xMidYMid slice"
     >
       <Defs>
-        <LinearGradient id="launchCanvas" x1="0%" y1="0%" x2="100%" y2="100%">
+        <LinearGradient id={canvasId} x1="0%" y1="0%" x2="100%" y2="100%">
           <Stop offset="0%" stopColor={colors.selected} stopOpacity="1" />
           <Stop offset="48%" stopColor={colors.canvas} stopOpacity="1" />
           <Stop offset="100%" stopColor={colors.surface} stopOpacity="1" />
         </LinearGradient>
-        <LinearGradient id="launchTopWave" x1="0%" y1="0%" x2="100%" y2="100%">
+        <LinearGradient id={topWaveId} x1="0%" y1="0%" x2="100%" y2="100%">
           <Stop offset="0%" stopColor={colors.primary} stopOpacity="0.14" />
           <Stop offset="100%" stopColor={colors.selected} stopOpacity="0.65" />
         </LinearGradient>
-        <LinearGradient id="launchBottomWave" x1="0%" y1="100%" x2="100%" y2="0%">
+        <LinearGradient id={bottomWaveId} x1="0%" y1="100%" x2="100%" y2="0%">
           <Stop offset="0%" stopColor={colors.primary} stopOpacity="0.16" />
           <Stop offset="100%" stopColor={colors.selected} stopOpacity="0.55" />
         </LinearGradient>
       </Defs>
-      <Rect width="390" height="844" fill="url(#launchCanvas)" />
+      <Rect width="390" height="844" fill={`url(#${canvasId})`} />
       <Circle cx="348" cy="116" r="136" fill={colors.primary} opacity={0.06} />
       <Circle cx="46" cy="708" r="154" fill={colors.primary} opacity={0.05} />
       <Path
-        fill="url(#launchTopWave)"
+        fill={`url(#${topWaveId})`}
         d="M0 0h390v152C290 222 146 98 0 176Z"
       />
       <Path
-        fill="url(#launchBottomWave)"
+        fill={`url(#${bottomWaveId})`}
         d="M0 698c124-66 254 44 390-42v188H0Z"
       />
       <G fill="none" stroke={colors.primary} strokeLinecap="round" strokeLinejoin="round">
@@ -77,7 +85,17 @@ function LaunchBackground() {
   );
 }
 
-export function LaunchScreen({ ready, children, holdMs, exitMs, onFinish }: Props) {
+export function LaunchScreen({
+  ready,
+  children,
+  holdMs,
+  exitMs,
+  onFinish,
+  testID = 'launch-screen',
+  caption = 'Đang chuẩn bị sàng lọc…',
+  accessibilityLabel,
+  animateEnter = true,
+}: Props) {
   const reduced = useReduceMotion();
   const loaded = useContext(FontsReady);
   const insets = useSafeAreaInsets();
@@ -95,13 +113,15 @@ export function LaunchScreen({ ready, children, holdMs, exitMs, onFinish }: Prop
   const onFinishRef = useRef(onFinish);
   const notifiedRef = useRef(instant && ready);
 
-  const [enterAnim] = useState(() => new Animated.Value(reduced || instant ? 1 : 0));
+  const [enterAnim] = useState(() => new Animated.Value(!animateEnter || reduced || instant ? 1 : 0));
   const [exitAnim] = useState(() => new Animated.Value(instant && ready ? 1 : 0));
   const [pulseAnim] = useState(() => new Animated.Value(0));
 
   const finished = done || (instant && everReady);
   const exiting = !finished && everReady && minElapsed;
   const holding = !finished && !exiting;
+  const resolvedAccessibilityLabel =
+    accessibilityLabel ?? (caption ? `DrMayDay. ${caption.replace(/…$/, '.')}` : 'DrMayDay');
 
   useEffect(() => {
     onFinishRef.current = onFinish;
@@ -122,7 +142,7 @@ export function LaunchScreen({ ready, children, holdMs, exitMs, onFinish }: Prop
 
   useEffect(() => {
     if (finished) return;
-    if (reduced || instant) {
+    if (!animateEnter || reduced || instant) {
       enterAnim.setValue(1);
       return;
     }
@@ -133,7 +153,7 @@ export function LaunchScreen({ ready, children, holdMs, exitMs, onFinish }: Prop
     });
     spring.start();
     return () => spring.stop();
-  }, [enterAnim, finished, instant, reduced]);
+  }, [animateEnter, enterAnim, finished, instant, reduced]);
 
   useEffect(() => {
     if (!holding || reduced || instant) {
@@ -232,9 +252,9 @@ export function LaunchScreen({ ready, children, holdMs, exitMs, onFinish }: Prop
 
       {showOverlay && (
         <Animated.View
-          testID="launch-screen"
+          testID={testID}
           pointerEvents={exiting ? 'none' : 'auto'}
-          accessibilityLabel="DrMayDay. Đang chuẩn bị sàng lọc."
+          accessibilityLabel={resolvedAccessibilityLabel}
           style={[
             StyleSheet.absoluteFill,
             styles.overlay,
@@ -311,12 +331,14 @@ export function LaunchScreen({ ready, children, holdMs, exitMs, onFinish }: Prop
                   ]}
                 />
               </View>
-              <TextBlock
-                variant="caption"
-                tone="inkMuted"
-                text="Đang chuẩn bị sàng lọc…"
-                style={styles.caption}
-              />
+              {caption ? (
+                <TextBlock
+                  variant="caption"
+                  tone="inkMuted"
+                  text={caption}
+                  style={styles.caption}
+                />
+              ) : null}
             </View>
           </View>
         </Animated.View>
@@ -381,6 +403,8 @@ const styles = StyleSheet.create({
   },
   footer: {
     alignItems: 'center',
+    justifyContent: 'center',
+    minHeight: 36,
     gap: 12,
   },
   progressTrack: {

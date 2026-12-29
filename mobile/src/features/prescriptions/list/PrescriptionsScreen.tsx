@@ -3,7 +3,7 @@ import { BackHandler, StyleSheet, View } from 'react-native';
 
 import type { createClient } from '@/core/http/client';
 import { RequestError } from '@/core/http/contracts/decode';
-import { useOfflineGuard } from '@/core/network/offline';
+import { useOffline, useOfflineGuard } from '@/core/network/offline';
 import { Icon } from '@/design/icons/Icon';
 import { colors, radius, space } from '@/design/tokens';
 import { ExpandableCard } from '@/shared/motion/ExpandableCard';
@@ -36,6 +36,7 @@ type Props = {
   client: ReturnType<typeof createClient>;
   role: 'PATIENT';
   recordId: number;
+  initialExpandedId?: string;
   onBack: () => void;
 };
 
@@ -47,10 +48,12 @@ function readError(error: unknown) {
   return 'Không tải được danh sách đơn thuốc.';
 }
 
-export function PrescriptionsScreen({ client, recordId, onBack }: Props) {
+export function PrescriptionsScreen({ client, recordId, initialExpandedId, onBack }: Props) {
   const [rows, setRows] = useState<PrescriptionItem[]>([]);
   const [medicineMap, setMedicineMap] = useState<Record<string, string>>({});
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(
+    () => !client.hasCached('A95', { query: { record_id: recordId, page: 1, page_size: 20 } }),
+  );
   const [loadingMore, setLoadingMore] = useState(false);
   const [error, setError] = useState('');
   const [moreError, setMoreError] = useState('');
@@ -62,7 +65,14 @@ export function PrescriptionsScreen({ client, recordId, onBack }: Props) {
   const seqRef = useRef(0);
   const stopSeqRef = useRef(0);
   const liveRef = useRef(true);
+  const autoExpandedRef = useRef<string | null>(null);
+  const offline = useOffline();
+  const offlineRef = useRef(offline);
   const { guardOffline } = useOfflineGuard();
+
+  useEffect(() => {
+    offlineRef.current = offline;
+  }, [offline]);
 
   useEffect(() => {
     liveRef.current = true;
@@ -76,6 +86,61 @@ export function PrescriptionsScreen({ client, recordId, onBack }: Props) {
     });
     return () => sub.remove();
   }, [onBack]);
+
+  const loadStopInstructions = useCallback(
+    (prescriptionId: string, opts?: { silentOffline?: boolean }) => {
+      const cached = client.hasCached('A96', { query: { prescription_id: prescriptionId } });
+      if (!cached) {
+        if (opts?.silentOffline) {
+          if (offlineRef.current) return;
+        } else if (guardOffline('Cần có kết nối mạng để tải hướng dẫn ngừng thuốc.')) {
+          return;
+        }
+      }
+      const stopSeq = ++stopSeqRef.current;
+      if (!cached) {
+        setStopMap(cur => ({ ...cur, [prescriptionId]: { loading: true } }));
+      }
+      const q = client.get(
+        'A96',
+        { query: { prescription_id: prescriptionId } },
+        decodeStopMedication(prescriptionId),
+      );
+      const task = q.cached ? q.promise : withMinDelay(q.promise);
+      void task
+        .then(data => {
+          if (!liveRef.current || stopSeq !== stopSeqRef.current) return;
+          setStopMap(cur => ({ ...cur, [prescriptionId]: { data } }));
+        })
+        .catch(err => {
+          if (!liveRef.current || stopSeq !== stopSeqRef.current) return;
+          setStopMap(cur => ({
+            ...cur,
+            [prescriptionId]: {
+              error: err instanceof RequestError && (err.status === 404 || err.code === '1004')
+                ? ''
+                : readError(err),
+              data: err instanceof RequestError && (err.status === 404 || err.code === '1004')
+                ? { prescriptionId, stopMedicationNextTime: false, instructions: [] }
+                : undefined,
+            },
+          }));
+        })
+        .finally(() => q.release());
+    },
+    [client, guardOffline],
+  );
+
+  const maybeAutoExpand = useCallback(
+    (list: readonly PrescriptionItem[]) => {
+      if (!initialExpandedId || autoExpandedRef.current === initialExpandedId) return;
+      if (!list.some(item => item.prescriptionId === initialExpandedId)) return;
+      autoExpandedRef.current = initialExpandedId;
+      setExpandedId(initialExpandedId);
+      loadStopInstructions(initialExpandedId, { silentOffline: true });
+    },
+    [initialExpandedId, loadStopInstructions],
+  );
 
   useEffect(() => {
     let live = true;
@@ -98,7 +163,8 @@ export function PrescriptionsScreen({ client, recordId, onBack }: Props) {
         // Fallback catalog is best-effort; ignore if unavailable.
       });
 
-    void withMinDelay(q.promise)
+    const task = q.cached ? q.promise : withMinDelay(q.promise);
+    void task
       .then(list => {
         if (!live || seq !== seqRef.current) return;
         setRows(list);
@@ -106,10 +172,10 @@ export function PrescriptionsScreen({ client, recordId, onBack }: Props) {
         setError('');
         setMoreError('');
         setLoading(false);
+        maybeAutoExpand(list);
       })
       .catch(err => {
         if (!live || seq !== seqRef.current) return;
-        client.invalidate('A95');
         setError(readError(err));
         setLoading(false);
       });
@@ -119,7 +185,7 @@ export function PrescriptionsScreen({ client, recordId, onBack }: Props) {
       q.release();
       medQ.release();
     };
-  }, [client, recordId, refreshTick]);
+  }, [client, maybeAutoExpand, recordId, refreshTick]);
 
   const loadMore = useCallback(() => {
     if (!nextPage || loadingMore) return;
@@ -132,7 +198,7 @@ export function PrescriptionsScreen({ client, recordId, onBack }: Props) {
       { query: { record_id: recordId, page: nextPage, page_size: 20 } },
       decodePrescriptionList(recordId),
     );
-    void q.promise
+    void withMinDelay(q.promise)
       .then(list => {
         if (seq !== seqRef.current) return;
         setRows(cur => {
@@ -141,6 +207,7 @@ export function PrescriptionsScreen({ client, recordId, onBack }: Props) {
         });
         setNextPage(list.length >= 20 ? nextPage + 1 : null);
         setLoadingMore(false);
+        maybeAutoExpand(list);
       })
       .catch(err => {
         if (seq !== seqRef.current) return;
@@ -148,42 +215,7 @@ export function PrescriptionsScreen({ client, recordId, onBack }: Props) {
         setLoadingMore(false);
       })
       .finally(() => q.release());
-  }, [client, guardOffline, loadingMore, nextPage, recordId]);
-
-  const loadStopInstructions = useCallback(
-    (prescriptionId: string) => {
-      if (guardOffline('Cần có kết nối mạng để tải hướng dẫn ngừng thuốc.')) return;
-      const stopSeq = ++stopSeqRef.current;
-      setStopMap(cur => ({ ...cur, [prescriptionId]: { loading: true } }));
-      const q = client.get(
-        'A96',
-        { query: { prescription_id: prescriptionId } },
-        decodeStopMedication(prescriptionId),
-      );
-      void withMinDelay(q.promise)
-        .then(data => {
-          if (!liveRef.current || stopSeq !== stopSeqRef.current) return;
-          setStopMap(cur => ({ ...cur, [prescriptionId]: { data } }));
-        })
-        .catch(err => {
-          if (!liveRef.current || stopSeq !== stopSeqRef.current) return;
-          client.invalidate('A96');
-          setStopMap(cur => ({
-            ...cur,
-            [prescriptionId]: {
-              error: err instanceof RequestError && (err.status === 404 || err.code === '1004')
-                ? ''
-                : readError(err),
-              data: err instanceof RequestError && (err.status === 404 || err.code === '1004')
-                ? { prescriptionId, stopMedicationNextTime: false, instructions: [] }
-                : undefined,
-            },
-          }));
-        })
-        .finally(() => q.release());
-    },
-    [client, guardOffline],
-  );
+  }, [client, guardOffline, loadingMore, maybeAutoExpand, nextPage, recordId]);
 
   const toggleExpand = useCallback(
     (prescriptionId: string) => {
@@ -192,7 +224,8 @@ export function PrescriptionsScreen({ client, recordId, onBack }: Props) {
         return;
       }
       const existing = stopMap[prescriptionId];
-      if (!existing?.data && !existing?.loading) {
+      const cached = client.hasCached('A96', { query: { prescription_id: prescriptionId } });
+      if (!existing?.data && !existing?.loading && !cached) {
         if (guardOffline('Cần có kết nối mạng để tải hướng dẫn ngừng thuốc.')) return;
       }
       setExpandedId(prescriptionId);
@@ -200,12 +233,14 @@ export function PrescriptionsScreen({ client, recordId, onBack }: Props) {
         loadStopInstructions(prescriptionId);
       }
     },
-    [expandedId, guardOffline, loadStopInstructions, stopMap],
+    [client, expandedId, guardOffline, loadStopInstructions, stopMap],
   );
 
   const reloadList = useCallback(() => {
     if (guardOffline('Cần có kết nối mạng để tải lại danh sách đơn thuốc.')) return;
     client.invalidate('A95');
+    client.invalidate('A96');
+    setStopMap({});
     setLoading(true);
     setError('');
     setRefreshTick(n => n + 1);
@@ -224,7 +259,7 @@ export function PrescriptionsScreen({ client, recordId, onBack }: Props) {
             rows={rows}
             keyOf={item => item.prescriptionId}
             emptyMessage="Hồ sơ này chưa có đơn thuốc nào."
-            loading={loading && rows.length === 0}
+            loading={loading}
             error={error || undefined}
             refresh={reloadList}
             refreshing={loading}

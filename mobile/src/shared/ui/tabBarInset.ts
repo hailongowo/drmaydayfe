@@ -1,4 +1,4 @@
-import { createContext, useContext } from 'react';
+import { createContext, useContext, useEffect } from 'react';
 import type { NativeScrollEvent, NativeSyntheticEvent } from 'react-native';
 
 export const FloatingTabBarInsetContext = createContext(0);
@@ -10,12 +10,21 @@ export function useFloatingTabBarInset(): number {
 export type TabBarVisibilityController = {
   onScroll: (event: NativeSyntheticEvent<NativeScrollEvent>) => void;
   show: () => void;
+  acquireHide?: () => () => void;
 };
 
 export const TabBarVisibilityContext = createContext<TabBarVisibilityController | null>(null);
 
 export function useTabBarVisibility(): TabBarVisibilityController | null {
   return useContext(TabBarVisibilityContext);
+}
+
+export function useHideTabBar(active = true) {
+  const controller = useTabBarVisibility();
+  useEffect(() => {
+    if (!active || !controller?.acquireHide) return;
+    return controller.acquireHide();
+  }, [active, controller]);
 }
 
 export type ScrollMetrics = {

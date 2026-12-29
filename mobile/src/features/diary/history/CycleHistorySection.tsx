@@ -48,6 +48,12 @@ export function CycleHistorySection({ client, patientId, title = 'Lịch sử th
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [details, setDetails] = useState<Record<string, { loading?: boolean; data?: Uas7CycleDetail; error?: string }>>({});
   const [tick, reload] = useReducer((n: number) => n + 1, 0);
+  const requestKey = `${patientId}:${tick}:${refreshSignal}`;
+  const [settledKey, setSettledKey] = useState<string | null>(() =>
+    client.hasCached('A88', { path: { patient_id: String(patientId) } }) ? requestKey : null,
+  );
+  const loading = settledKey !== requestKey;
+  const prevRefreshSignalRef = useRef(refreshSignal);
   const liveRef = useRef(true);
   const { guardOffline } = useOfflineGuard();
 
@@ -60,6 +66,12 @@ export function CycleHistorySection({ client, patientId, title = 'Lịch sử th
     let live = true;
     let releaseA88: (() => void) | undefined;
     let releaseA89: (() => void) | undefined;
+    const isSignalRefresh = refreshSignal !== prevRefreshSignalRef.current;
+    if (isSignalRefresh) {
+      prevRefreshSignalRef.current = refreshSignal;
+      client.invalidate('A88');
+      client.invalidate('A89');
+    }
 
     async function load() {
       try {
@@ -69,22 +81,26 @@ export function CycleHistorySection({ client, patientId, title = 'Lịch sử th
         releaseA88 = q88.release;
         releaseA89 = q89.release;
 
-        const [cyclesRes, scoresRes] = await withMinDelay(Promise.allSettled([q88.promise, q89.promise]));
+        const batch = Promise.allSettled([q88.promise, q89.promise]);
+        const [cyclesRes, scoresRes] = await (q88.cached && q89.cached ? batch : withMinDelay(batch));
         if (!live) return;
+        if (isSignalRefresh) {
+          setDetails({});
+        }
         if (cyclesRes.status === 'fulfilled') {
           setCycles(cyclesRes.value);
           setError('');
         } else {
-          client.invalidate('A88');
           setError(readError(cyclesRes.reason));
         }
         if (scoresRes.status === 'fulfilled') {
           setDailyScores(filterLast28DaysScores(scoresRes.value, calendarDay(new Date())));
         }
+        setSettledKey(requestKey);
       } catch (err) {
         if (live) {
-          client.invalidate('A88');
           setError(readError(err));
+          setSettledKey(requestKey);
         }
       }
     }
@@ -95,21 +111,24 @@ export function CycleHistorySection({ client, patientId, title = 'Lịch sử th
       releaseA88?.();
       releaseA89?.();
     };
-  }, [client, patientId, tick, refreshSignal]);
+  }, [client, patientId, tick, refreshSignal, requestKey]);
 
   const loadCycleDetail = useCallback(
     (cycleId: string) => {
-      if (guardOffline('Cần có kết nối mạng để tải chi tiết chu kỳ.')) return;
-      setDetails(cur => ({ ...cur, [cycleId]: { loading: true } }));
+      const cached = client.hasCached('A86', { path: { id: cycleId } });
+      if (!cached && guardOffline('Cần có kết nối mạng để tải chi tiết chu kỳ.')) return;
+      if (!cached) {
+        setDetails(cur => ({ ...cur, [cycleId]: { loading: true } }));
+      }
       const q = client.get('A86', { path: { id: cycleId } }, decodeCycleDetail(patientId));
-      void withMinDelay(q.promise)
+      const task = q.cached ? q.promise : withMinDelay(q.promise);
+      void task
         .then(data => {
           if (!liveRef.current) return;
           setDetails(cur => ({ ...cur, [cycleId]: { data } }));
         })
         .catch(err => {
           if (!liveRef.current) return;
-          client.invalidate('A86');
           setDetails(cur => ({ ...cur, [cycleId]: { error: readError(err) } }));
         })
         .finally(() => {
@@ -125,14 +144,15 @@ export function CycleHistorySection({ client, patientId, title = 'Lịch sử th
         setExpandedId(null);
         return;
       }
-      if (!details[cycleId]?.data && !details[cycleId]?.loading) {
+      const cached = client.hasCached('A86', { path: { id: cycleId } });
+      if (!details[cycleId]?.data && !details[cycleId]?.loading && !cached) {
         if (guardOffline('Cần có kết nối mạng để tải chi tiết chu kỳ.')) return;
       }
       setExpandedId(cycleId);
       if (details[cycleId]?.data || details[cycleId]?.loading) return;
       loadCycleDetail(cycleId);
     },
-    [details, expandedId, guardOffline, loadCycleDetail],
+    [client, details, expandedId, guardOffline, loadCycleDetail],
   );
 
   const retryList = useCallback(() => {
@@ -155,7 +175,9 @@ export function CycleHistorySection({ client, patientId, title = 'Lịch sử th
         <Icon name="clock" color={colors.primary} size={20} />
         <TextBlock role="header" variant="action" tone="primary" text={title} />
       </View>
-      {error ? (
+      {loading ? (
+        <StatusPanel state="loading" skeleton="list" message="Đang tải lịch sử chu kỳ…" />
+      ) : error ? (
         <StatusPanel state="error" message={error} retry={retryList} />
       ) : cycles === undefined ? (
         <StatusPanel state="loading" skeleton="list" message="Đang tải lịch sử chu kỳ…" />

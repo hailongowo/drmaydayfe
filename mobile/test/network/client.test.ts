@@ -21,7 +21,8 @@ afterEach(() => {
   jest.useRealTimers();
 });
 
-test('shares a GET until the last observer leaves', async () => {
+test('shares a GET until the last observer leaves and serves subsequent reads from cache', async () => {
+  jest.useFakeTimers();
   const { client, fetch } = setup();
   const a = client.get('A12', {}, identity);
   const b = client.get('A12', {}, identity);
@@ -30,9 +31,41 @@ test('shares a GET until the last observer leaves', async () => {
   expect(fetch.mock.calls[0][1]?.signal?.aborted).toBe(false);
   await expect(Promise.all([a.promise, b.promise])).resolves.toEqual([{}, {}]);
   b.release();
+
+  // Cache survives beyond 5 minutes within the same session and does not trigger another fetch
+  jest.advanceTimersByTime(600000);
+  expect(client.hasCached('A12', {})).toBe(true);
   const c = client.get('A12', {}, identity);
+  expect(c.cached).toBe(true);
   expect(c.snapshot()).toEqual({});
-  await c.promise;
+  await expect(c.promise).resolves.toEqual({});
+  expect(fetch).toHaveBeenCalledTimes(1);
+  c.release();
+
+  // Explicit invalidation forces a fresh fetch
+  client.invalidate('A12', {});
+  expect(client.hasCached('A12', {})).toBe(false);
+  const d = client.get('A12', {}, identity);
+  expect(d.cached).toBe(false);
+  await d.promise;
+  expect(fetch).toHaveBeenCalledTimes(2);
+  d.release();
+  client.clear();
+});
+
+test('targeted invalidation preserves other cached resources of the same operation', async () => {
+  const { client, fetch } = setup();
+  fetch.mockResolvedValueOnce(response(200, '1000', { id: 10 }));
+  fetch.mockResolvedValueOnce(response(200, '1000', { id: 11 }));
+  const r10 = client.get('A69', { path: { id: '10' } }, identity);
+  const r11 = client.get('A69', { path: { id: '11' } }, identity);
+  await Promise.all([r10.promise, r11.promise]);
+  r10.release();
+  r11.release();
+
+  client.invalidate('A69', { path: { id: '10' } });
+  expect(client.hasCached('A69', { path: { id: '10' } })).toBe(false);
+  expect(client.hasCached('A69', { path: { id: '11' } })).toBe(true);
   client.clear();
 });
 

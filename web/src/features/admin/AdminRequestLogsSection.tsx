@@ -3,6 +3,7 @@ import { type FormEvent, useCallback, useEffect, useState } from 'react';
 import { describeError, isRecord, RequestError } from '@/core/http/decode';
 import { useSession } from '@/core/session/SessionContext';
 import { ConfirmDialog } from '@/features/shared/ConfirmDialog';
+import { DateTimeInputVn } from '@/features/shared/DateInputVn';
 import { Icon } from '@/features/shared/Icon';
 import { Modal } from '@/features/shared/Modal';
 import { SkeletonPlaceholder } from '@/features/shared/Skeleton';
@@ -519,22 +520,20 @@ export function AdminRequestLogsSection() {
             <label className="sm muted" htmlFor="log-from">
               Từ:
             </label>
-            <input
+            <DateTimeInputVn
               id="log-from"
-              type="datetime-local"
-              style={{ width: 'auto', minHeight: 36 }}
+              style={{ width: 210 }}
               value={fromAt}
-              onChange={e => setFromAt(e.target.value)}
+              onChange={setFromAt}
             />
             <label className="sm muted" htmlFor="log-to">
               Đến:
             </label>
-            <input
+            <DateTimeInputVn
               id="log-to"
-              type="datetime-local"
-              style={{ width: 'auto', minHeight: 36 }}
+              style={{ width: 210 }}
               value={toAt}
-              onChange={e => setToAt(e.target.value)}
+              onChange={setToAt}
             />
             <button type="submit" className="btn sm">
               <Icon name="search" size={14} />

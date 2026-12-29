@@ -70,10 +70,10 @@ test('invalid input, discard confirmation and cancel do not write', async () => 
   expect(button('Lưu')).toBeDisabled();
   await fireEvent.changeText(screen.getByLabelText('Họ và tên'), ' ');
   expect(button('Lưu')).toBeDisabled();
-  await press('Hủy');
+  await fireEvent.press(screen.getByTestId('form-sheet-scrim'));
   await press('Tiếp tục chỉnh sửa');
   expect(screen.getByLabelText('Họ và tên').props.value).toBe(' ');
-  await press('Hủy');
+  await fireEvent.press(screen.getByTestId('form-sheet-scrim'));
   await press('Bỏ thay đổi');
   expect(button(edit)).toBeVisible();
   expect(fetch).toHaveBeenCalledTimes(1);

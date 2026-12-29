@@ -1,5 +1,5 @@
-/** Minimum duration (ms) to keep loading skeleton visible without feeling sluggish (<400ms threshold). */
-export const MIN_RELOAD_DELAY_MS = 300;
+/** Default minimum duration (ms) to keep loading skeletons visible (1 second). */
+export const MIN_RELOAD_DELAY_MS = 1000;
 
 /**
  * Resolves once at least `minMs` milliseconds have elapsed since `startedAt`,

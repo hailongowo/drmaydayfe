@@ -26,11 +26,12 @@ export function ResourceList<T>({ rows, keyOf, renderRow, emptyMessage, loading,
   refresh, refreshing = false, loadMore, loadingMore, moreError, itemGap = space.gap }: ResourceListProps<T>) {
   const tabBarInset = useFloatingTabBarInset();
   const tabBarVisibility = useTabBarVisibility();
-  const pending = loading || refreshing || loadingMore;
+  const showingSkeleton = Boolean(loading || refreshing);
+  const pending = showingSkeleton || Boolean(loadingMore);
   const renderList = (pullProps?: PullScrollProps) => (
     <FlatList
       style={styles.list}
-      data={rows}
+      data={showingSkeleton ? [] : rows}
       keyExtractor={keyOf}
       renderItem={({ item }) => renderRow(item)}
       showsVerticalScrollIndicator={false}
@@ -49,9 +50,9 @@ export function ResourceList<T>({ rows, keyOf, renderRow, emptyMessage, loading,
       overScrollMode={pullProps?.overScrollMode ?? 'always'}
       onEndReached={rows.length && !pending && !moreError && !error ? loadMore : undefined}
       ListHeaderComponent={error && !pending ? <StatusPanel state="error" message={error} retry={retry} /> : undefined}
-      ListEmptyComponent={pending ? <StatusPanel state="loading" skeleton="list" message="Đang tải…" /> :
+      ListEmptyComponent={showingSkeleton ? <StatusPanel state="loading" skeleton="list" message="Đang tải…" /> :
         error ? undefined : <StatusPanel state="empty" message={emptyMessage} />}
-      ListFooterComponent={loadingMore ? <StatusPanel state="loading" skeleton="inline" message="Đang tải thêm…" /> :
+      ListFooterComponent={loadingMore && !showingSkeleton ? <StatusPanel state="loading" skeleton="inline" message="Đang tải thêm…" /> :
         moreError && !error && !pending ? <StatusPanel state="error" message={moreError} retry={loadMore} /> : undefined}
     />
   );

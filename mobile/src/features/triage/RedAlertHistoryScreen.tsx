@@ -23,7 +23,9 @@ type Props = {
 
 export function RedAlertHistoryScreen({ client, patientId, onBack }: Props) {
   const [rows, setRows] = useState<RedAlertHistoryItem[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(
+    () => !client.hasCached('A55', { query: patientId ? { patient_id: String(patientId) } : {} }),
+  );
   const [error, setError] = useState('');
   const [tick, setTick] = useState(0);
   const { guardOffline } = useOfflineGuard();
@@ -40,7 +42,8 @@ export function RedAlertHistoryScreen({ client, patientId, onBack }: Props) {
     let live = true;
     const query = patientId ? { patient_id: String(patientId) } : {};
     const q = client.get('A55', { query }, decodeRedAlertHistory);
-    void withMinDelay(q.promise)
+    const task = q.cached ? q.promise : withMinDelay(q.promise);
+    void task
       .then(list => {
         if (!live) return;
         setRows(list);
@@ -49,7 +52,6 @@ export function RedAlertHistoryScreen({ client, patientId, onBack }: Props) {
       })
       .catch(err => {
         if (!live) return;
-        client.invalidate('A55');
         setError(
           err instanceof RequestError && err.status === 403
             ? 'Bạn không có quyền xem lịch sử sàng lọc báo động đỏ này.'

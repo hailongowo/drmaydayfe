@@ -8,6 +8,7 @@ import { ActionButton } from './ActionButton';
 import { ConfirmDialog } from './ConfirmDialog';
 import { ScreenFrame } from './ScreenFrame';
 import { StatusPanel } from './StatusPanel';
+import { FloatingTabBarInsetContext, TabBarVisibilityContext, useFloatingTabBarInset } from './tabBarInset';
 
 afterEach(() => { jest.clearAllMocks(); jest.restoreAllMocks(); jest.useRealTimers(); });
 
@@ -152,4 +153,132 @@ test('ScreenFrame enables top and bottom elastic scroll with and without onRefre
   const refreshScroll = findHostNode(screen.toJSON(), 'RCTScrollView');
   expect(refreshScroll?.props?.overScrollMode).toBe('always');
   expect(refreshScroll?.props?.alwaysBounceVertical).toBe(Platform.OS === 'ios');
+});
+
+test('ScreenFrame tucks tab-bar footer padding behind keyboard and keeps focused input clear of footer', async () => {
+  await render(
+    <FloatingTabBarInsetContext.Provider value={100}>
+      <ScreenFrame
+        title="Tự khai (1/1)"
+        safeInsets={{ top: 44, bottom: 34, left: 0, right: 0 }}
+        footer={<ActionButton label="Lưu & hoàn tất khai báo" onPress={jest.fn()} />}
+      >
+        <TextInput accessibilityLabel="Thực phẩm hoặc thuốc nghi ngờ" />
+      </ScreenFrame>
+    </FloatingTabBarInsetContext.Provider>,
+  );
+
+  // Inside tabs (`tabBarInset = 100`), closed footer padding is `space.padding (16) + 100 = 116`
+  // (never double-counting `bottom = 34`), and `opened` tucks `116 - 12 = 104` behind the keyboard.
+  const sticky = screen.getByTestId('screen-frame-footer-sticky');
+  expect(sticky.props.offset).toEqual({ closed: 0, opened: 104 });
+
+  // After footer measures at 180pt (12 top + 52 button + 116 closed bottom),
+  // open footer height is 76pt and scroll view reserves 76 + 24 = 100pt above keyboard.
+  const footerScroll = screen.getByTestId('screen-frame-footer');
+  await fireEvent(footerScroll, 'layout', { nativeEvent: { layout: { width: 390, height: 180, x: 0, y: 0 } } });
+  const bodyScroll = findHostNode(screen.toJSON(), 'RCTScrollView');
+  expect(bodyScroll?.props?.bottomOffset).toBe(100);
+});
+
+test('ScreenFrame outside tabs tucks bottom safe-area inset when keyboard opens', async () => {
+  await render(
+    <ScreenFrame
+      title="Đăng ký"
+      safeInsets={{ top: 44, bottom: 34, left: 0, right: 0 }}
+      footer={<ActionButton label="Tiếp tục" onPress={jest.fn()} />}
+    >
+      <TextInput accessibilityLabel="Họ tên" />
+    </ScreenFrame>,
+  );
+
+  // Outside tabs (`tabBarInset = 0`), closed footer padding is `Math.max(34, 16) = 34`,
+  // and `opened` tucks `34 - 12 = 22` so the button sits 12pt above the keyboard.
+  expect(screen.getByTestId('screen-frame-footer-sticky').props.offset).toEqual({ closed: 0, opened: 22 });
+});
+
+test('ScreenFrame hideTabBar suppresses TabBar and drops tabBarInset reservation', async () => {
+  const release = jest.fn();
+  const acquireHide = jest.fn(() => release);
+  const show = jest.fn();
+  const view = await render(
+    <FloatingTabBarInsetContext.Provider value={100}>
+      <TabBarVisibilityContext.Provider value={{ onScroll: jest.fn(), show, acquireHide }}>
+        <ScreenFrame
+          title="Tự khai"
+          hideTabBar
+          safeInsets={{ top: 44, bottom: 34, left: 0, right: 0 }}
+          footer={<ActionButton label="Tiếp tục" onPress={jest.fn()} />}
+        >
+          <TextInput accessibilityLabel="Triệu chứng" />
+        </ScreenFrame>
+      </TabBarVisibilityContext.Provider>
+    </FloatingTabBarInsetContext.Provider>,
+  );
+
+  expect(acquireHide).toHaveBeenCalledTimes(1);
+  expect(show).not.toHaveBeenCalled();
+  // With hideTabBar, footer uses safe area bottom (34 -> tuck 22) instead of tabBarInset (100 -> tuck 104).
+  expect(screen.getByTestId('screen-frame-footer-sticky').props.offset).toEqual({ closed: 0, opened: 22 });
+
+  await view.unmount();
+  expect(release).toHaveBeenCalledTimes(1);
+});
+
+test('ScreenFrame places background overlay strictly beneath content layer without intercepting touches', async () => {
+  const { rerender } = await render(
+    <ScreenFrame title="Nhật ký">
+      <TextInput accessibilityLabel="Ghi chú" />
+    </ScreenFrame>,
+  );
+
+  const overlayLayer = screen.getByTestId('screen-frame-overlay-layer', { includeHiddenElements: true });
+  const contentLayer = screen.getByTestId('screen-frame-content-layer');
+  expect(overlayLayer.props.pointerEvents).toBe('none');
+  expect(overlayLayer).toHaveStyle({ zIndex: 0 });
+  expect(contentLayer).toHaveStyle({ zIndex: 1 });
+  expect(screen.getByTestId('screen-bg-soft-skia', { includeHiddenElements: true })).toBeTruthy();
+
+  await rerender(
+    <ScreenFrame title="Trang chủ" overlay="ambient">
+      <TextInput accessibilityLabel="Ghi chú" />
+    </ScreenFrame>,
+  );
+  expect(screen.getByTestId('screen-bg-ambient-skia', { includeHiddenElements: true })).toBeTruthy();
+
+  await rerender(
+    <ScreenFrame title="Cấp cứu" overlay="none">
+      <TextInput accessibilityLabel="Ghi chú" />
+    </ScreenFrame>,
+  );
+  expect(screen.queryByTestId('screen-frame-overlay-layer', { includeHiddenElements: true })).toBeNull();
+});
+
+test('ScreenFrame extends header backdrop seamlessly through top safe area', async () => {
+  await render(
+    <ScreenFrame title="Hồ sơ của tôi" safeInsets={{ top: 59, bottom: 0, left: 0, right: 0 }}>
+      <TextInput accessibilityLabel="Họ tên" />
+    </ScreenFrame>,
+  );
+
+  expect(screen.getByTestId('screen-frame-content-layer')).toHaveStyle({ paddingTop: 0 });
+  expect(screen.getByTestId('screen-frame-header')).toHaveStyle({ paddingTop: 59 });
+});
+
+test('ScreenFrame with scroll={false} inside tabs stays edge-to-edge so lists scroll behind glass tab bar', async () => {
+  let receivedInset = -1;
+  function InsetProbe() {
+    receivedInset = useFloatingTabBarInset();
+    return <TextInput accessibilityLabel="Danh sách" />;
+  }
+  await render(
+    <FloatingTabBarInsetContext.Provider value={96}>
+      <ScreenFrame title="Thông báo" scroll={false} safeInsets={{ top: 59, bottom: 0, left: 0, right: 0 }}>
+        <InsetProbe />
+      </ScreenFrame>
+    </FloatingTabBarInsetContext.Provider>,
+  );
+
+  expect(screen.getByTestId('screen-frame-content-layer')).toHaveStyle({ paddingBottom: 0 });
+  expect(receivedInset).toBe(96);
 });

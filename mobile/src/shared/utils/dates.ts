@@ -1,6 +1,17 @@
+const HAS_TZ_RE = /(?:Z|[+-]\d{2}:?\d{2})$/i;
+
 export function formatDateVn(isoDate: string | null | undefined): string {
   if (!isoDate) return '—';
-  const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(isoDate.trim());
+  const trimmed = isoDate.trim();
+  if (!trimmed) return '—';
+  if (trimmed.includes('T') && HAS_TZ_RE.test(trimmed)) {
+    const date = new Date(trimmed);
+    if (!Number.isNaN(date.getTime())) {
+      const pad = (n: number) => String(n).padStart(2, '0');
+      return `${pad(date.getDate())}/${pad(date.getMonth() + 1)}/${date.getFullYear()}`;
+    }
+  }
+  const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(trimmed);
   if (!match) return isoDate;
   return `${match[3]}/${match[2]}/${match[1]}`;
 }

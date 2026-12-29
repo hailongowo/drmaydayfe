@@ -42,8 +42,8 @@ describe('DailyEntryScreen (P608 create & P609 edit)', () => {
     const saveBtn = screen.getByRole('button', { name: 'Lưu điểm hôm nay' });
     expect(saveBtn).toBeDisabled();
 
-    await fireEvent.press(screen.getByText('0 — Không có sẩn phù'));
-    await fireEvent.press(screen.getByText('0 — Không ngứa'));
+    await fireEvent.press(screen.getByRole('button', { name: 'Mức độ sẩn phù: 0 — Không có sẩn phù' }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Mức độ ngứa: 0 — Không ngứa' }));
     expect(saveBtn).toBeEnabled();
 
     await fireEvent.press(saveBtn);
@@ -87,7 +87,9 @@ describe('DailyEntryScreen (P608 create & P609 edit)', () => {
       />,
     );
 
-    await fireEvent.press(screen.getByText('2 — Trung bình (20–50 sẩn phù / 24 giờ)'));
+    await fireEvent.press(
+      screen.getByRole('button', { name: 'Mức độ sẩn phù: 2 — Trung bình (20–50 sẩn phù / 24 giờ)' }),
+    );
     await fireEvent.press(screen.getByRole('button', { name: 'Cập nhật điểm' }));
 
     expect(write).toHaveBeenCalledWith(
@@ -136,8 +138,12 @@ describe('DailyEntryScreen (P608 create & P609 edit)', () => {
       />,
     );
 
-    await fireEvent.press(screen.getByText('1 — Nhẹ (dưới 20 sẩn phù / 24 giờ)'));
-    await fireEvent.press(screen.getByText('2 — Trung bình (ngứa nhiều, chưa ảnh hưởng sinh hoạt hoặc ngủ)'));
+    await fireEvent.press(
+      screen.getByRole('button', { name: 'Mức độ sẩn phù: 1 — Nhẹ (dưới 20 sẩn phù / 24 giờ)' }),
+    );
+    await fireEvent.press(
+      screen.getByRole('button', { name: 'Mức độ ngứa: 2 — Trung bình (ngứa nhiều, chưa ảnh hưởng sinh hoạt hoặc ngủ)' }),
+    );
     await fireEvent.press(screen.getByRole('button', { name: 'Lưu điểm bổ sung' }));
 
     expect(write).toHaveBeenCalledWith(

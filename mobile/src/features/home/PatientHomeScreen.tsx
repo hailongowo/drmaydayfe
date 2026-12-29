@@ -1,24 +1,34 @@
-import { useRef, useState } from 'react';
-import { type HostInstance, Image, StyleSheet, View } from 'react-native';
+import { useEffect, useRef, useState } from 'react';
+import { Image, StyleSheet, View } from 'react-native';
 import Svg, { Circle, Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 
 import type { createClient } from '@/core/http/client';
-import { useOfflineGuard } from '@/core/network/offline';
+import { useOffline, useOfflineGuard } from '@/core/network/offline';
 import { Icon } from '@/design/icons/Icon';
 import { colors, radius, shadows, space } from '@/design/tokens';
-import { notificationTypeLabel } from '@/features/notifications/notifications';
+import {
+  decodeNotification,
+  type NotificationItem,
+  notificationTypeLabel,
+} from '@/features/notifications/notifications';
+import {
+  hasNotificationTarget,
+  isNotificationTargetCached,
+  notificationIconName,
+  type ResolvedNotificationScreen,
+  resolveNotificationTarget,
+} from '@/features/notifications/notificationTarget';
 import { approvedPack } from '@/features/triage/api/config';
 import { EmergencyGuidanceModal } from '@/features/triage/EmergencyGuidanceModal';
 import { openDialer } from '@/platform/dialer/open';
-import { haptics } from '@/shared/motion/haptics';
 import { PressableScale } from '@/shared/motion/PressableScale';
 import { ActionButton } from '@/shared/ui/ActionButton';
-import { ConfirmDialog } from '@/shared/ui/ConfirmDialog';
 import { ScreenFrame } from '@/shared/ui/ScreenFrame';
 import { StatusPanel } from '@/shared/ui/StatusPanel';
 import { TextBlock } from '@/shared/ui/TextBlock';
 import { formatDateTimeVn, formatDateVn } from '@/shared/utils/dates';
 
+import { EmergencyFab } from './EmergencyFab';
 import { usePatientHome } from './usePatientHome';
 
 type Props = {
@@ -26,10 +36,10 @@ type Props = {
   owner: number;
   refreshSignal?: number;
   onOpenDiary: () => void;
-  onOpenGallery?: (recordId: string) => void;
   onOpenIntake?: () => void;
   onOpenHistory: () => void;
   onOpenNotifications: () => void;
+  onOpenNotificationTarget?: (target: ResolvedNotificationScreen) => void;
   onOpenAccount: () => void;
 };
 
@@ -50,18 +60,21 @@ export function PatientHomeScreen({
   owner,
   refreshSignal = 0,
   onOpenDiary,
-  onOpenGallery,
   onOpenIntake,
   onOpenHistory,
   onOpenNotifications,
+  onOpenNotificationTarget,
   onOpenAccount,
 }: Props) {
   const [confirmEmergency, setConfirmEmergency] = useState(false);
-  const [galleryPrompt, setGalleryPrompt] = useState<'none' | 'no_record' | 'acute_record'>('none');
-  const galleryTriggerRef = useRef<HostInstance>(null);
   const [dialing, setDialing] = useState(false);
   const [dialUnavailable, setDialUnavailable] = useState(false);
   const [failedAvatarUrl, setFailedAvatarUrl] = useState<string | null>(null);
+  const [openingNotifId, setOpeningNotifId] = useState<number | null>(null);
+  const [notifError, setNotifError] = useState('');
+  const openingNotifRef = useRef(false);
+  const mountedRef = useRef(true);
+  const offline = useOffline();
   const { guardOffline } = useOfflineGuard();
   const emergencyPhone = approvedPack()?.default_emergency_phone ?? '115';
   const {
@@ -72,13 +85,70 @@ export function PatientHomeScreen({
     latestVisit,
     latestRedAlert,
     hasOpenRecord,
-    openRecordId,
-    openRecordType,
     recentNotifications,
     unreadCount,
     error,
     refresh,
+    markNotificationReadLocal,
   } = usePatientHome(client, owner, refreshSignal);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
+
+  async function handlePressRecentNotification(item: NotificationItem) {
+    if (openingNotifRef.current) return;
+
+    const canJump = Boolean(onOpenNotificationTarget && hasNotificationTarget(item));
+    if (!canJump) {
+      onOpenNotifications();
+      return;
+    }
+
+    const targetCached = isNotificationTargetCached(client, item);
+    if (!targetCached && guardOffline('Cần có kết nối mạng để mở nội dung liên quan.')) {
+      return;
+    }
+
+    setNotifError('');
+    openingNotifRef.current = true;
+    setOpeningNotifId(item.id);
+
+    const wasUnread = !item.isRead;
+    if (wasUnread && !offline) {
+      void client
+        .write('N02', { path: { id: String(item.id) } }, decodeNotification)
+        .then(() => {
+          client.invalidate('N01');
+          if (mountedRef.current) {
+            markNotificationReadLocal(item.id);
+          }
+        })
+        .catch(() => {
+          // Ignore transient mark-read failure; still open target screen.
+        });
+    }
+
+    try {
+      const res = await resolveNotificationTarget(client, item, {
+        refreshFresh: wasUnread && !offline,
+      });
+      if (!mountedRef.current) return;
+      if (res.ok) {
+        onOpenNotificationTarget?.(res.screen);
+      } else {
+        setNotifError(res.message);
+      }
+    } finally {
+      openingNotifRef.current = false;
+      if (mountedRef.current) {
+        setOpeningNotifId(null);
+      }
+    }
+  }
 
   const now = new Date();
   const greeting = greetingForHour(now.getHours());
@@ -87,8 +157,6 @@ export function PatientHomeScreen({
   const displayName = person?.fullName?.trim() || 'bạn';
   const intakeIsPrimary = hasOpenRecord === false;
   const diaryIsPrimary = !intakeIsPrimary && Boolean(eligibility?.isEligible && !eligibility.scoredToday);
-  const galleryRecordId =
-    eligibility?.activeRecordId ?? (openRecordType === 'MAN' && openRecordId ? String(openRecordId) : null);
 
   const handleRefresh = () => {
     if (guardOffline('Cần có kết nối mạng để tải lại trang chủ.')) return;
@@ -97,7 +165,7 @@ export function PatientHomeScreen({
 
   return (
     <View style={{ flex: 1 }}>
-      <ScreenFrame overlay="none" safeInsets={{ bottom: 0 }} onRefresh={handleRefresh} refreshing={loading}>
+      <ScreenFrame overlay="ambient" safeInsets={{ bottom: 0 }} onRefresh={handleRefresh} refreshing={loading}>
         <View style={styles.bannerCard} testID="home-hero-banner">
           <Svg
             accessible={false}
@@ -136,7 +204,7 @@ export function PatientHomeScreen({
             >
               {canShowAvatar && person?.avatarUrl ? (
                 <Image
-                  source={{ uri: person.avatarUrl, cache: 'reload' }}
+                  source={{ uri: person.avatarUrl }}
                   style={styles.avatarImg}
                   resizeMode="cover"
                   onError={() => setFailedAvatarUrl(person.avatarUrl ?? null)}
@@ -278,53 +346,6 @@ export function PatientHomeScreen({
             </View>
 
             <View style={styles.section}>
-              <TextBlock role="header" variant="action" tone="inkMuted" text="Hành động nhanh" style={styles.sectionKicker} />
-              <View style={styles.quickGrid}>
-                <View ref={galleryTriggerRef} style={styles.quickTileWrap}>
-                  <PressableScale
-                    scaleTo={0.96}
-                    accessibilityRole="button"
-                    accessibilityLabel="Kho ảnh"
-                    onPress={() => {
-                      if (guardOffline('Cần có kết nối mạng để mở kho ảnh tổn thương.')) return;
-                      haptics.selection();
-                      if (galleryRecordId && onOpenGallery) {
-                        onOpenGallery(galleryRecordId);
-                      } else if (hasOpenRecord === false) {
-                        setGalleryPrompt('no_record');
-                      } else {
-                        setGalleryPrompt('acute_record');
-                      }
-                    }}
-                    style={styles.quickTile}
-                  >
-                    <View style={styles.quickIconCircle}>
-                      <Icon name="image" color={colors.primary} size={22} />
-                    </View>
-                    <TextBlock variant="caption" tone="ink" text="Kho ảnh" style={styles.quickTileLabel} />
-                  </PressableScale>
-                </View>
-
-                <PressableScale
-                  scaleTo={0.96}
-                  containerStyle={styles.quickTileWrap}
-                  accessibilityRole="button"
-                  accessibilityLabel="Cấp cứu"
-                  onPress={() => {
-                    haptics.impact('light');
-                    setConfirmEmergency(true);
-                  }}
-                  style={styles.quickTile}
-                >
-                  <View style={[styles.quickIconCircle, styles.quickIconCircleDanger]}>
-                    <Icon name="phone" color={colors.danger} size={22} />
-                  </View>
-                  <TextBlock variant="caption" tone="danger" text="Cấp cứu" style={styles.quickTileLabel} />
-                </PressableScale>
-              </View>
-            </View>
-
-            <View style={styles.section}>
               <TextBlock role="header" variant="action" tone="inkMuted" text="Theo dõi khám bệnh" style={styles.sectionKicker} />
               {upcomingFollowUp ? (
                 <View style={styles.card}>
@@ -408,37 +429,53 @@ export function PatientHomeScreen({
                     <TextBlock variant="caption" tone="primary" text="Xem tất cả" />
                   </PressableScale>
                 </View>
+                {!!notifError && <StatusPanel state="error" message={notifError} />}
                 <View style={styles.notifGroupCard}>
-                  {recentNotifications.map((item, idx) => (
-                    <View key={item.id}>
-                      {idx > 0 && <View style={styles.notifDivider} />}
-                      <PressableScale
-                        scaleTo={0.985}
-                        onPress={onOpenNotifications}
-                        style={[styles.notifRow, !item.isRead && styles.notifUnread]}
-                      >
-                        <View style={styles.notifHeader}>
-                          <View style={styles.rowHeader}>
-                            {!item.isRead && <View style={styles.unreadDot} />}
-                            <Icon
-                              name={item.type === 'appointment' ? 'calendar' : item.type === 'lab_result' ? 'flask' : 'bell'}
-                              color={colors.primary}
-                              size={16}
-                            />
-                            <TextBlock variant="caption" tone="primary" text={notificationTypeLabel(item.type)} />
+                  {recentNotifications.map((item, idx) => {
+                    const jumpable = Boolean(onOpenNotificationTarget && hasNotificationTarget(item));
+                    return (
+                      <View key={item.id}>
+                        {idx > 0 && <View style={styles.notifDivider} />}
+                        <PressableScale
+                          scaleTo={0.985}
+                          disabled={openingNotifId !== null}
+                          onPress={() => { void handlePressRecentNotification(item); }}
+                          style={[styles.notifRow, !item.isRead && styles.notifUnread]}
+                        >
+                          <View style={styles.notifHeader}>
+                            <View style={styles.rowHeader}>
+                              {!item.isRead && <View style={styles.unreadDot} />}
+                              <Icon
+                                name={notificationIconName(item, 'bell')}
+                                color={colors.primary}
+                                size={16}
+                              />
+                              <TextBlock variant="caption" tone="primary" text={notificationTypeLabel(item.type)} />
+                            </View>
+                            <TextBlock variant="caption" tone="inkMuted" tabular text={formatDateTimeVn(item.createdAt)} style={styles.notifTime} />
                           </View>
-                          <TextBlock variant="caption" tone="inkMuted" tabular text={formatDateTimeVn(item.createdAt)} style={styles.notifTime} />
-                        </View>
-                        <TextBlock variant="action" text={item.title} />
-                      </PressableScale>
-                    </View>
-                  ))}
+                          <View style={styles.notifTitleRow}>
+                            <View style={{ flex: 1 }}>
+                              <TextBlock variant="action" text={item.title} />
+                            </View>
+                            {openingNotifId === item.id ? (
+                              <TextBlock variant="caption" tone="primary" text="Đang mở…" />
+                            ) : jumpable ? (
+                              <Icon name="chevron-right" color={colors.inkMuted} size={16} />
+                            ) : null}
+                          </View>
+                        </PressableScale>
+                      </View>
+                    );
+                  })}
                 </View>
               </View>
             )}
+            <View style={styles.fabScrollSpacer} />
           </>
         )}
       </ScreenFrame>
+      <EmergencyFab onTrigger={() => setConfirmEmergency(true)} />
       <EmergencyGuidanceModal
         visible={confirmEmergency}
         testID="home-emergency-panel"
@@ -459,32 +496,6 @@ export function PatientHomeScreen({
         onClose={() => {
           setConfirmEmergency(false);
           setDialUnavailable(false);
-        }}
-      />
-      <ConfirmDialog
-        visible={galleryPrompt !== 'none'}
-        summary={
-          galleryPrompt === 'no_record'
-            ? 'Chưa có hồ sơ để lưu ảnh'
-            : 'Kho ảnh dành cho hồ sơ mạn tính'
-        }
-        detail={
-          galleryPrompt === 'no_record'
-            ? 'Kho ảnh tổn thương gắn với hồ sơ bệnh án của bạn. Hãy khai báo triệu chứng để tạo hồ sơ trước khi lưu ảnh.'
-            : 'Kho ảnh tổn thương theo đợt chỉ áp dụng cho hồ sơ mày đay mạn tính. Bạn có thể gửi ảnh đính kèm trực tiếp trong Chi tiết hồ sơ ở mục Lịch sử.'
-        }
-        confirmLabel={galleryPrompt === 'no_record' ? 'Bắt đầu khai báo bệnh' : 'Mở Lịch sử'}
-        cancelLabel={galleryPrompt === 'no_record' ? 'Để sau' : 'Đóng'}
-        trigger={galleryTriggerRef}
-        cancel={() => setGalleryPrompt('none')}
-        confirm={() => {
-          const mode = galleryPrompt;
-          setGalleryPrompt('none');
-          if (mode === 'no_record') {
-            (onOpenIntake ?? onOpenHistory)();
-          } else {
-            onOpenHistory();
-          }
         }}
       />
     </View>
@@ -613,42 +624,8 @@ const styles = StyleSheet.create({
     lineHeight: 18,
     fontWeight: '600',
   },
-  quickGrid: {
-    flexDirection: 'row',
-    gap: space.gap,
-  },
-  quickTileWrap: {
-    flex: 1,
-  },
-  quickTile: {
-    minHeight: 84,
-    paddingVertical: 12,
-    paddingHorizontal: space.gap,
-    borderRadius: radius.card,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.divider,
-    backgroundColor: colors.surface,
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: space.gap,
-    ...shadows.card,
-  },
-  quickIconCircle: {
-    width: 42,
-    height: 42,
-    borderRadius: radius.pill,
-    backgroundColor: colors.selected,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  quickIconCircleDanger: {
-    backgroundColor: colors.offlineSurface,
-  },
-  quickTileLabel: {
-    fontSize: 14,
-    lineHeight: 18,
-    fontWeight: '600',
-    textAlign: 'center',
+  fabScrollSpacer: {
+    height: 72,
   },
   rowHeader: {
     flexDirection: 'row',
@@ -728,5 +705,11 @@ const styles = StyleSheet.create({
   notifTime: {
     fontSize: 13,
     lineHeight: 18,
+  },
+  notifTitleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: space.gap,
   },
 });

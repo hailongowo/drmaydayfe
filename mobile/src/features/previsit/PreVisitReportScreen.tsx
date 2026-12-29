@@ -37,11 +37,14 @@ type Props = {
   examId: number;
   followUpDate?: string | null;
   onBack: () => void;
+  onSaved?: () => void;
 };
 
-export function PreVisitReportScreen({ client, examId, followUpDate, onBack }: Props) {
+export function PreVisitReportScreen({ client, examId, followUpDate, onBack, onSaved }: Props) {
   const [report, setReport] = useState<PreVisitReport | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(
+    () => !client.hasCached('B01', { path: { exam_id: String(examId) } }),
+  );
   const [loadError, setLoadError] = useState('');
   const [draft, setDraft] = useState<PreVisitDraft>(EMPTY_PRE_VISIT_DRAFT);
   const [saving, setSaving] = useState(false);
@@ -55,11 +58,11 @@ export function PreVisitReportScreen({ client, examId, followUpDate, onBack }: P
 
   const reload = useCallback(() => {
     if (guardOffline('Cần có kết nối mạng để tải lại báo cáo trước tái khám.')) return;
-    client.invalidate('B01');
+    client.invalidate('B01', { path: { exam_id: String(examId) } });
     setLoading(true);
     setLoadError('');
     setTick(n => n + 1);
-  }, [client, guardOffline]);
+  }, [client, examId, guardOffline]);
 
   useEffect(() => {
     live.current = true;
@@ -77,7 +80,8 @@ export function PreVisitReportScreen({ client, examId, followUpDate, onBack }: P
   useEffect(() => {
     let active = true;
     const q = client.get('B01', { path: { exam_id: String(examId) } }, decodePreVisitReport(examId));
-    void withMinDelay(q.promise)
+    const task = q.cached ? q.promise : withMinDelay(q.promise);
+    void task
       .then(data => {
         if (!active) return;
         setReport(data);
@@ -99,7 +103,6 @@ export function PreVisitReportScreen({ client, examId, followUpDate, onBack }: P
           setReport(null);
           setLoadError('');
         } else {
-          client.invalidate('B01');
           setLoadError('Không tải được báo cáo trước tái khám.');
         }
         setLoading(false);
@@ -132,9 +135,10 @@ export function PreVisitReportScreen({ client, examId, followUpDate, onBack }: P
         decodePreVisitReport(examId),
       );
       if (!live.current) return;
-      client.invalidate('B01');
+      client.invalidate('B01', { path: { exam_id: String(examId) } });
       setReport(saved);
       setBanner('Đã lưu báo cáo tự đánh giá trước tái khám.');
+      onSaved?.();
     } catch (err) {
       if (!live.current) return;
       if (err instanceof RequestError && (err.status === 409 || err.code === '1005')) {
@@ -180,16 +184,18 @@ export function PreVisitReportScreen({ client, examId, followUpDate, onBack }: P
   return (
     <ScreenFrame
       title="Tự đánh giá trước tái khám"
-      safeInsets={{ bottom: 0 }}
+      hideTabBar
       onBack={saving ? undefined : onBack}
       onRefresh={saving ? undefined : reload}
       refreshing={loading}
-      footer={
+      headerRight={
         !readOnly && !loading && !loadError ? (
           <ActionButton
+            size="compact"
             icon="save"
-            label={report ? 'Cập nhật báo cáo' : 'Gửi báo cáo'}
-            busyLabel="Đang lưu báo cáo…"
+            label={report ? 'Lưu' : 'Gửi'}
+            accessibilityLabel={report ? 'Cập nhật báo cáo' : 'Gửi báo cáo'}
+            busyLabel="Đang lưu…"
             busy={saving}
             onPress={() => { void save(); }}
           />
@@ -330,7 +336,7 @@ export function PreVisitReportScreen({ client, examId, followUpDate, onBack }: P
           />
 
           <Field
-            label="Câu hỏi hoặc điều muốn trao đổi thêm với bác sĩ (không bắt buộc)"
+            label="Câu hỏi hoặc điều muốn trao đổi thêm với bác sĩ"
             multiline
             value={draft.questionForDoctor}
             disabled={saving}

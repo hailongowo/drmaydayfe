@@ -50,6 +50,34 @@ type PushedView =
   | { kind: 'intake'; existingRecordId?: number; templateId?: string; readOnly?: boolean }
   | { kind: 'redAlertHistory' };
 
+function isViewCached(
+  client: ReturnType<typeof useActions>['client'],
+  view: PushedView,
+): boolean {
+  if (view.kind === 'record') {
+    return client.hasCached('A69', { path: { id: String(view.recordId) } });
+  }
+  if (view.kind === 'visit') {
+    return client.hasCached('A65', { path: { exam_id: String(view.item.examId) } });
+  }
+  if (view.kind === 'prescriptions') {
+    return client.hasCached('A95', { query: { record_id: view.recordId, page: 1, page_size: 20 } });
+  }
+  if (view.kind === 'gallery') {
+    return client.hasCached('A115', { query: { chronic_record_id: String(view.recordId) } });
+  }
+  if (view.kind === 'redAlertHistory') {
+    return client.hasCached('A55', { query: {} });
+  }
+  if (view.kind === 'intake' && view.existingRecordId && view.readOnly) {
+    return (
+      client.hasCached('FB01', { path: { template_id: view.templateId ?? 'CAP_TU_KHAI' } }) &&
+      client.hasCached('FB03', { path: { id: String(view.existingRecordId) } })
+    );
+  }
+  return false;
+}
+
 export default function History() {
   const { client } = useActions();
   const { generation, personId, tree, phase } = useSession();
@@ -60,36 +88,34 @@ export default function History() {
   }));
   const stack = stackState.generation === generation ? stackState.items : [];
   const [records, setRecords] = useState<PatientMedicalRecord[] | null>(null);
-  const [recordsLoading, setRecordsLoading] = useState(true);
+  const [recordsLoading, setRecordsLoading] = useState(
+    () => !client.hasCached('A71', { query: { page: 1 } }),
+  );
   const [recordsFailed, setRecordsFailed] = useState(false);
   const [activeTab, setActiveTab] = useState<HistoryTab>('records');
+  const [visitedVisits, setVisitedVisits] = useState(false);
   const [followUpDates, setFollowUpDates] = useState<string[]>([]);
   const [syncing, setSyncing] = useState(false);
   const [reminderMsg, setReminderMsg] = useState('');
   const [historyRefreshTick, setHistoryRefreshTick] = useState(0);
+  const [manualRefreshTick, setManualRefreshTick] = useState(0);
   const focused = useIsFocused();
   const mounted = useTabMounted(focused, generation);
-  const prevFocusedRef = useRef(focused);
-
-  useEffect(() => {
-    const wasFocused = prevFocusedRef.current;
-    prevFocusedRef.current = focused;
-    if (mounted && focused && !wasFocused) {
-      setHistoryRefreshTick(n => n + 1);
-    }
-  }, [focused, mounted]);
+  const loadedRecordsOnceRef = useRef(false);
+  const prevHistoryTickRef = useRef(0);
+  const prevManualTickRef = useRef(0);
 
   const onDatesLoaded = useCallback((dates: string[]) => {
     setFollowUpDates(dates);
   }, []);
 
   const pushView = useCallback((view: PushedView) => {
-    if (guardOffline('Cần có kết nối mạng để mở nội dung này.')) return;
+    if (!isViewCached(client, view) && guardOffline('Cần có kết nối mạng để mở nội dung này.')) return;
     setStackState(cur => ({
       generation,
       items: [...(cur.generation === generation ? cur.items : []), view],
     }));
-  }, [generation, guardOffline]);
+  }, [client, generation, guardOffline]);
 
   const popView = useCallback(() => {
     setStackState(cur => ({
@@ -111,19 +137,30 @@ export default function History() {
   useEffect(() => {
     if (!mounted || phase !== 'active' || !permits(tree, 'H') || !personId) return;
     let live = true;
+    const focusChanged = historyRefreshTick !== prevHistoryTickRef.current;
+    const manualChanged = manualRefreshTick !== prevManualTickRef.current;
+    prevHistoryTickRef.current = historyRefreshTick;
+    prevManualTickRef.current = manualRefreshTick;
+    const isSilent = loadedRecordsOnceRef.current && focusChanged && !manualChanged;
     const q = client.get('A71', { query: { page: 1 } }, decodePatientRecordPage);
-    void withMinDelay(q.promise)
+    const task = isSilent || q.cached ? q.promise : withMinDelay(q.promise);
+    void task
       .then(list => {
         if (live) {
+          loadedRecordsOnceRef.current = true;
           setRecords(list);
           setRecordsFailed(false);
         }
       })
       .catch(() => {
-        // Fallback gracefully to VisitHistoryList when A71 is unavailable
+        // Fallback gracefully to VisitHistoryList when A71 is unavailable on first load;
+        // preserve existing loaded records if a subsequent refresh fails.
         if (live) {
-          setRecords(null);
-          setRecordsFailed(true);
+          if (!loadedRecordsOnceRef.current) {
+            setRecords(null);
+            setRecordsFailed(true);
+          }
+          loadedRecordsOnceRef.current = true;
         }
       })
       .finally(() => {
@@ -133,7 +170,7 @@ export default function History() {
       live = false;
       q.release();
     };
-  }, [client, mounted, phase, tree, personId, historyRefreshTick]);
+  }, [client, mounted, phase, tree, personId, historyRefreshTick, manualRefreshTick]);
 
   if (!mounted || phase !== 'active' || !permits(tree, 'H') || !personId) return null;
 
@@ -257,7 +294,7 @@ export default function History() {
 
   const base = (
     <ScreenFrame
-      title="Lịch sử"
+      title="Bệnh án"
       headerRight={
         <IconButton
           icon="plus"
@@ -266,105 +303,110 @@ export default function History() {
           onPress={() => pushView({ kind: 'intake' })}
         />
       }
-      overlay="none"
       safeInsets={{ bottom: 0 }}
       refreshing={recordsLoading}
       onRefresh={() => {
-        if (guardOffline('Cần có kết nối mạng để tải lại lịch sử.')) return;
+        if (guardOffline('Cần có kết nối mạng để tải lại bệnh án.')) return;
         setRecordsLoading(true);
         client.invalidate('A71');
         client.invalidate('A70');
-        setHistoryRefreshTick(n => n + 1);
+        setManualRefreshTick(n => n + 1);
       }}
     >
-      <SectionTabs tabs={HISTORY_TABS} active={activeTab} onChange={setActiveTab} />
+      <SectionTabs
+        tabs={HISTORY_TABS}
+        active={activeTab}
+        onChange={next => {
+          setActiveTab(next);
+          if (next === 'visits') setVisitedVisits(true);
+        }}
+      />
 
       {!!reminderMsg && <StatusPanel state="success" message={reminderMsg} />}
 
-      {activeTab === 'records' && (
-        <View style={styles.tabBody}>
-          {recordsLoading && records === null ? (
-            <StatusPanel state="loading" skeleton="list" message="Đang tải hồ sơ bệnh án…" />
-          ) : records && records.length > 0 ? (
-            <View style={styles.recordSection}>
-              <TextBlock variant="caption" tone="inkMuted" text={`Hồ sơ bệnh án của bạn (${records.length})`} />
-              {records.map(rec => (
-                <PressableScale
-                  key={rec.recordId}
-                  scaleTo={0.985}
-                  accessibilityRole="button"
-                  accessibilityLabel={`Mở hồ sơ #${rec.recordId}`}
-                  onPress={() => pushView({ kind: 'record', recordId: rec.recordId })}
-                  style={styles.recordCard}
-                >
-                  <View style={styles.recordIconWrap}>
-                    <Icon name="clipboard" color={colors.primary} size={20} />
-                  </View>
-                  <View style={{ flex: 1, gap: 4 }}>
-                    <TextBlock
-                      variant="action"
-                      tone="ink"
-                      text={`Hồ sơ #${rec.recordId} · ${rec.recordType === 'MAN' ? 'Mày đay mạn' : 'Mày đay cấp'}`}
-                    />
-                    <TextBlock
-                      variant="caption"
-                      tone="inkMuted"
-                      text={`${recordStatusLabel(rec.status)}${rec.createdAt ? ` · ${formatDateVn(rec.createdAt)}` : ''}`}
-                    />
-                    {!!rec.primaryDiagnosis && (
-                      <TextBlock variant="caption" tone="primary" text={normalizeClinicalValueVn(rec.primaryDiagnosis)} />
-                    )}
-                  </View>
-                  <Icon name="chevron-right" color={colors.inkMuted} size={18} />
-                </PressableScale>
-              ))}
-            </View>
-          ) : records !== null ? (
-            <View style={styles.emptyCard}>
-              <StatusPanel state="empty" message="Chưa có hồ sơ bệnh án nào. Hãy bắt đầu khai báo triệu chứng." />
-              <ActionButton
-                variant="primary"
-                icon="plus"
-                label="Khai báo triệu chứng / Tạo hồ sơ mới"
-                onPress={() => pushView({ kind: 'intake' })}
-              />
-            </View>
-          ) : recordsFailed ? (
-            <VisitHistoryList
-              key={`h-fallback-${generation}`}
-              client={client}
-              patientId={personId}
-              refreshSignal={historyRefreshTick}
-              onFollowUpDatesLoaded={onDatesLoaded}
-              onSelectVisit={item => pushView({ kind: 'visit', item })}
-              onOpenPrescriptions={recordId => pushView({ kind: 'prescriptions', recordId })}
-              onOpenGallery={recordId => pushView({ kind: 'gallery', recordId })}
-              onEmptyGoBack={() => router.navigate(href('J'))}
-              emptyGoBackLabel="Về Nhật ký"
+      <View style={[styles.tabBody, activeTab !== 'records' && styles.hiddenTab]}>
+        {recordsLoading ? (
+          <StatusPanel state="loading" skeleton="list" message="Đang tải hồ sơ bệnh án…" />
+        ) : records && records.length > 0 ? (
+          <View style={styles.recordSection}>
+            <TextBlock variant="caption" tone="inkMuted" text={`Hồ sơ bệnh án của bạn (${records.length})`} />
+            {records.map(rec => (
+              <PressableScale
+                key={rec.recordId}
+                scaleTo={0.985}
+                accessibilityRole="button"
+                accessibilityLabel={`Mở hồ sơ #${rec.recordId}`}
+                onPress={() => pushView({ kind: 'record', recordId: rec.recordId })}
+                style={styles.recordCard}
+              >
+                <View style={styles.recordIconWrap}>
+                  <Icon name="clipboard" color={colors.primary} size={20} />
+                </View>
+                <View style={{ flex: 1, gap: 4 }}>
+                  <TextBlock
+                    variant="action"
+                    tone="ink"
+                    text={`Hồ sơ #${rec.recordId} · ${rec.recordType === 'MAN' ? 'Mày đay mạn' : 'Mày đay cấp'}`}
+                  />
+                  <TextBlock
+                    variant="caption"
+                    tone="inkMuted"
+                    text={`${recordStatusLabel(rec.status)}${rec.createdAt ? ` · ${formatDateVn(rec.createdAt)}` : ''}`}
+                  />
+                  {!!rec.primaryDiagnosis && (
+                    <TextBlock variant="caption" tone="primary" text={normalizeClinicalValueVn(rec.primaryDiagnosis)} />
+                  )}
+                </View>
+                <Icon name="chevron-right" color={colors.inkMuted} size={18} />
+              </PressableScale>
+            ))}
+          </View>
+        ) : records !== null ? (
+          <View style={styles.emptyCard}>
+            <StatusPanel state="empty" message="Chưa có hồ sơ bệnh án nào. Hãy bắt đầu khai báo triệu chứng." />
+            <ActionButton
+              variant="primary"
+              icon="plus"
+              label="Khai báo triệu chứng / Tạo hồ sơ mới"
+              onPress={() => pushView({ kind: 'intake' })}
             />
-          ) : null}
+          </View>
+        ) : recordsFailed ? (
+          <VisitHistoryList
+            key={`h-fallback-${generation}`}
+            client={client}
+            patientId={personId}
+            refreshSignal={historyRefreshTick}
+            reloadSignal={manualRefreshTick}
+            onFollowUpDatesLoaded={onDatesLoaded}
+            onSelectVisit={item => pushView({ kind: 'visit', item })}
+            onOpenPrescriptions={recordId => pushView({ kind: 'prescriptions', recordId })}
+            onOpenGallery={recordId => pushView({ kind: 'gallery', recordId })}
+            onEmptyGoBack={() => router.navigate(href('J'))}
+            emptyGoBackLabel="Về Nhật ký"
+          />
+        ) : null}
 
-          <PressableScale
-            scaleTo={0.985}
-            accessibilityRole="button"
-            accessibilityLabel="Lịch sử sàng lọc báo động đỏ"
-            onPress={() => pushView({ kind: 'redAlertHistory' })}
-            style={styles.utilityRow}
-          >
-            <View style={styles.utilityIconDanger}>
-              <Icon name="alert-circle" color={colors.danger} size={18} />
-            </View>
-            <View style={{ flex: 1, gap: 2 }}>
-              <TextBlock variant="action" text="Lịch sử sàng lọc báo động đỏ" />
-              <TextBlock variant="caption" tone="inkMuted" text="Xem lại các lần đánh giá nguy cơ phản vệ" />
-            </View>
-            <Icon name="chevron-right" color={colors.inkMuted} size={18} />
-          </PressableScale>
-        </View>
-      )}
+        <PressableScale
+          scaleTo={0.985}
+          accessibilityRole="button"
+          accessibilityLabel="Lịch sử sàng lọc báo động đỏ"
+          onPress={() => pushView({ kind: 'redAlertHistory' })}
+          style={styles.utilityRow}
+        >
+          <View style={styles.utilityIconDanger}>
+            <Icon name="alert-circle" color={colors.danger} size={18} />
+          </View>
+          <View style={{ flex: 1, gap: 2 }}>
+            <TextBlock variant="action" text="Lịch sử sàng lọc báo động đỏ" />
+            <TextBlock variant="caption" tone="inkMuted" text="Xem lại các lần đánh giá nguy cơ phản vệ" />
+          </View>
+          <Icon name="chevron-right" color={colors.inkMuted} size={18} />
+        </PressableScale>
+      </View>
 
-      {activeTab === 'visits' && (
-        <View style={styles.tabBody}>
+      {visitedVisits && (
+        <View style={[styles.tabBody, activeTab !== 'visits' && styles.hiddenTab]}>
           {upcomingCount > 0 && (
             <ActionButton
               variant="secondary"
@@ -379,6 +421,7 @@ export default function History() {
             client={client}
             patientId={personId}
             refreshSignal={historyRefreshTick}
+            reloadSignal={manualRefreshTick}
             onFollowUpDatesLoaded={onDatesLoaded}
             onSelectVisit={item => pushView({ kind: 'visit', item })}
             onOpenPrescriptions={recordId => pushView({ kind: 'prescriptions', recordId })}
@@ -397,6 +440,9 @@ export default function History() {
 const styles = StyleSheet.create({
   tabBody: {
     gap: space.padding,
+  },
+  hiddenTab: {
+    display: 'none',
   },
   recordSection: {
     gap: space.gap,

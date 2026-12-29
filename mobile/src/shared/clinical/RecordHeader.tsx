@@ -12,8 +12,8 @@ type Props = {
 };
 
 export function recordTypeLabel(type: string): string {
-  if (type === 'CAP') return 'Mày đay cấp (CAP)';
-  if (type === 'MAN') return 'Mày đay mạn (MAN)';
+  if (type === 'CAP') return 'Mày đay cấp';
+  if (type === 'MAN') return 'Mày đay mạn';
   return type;
 }
 

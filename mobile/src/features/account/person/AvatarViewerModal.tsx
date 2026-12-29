@@ -115,7 +115,7 @@ export function AvatarViewerModal({
             >
               {avatarUrl ? (
                 <Image
-                  source={{ uri: avatarUrl, cache: 'reload' }}
+                  source={{ uri: avatarUrl }}
                   style={{ width: diameter, height: diameter, borderRadius: diameter / 2 }}
                   resizeMode="cover"
                 />

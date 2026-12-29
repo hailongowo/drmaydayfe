@@ -51,7 +51,7 @@ describe('RegisterScreen', () => {
     await fireEvent.press(screen.getByRole('button', { name: 'Tiếp tục' }));
 
     // Step 2: optional profile step
-    expect(screen.getByText('Thông tin bổ sung (tùy chọn)')).toBeVisible();
+    expect(screen.getByText('Thông tin bổ sung')).toBeVisible();
     await fireEvent.press(screen.getByRole('button', { name: 'Tạo tài khoản' }));
 
     // 409 conflict brings user back to step 1 so they can immediately edit phone/username

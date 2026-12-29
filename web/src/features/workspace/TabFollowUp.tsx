@@ -81,7 +81,7 @@ export function TabFollowUp({
             <dd>Tự động gửi qua ứng dụng di động của bệnh nhân</dd>
           </dl>
         ) : (
-          <div className="empty">Chưa có lịch hẹn tái khám. Đặt lịch tại mục 8 trong tab B. Chuyên môn.</div>
+          <div className="empty">Chưa có lịch hẹn tái khám. Đặt lịch tại mục 8 trong phần B. Chuyên môn.</div>
         )}
       </section>
 
@@ -188,7 +188,7 @@ export function TabFollowUp({
                     >
                       <td>
                         <span className={`st ${item.recordType === 'CAP' ? 'cap' : 'man'}`}>
-                          {item.recordType}
+                          {item.recordType === 'CAP' ? 'CẤP' : 'MẠN'}
                         </span>{' '}
                         <b>#{item.recordId}</b>
                         {isCurrentRecord && <span className="muted sm"> (đang mở)</span>}

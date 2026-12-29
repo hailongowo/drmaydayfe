@@ -1,12 +1,14 @@
 import { useEffect, useRef, useState } from 'react';
-import { Animated, BackHandler, Keyboard, ScrollView, StyleSheet, TextInput, View } from 'react-native';
+import { Animated, BackHandler, Keyboard, Platform, StyleSheet, TextInput, View } from 'react-native';
+import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { RequestError, type SessionExpiredReason } from '@/core/http/contracts/decode';
 import { useOfflineGuard } from '@/core/network/offline';
 import { DoctorWebOnlyError } from '@/core/session/credentials';
 import { colors, space } from '@/design/tokens';
 import { Icon } from '@/design/icons/Icon';
-import { BrandMark, LoginIcon, LoginOverlay } from '@/design/icons/LoginIcons';
+import { ScreenBackgroundOverlay } from '@/design/icons/BackgroundOverlay';
+import { BrandMark, LoginIcon } from '@/design/icons/LoginIcons';
 
 import { Field } from '@/shared/forms/Field';
 import { SecretField } from '@/shared/forms/SecretField';
@@ -162,14 +164,15 @@ export function LoginScreen({ submit, back, expired, expiredReason, notice, init
     </Animated.View>
     : undefined;
 
-  return <View style={{ flex: 1, backgroundColor: colors.surface }}>
-    <View pointerEvents="none" importantForAccessibility="no-hide-descendants" accessibilityElementsHidden style={StyleSheet.absoluteFill}>
-      <LoginOverlay />
+  return <View style={{ flex: 1, backgroundColor: colors.canvas }}>
+    <View pointerEvents="none" importantForAccessibility="no-hide-descendants" accessibilityElementsHidden style={s.overlayLayer}>
+      <ScreenBackgroundOverlay variant="ambient" />
     </View>
-    <SafeAreaView style={{ flex: 1 }}>
-      <ScrollView
-        automaticallyAdjustKeyboardInsets
+    <SafeAreaView style={s.contentLayer}>
+      <KeyboardAwareScrollView
+        bottomOffset={24}
         keyboardShouldPersistTaps="handled"
+        keyboardDismissMode={Platform.OS === 'ios' ? 'interactive' : 'none'}
         bounces
         alwaysBounceVertical
         overScrollMode="always"
@@ -222,12 +225,14 @@ export function LoginScreen({ submit, back, expired, expiredReason, notice, init
         )}
         <ActionButton variant="text" icon="arrow-left" label="Về sàng lọc"
           disabled={loading} hideDisabledReason onPress={back} />
-      </ScrollView>
+      </KeyboardAwareScrollView>
     </SafeAreaView>
   </View>;
 }
 
 const s = StyleSheet.create({
+  overlayLayer: { ...StyleSheet.absoluteFill, zIndex: 0 },
+  contentLayer: { flex: 1, zIndex: 1 },
   page: { padding: space.group, flexGrow: 1, justifyContent: 'center', gap: space.padding },
   wordmark: { flexDirection: 'row', alignItems: 'center', gap: space.gap },
   message: { flexDirection: 'row', gap: space.gap, alignItems: 'flex-start' },

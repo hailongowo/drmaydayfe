@@ -77,7 +77,9 @@ export function MedicalRecordDetailScreen({
   const [detail, setDetail] = useState<PatientMedicalRecordDetail | undefined>(undefined);
   const [detailError, setDetailError] = useState('');
   const [attachments, setAttachments] = useState<AttachmentItem[]>([]);
-  const [attLoading, setAttLoading] = useState(true);
+  const [attLoading, setAttLoading] = useState(
+    () => !client.hasCached('A101', { query: { record_id: String(recordId) } }),
+  );
   const [uploadNote, setUploadNote] = useState('');
   const [uploading, setUploading] = useState(false);
   const [attNotice, setAttNotice] = useState('');
@@ -113,14 +115,14 @@ export function MedicalRecordDetailScreen({
     let live = true;
     const qDet = client.get('A69', { path: { id: String(recordId) } }, decodePatientRecordDetail);
     const qAtt = client.get('A101', { query: { record_id: String(recordId) } }, decodeAttachmentList(recordId));
+    const batch = Promise.allSettled([qDet.promise, qAtt.promise]);
 
-    void withMinDelay(Promise.allSettled([qDet.promise, qAtt.promise])).then(([detRes, attRes]) => {
+    void (qDet.cached && qAtt.cached ? batch : withMinDelay(batch)).then(([detRes, attRes]) => {
       if (!live) return;
       if (detRes.status === 'fulfilled') {
         setDetail(detRes.value);
         setDetailError('');
       } else {
-        client.invalidate('A69');
         setDetailError(readError(detRes.reason, 'chi tiết hồ sơ bệnh án'));
       }
       if (attRes.status === 'fulfilled') {
@@ -138,15 +140,15 @@ export function MedicalRecordDetailScreen({
 
   const refreshAll = useCallback(() => {
     if (guardOffline('Cần có kết nối mạng để tải lại chi tiết hồ sơ.')) return;
-    client.invalidate('A69');
-    client.invalidate('A101');
+    client.invalidate('A69', { path: { id: String(recordId) } });
+    client.invalidate('A101', { query: { record_id: String(recordId) } });
     setDetail(undefined);
     setDetailError('');
     setAttLoading(true);
     setAttNotice('');
     setAttError('');
     reload();
-  }, [client, guardOffline]);
+  }, [client, guardOffline, recordId]);
 
   async function uploadRecordAttachment(source: 'camera' | 'library') {
     if (uploading) return;
@@ -232,7 +234,6 @@ export function MedicalRecordDetailScreen({
     <View style={{ flex: 1 }}>
       <ScreenFrame
         title={`Hồ sơ #${recordId}`}
-        overlay="none"
         safeInsets={{ bottom: 0 }}
         onBack={onBack}
         onRefresh={refreshAll}
@@ -345,7 +346,11 @@ export function MedicalRecordDetailScreen({
                     trailingIcon="chevron-right"
                     label={closed ? 'Xem lại khai báo của bạn' : 'Khai báo của bạn'}
                     onPress={() => {
-                      if (guardOffline('Cần có kết nối mạng để mở phiếu khai báo.')) return;
+                      const declCached =
+                        closed &&
+                        client.hasCached('FB01', { path: { template_id: detail.templateId! } }) &&
+                        client.hasCached('FB03', { path: { id: String(detail.recordId) } });
+                      if (!declCached && guardOffline('Cần có kết nối mạng để mở phiếu khai báo.')) return;
                       onOpenDeclaration(detail.recordId, detail.templateId!, closed);
                     }}
                   />
@@ -356,7 +361,10 @@ export function MedicalRecordDetailScreen({
                   trailingIcon="chevron-right"
                   label="Đơn thuốc & chỉ dẫn"
                   onPress={() => {
-                    if (guardOffline('Cần có kết nối mạng để xem đơn thuốc.')) return;
+                    const rxCached = client.hasCached('A95', {
+                      query: { record_id: detail.recordId, page: 1, page_size: 20 },
+                    });
+                    if (!rxCached && guardOffline('Cần có kết nối mạng để xem đơn thuốc.')) return;
                     onOpenPrescriptions(detail.recordId);
                   }}
                 />
@@ -367,7 +375,10 @@ export function MedicalRecordDetailScreen({
                     trailingIcon="chevron-right"
                     label="Thư viện tổn thương da"
                     onPress={() => {
-                      if (guardOffline('Cần có kết nối mạng để mở thư viện tổn thương da.')) return;
+                      const galCached = client.hasCached('A115', {
+                        query: { chronic_record_id: String(detail.recordId) },
+                      });
+                      if (!galCached && guardOffline('Cần có kết nối mạng để mở thư viện tổn thương da.')) return;
                       onOpenGallery(detail.recordId);
                     }}
                   />
@@ -450,7 +461,7 @@ export function MedicalRecordDetailScreen({
               {!closed && (
                 <View style={{ gap: space.gap }}>
                   <Field
-                    label="Ghi chú / mô tả ảnh đính kèm (tùy chọn)"
+                    label="Ghi chú / mô tả ảnh đính kèm"
                     value={uploadNote}
                     disabled={uploading}
                     onChange={setUploadNote}
@@ -494,13 +505,10 @@ export function MedicalRecordDetailScreen({
                         <Pressable
                           accessibilityRole="button"
                           accessibilityLabel={`Xem ảnh ${att.originalFileName ?? att.attachmentId}`}
-                          onPress={() => {
-                            if (guardOffline('Cần có kết nối mạng để xem ảnh đính kèm.')) return;
-                            setViewerAtt(att);
-                          }}
+                          onPress={() => setViewerAtt(att)}
                           style={styles.attMain}
                         >
-                          <Image source={{ uri: att.fileUrl, cache: 'reload' }} style={styles.attThumb} resizeMode="cover" />
+                          <Image source={{ uri: att.fileUrl }} style={styles.attThumb} resizeMode="cover" />
                           <View style={{ flex: 1, gap: 2 }}>
                             <TextBlock variant="action" text={att.description?.trim() || att.originalFileName || `Ảnh #${att.attachmentId}`} />
                             {!!att.uploadedAt && <TextBlock variant="caption" text={formatDateTimeVn(att.uploadedAt)} />}
@@ -539,7 +547,7 @@ export function MedicalRecordDetailScreen({
                 <IconButton icon="close" label="Đóng ảnh" variant="dark" onPress={() => setViewerAtt(null)} />
               </View>
               {viewerAtt && (
-                <Image source={{ uri: viewerAtt.fileUrl, cache: 'reload' }} style={styles.modalImg} resizeMode="contain" />
+                <Image source={{ uri: viewerAtt.fileUrl }} style={styles.modalImg} resizeMode="contain" />
               )}
             </SafeAreaView>
           </SwipeDownDismiss>

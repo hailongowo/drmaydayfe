@@ -17,6 +17,7 @@ import {
   type StoredFormAnswer,
 } from '@/features/records/types';
 import { ConfirmDialog } from '@/features/shared/ConfirmDialog';
+import { DateInputVn, DateTimeInputVn } from '@/features/shared/DateInputVn';
 import { ExpandableCard } from '@/features/shared/ExpandableCard';
 import { Icon } from '@/features/shared/Icon';
 import { SkeletonPlaceholder } from '@/features/shared/Skeleton';
@@ -26,9 +27,12 @@ import {
   allowedRecordStatusTransitions,
   formatDateTimeVn,
   formatDateVn,
+  formatGenderVn,
   formatRecordStatus,
+  formatRoutingResultVn,
   positiveInt,
   todayIso,
+  toDatetimeLocal,
 } from '@/shared/dates';
 
 type Props = {
@@ -203,12 +207,6 @@ function formatAnswerValue(val: unknown): string {
   return String(val);
 }
 
-function toDatetimeLocal(iso: string | null): string {
-  if (!iso) return '';
-  const m = iso.match(/^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2})/);
-  return m ? m[1]! : '';
-}
-
 export function TabAdmin({
   record,
   detail,
@@ -358,7 +356,10 @@ export function TabAdmin({
       );
       setConfirmCloseStatus(null);
       onRecordUpdated(preservePatientName(updated, record.fullName));
-      pushToast(`Đã cập nhật trạng thái hồ sơ #${record.recordId} thành ${nextStatus}.`, 'ok');
+      pushToast(
+        `Đã cập nhật trạng thái hồ sơ #${record.recordId} thành ${formatRecordStatus(nextStatus).label}.`,
+        'ok',
+      );
     } catch (err) {
       setConfirmCloseStatus(null);
       pushToast(describeError(err, 'Không thể cập nhật trạng thái hồ sơ.'), 'err');
@@ -635,9 +636,9 @@ export function TabAdmin({
       await client.write('FB04', { path: { id: record.recordId }, body: { answers: items } }, () => ({}));
       const refreshed = await client.get('FB03', { path: { id: record.recordId } }, decodeRichStoredAnswers);
       setAnswers(refreshed);
-      pushToast('Đã lưu câu trả lời biểu mẫu động.', 'ok');
+      pushToast('Đã lưu câu trả lời phiếu hỏi bệnh.', 'ok');
     } catch (err) {
-      setFormError(describeError(err, 'Không thể lưu biểu mẫu động.'));
+      setFormError(describeError(err, 'Không thể lưu phiếu hỏi bệnh.'));
     } finally {
       setSavingForm(false);
     }
@@ -706,7 +707,7 @@ export function TabAdmin({
               <span>Mã hồ sơ</span>
               <span className="src auto">Tự động</span>
             </div>
-            <input type="text" readOnly value={`#${record.recordId} · ${record.recordType}${templateId ? ` · Mẫu ${templateId}` : ''}`} />
+            <input type="text" readOnly value={`#${record.recordId} · ${record.recordType === 'MAN' ? 'Mày đay mạn' : 'Mày đay cấp'}`} />
           </div>
           <div className="fld">
             <div className="lbl">
@@ -767,7 +768,7 @@ export function TabAdmin({
           </div>
           <div className="fld">
             <div className="lbl"><span>Giới tính</span></div>
-            <input type="text" readOnly value={patient?.gender ?? 'Chưa cập nhật'} />
+            <input type="text" readOnly value={patient?.gender ? formatGenderVn(patient.gender) : 'Chưa cập nhật'} />
           </div>
           <div className="fld">
             <div className="lbl"><span>Số điện thoại</span></div>
@@ -898,36 +899,33 @@ export function TabAdmin({
             <label className="lbl" htmlFor="gen-first-exam">
               <span>Thời điểm khám lần đầu</span>
             </label>
-            <input
+            <DateTimeInputVn
               id="gen-first-exam"
-              type="datetime-local"
               disabled={closed}
               value={firstExamAt}
-              onChange={e => setFirstExamAt(e.target.value)}
+              onChange={setFirstExamAt}
             />
           </div>
           <div className="fld">
             <label className="lbl" htmlFor="gen-out-start">
               <span>Bắt đầu điều trị ngoại trú</span>
             </label>
-            <input
+            <DateInputVn
               id="gen-out-start"
-              type="date"
               disabled={closed}
               value={outStartDate}
-              onChange={e => setOutStartDate(e.target.value)}
+              onChange={setOutStartDate}
             />
           </div>
           <div className="fld">
             <label className="lbl" htmlFor="gen-out-end">
               <span>Kết thúc điều trị ngoại trú</span>
             </label>
-            <input
+            <DateInputVn
               id="gen-out-end"
-              type="date"
               disabled={closed}
               value={outEndDate}
-              onChange={e => setOutEndDate(e.target.value)}
+              onChange={setOutEndDate}
             />
           </div>
           <div className="fld">
@@ -1003,7 +1001,7 @@ export function TabAdmin({
         defaultExpanded={true}
         header={
           <h3>
-            Biểu mẫu động &amp; Bản tự khai trước khám <span className="src bn">BN / BS</span>
+            Phiếu hỏi bệnh &amp; Bản tự khai trước khám <span className="src bn">BN / BS</span>
           </h3>
         }
         badge={
@@ -1259,7 +1257,7 @@ export function TabAdmin({
               ))}
             <div className="row" style={{ justifyContent: 'flex-end' }}>
               <button type="button" className="btn sm" disabled={closed || savingForm} onClick={() => void saveDynamicForm()}>
-                {savingForm ? 'Đang lưu biểu mẫu…' : 'Lưu biểu mẫu động'}
+                {savingForm ? 'Đang lưu phiếu…' : 'Lưu phiếu hỏi bệnh'}
               </button>
             </div>
           </div>
@@ -1381,7 +1379,7 @@ export function TabAdmin({
                           </div>
                         )}
                       </td>
-                      <td>{item.routingResult ?? '—'}</td>
+                      <td>{formatRoutingResultVn(item.routingResult)}</td>
                       <td>
                         {item.emergencyCallConfirmed === true
                           ? 'Đã xác nhận gọi cấp cứu'

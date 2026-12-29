@@ -62,11 +62,29 @@ export function createClient(env: Environment, session?: SessionPort) {
     return { key, check, start, recover };
   }
 
+  function buildCacheKey(id: Operation, params: Params, key: string | undefined, version?: string) {
+    const request = { path: { ...params.path }, query: { ...params.query } };
+    return {
+      request,
+      cacheKey: JSON.stringify([env.name, env.origin, key, id, resource(id, request), version]),
+    };
+  }
+
+  function hasCached(id: Operation, params: Params = {}, version?: string): boolean {
+    if (registry[id].method !== 'GET') return false;
+    try {
+      const { key } = scope(id);
+      const { cacheKey } = buildCacheKey(id, params, key, version);
+      return cache.has(cacheKey);
+    } catch {
+      return false;
+    }
+  }
+
   function get<T>(id: Operation, params: Params, decode: Decoder<T>, version?: string) {
     if (registry[id].method !== 'GET') throw new RequestError('configuration');
     const { key, check, start, recover } = scope(id);
-    const request = { path: { ...params.path }, query: { ...params.query } };
-    const cacheKey = JSON.stringify([env.name, env.origin, key, id, resource(id, request), version]);
+    const { request, cacheKey } = buildCacheKey(id, params, key, version);
     const subscription = cache.subscribe(cacheKey, async signal => {
       const initial = check();
       const send = () => raw(env, id, { ...request, token: check()?.token, signal }, value => value);
@@ -85,7 +103,7 @@ export function createClient(env: Environment, session?: SessionPort) {
       } finally {
         check();
       }
-    }, id === 'A101');
+    }, false);
     // Each observer validates its own parent IDs even when sharing a wire response.
     function validate(value: unknown) {
       check();
@@ -96,6 +114,7 @@ export function createClient(env: Environment, session?: SessionPort) {
       }
     }
     return {
+      cached: subscription.cached,
       snapshot: () => {
         check();
         const value = subscription.snapshot;
@@ -126,5 +145,17 @@ export function createClient(env: Environment, session?: SessionPort) {
     }
   }
 
-  return { get, write, clear, invalidate: (id: Operation) => cache.invalidate(key => JSON.parse(key)[3] === id) };
+  function invalidate(id: Operation, params?: Params) {
+    if (!params) {
+      cache.invalidate(key => JSON.parse(key)[3] === id);
+      return;
+    }
+    const targetResource = resource(id, { path: { ...params.path }, query: { ...params.query } });
+    cache.invalidate(key => {
+      const parsed = JSON.parse(key) as unknown[];
+      return parsed[3] === id && parsed[4] === targetResource;
+    });
+  }
+
+  return { get, write, clear, hasCached, invalidate };
 }

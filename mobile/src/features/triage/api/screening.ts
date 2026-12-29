@@ -4,9 +4,9 @@ import { pickerDate } from '@/shared/forms/values';
 import { keys, Pack, validatedPack } from './config';
 
 export type Client = ReturnType<typeof createClient>;
+export type Decision = { confirmed: boolean; pressedAt?: string };
 export type Attempt = { id: string; pack: Pack; selected: string[]; started: number };
-export type Saved = Attempt & { screeningId: number };
-type Decision = { confirmed: boolean; pressedAt?: string };
+export type Saved = Attempt & { screeningId: number; decision?: Decision };
 
 function callFields(pack: Pack, decision: Decision) {
   const { confirmed, pressedAt } = decision;
@@ -62,15 +62,17 @@ export async function submit(client: Client, attempt: Attempt, decision?: Decisi
       started_at: new Date(started).toISOString(), completed_at: new Date(completed).toISOString(),
     }
   }, value => verify(value, attempt, undefined, decision));
-  return { ...attempt, screeningId };
+  return { ...attempt, screeningId, decision };
 }
 
-export function recordPress(client: Client, attempt: Saved, pressedAt: string) {
-  const decision = { confirmed: true, pressedAt };
-  return client.write('A57', { path: { session_id: attempt.id }, body: callFields(attempt.pack, decision) },
+export async function recordPress(client: Client, attempt: Saved, pressedAt: string): Promise<Saved> {
+  const decision: Decision = { confirmed: true, pressedAt };
+  await client.write('A57', { path: { session_id: attempt.id }, body: callFields(attempt.pack, decision) },
     value => verify(value, attempt, undefined, decision, attempt.screeningId));
+  return { ...attempt, decision };
 }
 
 export function attach(client: Client, attempt: Saved, personId: number) {
-  return client.write('A53', { path: { session_id: attempt.id } }, value => verify(value, attempt, personId, undefined, attempt.screeningId));
+  return client.write('A53', { path: { session_id: attempt.id } },
+    value => verify(value, attempt, personId, attempt.decision, attempt.screeningId));
 }

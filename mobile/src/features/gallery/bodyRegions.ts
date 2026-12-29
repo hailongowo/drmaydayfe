@@ -81,18 +81,15 @@ export function parseBodyLocation(value: string): { label: string; side: BodySid
 }
 
 export function bodyRegionOptions(side: BodySide, legacyCustomValue?: string): SelectOption[] {
-  const suffix = SIDE_LABELS[side];
   const base: SelectOption[] = regionLabels(side).map(label => ({
     id: label,
     label,
-    subtitle: `${label} (${suffix})`,
   }));
   const trimmedLegacy = legacyCustomValue?.trim() ?? '';
   if (trimmedLegacy) {
     base.push({
       id: CUSTOM_REGION_ID,
-      label: `Khác / Vị trí hiện tại: ${trimmedLegacy}`,
-      subtitle: 'Giữ hoặc chỉnh sửa tên vị trí tùy chỉnh',
+      label: `Khác: ${trimmedLegacy}`,
     });
   }
   return base;

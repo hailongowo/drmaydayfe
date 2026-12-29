@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useReducer, useState } from 'react';
+import { useCallback, useEffect, useReducer, useRef, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
 import type { createClient } from '@/core/http/client';
@@ -28,6 +28,7 @@ type Props = {
   emptyGoBackLabel?: string;
   onFollowUpDatesLoaded?: (dates: string[]) => void;
   refreshSignal?: number;
+  reloadSignal?: number;
 };
 
 function readError(error: unknown) {
@@ -49,11 +50,21 @@ export function VisitHistoryList({
   emptyGoBackLabel,
   onFollowUpDatesLoaded,
   refreshSignal = 0,
+  reloadSignal = 0,
 }: Props) {
   const [items, setItems] = useState<ExamHistoryItem[] | undefined>(undefined);
   const [error, setError] = useState('');
   const [expandedRecords, setExpandedRecords] = useState<Record<number, boolean>>({});
   const [tick, reload] = useReducer((n: number) => n + 1, 0);
+  const requestKey = `${patientId}:${filterRecordId ?? ''}:${tick}:${reloadSignal}`;
+  const [settledKey, setSettledKey] = useState<string | null>(() =>
+    client.hasCached('A70', { path: { patient_id: String(patientId) } }) ? requestKey : null,
+  );
+  const loading = settledKey !== requestKey;
+  const loadedOnceRef = useRef(false);
+  const prevRefreshSignalRef = useRef(refreshSignal);
+  const prevReloadSignalRef = useRef(reloadSignal);
+  const prevTickRef = useRef(tick);
   const { guardOffline } = useOfflineGuard();
 
   const toggleRecord = useCallback((recordId: number) => {
@@ -63,13 +74,27 @@ export function VisitHistoryList({
 
   useEffect(() => {
     let live = true;
-    const q = client.get('A70', { path: { patient_id: String(patientId) } }, decodeExamHistoryList(filterRecordId));
+    const focusChanged = refreshSignal !== prevRefreshSignalRef.current;
+    const reloadChanged = reloadSignal !== prevReloadSignalRef.current;
+    const tickChanged = tick !== prevTickRef.current;
+    prevRefreshSignalRef.current = refreshSignal;
+    prevReloadSignalRef.current = reloadSignal;
+    prevTickRef.current = tick;
 
-    void withMinDelay(q.promise)
+    if (reloadChanged) {
+      client.invalidate('A70');
+    }
+    const isSilent = loadedOnceRef.current && focusChanged && !reloadChanged && !tickChanged;
+    const q = client.get('A70', { path: { patient_id: String(patientId) } }, decodeExamHistoryList(filterRecordId));
+    const task = isSilent || q.cached ? q.promise : withMinDelay(q.promise);
+
+    void task
       .then(list => {
         if (live) {
+          loadedOnceRef.current = true;
           setItems(list);
           setError('');
+          setSettledKey(requestKey);
           if (onFollowUpDatesLoaded) {
             onFollowUpDatesLoaded(list.map(i => i.followUpDate).filter((d): d is string => Boolean(d)));
           }
@@ -77,8 +102,11 @@ export function VisitHistoryList({
       })
       .catch(err => {
         if (live) {
-          client.invalidate('A70');
-          setError(readError(err));
+          if (!isSilent) {
+            setError(readError(err));
+          }
+          loadedOnceRef.current = true;
+          setSettledKey(requestKey);
         }
       });
 
@@ -86,7 +114,7 @@ export function VisitHistoryList({
       live = false;
       q.release();
     };
-  }, [client, patientId, filterRecordId, onFollowUpDatesLoaded, tick, refreshSignal]);
+  }, [client, patientId, filterRecordId, onFollowUpDatesLoaded, tick, refreshSignal, reloadSignal, requestKey]);
 
   const retry = useCallback(() => {
     if (guardOffline('Cần có kết nối mạng để tải lại lịch sử lần khám.')) return;
@@ -95,6 +123,10 @@ export function VisitHistoryList({
     setError('');
     reload();
   }, [client, guardOffline]);
+
+  if (loading) {
+    return <StatusPanel state="loading" skeleton="list" message="Đang tải lịch sử lần khám…" />;
+  }
 
   if (error) {
     return <StatusPanel state="error" message={error} retry={retry} />;
@@ -129,7 +161,8 @@ export function VisitHistoryList({
             followUpDate={row.followUpDate}
             doctorName={row.doctor?.doctorName}
             onPress={() => {
-              if (guardOffline('Cần có kết nối mạng để xem chi tiết lần khám.')) return;
+              const cached = client.hasCached('A65', { path: { exam_id: String(row.examId) } });
+              if (!cached && guardOffline('Cần có kết nối mạng để xem chi tiết lần khám.')) return;
               onSelectVisit(row);
             }}
           />
@@ -188,7 +221,10 @@ export function VisitHistoryList({
                       icon="pill"
                       label="Đơn thuốc"
                       onPress={() => {
-                        if (guardOffline('Cần có kết nối mạng để xem đơn thuốc.')) return;
+                        const cached = client.hasCached('A95', {
+                          query: { record_id: recordId, page: 1, page_size: 20 },
+                        });
+                        if (!cached && guardOffline('Cần có kết nối mạng để xem đơn thuốc.')) return;
                         onOpenPrescriptions(recordId);
                       }}
                     />
@@ -199,7 +235,10 @@ export function VisitHistoryList({
                       icon="image"
                       label="Ảnh tổn thương"
                       onPress={() => {
-                        if (guardOffline('Cần có kết nối mạng để mở kho ảnh tổn thương.')) return;
+                        const cached = client.hasCached('A115', {
+                          query: { chronic_record_id: String(recordId) },
+                        });
+                        if (!cached && guardOffline('Cần có kết nối mạng để mở kho ảnh tổn thương.')) return;
                         onOpenGallery(recordId);
                       }}
                     />

@@ -18,17 +18,20 @@ import {
   type Uas7CycleSummary,
   type VitalSignItem,
 } from '@/features/records/types';
+import { DateTimeInputVn } from '@/features/shared/DateInputVn';
 import { Icon } from '@/features/shared/Icon';
 import { useToast } from '@/features/shared/ToastContext';
 import {
   addDaysIso,
   formatDateTimeVn,
   formatDateVn,
+  formatNumberVn,
   interpretAect,
   interpretDlqi,
   interpretUas7,
   interpretUct,
   todayIso,
+  toDatetimeLocal,
 } from '@/shared/dates';
 
 type Props = {
@@ -105,12 +108,6 @@ function decodeRichActivityAssessment(data: unknown): ActivityAssessmentData {
     iss7RegularMed: optNumField(data, 'iss7_itch_with_regular_medication') ?? base.iss7RegularMed,
     iss7IrregularMed: optNumField(data, 'iss7_itch_with_irregular_medication') ?? base.iss7IrregularMed,
   };
-}
-
-function toDatetimeLocal(iso: string | null): string {
-  if (!iso) return '';
-  const m = iso.match(/^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2})/);
-  return m ? m[1]! : '';
 }
 
 function barColorForUas7(score: number): string {
@@ -603,7 +600,7 @@ export function StepLabsScoresVitals({
                   <td>{aectSev ? <span className={`sev ${aectSev.tone}`}>{aectSev.label}</span> : <span className="muted">—</span>}</td>
                 </tr>
                 <tr>
-                  <td><b>ACT (Legacy)</b></td>
+                  <td><b>ACT</b></td>
                   <td className="muted">Điểm ACT cũ (nếu có)</td>
                   <td>
                     <div className="ig">
@@ -611,7 +608,7 @@ export function StepLabsScoresVitals({
                       <span className="sfx">điểm</span>
                     </div>
                   </td>
-                  <td><span className="muted sm">Lưu tương thích hồ sơ cũ</span></td>
+                  <td><span className="muted sm">Điểm hồ sơ cũ</span></td>
                 </tr>
                 <tr>
                   <td><b>DLQI</b></td>
@@ -644,7 +641,7 @@ export function StepLabsScoresVitals({
         <section className="card">
           <header className="card-h">
             <h3>
-              Nhật ký UAS7 &amp; AAS7 do bệnh nhân ghi trên app <span className="src bn">BN nhập</span>
+              Nhật ký UAS7 &amp; AAS7 do bệnh nhân ghi trên ứng dụng <span className="src bn">BN nhập</span>
             </h3>
           </header>
 
@@ -953,7 +950,7 @@ export function StepLabsScoresVitals({
                       <td>{v.systolicBp != null && v.diastolicBp != null ? `${v.systolicBp}/${v.diastolicBp} mmHg` : '—'}</td>
                       <td>{v.respiratoryRate != null ? `${v.respiratoryRate} l/p` : '—'}</td>
                       <td>{v.spo2 != null ? `${v.spo2}%` : '—'}</td>
-                      <td>{v.temperature != null ? `${v.temperature}°C` : '—'}</td>
+                      <td>{v.temperature != null ? `${formatNumberVn(v.temperature)}°C` : '—'}</td>
                       <td>{v.consciousnessLevel ?? '—'}</td>
                     </tr>
                   ))}
@@ -972,7 +969,7 @@ export function StepLabsScoresVitals({
               <div className="grid">
                 <div className="fld">
                   <label className="lbl" htmlFor="v-dt"><span>Thời điểm đo</span></label>
-                  <input id="v-dt" type="datetime-local" value={vMeasuredAt} onChange={e => setVMeasuredAt(e.target.value)} />
+                  <DateTimeInputVn id="v-dt" value={vMeasuredAt} onChange={setVMeasuredAt} />
                 </div>
                 <div className="fld">
                   <label className="lbl" htmlFor="v-hr"><span>Mạch</span></label>
@@ -1045,7 +1042,7 @@ export function StepLabsScoresVitals({
       <section className="card">
         <header className="card-h">
           <h3>
-            <span className="no">5</span>Cận lâm sàng ({recordType})
+            <span className="no">5</span>Cận lâm sàng ({isMan ? 'Mày đay mạn' : 'Mày đay cấp'})
           </h3>
           <button type="button" className="btn sm" disabled={savingLab || isClosed} onClick={() => void saveLabs()}>
             {savingLab ? 'Đang lưu…' : 'Lưu kết quả xét nghiệm'}
@@ -1055,7 +1052,7 @@ export function StepLabsScoresVitals({
         <div className="grid" style={{ marginBottom: 14 }}>
           <div className="fld">
             <label className="lbl" htmlFor="lab-perf"><span>Thời điểm thực hiện xét nghiệm</span></label>
-            <input id="lab-perf" type="datetime-local" disabled={isClosed} value={performedAt} onChange={e => setPerformedAt(e.target.value)} />
+            <DateTimeInputVn id="lab-perf" disabled={isClosed} value={performedAt} onChange={setPerformedAt} />
           </div>
         </div>
 
@@ -1175,7 +1172,7 @@ export function StepLabsScoresVitals({
                   <input id="lab-tsh" type="number" step="any" disabled={isClosed} value={tsh} onChange={e => setTsh(e.target.value)} />
                   <span className="sfx">μU/mL</span>
                 </div>
-                <div className="hint">Tham chiếu: 0.27–4.2 μU/mL</div>
+                <div className="hint">Tham chiếu: 0,27–4,2 μU/mL</div>
               </div>
               <div className="fld">
                 <label className="lbl" htmlFor="lab-ft4">
@@ -1197,7 +1194,7 @@ export function StepLabsScoresVitals({
                   <input id="lab-ft3" type="number" step="any" disabled={isClosed} value={ft3} onChange={e => setFt3(e.target.value)} />
                   <span className="sfx">pmol/L</span>
                 </div>
-                <div className="hint">Tham chiếu: 3.1–6.8 pmol/L</div>
+                <div className="hint">Tham chiếu: 3,1–6,8 pmol/L</div>
               </div>
               <div className="fld full">
                 <label className="lbl" htmlFor="lab-thus"><span>Siêu âm tuyến giáp</span></label>

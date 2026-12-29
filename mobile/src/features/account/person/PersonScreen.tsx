@@ -71,7 +71,7 @@ function Profile({
         >
           {canShowAvatar && person.avatarUrl ? (
             <Image
-              source={{ uri: person.avatarUrl, cache: 'reload' }}
+              source={{ uri: person.avatarUrl }}
               style={styles.avatarImg}
               resizeMode="cover"
               onError={() => setFailedAvatarUrl(person.avatarUrl ?? null)}
@@ -316,7 +316,7 @@ export function PersonScreen({ logout, extraSections, onOpenPassword, onRefreshE
   return <>
     <FormSheet heading="Sửa thông tin cá nhân" visible={!!form.draft} dirty={form.dirty}
       onCancel={form.cancel} submitting={!!form.saving} onSave={handleSave} disabledReason={disabledReason}
-      background={<ScreenFrame title="Hồ sơ của tôi" overlay="none" safeInsets={{ bottom: 0 }} onRefresh={handleRefresh} refreshing={!person && !error}>
+      background={<ScreenFrame title="Hồ sơ của tôi" safeInsets={{ bottom: 0 }} onRefresh={handleRefresh} refreshing={!person && !error}>
         {offlineFallback && savedAt && (
           <StatusPanel state="saved" updatedAt={savedAt} message="Đang xem bản lưu ngoại tuyến (chỉ đọc)." />
         )}
@@ -332,7 +332,7 @@ export function PersonScreen({ logout, extraSections, onOpenPassword, onRefreshE
         ) : error ? (
           <StatusPanel state="error" message={error} retry={blocked ? undefined : handleReloadProfile} />
         ) : (
-          <StatusPanel state="loading" message="Đang tải hồ sơ…" />
+          <StatusPanel state="loading" skeleton="detail" message="Đang tải hồ sơ…" />
         )}
         {extraSections}
         <View style={styles.logout}>

@@ -178,13 +178,16 @@ export function RecoveryScreen({ client, onBack, onSuccess }: Props) {
   return (
     <ScreenFrame
       title="Khôi phục mật khẩu"
+      overlay="ambient"
       onBack={busy ? undefined : handleBack}
-      footer={
+      headerRight={
         step === 'phone' ? (
           <ActionButton
-            trailingIcon="arrow-right"
-            label="Gửi mã khôi phục"
-            busyLabel="Đang gửi mã…"
+            size="compact"
+            trailingIcon="chevron-right"
+            label="Gửi mã"
+            accessibilityLabel="Gửi mã khôi phục"
+            busyLabel="Đang gửi…"
             busy={busyAction === 'send'}
             disabled={rateLimited}
             disabledReason={rateLimited ? 'Đã đạt giới hạn yêu cầu. Vui lòng thử lại sau.' : undefined}
@@ -192,9 +195,11 @@ export function RecoveryScreen({ client, onBack, onSuccess }: Props) {
           />
         ) : (
           <ActionButton
+            size="compact"
             icon="check"
-            label="Đặt lại mật khẩu"
-            busyLabel="Đang đặt lại mật khẩu…"
+            label="Lưu"
+            accessibilityLabel="Đặt lại mật khẩu"
+            busyLabel="Đang lưu…"
             busy={busyAction === 'reset'}
             disabled={busyAction === 'send'}
             onPress={() => { void submitReset(); }}

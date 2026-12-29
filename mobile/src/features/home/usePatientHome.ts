@@ -35,22 +35,32 @@ export function usePatientHome(
   owner: number,
   refreshSignal = 0,
 ) {
-  const [state, setState] = useState<PatientHomeData>({
-    loading: true,
-    person: null,
-    eligibility: null,
-    upcomingFollowUp: null,
-    latestVisit: null,
-    latestRedAlert: null,
-    hasOpenRecord: null,
-    openRecordId: null,
-    openRecordType: null,
-    recentNotifications: [],
-    unreadCount: 0,
-    error: '',
+  const [state, setState] = useState<PatientHomeData>(() => {
+    const anyCoreCached =
+      client.hasCached('A12', {}) ||
+      client.hasCached('A87', {}) ||
+      client.hasCached('A70', { path: { patient_id: String(owner) } }) ||
+      client.hasCached('N01', { query: { page: 1, page_size: 20 } }) ||
+      client.hasCached('A71', { query: { page: 1 } });
+    return {
+      loading: !anyCoreCached,
+      person: null,
+      eligibility: null,
+      upcomingFollowUp: null,
+      latestVisit: null,
+      latestRedAlert: null,
+      hasOpenRecord: null,
+      openRecordId: null,
+      openRecordType: null,
+      recentNotifications: [],
+      unreadCount: 0,
+      error: '',
+    };
   });
   const [tick, reload] = useReducer((n: number) => n + 1, 0);
   const loadedOnceRef = useRef(false);
+  const prevRefreshSignalRef = useRef(refreshSignal);
+  const prevTickRef = useRef(tick);
 
   const refresh = useCallback(() => {
     client.invalidate('A12');
@@ -65,7 +75,11 @@ export function usePatientHome(
 
   useEffect(() => {
     let live = true;
-    const isSilent = loadedOnceRef.current && refreshSignal > 0;
+    const signalChanged = refreshSignal !== prevRefreshSignalRef.current;
+    const tickChanged = tick !== prevTickRef.current;
+    prevRefreshSignalRef.current = refreshSignal;
+    prevTickRef.current = tick;
+    const isSilent = loadedOnceRef.current && signalChanged && !tickChanged;
     const startedAt = Date.now();
 
     const qPerson = client.get('A12', {}, decodePerson(owner));
@@ -78,6 +92,14 @@ export function usePatientHome(
       { query: { patient_id: String(owner), has_anaphylaxis_risk: true } },
       decodeRedAlertHistory,
     );
+    const allCached =
+      qPerson.cached &&
+      qEligibility.cached &&
+      qVisits.cached &&
+      qNotifs.cached &&
+      qRecords.cached &&
+      qAlerts.cached;
+    const skipDelay = isSilent || allCached;
 
     void Promise.allSettled([
       qPerson.promise,
@@ -87,7 +109,7 @@ export function usePatientHome(
       qRecords.promise,
       qAlerts.promise,
     ]).then(async ([personRes, eligRes, visitsRes, notifsRes, recordsRes, alertsRes]) => {
-      if (!isSilent) {
+      if (!skipDelay) {
         await waitMinDelay(startedAt);
       }
       if (!live) return;
@@ -152,5 +174,22 @@ export function usePatientHome(
     };
   }, [client, owner, tick, refreshSignal]);
 
-  return { ...state, refresh };
+  const markNotificationReadLocal = useCallback((id: number) => {
+    setState(cur => {
+      const target = cur.recentNotifications.find(n => n.id === id);
+      if (!target || target.isRead) return cur;
+      const nextRecent = cur.recentNotifications.map(n =>
+        n.id === id ? { ...n, isRead: true } : n,
+      );
+      const nextUnread = Math.max(0, cur.unreadCount - 1);
+      setUnreadNotificationsCount(owner, nextUnread);
+      return {
+        ...cur,
+        recentNotifications: nextRecent,
+        unreadCount: nextUnread,
+      };
+    });
+  }, [owner]);
+
+  return { ...state, refresh, markNotificationReadLocal };
 }

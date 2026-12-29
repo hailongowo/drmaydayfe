@@ -7,6 +7,7 @@ import {
   getOfflinePopupSnapshot,
   hideOfflinePopup,
   subscribeOfflinePopup,
+  useHasOfflineModalHost,
 } from '@/core/network/offline';
 import { Icon } from '@/design/icons/Icon';
 import { colors, radius, shadows, sizes, space } from '@/design/tokens';
@@ -16,18 +17,20 @@ import { useReduceMotion } from '@/shared/motion/useReduceMotion';
 import { ActionButton } from './ActionButton';
 import { TextBlock } from './TextBlock';
 
-export function OfflinePopup() {
+function useOfflinePopupPresentation(inline: boolean) {
   const { visible, seq, detail, afterModalClose } = useSyncExternalStore(
     subscribeOfflinePopup,
     getOfflinePopupSnapshot,
   );
+  const hostedInline = useHasOfflineModalHost();
   const reduced = useReduceMotion();
   const [enter] = useState(() => new Animated.Value(0));
   const [readySeq, setReadySeq] = useState(0);
+  const active = inline ? visible : visible && !hostedInline;
   const needsIosDelay = Boolean(
-    visible && afterModalClose && Platform.OS === 'ios' && process.env.NODE_ENV !== 'test',
+    !inline && active && afterModalClose && Platform.OS === 'ios' && process.env.NODE_ENV !== 'test',
   );
-  const presented = visible && (!needsIosDelay || readySeq === seq);
+  const presented = active && (!needsIosDelay || readySeq === seq);
 
   useEffect(() => {
     if (!needsIosDelay) return;
@@ -64,6 +67,84 @@ export function OfflinePopup() {
     outputRange: [0.01, 1],
   });
 
+  return { presented, detail, enter, dialogScale, dialogOpacity };
+}
+
+function OfflinePopupBody({
+  detail,
+  enter,
+  dialogScale,
+  dialogOpacity,
+}: {
+  detail?: string;
+  enter: Animated.Value;
+  dialogScale: Animated.AnimatedInterpolation<number>;
+  dialogOpacity: Animated.AnimatedInterpolation<number>;
+}) {
+  return (
+    <SafeAreaView
+      style={styles.scrimHost}
+      accessibilityViewIsModal
+      onAccessibilityEscape={hideOfflinePopup}
+    >
+      <Animated.View pointerEvents="none" style={[styles.scrimBackdrop, { opacity: enter }]} />
+      <Pressable
+        style={StyleSheet.absoluteFill}
+        accessible={false}
+        onPress={hideOfflinePopup}
+      />
+      <Animated.View
+        style={[
+          styles.dialogWrap,
+          { opacity: dialogOpacity, transform: [{ scale: dialogScale }] },
+        ]}
+      >
+        <View style={styles.card}>
+          <View style={styles.iconWrap}>
+            <Icon name="alert-circle" color={colors.danger} size={26} />
+          </View>
+          <TextBlock
+            role="header"
+            variant="question"
+            text="Đang ngoại tuyến"
+            style={styles.centered}
+          />
+          <TextBlock
+            tone="inkMuted"
+            text={detail ?? DEFAULT_OFFLINE_MESSAGE}
+            style={styles.centered}
+          />
+          <View style={styles.action}>
+            <ActionButton label="Đã hiểu" onPress={hideOfflinePopup} />
+          </View>
+        </View>
+      </Animated.View>
+    </SafeAreaView>
+  );
+}
+
+/**
+ * Renders the offline dialog directly inside an already-open React Native Modal
+ * (e.g. EmergencyGuidanceModal) so Android/iOS never hit nested/sibling Modal conflicts.
+ */
+export function OfflinePopupOverlay() {
+  const { presented, detail, enter, dialogScale, dialogOpacity } = useOfflinePopupPresentation(true);
+  if (!presented) return null;
+  return (
+    <View testID="offline-popup-inline" style={styles.inlineOverlay}>
+      <OfflinePopupBody
+        detail={detail}
+        enter={enter}
+        dialogScale={dialogScale}
+        dialogOpacity={dialogOpacity}
+      />
+    </View>
+  );
+}
+
+export function OfflinePopup() {
+  const { presented, detail, enter, dialogScale, dialogOpacity } = useOfflinePopupPresentation(false);
+
   return (
     <Modal
       testID="offline-popup"
@@ -74,50 +155,22 @@ export function OfflinePopup() {
       onRequestClose={hideOfflinePopup}
     >
       <SafeAreaProvider>
-        <SafeAreaView
-          style={styles.scrimHost}
-          accessibilityViewIsModal
-          onAccessibilityEscape={hideOfflinePopup}
-        >
-          <Animated.View pointerEvents="none" style={[styles.scrimBackdrop, { opacity: enter }]} />
-          <Pressable
-            style={StyleSheet.absoluteFill}
-            accessible={false}
-            onPress={hideOfflinePopup}
-          />
-          <Animated.View
-            style={[
-              styles.dialogWrap,
-              { opacity: dialogOpacity, transform: [{ scale: dialogScale }] },
-            ]}
-          >
-            <View style={styles.card}>
-              <View style={styles.iconWrap}>
-                <Icon name="alert-circle" color={colors.danger} size={26} />
-              </View>
-              <TextBlock
-                role="header"
-                variant="question"
-                text="Đang ngoại tuyến"
-                style={styles.centered}
-              />
-              <TextBlock
-                tone="inkMuted"
-                text={detail ?? DEFAULT_OFFLINE_MESSAGE}
-                style={styles.centered}
-              />
-              <View style={styles.action}>
-                <ActionButton label="Đã hiểu" onPress={hideOfflinePopup} />
-              </View>
-            </View>
-          </Animated.View>
-        </SafeAreaView>
+        <OfflinePopupBody
+          detail={detail}
+          enter={enter}
+          dialogScale={dialogScale}
+          dialogOpacity={dialogOpacity}
+        />
       </SafeAreaProvider>
     </Modal>
   );
 }
 
 const styles = StyleSheet.create({
+  inlineOverlay: {
+    ...StyleSheet.absoluteFill,
+    zIndex: 50,
+  },
   scrimHost: {
     flex: 1,
     padding: space.group,

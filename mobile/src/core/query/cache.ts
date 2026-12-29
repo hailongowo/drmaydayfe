@@ -11,6 +11,11 @@ type Entry = {
 export class QueryCache {
   private entries = new Map<string, Entry>();
 
+  has(key: string): boolean {
+    const entry = this.entries.get(key);
+    return entry !== undefined && entry.data !== undefined;
+  }
+
   invalidate(matches: (key: string) => boolean = () => true) {
     for (const [key, entry] of this.entries) {
       if (!matches(key)) continue;
@@ -26,29 +31,38 @@ export class QueryCache {
     this.entries.set(key, entry);
     clearTimeout(entry.expiry);
     entry.users++;
-    if (!entry.pending) {
-      const controller = new AbortController();
-      entry.controller = controller;
-      entry.pending = load(controller.signal).then(data => {
-        if (controller.signal.aborted || this.entries.get(key) !== entry) throw new RequestError('aborted');
-        entry.data = data;
-        return data;
-      }).finally(() => {
-        entry.pending = undefined;
-        entry.controller = undefined;
-      });
+
+    const cached = entry.data !== undefined;
+    let promise: Promise<T>;
+    if (cached) {
+      promise = Promise.resolve(entry.data as T);
+    } else {
+      if (!entry.pending) {
+        const controller = new AbortController();
+        entry.controller = controller;
+        entry.pending = load(controller.signal).then(data => {
+          if (controller.signal.aborted || this.entries.get(key) !== entry) throw new RequestError('aborted');
+          entry.data = data;
+          return data;
+        }).finally(() => {
+          entry.pending = undefined;
+          entry.controller = undefined;
+        });
+      }
+      promise = entry.pending as Promise<T>;
     }
+
     let released = false;
     return {
+      cached,
       get snapshot() { return entry.data as T | undefined; },
-      promise: entry.pending as Promise<T>,
+      promise,
       release: () => {
         if (released) return;
         released = true;
         if (--entry.users || this.entries.get(key) !== entry) return;
         const remove = () => this.invalidate(k => k === key);
-        if (transient || entry.pending) remove();
-        else entry.expiry = setTimeout(remove, 300000);
+        if (transient || entry.pending || entry.data === undefined) remove();
       },
     };
   }

@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useReducer, useRef, useState } from 'react';
-import { AppState } from 'react-native';
 
 import type { createClient } from '@/core/http/client';
 import { RequestError } from '@/core/http/contracts/decode';
@@ -30,6 +29,7 @@ type State = {
   error?: string;
   cycleError?: string;
   blocked?: boolean;
+  noActiveRecord?: boolean;
   dayStamp: string;
 };
 
@@ -48,10 +48,16 @@ function readError(error: unknown) {
 }
 
 export function useDiaryToday({ client, owner, refreshSignal = 0 }: DiaryScope) {
-  const [state, setState] = useState<State>({ loading: true, allScores: [], dayStamp: calendarDay(new Date()) });
+  const [state, setState] = useState<State>(() => ({
+    loading: !client.hasCached('A87', {}),
+    allScores: [],
+    dayStamp: calendarDay(new Date()),
+  }));
   const [tick, reload] = useReducer((n: number) => n + 1, 0);
   const dayRef = useRef(calendarDay(new Date()));
   const loadedOnceRef = useRef(false);
+  const prevRefreshSignalRef = useRef(refreshSignal);
+  const prevTickRef = useRef(tick);
 
   const refresh = useCallback(() => {
     client.invalidate('A87');
@@ -63,25 +69,17 @@ export function useDiaryToday({ client, owner, refreshSignal = 0 }: DiaryScope) 
   }, [client]);
 
   useEffect(() => {
-    const sub = AppState.addEventListener('change', next => {
-      if (next === 'active') {
-        const nowDay = calendarDay(new Date());
-        if (nowDay !== dayRef.current) {
-          refresh();
-        }
-      }
-    });
-    return () => sub.remove();
-  }, [refresh]);
-
-  useEffect(() => {
     let live = true;
     let releaseA87: (() => void) | undefined;
     let releaseA86: (() => void) | undefined;
     let releaseA89: (() => void) | undefined;
+    const signalChanged = refreshSignal !== prevRefreshSignalRef.current;
+    const tickChanged = tick !== prevTickRef.current;
+    prevRefreshSignalRef.current = refreshSignal;
+    prevTickRef.current = tick;
 
     async function load() {
-      const isSilent = loadedOnceRef.current && refreshSignal > 0;
+      const isSilent = loadedOnceRef.current && signalChanged && !tickChanged;
       const startedAt = Date.now();
       try {
         const q87 = client.get('A87', {}, decodeEligibility);
@@ -96,7 +94,7 @@ export function useDiaryToday({ client, owner, refreshSignal = 0 }: DiaryScope) 
 
         if (!eligibility.activeCycleId) {
           const allScores = await scoresPromise;
-          if (!isSilent) await waitMinDelay(startedAt);
+          if (!isSilent && !(q87.cached && q89.cached)) await waitMinDelay(startedAt);
           if (!live) return;
           loadedOnceRef.current = true;
           setState({ loading: false, eligibility, allScores, dayStamp: dayRef.current });
@@ -108,7 +106,7 @@ export function useDiaryToday({ client, owner, refreshSignal = 0 }: DiaryScope) 
           releaseA86 = q86.release;
           const [rawCycle, allScores] = await Promise.all([q86.promise, scoresPromise]);
           const cycle = mergeCycleLogsWithPatientScores(rawCycle, allScores);
-          if (!isSilent) await waitMinDelay(startedAt);
+          if (!isSilent && !(q87.cached && q89.cached && q86.cached)) await waitMinDelay(startedAt);
           if (!live) return;
           loadedOnceRef.current = true;
           setState({ loading: false, eligibility, cycle, allScores, dayStamp: dayRef.current });
@@ -117,22 +115,29 @@ export function useDiaryToday({ client, owner, refreshSignal = 0 }: DiaryScope) 
           if (!isSilent) await waitMinDelay(startedAt);
           if (!live) return;
           loadedOnceRef.current = true;
-          client.invalidate('A86');
-          setState({
-            loading: false,
-            eligibility,
-            allScores,
-            cycleError: readError(err86),
-            dayStamp: dayRef.current,
-          });
+          setState(cur =>
+            isSilent && cur.cycle
+              ? { ...cur, loading: false, eligibility, allScores, dayStamp: dayRef.current }
+              : {
+                loading: false,
+                eligibility,
+                allScores,
+                cycleError: readError(err86),
+                dayStamp: dayRef.current,
+              },
+          );
         }
       } catch (err87) {
         if (!isSilent) await waitMinDelay(startedAt);
         if (!live) return;
         loadedOnceRef.current = true;
-        client.invalidate('A87');
         const blocked = err87 instanceof RequestError && (err87.status === 403 || err87.status === 429);
-        setState({ loading: false, allScores: [], error: readError(err87), blocked, dayStamp: dayRef.current });
+        const noActiveRecord = err87 instanceof RequestError && (err87.code === '1005' || err87.status === 409);
+        setState(cur =>
+          isSilent && cur.eligibility
+            ? { ...cur, loading: false, dayStamp: dayRef.current }
+            : { loading: false, allScores: [], error: readError(err87), blocked, noActiveRecord, dayStamp: dayRef.current },
+        );
       }
     }
 

@@ -592,7 +592,7 @@ export function StepHistoryDiagnosis({ mode, record, detail, isClosed = false, o
           <section className="card">
             <header className="card-h">
               <h3>
-                <span className="no">6</span>Chẩn đoán xác định (Mày đay MẠN · A79)
+                <span className="no">6</span>Chẩn đoán xác định (Mày đay MẠN)
               </h3>
               <button
                 type="button"
@@ -773,7 +773,7 @@ export function StepHistoryDiagnosis({ mode, record, detail, isClosed = false, o
         <section className="card">
           <header className="card-h">
             <h3>
-              <span className="no">3.1</span>Tình trạng nhiễm trùng kèm theo (CAP · A81)
+              <span className="no">3.1</span>Tình trạng nhiễm trùng kèm theo
             </h3>
             <button
               type="button"
@@ -835,7 +835,7 @@ export function StepHistoryDiagnosis({ mode, record, detail, isClosed = false, o
         <section className="card">
           <header className="card-h">
             <h3>
-              <span className="no">3.1</span>Bệnh sử các đợt bệnh trước (MAN · A82)
+              <span className="no">3.1</span>Bệnh sử các đợt bệnh trước
             </h3>
             <button
               type="button"

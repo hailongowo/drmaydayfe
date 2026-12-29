@@ -66,3 +66,27 @@ test('ResourceList enables elastic overscroll on top and bottom with and without
   const refreshList = findHostNode(screen.toJSON(), 'RCTScrollView');
   expect(refreshList?.props?.overScrollMode).toBe('always');
 });
+
+test('ResourceList shows list skeleton during initial loading and during refresh even with existing rows', async () => {
+  const base = {
+    rows: ['a', 'b'],
+    keyOf: (row: string) => row,
+    emptyMessage: 'Trống',
+    renderRow: (row: string) => <SourceValue label="Dòng" value={row} />,
+  };
+
+  await render(<ResourceList {...base} rows={[]} loading />);
+  expect(screen.getByTestId('skeleton-list', { includeHiddenElements: true })).toBeTruthy();
+
+  await screen.rerender(<ResourceList {...base} loading={false} refreshing={false} />);
+  expect(screen.getByText('a')).toBeVisible();
+  expect(screen.queryByTestId('skeleton-list', { includeHiddenElements: true })).toBeNull();
+
+  await screen.rerender(<ResourceList {...base} loading={false} refreshing />);
+  expect(screen.getByTestId('skeleton-list', { includeHiddenElements: true })).toBeTruthy();
+  expect(screen.queryByText('a')).toBeNull();
+
+  await screen.rerender(<ResourceList {...base} loading={false} refreshing={false} loadingMore />);
+  expect(screen.getByText('a')).toBeVisible();
+  expect(screen.getByTestId('skeleton-inline', { includeHiddenElements: true })).toBeTruthy();
+});

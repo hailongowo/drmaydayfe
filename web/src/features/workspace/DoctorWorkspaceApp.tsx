@@ -30,12 +30,15 @@ import { SkeletonPlaceholder } from '@/features/shared/Skeleton';
 import { useToast } from '@/features/shared/ToastContext';
 import {
   ageFromYearOrDate,
+  formatClinicalLabelVn,
   formatDateVn,
+  formatGenderVn,
   formatRecordStatus,
   initialsFromName,
   interpretDlqi,
   interpretUas7,
   interpretUct,
+  todayIso,
 } from '@/shared/dates';
 import { withMinDelay } from '@/shared/reloadDelay';
 
@@ -67,10 +70,14 @@ function deriveClassification(detail: MedicalRecordDetail | null, patient: Docto
   const diag = detail?.diagnosis;
   if (diag) {
     if (typeof diag.primary_diagnosis === 'string' && diag.primary_diagnosis.trim()) {
-      const sub = typeof diag.csu_subtype === 'string' && diag.csu_subtype.trim() ? ` · ${diag.csu_subtype.trim()}` : '';
-      return `${diag.primary_diagnosis.trim()}${sub}`;
+      const primary = formatClinicalLabelVn(diag.primary_diagnosis);
+      const sub =
+        typeof diag.csu_subtype === 'string' && diag.csu_subtype.trim()
+          ? ` · ${formatClinicalLabelVn(diag.csu_subtype)}`
+          : '';
+      return `${primary}${sub}`;
     }
-    if (diag.diagnosed_anaphylaxis === true) return 'Phản vệ (CAP)';
+    if (diag.diagnosed_anaphylaxis === true) return 'Phản vệ';
     if (diag.diagnosed_severe_acute_urticaria === true) return 'Mày đay cấp nặng';
     if (diag.diagnosed_common_acute_urticaria === true) return 'Mày đay cấp thông thường';
   }
@@ -460,7 +467,7 @@ export function DoctorWorkspaceApp() {
         <aside className="plist">
           <div className="plist-h">
             <h2>
-              Danh sách bệnh án ({totalRecords}) <span>{new Date().toLocaleDateString('vi-VN')}</span>
+              Danh sách bệnh án ({totalRecords}) <span>{formatDateVn(todayIso())}</span>
             </h2>
             <div className="row" style={{ gap: 6, marginBottom: 8, flexWrap: 'wrap' }}>
               <button
@@ -566,7 +573,9 @@ export function DoctorWorkspaceApp() {
                   >
                     <div className="r1">
                       <b>{r.fullName}</b>
-                      <span className={`st ${r.recordType === 'MAN' ? 'man' : 'cap'}`}>{r.recordType}</span>
+                      <span className={`st ${r.recordType === 'MAN' ? 'man' : 'cap'}`}>
+                        {r.recordType === 'MAN' ? 'MẠN' : 'CẤP'}
+                      </span>
                     </div>
                     <div className="meta">
                       Mã HS #{r.recordId} · Mã BN #{r.patientId}
@@ -648,14 +657,14 @@ export function DoctorWorkspaceApp() {
                       )}
                     </h1>
                     <div className="pmeta">
-                      <b>{patientDetail?.gender ?? '—'}</b> · {ageFromYearOrDate(patientDetail?.yearOfBirth)} · Mã BN{' '}
+                      <b>{formatGenderVn(patientDetail?.gender)}</b> · {ageFromYearOrDate(patientDetail?.yearOfBirth)} · Mã BN{' '}
                       <b>#{selectedRecord.patientId}</b> · <b>{visits.length}</b> lần khám
                     </div>
                   </div>
                   <div className="a0">
                     <span className="pill" title="Hệ thống tự sinh">
                       <Icon name="lock" size={13} color="var(--muted)" />
-                      <small>HS</small> <b>#{selectedRecord.recordId}</b> ({selectedRecord.recordType})
+                      <small>HS</small> <b>#{selectedRecord.recordId}</b> ({selectedRecord.recordType === 'MAN' ? 'MẠN' : 'CẤP'})
                     </span>
                     <span className={`pill cls ${classification ? '' : 'none'}`}>
                       <Icon name="stethoscope" size={13} />

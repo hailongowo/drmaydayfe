@@ -48,7 +48,7 @@ export function usePerson({ client, owner, onSynced, fallback }: Scope) {
       try {
         const query = client.get('A12', {}, decodePerson(owner));
         release = query.release;
-        const person = await withMinDelay(query.promise);
+        const person = await (query.cached ? query.promise : withMinDelay(query.promise));
         const notice = request.notice;
         const mismatch = notice?.state === 'success' && (Object.keys(person) as (keyof Person)[])
           .some(key => person[key] !== notice.verified[key]);
@@ -61,7 +61,6 @@ export function usePerson({ client, owner, onSynced, fallback }: Scope) {
         }
       } catch (error) {
         if (live) {
-          client.invalidate('A12');
           const blocked = error instanceof RequestError && (error.status === 403 || error.status === 429);
           const isNet = error instanceof RequestError && (error.kind === 'network' || error.kind === 'timeout');
           if (isNet && fallbackRef.current) {

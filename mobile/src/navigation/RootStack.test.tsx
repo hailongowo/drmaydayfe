@@ -2,7 +2,7 @@ import { pack, response, result as screeningResult, uuid } from '@/features/tria
 import * as config from '@/features/triage/api/config';
 import * as environment from '@/core/config/environment';
 import { useState, useSyncExternalStore } from 'react';
-import { AppState, Text } from 'react-native';
+import { AppState, Linking, Text } from 'react-native';
 import { join } from 'node:path';
 import { renderRouter, screen, act, fireEvent } from 'expo-router/testing-library';
 import { router } from 'expo-router';
@@ -114,17 +114,95 @@ jest.mock('react', () => {
   };
 });
 
-test('no direct login button is shown before or after declining a call', async () => {
+test('red-alert screening transitions to login on proceed and attaches red-alert session to patient', async () => {
   jest.spyOn(environment, 'readEnvironment').mockReturnValue({ name: 'development', origin: 'https://example.test' });
-  jest.spyOn(config, 'approvedPack').mockReturnValue(pack);
-  jest.spyOn(global, 'fetch').mockResolvedValueOnce(response(200, pack))
-    .mockImplementationOnce(async (_, init) => response(201, screeningResult(JSON.parse(String(init?.body)))));
+  jest.spyOn(Linking, 'openURL').mockResolvedValue(undefined);
+  const remote = { ...pack, default_emergency_phone: config.approvedPack()?.default_emergency_phone };
+  const credentials = {
+    token_type: 'Bearer', access_token: 'a', refresh_token: 'r', expires_in: 60, refresh_expires_in: 3600,
+    user: { role_name: 'benh_nhan', is_active: true, user_id: 1, person_id: 2 }
+  };
+  let body: Record<string, unknown> = {};
+  const fetch = jest.spyOn(global, 'fetch').mockImplementation(async (url, init) => {
+    if (String(url).endsWith('/config')) return response(200, remote);
+    if (String(url).endsWith('/login')) return response(200, credentials);
+    if (String(url).endsWith('/red-alert')) {
+      body = JSON.parse(String(init?.body));
+      return response(201, { ...screeningResult(body), recommended_emergency_phone: remote.default_emergency_phone });
+    }
+    if (String(url).endsWith('/attach-patient')) {
+      return response(200, { ...screeningResult(body), recommended_emergency_phone: remote.default_emergency_phone, patient_id: 2 });
+    }
+    return response(200, {});
+  });
   const result = await renderRouter(app);
   expect(screen.queryByText('Đăng nhập ngay')).toBeNull();
   await fireEvent.press(screen.getByText('Description 0'));
-  await fireEvent.press(screen.getByText('Từ chối gọi'));
-  expect(screen.queryByText('Đăng nhập ngay')).toBeNull();
-  expect(result.getPathname()).toBe('/');
+  await fireEvent.press(screen.getByText('Description 2'));
+  expect(screen.queryByText(remote.emergency_warning_message)).toBeNull();
+  await fireEvent.press(screen.getByRole('button', { name: 'Xác nhận' }));
+  expect(screen.getByText(remote.emergency_warning_message)).toBeVisible();
+  await fireEvent.press(screen.getByText('Đồng ý gọi'));
+  await act(async () => { jest.advanceTimersByTime(100); });
+  expect(screen.queryByText('Quay lại')).toBeNull();
+  await fireEvent.press(screen.getByText('Đến đăng nhập'));
+  await act(async () => { jest.advanceTimersByTime(500); });
+  expect(result.getPathname()).toBe('/login');
+  await fireEvent.changeText(screen.getByLabelText('Tên đăng nhập hoặc số điện thoại'), 'qa');
+  await fireEvent.changeText(screen.getByLabelText('Mật khẩu'), 'test');
+  await fireEvent.press(screen.getByRole('button', { name: 'Đăng nhập' }));
+  await act(async () => { jest.advanceTimersByTime(500); });
+  const attachCalls = fetch.mock.calls.filter(([url]) => String(url).endsWith('/attach-patient'));
+  expect(attachCalls).toHaveLength(1);
+  expect(attachCalls[0][0]).toContain('/' + uuid + '/attach-patient');
+  expect(body).toMatchObject({
+    [config.keys[0]]: true,
+    [config.keys[2]]: true,
+    confirmed_emergency_call: true,
+    emergency_call_button_pressed: true,
+  });
+  expect(result.getPathname()).toBe('/home');
+  expect(mockSave).toHaveBeenLastCalledWith(expect.objectContaining({ screeningAttached: true }));
+});
+
+test('proceeding directly to login from warning without dialing records declined call and attaches red-alert session after login', async () => {
+  jest.spyOn(environment, 'readEnvironment').mockReturnValue({ name: 'development', origin: 'https://example.test' });
+  const remote = { ...pack, default_emergency_phone: config.approvedPack()?.default_emergency_phone };
+  const credentials = {
+    token_type: 'Bearer', access_token: 'a', refresh_token: 'r', expires_in: 60, refresh_expires_in: 3600,
+    user: { role_name: 'benh_nhan', is_active: true, user_id: 1, person_id: 2 }
+  };
+  let body: Record<string, unknown> = {};
+  const fetch = jest.spyOn(global, 'fetch').mockImplementation(async (url, init) => {
+    if (String(url).endsWith('/config')) return response(200, remote);
+    if (String(url).endsWith('/login')) return response(200, credentials);
+    if (String(url).endsWith('/red-alert')) {
+      body = JSON.parse(String(init?.body));
+      return response(201, { ...screeningResult(body), recommended_emergency_phone: remote.default_emergency_phone });
+    }
+    if (String(url).endsWith('/attach-patient')) {
+      return response(200, { ...screeningResult(body), recommended_emergency_phone: remote.default_emergency_phone, patient_id: 2 });
+    }
+    return response(200, {});
+  });
+  const result = await renderRouter(app);
+  await fireEvent.press(screen.getByText('Description 0'));
+  await fireEvent.press(screen.getByRole('button', { name: 'Xác nhận' }));
+  expect(screen.queryByText('Từ chối gọi')).toBeNull();
+  await fireEvent.press(screen.getByText('Đến đăng nhập'));
+  await act(async () => { jest.advanceTimersByTime(500); });
+  expect(result.getPathname()).toBe('/login');
+  await fireEvent.changeText(screen.getByLabelText('Tên đăng nhập hoặc số điện thoại'), 'qa');
+  await fireEvent.changeText(screen.getByLabelText('Mật khẩu'), 'test');
+  await fireEvent.press(screen.getByRole('button', { name: 'Đăng nhập' }));
+  await act(async () => { jest.advanceTimersByTime(500); });
+  expect(fetch.mock.calls.filter(([url]) => String(url).endsWith('/attach-patient'))).toHaveLength(1);
+  expect(body).toMatchObject({
+    [config.keys[0]]: true,
+    confirmed_emergency_call: false,
+    emergency_call_button_pressed: false,
+  });
+  expect(result.getPathname()).toBe('/home');
 });
 
 test('doctor login on mobile is rejected with Doctor Web App notice after passing screening', async () => {
@@ -196,6 +274,7 @@ test.each(['PATIENT', 'restore', 'conflict', 'mismatch', 'leave', 'rotate', 'war
   expect(body.confirmed_emergency_call).toBeUndefined();
   if (mode === 'warning') {
     await fireEvent.press(screen.getByText('Description 1'));
+    await fireEvent.press(screen.getByRole('button', { name: 'Xác nhận' }));
     await act(async () => { finish(); });
     expect(screen.getByText(pack.emergency_warning_message)).toBeVisible();
     expect(result.getPathname()).toBe('/');
@@ -236,7 +315,7 @@ test.each(['PATIENT', 'restore', 'conflict', 'mismatch', 'leave', 'rotate', 'war
   expect(router.canGoBack()).toBe(false);
 });
 
-test('real tab switch waits for discard and keeps the current tab on cancel', async () => {
+test('open form sheet hides tab bar, guards dirty discard, and restores tab bar on close', async () => {
   const provider = jest.requireActual<typeof import('./providers/SessionProvider')>('./providers/SessionProvider');
   jest.spyOn(provider, 'useSession').mockReturnValue({ tree: 'patient', phase: 'active', generation: 2 } as unknown as ReturnType<typeof provider.useSession>);
   jest.spyOn(logout, 'Logout').mockImplementation(function TestSheet() {
@@ -250,11 +329,18 @@ test('real tab switch waits for discard and keeps the current tab on cancel', as
   await act(async () => { jest.advanceTimersByTime(500); });
   await fireEvent.press(screen.getByRole('tab', { name: 'Tài khoản' }));
   expect(result.getPathname()).toBe('/account');
-  await fireEvent.press(screen.getByRole('tab', { name: 'Nhật ký' }));
-  expect(result.getPathname()).toBe('/account');
+  // While a form sheet is open, TabBar is hidden and non-interactive behind the overlay.
+  expect(screen.queryByRole('tab', { name: 'Nhật ký' })).toBeNull();
+  expect(screen.getByTestId('sheet-overlay-host')).toBeVisible();
+
+  await fireEvent.press(screen.getByTestId('form-sheet-scrim'));
   await fireEvent.press(screen.getByText('Tiếp tục chỉnh sửa'));
   expect(screen.getByText('Bản nháp')).toBeVisible();
-  await fireEvent.press(screen.getByRole('tab', { name: 'Nhật ký' }));
+  expect(screen.queryByRole('tab', { name: 'Nhật ký' })).toBeNull();
+
+  await fireEvent.press(screen.getByTestId('form-sheet-scrim'));
   await fireEvent.press(screen.getByText('Bỏ thay đổi'));
+  // Once sheet is dismissed, TabBar reappears and allows switching tabs.
+  await fireEvent.press(screen.getByRole('tab', { name: 'Nhật ký' }));
   expect(result.getPathname()).toBe('/diary');
 });

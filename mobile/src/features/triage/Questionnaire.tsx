@@ -1,7 +1,7 @@
 import { ReactNode, useCallback, useEffect, useRef, useSyncExternalStore } from 'react';
 import { AccessibilityInfo, HostInstance, Platform, StyleSheet, View } from 'react-native';
 
-import { showOfflinePopup } from '@/core/network/offline';
+import { showOfflinePopup, useOffline } from '@/core/network/offline';
 import { Icon } from '@/design/icons/Icon';
 import { colors, radius, shadows, sizes, space } from '@/design/tokens';
 import { haptics } from '@/shared/motion/haptics';
@@ -19,8 +19,10 @@ type Props = { gate: Gate; pack: Pack; online: boolean; message: string; childre
 
 export function Questionnaire({ gate, pack, online, message, children }: Props) {
   const state = useSyncExternalStore(gate.subscribe, gate.snapshot);
+  const offline = useOffline();
+  const canReachServer = online && !offline;
   const trigger = useRef<HostInstance | null>(null);
-  const rows = useRef(new Map<string, HostInstance>());
+  const confirmRef = useRef<HostInstance>(null);
   const { overlay, warning, write } = state;
   const reviewing = gate.reviewingRefusal();
   const locked = !!write && !reviewing && (write === 'saved' || warning);
@@ -36,29 +38,51 @@ export function Questionnaire({ gate, pack, online, message, children }: Props) 
       return () => cancelAnimationFrame(frame);
     }
   }, [overlay, restore]);
+  const handleProceedToLogin = useCallback(() => {
+    if (!canReachServer) {
+      showOfflinePopup(
+        'Bạn đang ngoại tuyến. Vui lòng kết nối mạng để gửi kết quả sàng lọc và tiếp tục đăng nhập.',
+      );
+      return;
+    }
+    if (state.write === 'unknown') return;
+    gate.proceedToLogin(canReachServer);
+  }, [canReachServer, gate, state.write]);
   const phone = pack.default_emergency_phone;
   const feedback = write === 'unknown' && <TextBlock role="alert" text="Chưa xác minh được kết quả. Ứng dụng sẽ không tự gửi lại." />;
 
   return <>
     <View style={{ flex: 1 }} accessibilityElementsHidden={overlay} importantForAccessibility={overlay ? 'no-hide-descendants' : 'auto'}>
-      <ScreenFrame footer={warning ?
-        <ActionButton variant="danger" icon="phone" label={'Gọi ' + phone}
-          busy={state.dialing} onPress={() => void gate.dial(online)} /> : undefined}>
-        <ScreeningMode online={online} />
+      <ScreenFrame overlay="ambient" footer={warning && !overlay ? (
+        <View style={styles.warningFooter}>
+          <ActionButton variant="danger" icon="phone" label={'Gọi ' + phone}
+            busy={state.dialing} onPress={() => void gate.dial(canReachServer)} />
+          <ActionButton
+            variant="secondary"
+            trailingIcon="arrow-right"
+            label="Đến đăng nhập"
+            busy={!!state.proceedToLogin && write === 'sending'}
+            busyLabel="Đang chuyển sang đăng nhập…"
+            disabled={canReachServer && write === 'unknown'}
+            hideDisabledReason
+            onPress={handleProceedToLogin}
+          />
+        </View>
+      ) : undefined}>
+        <ScreeningMode online={canReachServer} />
         <TextBlock tone="inkMuted" text={stepZero.prompt} />
-        {!online && !state.none && !!message && <TextBlock announce text={message} />}
+        {!canReachServer && !state.none && !!message && <TextBlock announce text={message} />}
         {warning && feedback}
         <View style={styles.list}>
           {pack.questions.map(({ field_key: key, description }) => {
             const checked = state.selected.includes(key);
-            return <PressableScale key={key} ref={node => { if (node) rows.current.set(key, node); else rows.current.delete(key); }}
+            return <PressableScale key={key}
               scaleTo={0.985}
               accessibilityRole="checkbox" accessibilityLabel={description}
               accessibilityState={{ checked, disabled: locked }} disabled={locked}
               style={({ pressed }) => [styles.row, (checked || pressed) && styles.active]}
               onPress={() => {
                 haptics.impact('medium');
-                trigger.current = rows.current.get(key) ?? null;
                 gate.select(key);
               }}>
               <View style={[styles.box, checked && styles.boxChecked]}>
@@ -69,6 +93,25 @@ export function Questionnaire({ gate, pack, online, message, children }: Props) 
               </View>
             </PressableScale>;
           })}
+          <View style={styles.confirmBlock}>
+            <ActionButton
+              ref={confirmRef}
+              label="Xác nhận"
+              trailingIcon="arrow-right"
+              disabled={state.selected.length === 0 || (locked && !warning)}
+              hideDisabledReason
+              onPress={() => {
+                haptics.impact('medium');
+                trigger.current = confirmRef.current;
+                gate.confirm();
+              }}
+            />
+          </View>
+          <View style={styles.orRow} accessible={false}>
+            <View style={styles.orLine} />
+            <TextBlock variant="caption" tone="inkMuted" text="Hoặc" style={styles.orLabel} />
+            <View style={styles.orLine} />
+          </View>
           <PressableScale
             scaleTo={0.985}
             accessibilityRole="button" accessibilityLabel="Không có dấu hiệu nào"
@@ -78,7 +121,7 @@ export function Questionnaire({ gate, pack, online, message, children }: Props) 
             onPress={() => {
               haptics.selection();
               if (!gate.snapshot().none) gate.select();
-              if (online) {
+              if (canReachServer) {
                 void gate.send();
               } else {
                 showOfflinePopup(
@@ -92,7 +135,7 @@ export function Questionnaire({ gate, pack, online, message, children }: Props) 
             </View>
           </PressableScale>
         </View>
-        {state.none && !write && <TextBlock announce text={online
+        {state.none && !write && <TextBlock announce text={canReachServer
           ? 'Nhấn lại “Không có dấu hiệu nào” để gửi.'
           : [message, 'Chưa gửi lựa chọn. Nhấn lại khi ở chế độ Online.'].filter(Boolean).join(' ')} />}
         {write === 'sending' && !warning && <TextBlock announce text="Đang gửi lựa chọn…" />}
@@ -101,19 +144,24 @@ export function Questionnaire({ gate, pack, online, message, children }: Props) 
         {!overlay && children}
       </ScreenFrame>
     </View>
-    <EmergencyPanel gate={gate} pack={pack} online={online} restore={restore}>{feedback}</EmergencyPanel>
+    <EmergencyPanel gate={gate} pack={pack} online={canReachServer} restore={restore} onProceedToLogin={handleProceedToLogin}>
+      {feedback}
+    </EmergencyPanel>
   </>;
 }
 
-function EmergencyPanel({ gate, pack, online, restore, children }: Omit<Props, 'message'> & { restore: () => void }) {
+function EmergencyPanel({
+  gate,
+  pack,
+  online,
+  restore,
+  onProceedToLogin,
+  children,
+}: Omit<Props, 'message'> & { restore: () => void; onProceedToLogin: () => void }) {
   const state = useSyncExternalStore(gate.subscribe, gate.snapshot);
-  const { consent, overlay } = state;
+  const { consent, overlay, write } = state;
   const phone = pack.default_emergency_phone;
   const dismiss = () => gate.show(false);
-  const declineOrClose = () => {
-    if (consent === undefined) gate.decide(false, online);
-    gate.show(false);
-  };
 
   return (
     <EmergencyGuidanceModal
@@ -125,9 +173,14 @@ function EmergencyPanel({ gate, pack, online, restore, children }: Omit<Props, '
       dialLabel={consent === true ? 'Gọi ' + phone : 'Đồng ý gọi'}
       dialing={state.dialing}
       unavailable={state.unavailable}
-      closeLabel={consent === true ? 'Quay lại' : 'Từ chối gọi'}
+      closeLabel="Đến đăng nhập"
+      closeVariant="secondary"
+      closeTrailingIcon="arrow-right"
+      closeBusy={!!state.proceedToLogin && write === 'sending'}
+      closeBusyLabel="Đang chuyển sang đăng nhập…"
+      closeDisabled={online && write === 'unknown'}
       onDial={() => gate.dial(online)}
-      onClose={declineOrClose}
+      onClose={onProceedToLogin}
       onRequestClose={dismiss}
       onDismiss={restore}
       footerExtra={children}
@@ -146,10 +199,29 @@ const styles = StyleSheet.create({
     borderColor: colors.divider, borderWidth: 1,
     ...shadows.card,
   },
-  safeRow: {
+  confirmBlock: {
     marginTop: 4,
+  },
+  orRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.gap,
+    paddingVertical: 2,
+  },
+  orLine: {
+    flex: 1,
+    height: 1,
+    backgroundColor: colors.divider,
+  },
+  orLabel: {
+    textAlign: 'center',
+  },
+  safeRow: {
     borderColor: colors.primary,
     borderWidth: 1.5,
+  },
+  warningFooter: {
+    gap: space.gap,
   },
   box: {
     minHeight: sizes.icon, minWidth: sizes.icon, alignItems: 'center', justifyContent: 'center',

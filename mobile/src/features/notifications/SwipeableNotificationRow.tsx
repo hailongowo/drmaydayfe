@@ -1,4 +1,4 @@
-import { type ReactNode, useCallback, useMemo } from 'react';
+import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { type LayoutChangeEvent, StyleSheet, View } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, {
@@ -22,6 +22,7 @@ import { useReduceMotion } from '@/shared/motion/useReduceMotion';
 type Props = {
   children: ReactNode;
   onDelete: () => Promise<boolean> | boolean | void;
+  onDismissed?: () => void;
   disabled?: boolean;
   itemGap?: number;
   testID?: string;
@@ -30,11 +31,15 @@ type Props = {
 export function SwipeableNotificationRow({
   children,
   onDelete,
+  onDismissed,
   disabled = false,
   itemGap = space.gap,
   testID,
 }: Props) {
   const reduced = useReduceMotion();
+  const callbacksRef = useRef({ onDelete, onDismissed });
+  const handledRequestRef = useRef<{ velocityX: number } | null>(null);
+  const [deleteRequest, setDeleteRequest] = useState<{ velocityX: number } | null>(null);
   const rowWidth = useSharedValue(320);
   const measuredHeight = useSharedValue(0);
   const translateX = useSharedValue(0);
@@ -43,8 +48,16 @@ export function SwipeableNotificationRow({
   const deleting = useSharedValue(false);
   const crossedThreshold = useSharedValue(false);
 
+  useEffect(() => {
+    callbacksRef.current = { onDelete, onDismissed };
+  }, [onDelete, onDismissed]);
+
   const fireThresholdHaptic = useCallback(() => {
     haptics.impact('medium');
+  }, []);
+
+  const triggerDelete = useCallback((velocityX: number) => {
+    setDeleteRequest({ velocityX });
   }, []);
 
   const restoreRow = useCallback(() => {
@@ -58,27 +71,94 @@ export function SwipeableNotificationRow({
     translateX.set(withSpring(0, SPRINGS.ui));
   }, [collapse, deleting, reduced, translateX]);
 
-  const commitDelete = useCallback(() => {
+  useEffect(() => {
+    if (!deleteRequest || handledRequestRef.current === deleteRequest) return;
+    handledRequestRef.current = deleteRequest;
+
+    let result: Promise<boolean> | boolean | void;
+    try {
+      result = callbacksRef.current.onDelete();
+    } catch {
+      restoreRow();
+      return;
+    }
+
+    if (result === false) {
+      restoreRow();
+      return;
+    }
+
     haptics.notification('warning');
-    void Promise.resolve(onDelete()).then(result => {
-      if (result === false) {
-        restoreRow();
+
+    let live = true;
+    let settled = false;
+    let animationDone = false;
+    let deleteResult: boolean | undefined;
+
+    const tryComplete = () => {
+      if (settled) return;
+      if (deleteResult === false) {
+        settled = true;
+        if (live) {
+          cancelAnimation(translateX);
+          cancelAnimation(collapse);
+          restoreRow();
+        }
         return;
       }
-      const offscreenX = -Math.max(rowWidth.get(), 360);
-      if (reduced) {
-        translateX.set(offscreenX);
-        collapse.set(0);
-        return;
+      if (deleteResult === true && animationDone) {
+        settled = true;
+        callbacksRef.current.onDismissed?.();
       }
+    };
+
+    const markAnimationDone = () => {
+      animationDone = true;
+      tryComplete();
+    };
+
+    const offscreenX = -Math.max(rowWidth.get(), 360);
+    if (reduced) {
+      translateX.set(offscreenX);
+      collapse.set(0);
+      animationDone = true;
+    } else {
       translateX.set(
-        withSpring(offscreenX, SPRINGS.ui, finished => {
-          if (!finished) return;
-          collapse.set(withTiming(0, { duration: 220, easing: Easing.out(Easing.cubic) }));
-        }),
+        withSpring(
+          offscreenX,
+          { ...SPRINGS.ui, velocity: Math.min(deleteRequest.velocityX, -500) },
+          finished => {
+            if (!finished) {
+              scheduleOnRN(markAnimationDone);
+              return;
+            }
+            collapse.set(
+              withTiming(
+                0,
+                { duration: 220, easing: Easing.out(Easing.cubic) },
+                () => {
+                  scheduleOnRN(markAnimationDone);
+                },
+              ),
+            );
+          },
+        ),
       );
-    });
-  }, [collapse, onDelete, reduced, restoreRow, rowWidth, translateX]);
+    }
+
+    void Promise.resolve(result)
+      .catch(() => false)
+      .then(res => {
+        deleteResult = res !== false;
+        tryComplete();
+      });
+
+    return () => {
+      live = false;
+      animationDone = true;
+      tryComplete();
+    };
+  }, [collapse, deleteRequest, reduced, restoreRow, rowWidth, translateX]);
 
   const panGesture = useMemo(
     () =>
@@ -116,16 +196,7 @@ export function SwipeableNotificationRow({
 
           if (currentX < -36 && projectedX <= releaseThreshold) {
             deleting.set(true);
-            const revealX = -88;
-            if (reduced) {
-              translateX.set(revealX);
-              scheduleOnRN(commitDelete);
-              return;
-            }
-            translateX.set(
-              withSpring(revealX, { ...SPRINGS.ui, velocity: event.velocityX }),
-            );
-            scheduleOnRN(commitDelete);
+            scheduleOnRN(triggerDelete, event.velocityX);
           } else {
             if (reduced) {
               translateX.set(0);
@@ -140,7 +211,6 @@ export function SwipeableNotificationRow({
           }
         }),
     [
-      commitDelete,
       crossedThreshold,
       deleting,
       disabled,
@@ -149,6 +219,7 @@ export function SwipeableNotificationRow({
       rowWidth,
       startX,
       translateX,
+      triggerDelete,
     ],
   );
 

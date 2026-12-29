@@ -3,6 +3,7 @@ import { LaunchScreen } from '@/features/triage/LaunchScreen';
 import { RootStack } from '@/navigation/RootStack';
 import { StatusBar } from 'expo-status-bar';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
+import { KeyboardProvider } from 'react-native-keyboard-controller';
 import { SessionProvider, useSession } from '@/navigation/providers/SessionProvider';
 
 function AppShell() {
@@ -18,10 +19,12 @@ function AppShell() {
 export default function RootLayout() {
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>
-      <SessionProvider>
-        <StatusBar style="dark" />
-        <FontProvider><AppShell /></FontProvider>
-      </SessionProvider>
+      <KeyboardProvider>
+        <SessionProvider>
+          <StatusBar style="dark" />
+          <FontProvider><AppShell /></FontProvider>
+        </SessionProvider>
+      </KeyboardProvider>
     </GestureHandlerRootView>
   );
 }

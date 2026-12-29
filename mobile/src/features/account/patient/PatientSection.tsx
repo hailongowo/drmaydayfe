@@ -139,7 +139,6 @@ export function PatientSection(
           <SelectField
             label="Nghề nghiệp"
             placeholder="Chọn nghề nghiệp"
-            searchable
             items={[...OCCUPATIONS]}
             value={form.draft.occupation}
             error={form.errors.occupation}

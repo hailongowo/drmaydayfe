@@ -5,7 +5,7 @@ import { enableAppSwitcherProtectionAsync, preventScreenCaptureAsync } from 'exp
 import { readEnvironment } from '@/core/config/environment';
 import { RequestError } from '@/core/http/contracts/decode';
 import { raw } from '@/core/http/raw';
-import { hideOfflinePopup } from '@/core/network/offline';
+import { hideOfflinePopup, refreshLiveNetworkState } from '@/core/network/offline';
 import { createSession } from '@/core/session/coordinator';
 import { treeFor, Tree } from '@/core/policy/access';
 import { Icon } from '@/design/icons/Icon';
@@ -69,6 +69,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       const active = AppState.currentState === 'active' && !blurred;
       session.focus(active);
       cover(!active);
+      if (active) void refreshLiveNetworkState();
     }
     const change = AppState.addEventListener('change', sync);
     const blur = AppState.addEventListener('blur', () => { blurred = true; sync(); });
@@ -87,7 +88,11 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const [gate] = useState(() => createGate(session.client));
   const screening = useSyncExternalStore(gate.subscribe, gate.snapshot);
   const boundGeneration = screening.generation;
-  const passed = screening.write === 'saved' && screening.none && !screening.warning;
+  const passed = screening.write === 'saved' && (
+    (screening.none && !screening.warning) ||
+    (screening.warning && !!screening.proceedToLogin)
+  );
+  const readyForClaim = screening.none || !!screening.proceedToLogin;
   const active = state.phase === 'active';
   const stale = boundGeneration !== undefined && boundGeneration !== state.generation;
   function retry() {
@@ -97,9 +102,9 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     }
   }
   useEffect(() => {
-    if (stale && !screening.warning) {
+    if (stale && (!screening.warning || screening.proceedToLogin)) {
       gate.reset();
-    } else if (active && !covered && screening.none) {
+    } else if (active && !covered && readyForClaim) {
       if (boundGeneration === undefined) gate.claim(state.generation);
       else if (passed && screening.binding === 'attached' && !state.screeningAttached) {
         void session.rememberScreening(boundGeneration);
@@ -108,7 +113,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         if (user?.generation === boundGeneration && user.role === 'PATIENT') void gate.bind(Number(user.personId));
       }
     }
-  }, [active, boundGeneration, covered, gate, passed, screening.none, screening.warning, screening.binding, session, stale, state.generation, state.role, state.screeningAttached]);
+  }, [active, boundGeneration, covered, gate, passed, readyForClaim, screening.proceedToLogin, screening.warning, screening.binding, session, stale, state.generation, state.role, state.screeningAttached]);
   const [notice, message] = useState('');
   const [prefillLoginId, setPrefillLoginId] = useState('');
   const freshLogin = useRef(false);
@@ -155,7 +160,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     return () => clearTimeout(timer);
   }, [gate, session, sessionReplaced]);
 
-  const patient = state.screeningAttached === true && !screening.warning;
+  const patient = state.screeningAttached === true && (!screening.warning || screening.binding === 'attached');
   const tree = treeFor(state.phase, state.role, patient ? 'attached' : 'triage');
   const actions: Actions = {
     client: session.client, snapshots: session.snapshots, notice, gate, retry, announce: message,

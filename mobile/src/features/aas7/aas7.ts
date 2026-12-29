@@ -33,30 +33,30 @@ export const ONSET_OPTIONS = [
 
 export const DISCOMFORT_OPTIONS = [
   { id: '0', label: '0 · Không khó chịu' },
-  { id: '1', label: '1 · Nhẹ' },
-  { id: '2', label: '2 · Vừa' },
-  { id: '3', label: '3 · Nặng' },
+  { id: '1', label: '1 · Nhẹ', shortLabel: 'Nhẹ' },
+  { id: '2', label: '2 · Vừa', shortLabel: 'Vừa' },
+  { id: '3', label: '3 · Nặng', shortLabel: 'Nặng' },
 ] as const;
 
 export const ACTIVITY_OPTIONS = [
   { id: '0', label: '0 · Không hạn chế' },
-  { id: '1', label: '1 · Nhẹ' },
-  { id: '2', label: '2 · Nặng' },
-  { id: '3', label: '3 · Không thể hoạt động' },
+  { id: '1', label: '1 · Nhẹ', shortLabel: 'Nhẹ' },
+  { id: '2', label: '2 · Nặng', shortLabel: 'Nặng' },
+  { id: '3', label: '3 · Không thể hoạt động', shortLabel: 'Không thể hoạt động' },
 ] as const;
 
 export const APPEARANCE_OPTIONS = [
   { id: '0', label: '0 · Không ảnh hưởng' },
-  { id: '1', label: '1 · Nhẹ' },
-  { id: '2', label: '2 · Trung bình' },
-  { id: '3', label: '3 · Nặng' },
+  { id: '1', label: '1 · Nhẹ', shortLabel: 'Nhẹ' },
+  { id: '2', label: '2 · Trung bình', shortLabel: 'Trung bình' },
+  { id: '3', label: '3 · Nặng', shortLabel: 'Nặng' },
 ] as const;
 
 export const SEVERITY_OPTIONS = [
   { id: '0', label: '0 · Không nghiêm trọng' },
-  { id: '1', label: '1 · Nhẹ' },
-  { id: '2', label: '2 · Vừa' },
-  { id: '3', label: '3 · Nặng' },
+  { id: '1', label: '1 · Nhẹ', shortLabel: 'Nhẹ' },
+  { id: '2', label: '2 · Vừa', shortLabel: 'Vừa' },
+  { id: '3', label: '3 · Nặng', shortLabel: 'Nặng' },
 ] as const;
 
 function asRecord(raw: unknown): Record<string, unknown> {

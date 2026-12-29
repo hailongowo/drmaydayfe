@@ -59,6 +59,8 @@ test('A54 supplies the visible questions and the A56 version without requiring D
       expect(screen.getByRole('checkbox', { name: description })).toBeVisible();
     }
     await fireEvent.press(screen.getByText(remote.questions[0].description));
+    expect(screen.queryByText(remote.emergency_warning_message)).toBeNull();
+    await fireEvent.press(screen.getByRole('button', { name: 'Xác nhận' }));
     expect(screen.getByText(remote.emergency_warning_message)).toBeVisible();
     await fireEvent(screen.getByTestId('emergency-panel'), 'requestClose');
     await fireEvent.press(screen.getByText('Không có dấu hiệu nào'));
@@ -81,11 +83,11 @@ test('a late A54 cannot relabel a local warning or submit its answers', async ()
     expect(screen.getByRole('button', { name: 'Offline' })).toBeVisible();
     expect(screen.queryByText(/Đang tải/)).toBeNull();
     await fireEvent.press(screen.getByText(stepZero.questions[0].description));
+    await fireEvent.press(screen.getByRole('button', { name: 'Xác nhận' }));
     await act(async () => { finish(); });
     expect(screen.getByText(stepZero.emergency_warning_message)).toBeVisible();
-    await fireEvent.press(screen.getByText('Từ chối gọi'));
+    await fireEvent(screen.getByTestId('emergency-panel'), 'requestClose');
     expect(fetch).toHaveBeenCalledTimes(1);
-    await fireEvent.press(screen.getByText('Không có dấu hiệu nào'));
     expect(screen.getByText(remote.questions[0].description)).toBeVisible();
     expect(screen.queryByText('Tiếp tục')).toBeNull();
     expect(gate.snapshot().none).toBe(false);
@@ -106,6 +108,8 @@ test('an unapproved A54 phone keeps approved Step 0 local and stops at confirmat
     await fireEvent.press(screen.getByText('Không có dấu hiệu nào'));
     expect(screen.queryByText('Tiếp tục')).toBeNull();
     await fireEvent.press(screen.getByText(stepZero.questions[1].description));
+    expect(screen.queryByText(stepZero.emergency_warning_message)).toBeNull();
+    await fireEvent.press(screen.getByRole('button', { name: 'Xác nhận' }));
     expect(screen.getByText(stepZero.emergency_warning_message)).toBeVisible();
     expect(screen.getByText(stepZero.confirmation)).toBeVisible();
     expect(screen.getByText(stepZero.default_emergency_phone)).toBeVisible();

@@ -2267,3 +2267,133 @@ button.sfx:hover:not(:disabled) {
     transform: none !important;
   }
 }
+
+/* Vietnamese Date / DateTime Picker Popover (dd/MM/yyyy & HH:mm 24h) */
+.vn-date-ig input {
+  font-variant-numeric: tabular-nums;
+}
+.vn-cal-pop {
+  position: fixed;
+  z-index: 95;
+  width: 296px;
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  box-shadow: 0 14px 36px rgba(15, 36, 33, 0.18);
+  padding: 12px;
+  user-select: none;
+}
+.vn-cal-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  margin-bottom: 10px;
+}
+.vn-cal-nav {
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: #fff;
+  color: var(--ink2);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+.vn-cal-nav:hover {
+  background: var(--pri-50);
+  border-color: var(--pri);
+  color: var(--pri);
+}
+.vn-cal-ym {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: 1;
+}
+.vn-cal-ym select {
+  min-height: 32px;
+  padding: 4px 8px;
+  font-size: 13px;
+  font-weight: 600;
+  border-radius: 8px;
+  border-color: var(--line);
+}
+.vn-cal-weekdays {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  text-align: center;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--muted);
+  margin-bottom: 6px;
+}
+.vn-cal-grid {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 3px;
+}
+.vn-cal-day {
+  height: 34px;
+  border-radius: 8px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.vn-cal-day:hover {
+  background: var(--pri-50);
+  color: var(--pri);
+}
+.vn-cal-day.out {
+  color: #a6b7b4;
+}
+.vn-cal-day.today {
+  border-color: var(--pri);
+  color: var(--pri);
+  font-weight: 700;
+}
+.vn-cal-day.sel {
+  background: var(--pri);
+  border-color: var(--pri);
+  color: #fff;
+  font-weight: 700;
+}
+.vn-cal-time {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--line2);
+  font-size: 13px;
+  color: var(--ink2);
+}
+.vn-cal-time select {
+  width: 68px;
+  min-height: 32px;
+  padding: 4px 8px;
+  font-size: 13px;
+  font-weight: 600;
+  border-radius: 8px;
+  border-color: var(--line);
+  font-variant-numeric: tabular-nums;
+}
+.vn-cal-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--line2);
+}

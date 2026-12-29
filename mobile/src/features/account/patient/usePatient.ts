@@ -56,14 +56,13 @@ export function usePatient({ client, owner, onSynced, fallback }: PatientScope) 
       try {
         const query = client.get('A10', {}, decodePatientProfile(owner));
         release = query.release;
-        const profile = await withMinDelay(query.promise);
+        const profile = await (query.cached ? query.promise : withMinDelay(query.promise));
         if (live) {
           onSyncedRef.current?.(profile);
           set({ profile, notice: request.notice });
         }
       } catch (error) {
         if (live) {
-          client.invalidate('A10');
           const blocked = error instanceof RequestError && (error.status === 403 || error.status === 429);
           const isNet = error instanceof RequestError && (error.kind === 'network' || error.kind === 'timeout');
           if (isNet && fallbackRef.current) {

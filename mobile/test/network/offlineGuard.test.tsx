@@ -125,3 +125,36 @@ test('Questionnaire shows offline popup when trying to proceed offline via negat
   expect(screen.getByText('Đang ngoại tuyến')).toBeVisible();
   expect(fetch).not.toHaveBeenCalled();
 });
+
+test('Questionnaire flips badge to Offline when network drops and shows inline offline popup when tapping proceed-to-login in warning', async () => {
+  const net = jest.spyOn(network, 'useNetworkState').mockReturnValue({ isConnected: true, isInternetReachable: true });
+  const fetch = jest.spyOn(global, 'fetch');
+  const gate = createGate(createClient(env));
+  gate.configure(pack);
+
+  const view = await render(
+    <>
+      <Questionnaire gate={gate} pack={pack} online message="" />
+      <OfflinePopup />
+    </>,
+  );
+
+  expect(screen.getByRole('button', { name: 'Online' })).toBeVisible();
+  net.mockReturnValue({ isConnected: false, isInternetReachable: false, type: 'NONE' } as ReturnType<typeof network.useNetworkState>);
+  await view.rerender(
+    <>
+      <Questionnaire gate={gate} pack={pack} online message="" />
+      <OfflinePopup />
+    </>,
+  );
+  expect(screen.getByRole('button', { name: 'Offline' })).toBeVisible();
+
+  await fireEvent.press(screen.getByText('Description 0'));
+  await fireEvent.press(screen.getByRole('button', { name: 'Xác nhận' }));
+  await fireEvent.press(screen.getByText('Đến đăng nhập'));
+  expect(getOfflinePopupSnapshot().visible).toBe(true);
+  expect(screen.getByTestId('offline-popup-inline')).toBeVisible();
+  expect(screen.getByText('Đang ngoại tuyến')).toBeVisible();
+  expect(gate.snapshot()).toMatchObject({ overlay: true, proceedToLogin: false });
+  expect(fetch).not.toHaveBeenCalled();
+});

@@ -2,17 +2,17 @@ import { object, RequestError } from '@/core/http/contracts/decode';
 import { positiveInt } from '@/shared/utils/dates';
 
 export const HSS_OPTIONS = [
-  { id: '0', value: 0, label: '0 — Không có sẩn phù' },
-  { id: '1', value: 1, label: '1 — Nhẹ (dưới 20 sẩn phù / 24 giờ)' },
-  { id: '2', value: 2, label: '2 — Trung bình (20–50 sẩn phù / 24 giờ)' },
-  { id: '3', value: 3, label: '3 — Nặng (trên 50 sẩn phù hoặc mảng lớn hợp nhất)' },
+  { id: '0', value: 0, label: '0 — Không có sẩn phù', detail: 'Không có sẩn phù' },
+  { id: '1', value: 1, label: '1 — Nhẹ (dưới 20 sẩn phù / 24 giờ)', shortLabel: 'Nhẹ', detail: 'Dưới 20 sẩn phù / 24 giờ' },
+  { id: '2', value: 2, label: '2 — Trung bình (20–50 sẩn phù / 24 giờ)', shortLabel: 'Trung bình', detail: '20–50 sẩn phù / 24 giờ' },
+  { id: '3', value: 3, label: '3 — Nặng (trên 50 sẩn phù hoặc mảng lớn hợp nhất)', shortLabel: 'Nặng', detail: 'Trên 50 sẩn phù hoặc mảng lớn hợp nhất' },
 ] as const;
 
 export const ISS_OPTIONS = [
-  { id: '0', value: 0, label: '0 — Không ngứa' },
-  { id: '1', value: 1, label: '1 — Nhẹ (có ngứa nhưng không gây khó chịu)' },
-  { id: '2', value: 2, label: '2 — Trung bình (ngứa nhiều, chưa ảnh hưởng sinh hoạt hoặc ngủ)' },
-  { id: '3', value: 3, label: '3 — Nặng (ngứa dữ dội, ảnh hưởng sinh hoạt hoặc giấc ngủ)' },
+  { id: '0', value: 0, label: '0 — Không ngứa', detail: 'Không ngứa' },
+  { id: '1', value: 1, label: '1 — Nhẹ (có ngứa nhưng không gây khó chịu)', shortLabel: 'Nhẹ', detail: 'Có ngứa nhưng không gây khó chịu' },
+  { id: '2', value: 2, label: '2 — Trung bình (ngứa nhiều, chưa ảnh hưởng sinh hoạt hoặc ngủ)', shortLabel: 'Trung bình', detail: 'Ngứa nhiều, chưa ảnh hưởng sinh hoạt hoặc ngủ' },
+  { id: '3', value: 3, label: '3 — Nặng (ngứa dữ dội, ảnh hưởng sinh hoạt hoặc giấc ngủ)', shortLabel: 'Nặng', detail: 'Ngứa dữ dội, ảnh hưởng sinh hoạt hoặc giấc ngủ' },
 ] as const;
 
 export type Uas7Eligibility = {

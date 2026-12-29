@@ -248,6 +248,7 @@ export function RegisterScreen({ client, onBack, onSuccess }: Props) {
     return (
       <ScreenFrame
         title="Đăng ký thành công"
+        overlay="ambient"
         centered
         footer={
           <ActionButton
@@ -294,38 +295,34 @@ export function RegisterScreen({ client, onBack, onSuccess }: Props) {
   return (
     <ScreenFrame
       title="Đăng ký bệnh nhân"
+      overlay="ambient"
       onBack={busy ? undefined : handleBack}
-      footer={
+      headerRight={
         isAccountStep ? (
           <ActionButton
-            trailingIcon="arrow-right"
-            label="Tiếp tục"
+            size="compact"
+            trailingIcon="chevron-right"
+            label="Tiếp"
+            accessibilityLabel="Tiếp tục"
             onPress={goToProfileStep}
           />
         ) : (
-          <View style={styles.footerGroup}>
-            <ActionButton
-              icon="user-plus"
-              label="Tạo tài khoản"
-              busyLabel="Đang tạo tài khoản…"
-              busy={busy}
-              onPress={() => { void submit(false); }}
-            />
-            <ActionButton
-              variant="text"
-              label="Bỏ qua & tạo tài khoản ngay"
-              disabled={busy}
-              hideDisabledReason
-              onPress={() => { void submit(true); }}
-            />
-          </View>
+          <ActionButton
+            size="compact"
+            icon="user-plus"
+            label="Tạo"
+            accessibilityLabel="Tạo tài khoản"
+            busyLabel="Đang tạo…"
+            busy={busy}
+            onPress={() => { void submit(false); }}
+          />
         )
       }
     >
       <ProgressBar
         testID="register-progress"
         progress={isAccountStep ? 0.35 : 0.78}
-        label={isAccountStep ? 'Bước 1/2 · Thông tin tài khoản' : 'Bước 2/2 · Hồ sơ cá nhân (tùy chọn)'}
+        label={isAccountStep ? 'Bước 1/2 · Thông tin tài khoản' : 'Bước 2/2 · Hồ sơ cá nhân'}
         stepText={isAccountStep ? '1/2' : '2/2'}
       />
 
@@ -335,7 +332,7 @@ export function RegisterScreen({ client, onBack, onSuccess }: Props) {
         </View>
         <View style={styles.stepLine} />
         <View style={[styles.stepPill, !isAccountStep && styles.stepActive]}>
-          <TextBlock variant="caption" tone={!isAccountStep ? 'onStrong' : 'primary'} text="2. Hồ sơ (tùy chọn)" />
+          <TextBlock variant="caption" tone={!isAccountStep ? 'onStrong' : 'primary'} text="2. Hồ sơ" />
         </View>
       </View>
 
@@ -410,7 +407,7 @@ export function RegisterScreen({ client, onBack, onSuccess }: Props) {
         <View style={styles.section}>
           <View style={styles.sectionTitle}>
             <Icon name="map-pin" color={colors.primary} size={20} />
-            <TextBlock role="header" variant="action" tone="primary" text="Thông tin bổ sung (tùy chọn)" />
+            <TextBlock role="header" variant="action" tone="primary" text="Thông tin bổ sung" />
           </View>
           <TextBlock
             variant="caption"
@@ -419,7 +416,7 @@ export function RegisterScreen({ client, onBack, onSuccess }: Props) {
           />
           <View style={styles.fieldGroup}>
             <Field
-              label="Mã bệnh nhân HIS (tùy chọn)"
+              label="Mã bệnh nhân HIS"
               value={draft.hisCode}
               error={errors.hisCode}
               disabled={busy}
@@ -428,7 +425,7 @@ export function RegisterScreen({ client, onBack, onSuccess }: Props) {
             />
             <TextBlock
               variant="caption"
-              text="Chỉ nhập nếu bạn đã có mã hồ sơ tại bệnh viện (tối đa 50 ký tự). Có thể bỏ trống."
+              text="Chỉ nhập nếu bạn đã có mã hồ sơ tại bệnh viện (tối đa 50 ký tự)."
             />
           </View>
           <View style={styles.fieldGroup}>
@@ -497,6 +494,13 @@ export function RegisterScreen({ client, onBack, onSuccess }: Props) {
             multiline
             onChange={v => edit('streetAddress', v)}
           />
+          <ActionButton
+            variant="text"
+            label="Bỏ qua & tạo tài khoản ngay"
+            disabled={busy}
+            hideDisabledReason
+            onPress={() => { void submit(true); }}
+          />
         </View>
       )}
 
@@ -553,9 +557,6 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: colors.divider,
     backgroundColor: colors.surface,
-  },
-  footerGroup: {
-    gap: 4,
   },
   duplicateCard: {
     gap: space.gap,

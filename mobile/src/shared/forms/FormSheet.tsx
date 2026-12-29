@@ -1,6 +1,10 @@
-import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { AccessibilityInfo, BackHandler, Keyboard, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, useWindowDimensions, View, type HostInstance } from 'react-native';
+import { createContext, Fragment, useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { AccessibilityInfo, BackHandler, Keyboard, Platform, Pressable, StyleSheet, useWindowDimensions, View, type HostInstance } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
+import {
+  KeyboardAwareScrollView,
+  useReanimatedKeyboardAnimation,
+} from 'react-native-keyboard-controller';
 import Animated, {
   cancelAnimation,
   Easing,
@@ -20,9 +24,81 @@ import { projectMomentum, rubberband, SPRINGS } from '@/shared/motion/springs';
 import { useReduceMotion } from '@/shared/motion/useReduceMotion';
 import { ActionButton } from '@/shared/ui/ActionButton';
 import { ConfirmDialog } from '@/shared/ui/ConfirmDialog';
-import { IconButton } from '@/shared/ui/IconButton';
-import { FloatingTabBarInsetContext, useFloatingTabBarInset, useTabBarVisibility } from '@/shared/ui/tabBarInset';
+import { FloatingTabBarInsetContext, useFloatingTabBarInset, useHideTabBar } from '@/shared/ui/tabBarInset';
 import { TextBlock } from '@/shared/ui/TextBlock';
+
+type PortalEntry = { id: string; node: ReactNode };
+
+export function createSheetPortalStore() {
+  let entries: PortalEntry[] = [];
+  const listeners = new Set<() => void>();
+  const emit = () => {
+    for (const listener of listeners) listener();
+  };
+  return {
+    subscribe(listener: () => void) {
+      listeners.add(listener);
+      return () => { listeners.delete(listener); };
+    },
+    snapshot() {
+      return entries;
+    },
+    mount(id: string, node: ReactNode) {
+      const idx = entries.findIndex(e => e.id === id);
+      if (idx >= 0) {
+        if (entries[idx].node === node) return;
+        entries = entries.map(e => (e.id === id ? { id, node } : e));
+      } else {
+        entries = [...entries, { id, node }];
+      }
+      emit();
+    },
+    unmount(id: string) {
+      if (!entries.some(e => e.id === id)) return;
+      entries = entries.filter(e => e.id !== id);
+      emit();
+    },
+  };
+}
+
+export type SheetPortalStore = ReturnType<typeof createSheetPortalStore>;
+export const SheetPortalContext = createContext<SheetPortalStore | null>(null);
+
+export function SheetOverlayHost() {
+  const portal = useContext(SheetPortalContext);
+  const subscribe = useCallback(
+    (listener: () => void) => (portal ? portal.subscribe(listener) : () => { }),
+    [portal],
+  );
+  const getSnapshot = useCallback(
+    () => (portal ? portal.snapshot() : EMPTY_ENTRIES),
+    [portal],
+  );
+  const entries = useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
+  if (entries.length === 0) return null;
+  return (
+    <View testID="sheet-overlay-host" pointerEvents="box-none" style={styles.overlayHost}>
+      <FloatingTabBarInsetContext.Provider value={0}>
+        {entries.map(entry => (
+          <Fragment key={entry.id}>{entry.node}</Fragment>
+        ))}
+      </FloatingTabBarInsetContext.Provider>
+    </View>
+  );
+}
+
+const EMPTY_ENTRIES: PortalEntry[] = [];
+
+function SheetPortal({ portal, children }: { portal: SheetPortalStore; children: ReactNode }) {
+  const id = useId();
+  useLayoutEffect(() => {
+    portal.mount(id, children);
+  }, [portal, id, children]);
+  useLayoutEffect(() => () => {
+    portal.unmount(id);
+  }, [portal, id]);
+  return null;
+}
 
 type Leave = (after?: () => void) => void;
 export function createSheetGuard() {
@@ -55,6 +131,7 @@ export type FormSheetProps = {
 };
 
 export function FormSheet(props: FormSheetProps) {
+  const portal = useContext(SheetPortalContext);
   const reduced = useReduceMotion();
   const depth = useSharedValue(props.visible ? 1 : 0);
 
@@ -71,8 +148,12 @@ export function FormSheet(props: FormSheetProps) {
     transform: [{ scale: interpolate(depth.value, [0, 1], [1, reduced ? 1 : 0.975]) }],
   }));
 
+  const overlay = props.visible ? (
+    portal ? <SheetPortal portal={portal}><OpenSheet {...props} /></SheetPortal> : <OpenSheet {...props} />
+  ) : null;
+
   if (props.background === undefined) {
-    return props.visible ? <OpenSheet {...props} /> : null;
+    return overlay;
   }
 
   return <View style={styles.screen}>
@@ -84,32 +165,33 @@ export function FormSheet(props: FormSheetProps) {
     >
       {props.background}
     </Animated.View>
-    {props.visible && <OpenSheet {...props} />}
+    {overlay}
   </View>;
 }
 
 function OpenSheet({ heading, children, dirty, submitting, onSave, onCancel, saveLabel = 'Lưu', disabledReason }: FormSheetProps) {
   const guard = useContext(SheetGuard);
+  useHideTabBar(true);
   const reduced = useReduceMotion();
   const insets = useSafeAreaInsets();
   const tabBarInset = useFloatingTabBarInset();
-  const tabBarVisibility = useTabBarVisibility();
   const { height: windowHeight } = useWindowDimensions();
   const dismissDistance = Math.max(windowHeight, 720);
   const title = useRef<HostInstance>(null);
-  const cancelButton = useRef<HostInstance>(null);
   const [discard, ask] = useState(false);
   const saving = useRef(false);
   const next = useRef<(() => void) | undefined>(undefined);
+  const { progress: keyboardProgress } = useReanimatedKeyboardAnimation();
+  // When portaled above TabBar, `tabBarInset` is 0; keep fallback for standalone non-tab mounts.
+  const closedExtraBottomPad = tabBarInset > 0
+    ? tabBarInset
+    : Math.max(insets.bottom - space.padding, 0);
+  const headerSaveLabel = saveLabel.length <= 10 ? saveLabel : 'Lưu';
 
   const enter = useSharedValue(0);
   const dragY = useSharedValue(0);
   const dragOffset = useSharedValue(0);
   const dismissing = useSharedValue(false);
-
-  useEffect(() => {
-    tabBarVisibility?.show();
-  }, [tabBarVisibility]);
 
   useEffect(() => {
     if (reduced) {
@@ -217,6 +299,15 @@ function OpenSheet({ heading, children, dirty, submitting, onSave, onCancel, sav
     };
   });
 
+  const closedPadStyle = useAnimatedStyle(() => ({
+    height: interpolate(
+      keyboardProgress.value,
+      [0, 1],
+      [closedExtraBottomPad, 0],
+      Extrapolation.CLAMP,
+    ),
+  }), [closedExtraBottomPad]);
+
   async function save() {
     if (saving.current || submitting || discard) return;
     saving.current = true;
@@ -252,8 +343,9 @@ function OpenSheet({ heading, children, dirty, submitting, onSave, onCancel, sav
   return <SafeAreaView edges={['left', 'right']} style={styles.scrimHost}
     accessibilityViewIsModal onAccessibilityEscape={() => leave()}>
     <Animated.View pointerEvents="none" style={[styles.scrimBackdrop, scrimStyle]} />
-    <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={[styles.container, { paddingTop: insets.top }]}>
+    <View style={[styles.container, { paddingTop: insets.top }]}>
       <Pressable
+        testID="form-sheet-scrim"
         style={StyleSheet.absoluteFill}
         accessible={false}
         onPress={() => leave()}
@@ -270,12 +362,26 @@ function OpenSheet({ heading, children, dirty, submitting, onSave, onCancel, sav
               <View style={{ flex: 1 }}>
                 <TextBlock ref={title} role="header" variant="question" text={heading} />
               </View>
-              <IconButton ref={cancelButton} icon="close" label="Hủy" variant="tinted" disabled={submitting} onPress={() => leave()} />
+              <ActionButton
+                size="compact"
+                icon="save"
+                label={headerSaveLabel}
+                accessibilityLabel={saveLabel}
+                busyLabel="Đang lưu…"
+                busy={submitting}
+                disabled={!!disabledReason || !dirty}
+                disabledReason={disabledReason ?? 'Chưa có thay đổi.'}
+                onPress={() => { void save(); }}
+              />
             </View>
           </View>
         </GestureDetector>
-        <ScrollView
+        <KeyboardAwareScrollView
+          testID="form-sheet-scroll"
+          mode="layout"
+          bottomOffset={space.group}
           keyboardShouldPersistTaps="handled"
+          keyboardDismissMode={Platform.OS === 'ios' ? 'interactive' : 'none'}
           bounces
           alwaysBounceVertical
           overScrollMode="always"
@@ -284,14 +390,11 @@ function OpenSheet({ heading, children, dirty, submitting, onSave, onCancel, sav
           <FloatingTabBarInsetContext.Provider value={0}>
             {children}
           </FloatingTabBarInsetContext.Provider>
-        </ScrollView>
-        <View style={[styles.footerActions, { paddingBottom: Math.max(insets.bottom, space.padding) + tabBarInset }]}>
-          <ActionButton icon="save" label={saveLabel} busyLabel="Đang lưu…" busy={submitting}
-            disabled={!!disabledReason || !dirty} disabledReason={disabledReason ?? 'Chưa có thay đổi.'} onPress={() => { void save(); }} />
-        </View>
+          <Animated.View testID="form-sheet-closed-pad" style={closedPadStyle} />
+        </KeyboardAwareScrollView>
       </Animated.View>
-    </KeyboardAvoidingView>
-    <ConfirmDialog visible={discard} summary="Bỏ thay đổi chưa lưu?" trigger={cancelButton}
+    </View>
+    <ConfirmDialog visible={discard} summary="Bỏ thay đổi chưa lưu?" trigger={title}
       confirmLabel="Bỏ thay đổi" cancelLabel="Tiếp tục chỉnh sửa" danger busy={submitting}
       cancel={() => { next.current = undefined; ask(false); }}
       confirm={() => {
@@ -306,6 +409,7 @@ function OpenSheet({ heading, children, dirty, submitting, onSave, onCancel, sav
 
 const styles = StyleSheet.create({
   screen: { flex: 1 },
+  overlayHost: { ...StyleSheet.absoluteFill, zIndex: 1000, elevation: 1000 },
   scrimHost: { ...StyleSheet.absoluteFill },
   scrimBackdrop: { ...StyleSheet.absoluteFill, backgroundColor: colors.scrim },
   container: { flex: 1, justifyContent: 'flex-end' },
@@ -324,12 +428,4 @@ const styles = StyleSheet.create({
     borderBottomWidth: 1, borderBottomColor: colors.divider,
   },
   content: { padding: space.padding, gap: space.padding },
-  footerActions: {
-    gap: space.gap,
-    paddingHorizontal: space.padding,
-    paddingTop: space.gap,
-    borderTopWidth: 1,
-    borderTopColor: colors.divider,
-    backgroundColor: colors.surface,
-  },
 });

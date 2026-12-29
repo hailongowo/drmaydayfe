@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useReducer, useState } from 'react';
+import { useCallback, useEffect, useReducer, useRef, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
 import type { createClient } from '@/core/http/client';
@@ -46,31 +46,44 @@ export function Aas7Section({
   const [logs, setLogs] = useState<Aas7Log[] | undefined>(undefined);
   const [error, setError] = useState('');
   const [tick, reload] = useReducer((n: number) => n + 1, 0);
+  const requestKey = `${patientId}:${tick}:${refreshSignal}`;
+  const [settledKey, setSettledKey] = useState<string | null>(() =>
+    client.hasCached('A136', { path: { patient_id: String(patientId) } }) ? requestKey : null,
+  );
+  const loading = settledKey !== requestKey;
+  const prevRefreshSignalRef = useRef(refreshSignal);
   const { guardOffline } = useOfflineGuard();
 
   useEffect(() => {
     let live = true;
+    const isSignalRefresh = refreshSignal !== prevRefreshSignalRef.current;
+    if (isSignalRefresh) {
+      prevRefreshSignalRef.current = refreshSignal;
+      client.invalidate('A136');
+    }
     const q = client.get(
       'A136',
       { path: { patient_id: String(patientId) } },
       decodeAas7List(patientId),
     );
-    void withMinDelay(q.promise)
+    const task = q.cached ? q.promise : withMinDelay(q.promise);
+    void task
       .then(list => {
         if (!live) return;
         setLogs(list);
         setError('');
+        setSettledKey(requestKey);
       })
       .catch(err => {
         if (!live) return;
-        client.invalidate('A136');
         setError(readError(err));
+        setSettledKey(requestKey);
       });
     return () => {
       live = false;
       q.release();
     };
-  }, [client, patientId, tick, refreshSignal]);
+  }, [client, patientId, tick, refreshSignal, requestKey]);
 
   const refresh = useCallback(() => {
     if (guardOffline('Cần có kết nối mạng để tải lại nhật ký sưng phù.')) return;
@@ -98,10 +111,12 @@ export function Aas7Section({
         </View>
       </View>
 
-      {error ? (
+      {loading ? (
+        <StatusPanel state="loading" skeleton="list" message="Đang tải nhật ký phù mạch…" />
+      ) : error ? (
         <StatusPanel state="error" message={error} retry={refresh} />
       ) : logs === undefined ? (
-        <StatusPanel state="loading" skeleton="inline" message="Đang tải nhật ký phù mạch…" />
+        <StatusPanel state="loading" skeleton="list" message="Đang tải nhật ký phù mạch…" />
       ) : (
         <>
           {summary && (

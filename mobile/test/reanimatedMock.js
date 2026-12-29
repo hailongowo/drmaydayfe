@@ -11,6 +11,11 @@ function useSharedValue(initial) {
   return sv;
 }
 
+function useDerivedValue(updater) {
+  const val = updater();
+  return { value: val, get: () => val };
+}
+
 function useAnimatedStyle(updater) {
   return updater();
 }
@@ -43,7 +48,9 @@ const Easing = {
   linear: t => t,
   quad: t => t * t,
   cubic: t => t * t * t,
+  sin: t => Math.sin((t * Math.PI) / 2),
   out: fn => fn,
+  inOut: fn => fn,
 };
 
 function interpolate(value, input, output) {
@@ -69,6 +76,7 @@ module.exports = {
   __esModule: true,
   default: Reanimated,
   useSharedValue,
+  useDerivedValue,
   useAnimatedStyle,
   useAnimatedProps,
   useAnimatedReaction,

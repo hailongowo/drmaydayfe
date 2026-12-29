@@ -39,6 +39,20 @@ jest.mock('expo-blur', () => {
     BlurView: View,
   };
 });
+jest.mock('@shopify/react-native-skia', () => {
+  const { View } = jest.requireActual<typeof import('react-native')>('react-native');
+  return {
+    __esModule: true,
+    Canvas: View,
+    Fill: View,
+    Group: View,
+    Circle: View,
+    Path: View,
+    LinearGradient: View,
+    RadialGradient: View,
+    vec: (x = 0, y = 0) => ({ x, y }),
+  };
+});
 jest.mock('expo-glass-effect', () => {
   const { View } = jest.requireActual<typeof import('react-native')>('react-native');
   return {
@@ -73,8 +87,29 @@ jest.mock('react-native-gesture-handler', () => {
     },
   };
 });
+jest.mock('@react-native-picker/picker', () => {
+  const React = require('react');
+  const { View } = jest.requireActual<typeof import('react-native')>('react-native');
+  const PickerItem = (props: object) => React.createElement(View, props);
+  const Picker = Object.assign(
+    React.forwardRef((props: object, _ref: unknown) => React.createElement(View, props)),
+    { Item: PickerItem, MODE_DIALOG: 'dialog', MODE_DROPDOWN: 'dropdown' },
+  );
+  const PickerIOS = Object.assign(
+    React.forwardRef((props: object, _ref: unknown) => React.createElement(View, props)),
+    { Item: PickerItem },
+  );
+  return { __esModule: true, Picker, PickerIOS };
+});
 jest.mock('react-native-worklets', () => ({
   __esModule: true,
   scheduleOnRN: (fn: (...args: unknown[]) => unknown, ...args: unknown[]) => fn(...args),
 }));
 jest.mock('react-native-reanimated', () => require('./reanimatedMock'));
+jest.mock('react-native-keyboard-controller', () => {
+  const mock = jest.requireActual('react-native-keyboard-controller/jest');
+  return {
+    ...mock,
+    KeyboardProvider: ({ children }: { children?: unknown }) => children,
+  };
+});
